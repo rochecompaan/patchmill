@@ -32,7 +32,8 @@ export type RankingDeps = Pick<
 export type RankingInput = {
   /** The eligible issues, oldest first, at least two. */
   eligible: TrackedIssue[];
-  /** A config whose `skills.selection` is set. */
+  /** The absolute path of the Selection skill. */
+  skillPath: string;
   config: PatchmillConfig;
   deps: RankingDeps;
   signal?: AbortSignal;
@@ -94,8 +95,7 @@ type SessionOutcome =
   | { kind: "ranked"; entries: Entry[] };
 
 async function runSession(input: RankingInput): Promise<SessionOutcome> {
-  const { config, deps, signal } = input;
-  const skillPath = resolve(deps.repoRoot, config.skills.selection ?? "");
+  const { config, deps, signal, skillPath } = input;
   let repository;
   try {
     repository = await deps.host.repository();
@@ -209,10 +209,12 @@ export function rankingInputs(input: {
 } {
   const { config, deps, signal, report } = input;
   if (config.skills.selection === null) return {};
+  const skillPath = resolve(deps.repoRoot, config.skills.selection);
   return {
     rank: (eligible) =>
       rankEligibleIssues({
         eligible,
+        skillPath,
         config,
         deps,
         ...(signal ? { signal } : {}),

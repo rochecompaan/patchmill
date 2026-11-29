@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
   createHangingPi,
   createTriagePi,
   waitForLaunch,
 } from "../../test-support/triage-fixture.ts";
+import { acquireLock } from "./lock.ts";
 import {
   type Scenario,
   setupRun,
@@ -213,4 +214,19 @@ test("an abort during ranking returns no-work without a claim", async (t) => {
     [["agent-ready"], ["agent-ready"]],
   );
   await assert.rejects(fs.stat(c.lockPath), { code: "ENOENT" });
+});
+
+test("with a selection skill, an issue that another run holds is skipped", async (t) => {
+  const c = await setupRun(t);
+  await withSecondIssue(c);
+  await fs.mkdir(dirname(c.lockPath), { recursive: true });
+  const held = await acquireLock(c.lockPath, { now: c.deps.now });
+  t.after(() => held.release());
+  const piCommand = await createTriagePi(c.dir, []);
+  await c.run({ dryRun: true }, { piCommand });
+  const text = c.output.join("\n");
+  assert.match(text, /Issue #9: another Run attempt is active; skipping it\./);
+  assert.match(text, /Issue:\s+#10/);
+  assert.match(text, /Selection:\s+only eligible issue/);
+  await assert.rejects(fs.stat(join(c.dir, "launches")), { code: "ENOENT" });
 });

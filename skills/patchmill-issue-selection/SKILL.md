@@ -48,8 +48,9 @@ tea api repos/<owner>/<repo>/issues/<number>
 The issue API returns a `milestone` object with a `title` and a `due_on` date.
 `due_on` can be `null`.
 
-If a call fails, rank that issue as an issue without a milestone. Say so in its
-reason.
+Use only open milestones. Rank an issue in a closed milestone as an issue
+without a milestone. If a call fails, also rank the issue as an issue without a
+milestone. Say so in its reason.
 
 ## Rank the issues
 

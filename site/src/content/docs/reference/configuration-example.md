@@ -58,5 +58,6 @@ seed the detected username for comment trust, not account selection.
 
 `git.baseBranch: null` uses the remote default branch. Both planning gates
 default off. The four skill paths each name a directory with `SKILL.md`.
-`retro.unattended` is off, so only interactive runs offer a Retro. See
+`skills.selection` is `null`, so selection is oldest first. `retro.unattended`
+is off, so only interactive runs offer a Retro. See
 [Configuration](/getting-started/configuration/) for these boundaries.

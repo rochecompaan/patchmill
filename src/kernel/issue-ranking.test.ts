@@ -82,6 +82,7 @@ async function setup(
     rank: (signal?: AbortSignal) =>
       rankEligibleIssues({
         eligible,
+        skillPath: join(root, ".patchmill/skills/selection"),
         config,
         deps,
         ...(signal ? { signal } : {}),
