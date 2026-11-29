@@ -930,7 +930,16 @@ for (const options of [{ issue: 9 }, { issue: 9, dryRun: true }]) {
     assert.deepEqual(await f.run(options), []);
     assert.equal(await launched(f.root), 0);
     assert.deepEqual(f.host.state().issues[0]!.labels, ["in-progress"]);
-    assert.equal(f.host.state().calls.includes("setLabels"), false);
+    assert.deepEqual(
+      f.host
+        .state()
+        .calls.filter((call) =>
+          /^(setLabels|commentIssue|addIssueDependency|createLabel):/.test(
+            call,
+          ),
+        ),
+      [],
+    );
     assert.ok(
       f.stderr.includes(
         "Warning: Issue #9: open pull request is linked: #12 https://example.invalid/pull/12; skipping.",
