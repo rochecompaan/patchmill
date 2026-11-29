@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.3.0](https://github.com/rochecompaan/patchmill/compare/v1.2.0...v1.3.0) (2026-11-29)
+
+
+### Features
+
+* **kernel:** rank eligible issues with a Selection skill ([#452](https://github.com/rochecompaan/patchmill/issues/452)) ([a6bfbdb](https://github.com/rochecompaan/patchmill/commit/a6bfbdb255ec9feebfe50f073ebe2e68b05fb14f))
+* **kernel:** recover stalled implementation sessions and block after repeated stalls ([#319](https://github.com/rochecompaan/patchmill/issues/319)) ([#427](https://github.com/rochecompaan/patchmill/issues/427)) ([357220c](https://github.com/rochecompaan/patchmill/commit/357220c982d27c8558678675e2297c01adecd39a))
+* **kernel:** replace wall-clock session and subagent timeouts with progress-based limits ([#371](https://github.com/rochecompaan/patchmill/issues/371)) ([#429](https://github.com/rochecompaan/patchmill/issues/429)) ([e7f87a2](https://github.com/rochecompaan/patchmill/commit/e7f87a2a2fa4a76edb5f2c26065b69a6034ddad7))
+* **kernel:** run a Retro at the end of each Issue run ([#437](https://github.com/rochecompaan/patchmill/issues/437)) ([98bcf4e](https://github.com/rochecompaan/patchmill/commit/98bcf4eac0be8cbf6dbd029bdc9a6d284481c2b0))
+
+
+### Bug Fixes
+
+* **ci:** link older release notes when an upgrade PR body is too long ([879a7a0](https://github.com/rochecompaan/patchmill/commit/879a7a0feb95d8128007c4cbf1de450f11f30020))
+* **ci:** repair the pi-subagents and Superpowers dependency upgrades ([a32eb71](https://github.com/rochecompaan/patchmill/commit/a32eb71b22e14d40e3b63a63427589ce57799415))
+* **forgejo:** find merged pull requests after the head branch is deleted ([#443](https://github.com/rochecompaan/patchmill/issues/443)) ([ff5af41](https://github.com/rochecompaan/patchmill/commit/ff5af4144e5f160a4e366330f5bf0b654efeb2fd))
+* **kernel:** attribute subagent usage to models and flag unpriced usage ([#376](https://github.com/rochecompaan/patchmill/issues/376)) ([#423](https://github.com/rochecompaan/patchmill/issues/423)) ([f5c73d0](https://github.com/rochecompaan/patchmill/commit/f5c73d0dafca351c5ed8c4037d3965da58720f44))
+* **kernel:** skip issues that wait on an open planning pull request ([#428](https://github.com/rochecompaan/patchmill/issues/428)) ([040c760](https://github.com/rochecompaan/patchmill/commit/040c7604cbe2dbfffee45ec9cd9192d239a57420))
+* **kernel:** triage skips issues with a Linked pull request ([#382](https://github.com/rochecompaan/patchmill/issues/382)) ([#444](https://github.com/rochecompaan/patchmill/issues/444)) ([0b4351d](https://github.com/rochecompaan/patchmill/commit/0b4351dcb04a11155ce1c1ba67084f41559bb2bf))
+
 ## [1.2.0](https://github.com/rochecompaan/patchmill/compare/v1.1.0...v1.2.0) (2026-11-24)
 
 
