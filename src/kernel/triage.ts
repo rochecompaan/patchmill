@@ -5,7 +5,7 @@ import {
   type LabelsConfig,
   type PatchmillConfig,
 } from "../config/config.ts";
-import type { Issue } from "../host/types.ts";
+import type { Issue, PullRequest } from "../host/types.ts";
 import type { RunOnceDeps } from "./run-once.ts";
 import { renderTriageEnvelope } from "./envelope.ts";
 import { newRunId } from "./names.ts";
@@ -14,6 +14,7 @@ import {
   lastProviderFailure,
   providerFailureNotice,
 } from "./provider-failure.ts";
+import { linkedPullRequests } from "./pull-request.ts";
 import { parseJsonBlock } from "./result.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
 import type { WorkflowStatus } from "./workflow-state.ts";
@@ -142,6 +143,43 @@ function validateResult(
   };
 }
 
+/**
+ * The candidates without a Linked pull request. It warns for each skipped one,
+ * and reads pull requests only when there is a candidate.
+ */
+async function withoutLinkedPullRequests(
+  host: TriageDeps["host"],
+  candidates: number[],
+  warn: (issue: number, message: string) => void,
+): Promise<number[]> {
+  if (!candidates.length) return [];
+  let pullRequests: PullRequest[];
+  let pushRepository: string;
+  try {
+    [pullRequests, pushRepository] = await Promise.all([
+      host.listOpenPullRequests(),
+      host.pushRepository(),
+    ]);
+  } catch (error) {
+    throw new Error(
+      `Cannot read open pull requests: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+  return candidates.filter((issue) => {
+    const linked = linkedPullRequests(issue, pullRequests, pushRepository);
+    if (!linked.length) return true;
+    const list = linked.map((pr) => `#${pr.number} ${pr.url}`).join(", ");
+    warn(
+      issue,
+      linked.length === 1
+        ? `open pull request is linked: ${list}; skipping.`
+        : `open pull requests are linked: ${list}; skipping.`,
+    );
+    return false;
+  });
+}
+
 export async function runTriage(
   config: PatchmillConfig,
   deps: TriageDeps,
@@ -181,13 +219,14 @@ export async function runTriage(
       }
     }
   }
-  options.onProgress?.({ type: "selected", total: candidates.length });
+  const kept = await withoutLinkedPullRequests(host, candidates, warn);
+  options.onProgress?.({ type: "selected", total: kept.length });
   const outcomes: Array<{
     issue: number;
     status: WorkflowStatus;
     applied: boolean;
   }> = [];
-  for (const number of candidates.sort((a, b) => a - b)) {
+  for (const number of kept.sort((a, b) => a - b)) {
     if (options.signal?.aborted) break;
     try {
       const issue = await workflow.issue(number);
@@ -311,7 +350,7 @@ export async function runTriage(
         blockedBy,
         applied: !options.dryRun,
         completed: outcomes.length,
-        total: candidates.length,
+        total: kept.length,
       });
     } catch (error) {
       if (error instanceof TriageStopped) throw error.cause;

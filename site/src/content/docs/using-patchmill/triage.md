@@ -30,6 +30,13 @@ username, so with that token trust comes only from `host.login` and
 session. Explicit `--issue N` requests classification of that issue without the
 normal candidate filter.
 
+Triage skips a candidate that has an open pull request from an `agent/issue-N`
+branch in the repository Patchmill pushes to, whatever its target branch. This
+also applies to an explicit `--issue N` and to a dry run. For a skipped issue,
+triage prints a warning, starts no session, and changes nothing. The warning
+repeats on each later triage pass until a human acts. If Patchmill cannot read
+the open pull requests, triage stops before its first session.
+
 ## Outcomes and dependencies
 
 | Key          | Default            | Meaning                                                                |

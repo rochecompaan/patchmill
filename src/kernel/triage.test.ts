@@ -3,9 +3,13 @@ import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
-import { FakeHost, writeFakeHostState } from "../../test-support/fake-host.ts";
+import {
+  FakeHost,
+  writeFakeHostState,
+  type FakeHostState,
+} from "../../test-support/fake-host.ts";
 import { parseConfig } from "../config/config.ts";
-import type { Issue } from "../host/types.ts";
+import type { Issue, PullRequest } from "../host/types.ts";
 import { createTriagePi } from "../../test-support/triage-fixture.ts";
 import { LabelWorkflowState } from "./label-workflow.ts";
 import {
@@ -78,11 +82,16 @@ test("selects open unclassified issues and needs-info with the latest trusted re
   );
 });
 
-async function setup(t: TestContext, outputs: string[], issues = [issue(9)]) {
+async function setup(
+  t: TestContext,
+  outputs: string[],
+  issues = [issue(9)],
+  hostState: Partial<FakeHostState> = {},
+) {
   const root = await fs.mkdtemp(join(tmpdir(), "patchmill-triage-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const state = join(root, "host.json");
-  writeFakeHostState(state, { issues });
+  writeFakeHostState(state, { issues, ...hostState });
   const host = new FakeHost(state);
   const piCommand = await createTriagePi(root, outputs);
   const stdout: string[] = [],
@@ -852,4 +861,118 @@ test("a dry run does not call the pre-write check", async (t) => {
 test("triageTimeoutMs gives a 90-minute backstop without a cap, else the cap", () => {
   assert.equal(triageTimeoutMs(null), 5_400_000);
   assert.equal(triageTimeoutMs(2), 120_000);
+});
+
+function openPr(number: number, headBranch: string): PullRequest {
+  return {
+    number,
+    url: `https://example.invalid/pull/${number}`,
+    state: "open",
+    draft: false,
+    body: "",
+    headRepository: "fixture/repo",
+    headBranch,
+    baseBranch: "main",
+  };
+}
+const launched = (root: string) =>
+  fs.readFile(join(root, "launches"), "utf8").then(
+    (text) => text.trim().split("\n").length,
+    () => 0,
+  );
+
+// Triaging an issue with open work would relabel it while the work continues.
+test("automatic triage skips untriaged and replied needs-info issues with a Linked pull request", async (t) => {
+  const replied = issue(9, ["needs-info"]);
+  replied.comments = [comment("owner", "2026-10-15")];
+  const f = await setup(t, [block()], [issue(8), replied, issue(10)], {
+    pullRequests: [
+      openPr(12, "agent/issue-8-fix"),
+      openPr(15, "agent/issue-9-x--spec"),
+      openPr(13, "agent/issue-9-x"),
+    ],
+  });
+  const events: TriageProgressEvent[] = [];
+  assert.deepEqual(await f.run({ onProgress: (e) => events.push(e) }), [
+    { issue: 10, status: "ready", applied: true },
+  ]);
+  assert.equal(await launched(f.root), 1);
+  assert.deepEqual(
+    events.flatMap((e) => (e.type === "started" ? [] : [[e.type, e.total]])),
+    [
+      ["selected", 1],
+      ["triaged", 1],
+    ],
+  );
+  const issues = f.host.state().issues;
+  assert.deepEqual(issues[0]!.labels, []);
+  assert.deepEqual(issues[0]!.comments, []);
+  assert.deepEqual(issues[1]!.labels, ["needs-info"]);
+  assert.equal(issues[1]!.comments.length, 1);
+  const stderr = f.stderr.join("\n");
+  assert.ok(
+    stderr.includes(
+      "Warning: Issue #8: open pull request is linked: #12 https://example.invalid/pull/12; skipping.",
+    ),
+  );
+  assert.ok(
+    stderr.includes(
+      "Warning: Issue #9: open pull requests are linked: #13 https://example.invalid/pull/13, #15 https://example.invalid/pull/15; skipping.",
+    ),
+  );
+});
+
+for (const options of [{ issue: 9 }, { issue: 9, dryRun: true }]) {
+  test(`explicit triage skips an issue with a Linked pull request: ${JSON.stringify(options)}`, async (t) => {
+    const f = await setup(t, [block()], [issue(9, ["in-progress"])], {
+      pullRequests: [openPr(12, "agent/issue-9-x")],
+    });
+    assert.deepEqual(await f.run(options), []);
+    assert.equal(await launched(f.root), 0);
+    assert.deepEqual(f.host.state().issues[0]!.labels, ["in-progress"]);
+    assert.equal(f.host.state().calls.includes("setLabels"), false);
+    assert.ok(
+      f.stderr.includes(
+        "Warning: Issue #9: open pull request is linked: #12 https://example.invalid/pull/12; skipping.",
+      ),
+    );
+  });
+}
+
+test("triage compares the head repository with the push repository", async (t) => {
+  const f = await setup(t, [block()], [issue(3), issue(4)], {
+    pushRepository: "me/fork",
+    pullRequests: [
+      openPr(20, "agent/issue-38-x"),
+      openPr(21, "agent/issue-3-x"),
+      { ...openPr(22, "agent/issue-4-x"), headRepository: "me/fork" },
+    ],
+  });
+  assert.deepEqual(await f.run(), [
+    { issue: 3, status: "ready", applied: true },
+  ]);
+  assert.match(
+    f.stderr.join("\n"),
+    /Issue #4: open pull request is linked: #22 /,
+  );
+});
+
+test("an unreadable pull request list rejects triage before any session or write", async (t) => {
+  const f = await setup(t, [block()]);
+  f.host.listOpenPullRequests = async () => {
+    throw new Error("gh failed");
+  };
+  await assert.rejects(f.run(), {
+    message: "Cannot read open pull requests: gh failed",
+  });
+  assert.equal(await launched(f.root), 0);
+  assert.deepEqual(f.host.state().issues[0]!.labels, []);
+});
+
+test("triage without candidates reads no pull requests", async (t) => {
+  const f = await setup(t, [block()], [issue(9, ["agent-ready"])]);
+  assert.deepEqual(await f.run(), []);
+  const calls = f.host.state().calls;
+  assert.equal(calls.includes("listOpenPullRequests"), false);
+  assert.equal(calls.includes("pushRepository"), false);
 });
