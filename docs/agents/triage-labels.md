@@ -30,7 +30,8 @@ An issue with only `needs-info` among those labels is also eligible when its
 latest comment comes from a trusted author. `host.login` and
 `host.trustedAuthors` define those authors. Patchmill processes eligible issues
 in ascending issue-number order. Use `--issue N` to request a fresh
-classification of a specific issue.
+classification of a specific issue. Triage skips an issue with a Linked pull
+request, also with `--issue N`.
 
 Ready means suitable, not immediately runnable. Run selection reads GitHub's
 **Blocked by** or Forgejo/Gitea's **Depends on** links. It skips issues with

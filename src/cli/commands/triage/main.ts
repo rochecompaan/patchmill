@@ -8,7 +8,7 @@ import { resolveBundledPiCommand } from "../../pi-cli.ts";
 import { createTriageProgressReporter } from "./progress-output.ts";
 
 const HELP = `Usage: patchmill triage [--issue N] [--dry-run]
-Classify candidate issues. Use --issue to triage any issue.
+Classify candidate issues. Use --issue to triage any issue without a linked open pull request.
 Use --dry-run to print the label and comment without applying them.`;
 
 type Options = {

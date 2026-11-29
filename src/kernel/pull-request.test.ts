@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Host, PullRequest } from "../host/types.ts";
-import { findPullRequest, ownsPullRequest } from "./pull-request.ts";
+import {
+  findPullRequest,
+  linkedPullRequests,
+  ownsPullRequest,
+} from "./pull-request.ts";
 
 const pr = (fields: Partial<PullRequest>): PullRequest => ({
   number: 1,
@@ -99,4 +103,27 @@ test("ownsPullRequest matches the branch in the push repository", () => {
     ownsPullRequest(pr({ headRepository: null }), branch, "me/repo"),
     false,
   );
+});
+
+test("linkedPullRequests keeps open pull requests from the push repository on the issue's branches", () => {
+  const input = [
+    pr({ number: 5, headBranch: "agent/issue-9-x--plan" }),
+    pr({ number: 3, headBranch: "agent/issue-9-x", baseBranch: "release" }),
+    pr({ number: 4, headBranch: "agent/issue-9", draft: true }),
+    pr({
+      number: 6,
+      headBranch: "agent/issue-9-x",
+      headRepository: "outsider/repo",
+    }),
+    pr({ number: 7, headBranch: "agent/issue-9-x", headRepository: null }),
+    pr({ number: 8, state: "merged" }),
+    pr({ number: 10, state: "closed" }),
+    pr({ number: 11, headBranch: "agent/issue-98-x" }),
+    pr({ number: 12, headBranch: "feature/issue-9" }),
+  ];
+  assert.deepEqual(
+    linkedPullRequests(9, input, "Me/Repo").map((p) => p.number),
+    [3, 4, 5],
+  );
+  assert.deepEqual(linkedPullRequests(9, [], "me/repo"), []);
 });
