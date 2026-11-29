@@ -15,6 +15,10 @@ import {
   plan,
   done,
 } from "../../test-support/run-once-fixture.ts";
+import {
+  COMMAND_TIMEOUT_ENV,
+  MAX_COMMAND_TIMEOUT_ENV,
+} from "../pi/command-timeout-extension.ts";
 
 test("dry-run shows the selected issue, workspace and next phase without raw JSON", async (t) => {
   const c = await setupRun(t);
@@ -115,16 +119,26 @@ test("no eligible issue has a readable result instead of silent success", async 
 });
 
 test("a phase session gets the configured command limits", async (t) => {
+  // Inherited values, as in a Patchmill agent session, must not win.
+  const inherited = {
+    [COMMAND_TIMEOUT_ENV]: "1234",
+    [MAX_COMMAND_TIMEOUT_ENV]: "4321",
+  };
+  for (const [name, value] of Object.entries(inherited)) {
+    const saved = process.env[name];
+    process.env[name] = value;
+    t.after(() => {
+      if (saved === undefined) delete process.env[name];
+      else process.env[name] = saved;
+    });
+  }
   const c = await setupRun(t, [
     {
       writeFiles: { [spec]: "design" },
       commit: "Spec",
       push: true,
       pullRequest: { draft: true, body: "Refs #9" },
-      printEnv: [
-        "PATCHMILL_COMMAND_TIMEOUT_SECONDS",
-        "PATCHMILL_MAX_COMMAND_TIMEOUT_SECONDS",
-      ],
+      printEnv: [COMMAND_TIMEOUT_ENV, MAX_COMMAND_TIMEOUT_ENV],
       result: done,
     },
   ]);

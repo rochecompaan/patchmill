@@ -8,22 +8,27 @@ export async function createGitFixture(): Promise<{
   originPath: string;
   repoRoot: string;
   env: Record<string, string>;
+  /** Only the variables that the fixture adds, without the process.env copy. */
+  gitEnv: Record<string, string>;
 }> {
   const dir = await fs.mkdtemp(join(tmpdir(), "patchmill-git-"));
   const originPath = join(dir, "origin.git");
   const repoRoot = join(dir, "repo");
-  const env: Record<string, string> = {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(
-        (entry): entry is [string, string] => entry[1] !== undefined,
-      ),
-    ),
+  const gitEnv: Record<string, string> = {
     GIT_AUTHOR_NAME: "Patchmill Test",
     GIT_AUTHOR_EMAIL: "patchmill@example.invalid",
     GIT_COMMITTER_NAME: "Patchmill Test",
     GIT_COMMITTER_EMAIL: "patchmill@example.invalid",
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
+  };
+  const env: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        (entry): entry is [string, string] => entry[1] !== undefined,
+      ),
+    ),
+    ...gitEnv,
   };
   const git = async (args: string[], cwd = dir) => {
     const result = await runCommand("git", args, { cwd, env });
@@ -39,7 +44,7 @@ export async function createGitFixture(): Promise<{
     await git(["remote", "add", "origin", originPath], seed);
     await git(["push", "origin", "main"], seed);
     await git(["clone", originPath, repoRoot]);
-    return { dir, originPath, repoRoot, env };
+    return { dir, originPath, repoRoot, env, gitEnv };
   } catch (error) {
     await fs.rm(dir, { recursive: true, force: true });
     throw error;
