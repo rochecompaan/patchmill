@@ -497,6 +497,73 @@ for (const [raw, state, draft, headRepository] of [
   });
 }
 
+test("listPullRequests finds a merged pull request after the head branch is deleted", async () => {
+  const deleted = {
+    ...pr,
+    merged: true,
+    head: {
+      ref: "refs/pull/1/head",
+      label: "agent/issue-9--spec",
+      repo: { full_name: "owner/repo" },
+    },
+  };
+  const otherDeleted = {
+    ...deleted,
+    number: 2,
+    head: { ...deleted.head, ref: "refs/pull/2/head", label: "other" },
+  };
+  const noLabel = {
+    ...deleted,
+    number: 3,
+    head: { ref: "refs/pull/3/head", repo: { full_name: "owner/repo" } },
+  };
+  const { host } = fixture(JSON.stringify([otherDeleted, noLabel, deleted]));
+  const found = await host.listPullRequests("agent/issue-9--spec");
+  assert.deepEqual(
+    found.map((p) => [p.number, p.state, p.headBranch, p.headRepository]),
+    [[1, "merged", "agent/issue-9--spec", "owner/repo"]],
+  );
+  assert.deepEqual(await host.listPullRequests("refs/pull/1/head"), []);
+});
+
+test("the head label is used only for a refs/pull head and loses an owner prefix", async () => {
+  const existing = {
+    ...pr,
+    head: { ref: "topic", label: "owner:other", repo: null },
+  };
+  const prefixed = {
+    ...pr,
+    number: 2,
+    head: { ref: "refs/pull/2/head", label: "owner:topic", repo: null },
+  };
+  const { host } = fixture(JSON.stringify([existing, prefixed]));
+  assert.deepEqual(
+    (await host.listPullRequests("topic")).map((p) => p.number),
+    [1, 2],
+  );
+  assert.deepEqual(await host.listPullRequests("other"), []);
+});
+
+test("an open pull request with a deleted head branch keeps its branch name", async () => {
+  const { host } = fixture(
+    JSON.stringify([
+      {
+        ...pr,
+        state: "open",
+        head: {
+          ref: "refs/pull/1/head",
+          label: "topic",
+          repo: { full_name: "owner/repo" },
+        },
+      },
+    ]),
+  );
+  assert.deepEqual(
+    (await host.listOpenPullRequests()).map((p) => p.headBranch),
+    ["topic"],
+  );
+});
+
 test("pushRepository is origin's owner/repo", async () => {
   const { host } = fixture("[]", "", "forgejo-alias:owner/repo.git");
   assert.equal(await host.pushRepository(), "owner/repo");

@@ -60,7 +60,8 @@ export interface Host {
   pushRepository(): Promise<string>;
   /**
    * Pull requests into this repository whose head branch is named `branch`,
-   * from any head repository. Use the kernel's findPullRequest to pick one.
+   * from any head repository. The branch can be deleted; `headBranch` is then
+   * still its original name. Use the kernel's findPullRequest to pick one.
    */
   listPullRequests(branch: string): Promise<PullRequest[]>;
   updatePullRequestBody(n: number, body: string): Promise<void>;

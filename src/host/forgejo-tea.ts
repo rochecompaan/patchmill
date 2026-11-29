@@ -40,7 +40,12 @@ type RawPull = {
   draft?: boolean;
   title: string;
   body: string | null;
-  head: { ref: string; repo: { full_name: string } | null };
+  head: {
+    ref: string;
+    /** The branch name; Forgejo keeps it here after it deletes the branch. */
+    label?: string;
+    repo: { full_name: string } | null;
+  };
   base: { ref: string };
 };
 function json<T>(stdout: string): T {
@@ -63,6 +68,16 @@ function mapIssue(raw: RawIssue, comments: IssueComment[] = []): Issue {
     comments,
   };
 }
+/**
+ * Forgejo reports `head.ref` as `refs/pull/N/head` once the head branch is
+ * deleted; the branch name survives in `head.label`. Git branch names cannot
+ * contain ":", so an "owner:" prefix is safe to drop.
+ */
+function headBranch(head: RawPull["head"]): string {
+  if (!head.ref.startsWith("refs/pull/")) return head.ref;
+  const label = head.label?.slice(head.label.lastIndexOf(":") + 1);
+  return label ? label : head.ref;
+}
 function mapPull(raw: RawPull): PullRequest {
   return {
     number: raw.number,
@@ -73,7 +88,7 @@ function mapPull(raw: RawPull): PullRequest {
       /^(?:\[?(?:draft|wip)\]?\s*[:\-\s])/i.test(raw.title),
     body: raw.body ?? "",
     headRepository: raw.head.repo?.full_name ?? null,
-    headBranch: raw.head.ref,
+    headBranch: headBranch(raw.head),
     baseBranch: raw.base.ref,
   };
 }
@@ -337,8 +352,8 @@ export class ForgejoHost implements Host, RepositorySetupHost {
   }
   async listPullRequests(branch: string): Promise<PullRequest[]> {
     return (await this.pages<RawPull>("/repos/{owner}/{repo}/pulls?state=all"))
-      .filter((raw) => raw.head.ref === branch)
-      .map(mapPull);
+      .map(mapPull)
+      .filter((pr) => pr.headBranch === branch);
   }
   async getRepository(
     target: RepositoryTarget,
