@@ -60,6 +60,11 @@ and is the head of its Planning pull request when one opens. Its name carries
 the issue number, a title slug that is fixed when the issue's first Planning
 branch is created, and its stage. _Avoid_: Spec worktree, gate branch
 
+**Linked pull request**: An open pull request whose head is an Issue branch or
+Planning branch of one issue, in the repository that Patchmill pushes to. Its
+target branch does not matter. Triage skips an issue that has one. _Avoid_:
+Associated pull request, a pull request that only mentions the issue
+
 **Run-once workflow**: The atomic processing of one selected issue from claim
 through its terminal or resumable outcome. _Avoid_: Run loop, Runner
 
