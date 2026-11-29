@@ -57,9 +57,11 @@ export async function setupRun(t: TestContext, steps: unknown[] = []) {
   const script = join(f.dir, "steps.json");
   await fs.writeFile(script, JSON.stringify(steps));
   const wrapper = join(f.dir, "pi.mjs");
+  // The child inherits process.env through the launch path. Apply only the
+  // fixture's own variables, so launch-provided variables keep precedence.
   await fs.writeFile(
     wrapper,
-    `Object.assign(process.env, ${JSON.stringify({ ...f.env, PATCHMILL_FAKE_PI_SCRIPT: script, PATCHMILL_FAKE_HOST_STATE: stateFile })}); (await import('node:fs')).writeFileSync(${JSON.stringify(join(f.dir, "pi.pid"))}, String(process.pid)); await import(${JSON.stringify(new URL("./fake-pi.mjs", import.meta.url).href)});`,
+    `Object.assign(process.env, ${JSON.stringify({ ...f.gitEnv, PATCHMILL_FAKE_PI_SCRIPT: script, PATCHMILL_FAKE_HOST_STATE: stateFile })}); (await import('node:fs')).writeFileSync(${JSON.stringify(join(f.dir, "pi.pid"))}, String(process.pid)); await import(${JSON.stringify(new URL("./fake-pi.mjs", import.meta.url).href)});`,
   );
   const runner: CommandRunner = (cmd, args, opts) =>
     runCommand(cmd, args, { ...opts, env: f.env });
