@@ -1,4 +1,5 @@
 import type { Host, PullRequest } from "../host/types.ts";
+import { isIssueBranch } from "./names.ts";
 
 /**
  * The one rule for which pull request belongs to an issue branch: its head is
@@ -39,6 +40,26 @@ export function ownsPullRequest(
     pr.headBranch === branch &&
     pr.headRepository?.toLowerCase() === pushRepository.toLowerCase()
   );
+}
+
+/**
+ * The Linked pull requests of an issue: open, with an Issue branch or Planning
+ * branch of the issue as head, in the push repository. The target branch does
+ * not matter. Ascending number order.
+ */
+export function linkedPullRequests(
+  issue: number,
+  pullRequests: readonly PullRequest[],
+  pushRepository: string,
+): PullRequest[] {
+  return pullRequests
+    .filter(
+      (pr) =>
+        pr.state === "open" &&
+        ownsPullRequest(pr, pr.headBranch, pushRepository) &&
+        isIssueBranch(issue, pr.headBranch),
+    )
+    .sort((a, b) => a.number - b.number);
 }
 
 /** An open or merged pull request into another branch can neither pass a gate nor finish the issue. */
