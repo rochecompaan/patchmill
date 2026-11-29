@@ -5,105 +5,170 @@ import {
 } from "./workflow-state.ts";
 import type { Host } from "../host/types.ts";
 import type { FactsResult } from "./facts.ts";
+import type { RankedIssue } from "./issue-ranking.ts";
 import { derivedStop } from "./interactive-loop.ts";
 import { derivePhase } from "./phase.ts";
 
 export type RunIssueSelection =
-  | { kind: "selected"; issue: TrackedIssue }
+  | { kind: "selected"; issue: TrackedIssue; reason: string }
   | { kind: "none" }
   | { kind: "refused"; issue: number; reason: string };
 
-/**
- * The issue that runs next. Automatic selection takes the oldest open Ready or
- * In Progress issue that has no open dependency and does not wait on an open
- * Planning pull request. `readFacts` must be read-only; selection calls it
- * only in automatic selection, after the dependency check passes.
- */
-export async function selectRunIssue(input: {
+export const EXPLICIT_REASON = "requested with --issue";
+export const OLDEST_REASON = "oldest eligible issue";
+export const ONLY_REASON = "only eligible issue";
+export const CONFLICT_REASON = "conflict resolution";
+
+type SelectionInput = {
   host: Host;
   workflow: WorkflowState;
   issue?: number;
   readFacts: (issue: TrackedIssue) => Promise<FactsResult>;
   warn: (issue: number, message: string) => void;
-}): Promise<RunIssueSelection> {
-  const { host, workflow, issue: explicit, readFacts, warn } = input;
-  let issues: TrackedIssue[];
+  /**
+   * Orders two or more eligible issues, oldest first in, for a Selection
+   * skill. Without it, selection takes the oldest eligible issue.
+   */
+  rank?: (eligible: TrackedIssue[]) => Promise<RankedIssue[] | "aborted">;
+  /** Whether another Run attempt holds the issue lock. Used only with `rank`. */
+  lockHeld?: (issue: number) => Promise<boolean>;
+};
+
+/**
+ * The issue that runs next. Automatic selection takes the oldest open Ready or
+ * In Progress issue that has no open dependency and does not wait on an open
+ * Planning pull request. With `rank`, it finds every eligible issue that no
+ * other Run attempt holds and takes the first issue of the ranking.
+ * `readFacts` must be read-only; selection calls it only in automatic
+ * selection, after the dependency check passes.
+ */
+export async function selectRunIssue(
+  input: SelectionInput,
+): Promise<RunIssueSelection> {
+  if (input.issue !== undefined) return selectExplicit(input, input.issue);
+  const candidates = (await input.workflow.openIssues())
+    .filter(
+      (issue) =>
+        issue.state === "open" &&
+        (issue.status === "ready" || issue.status === "inProgress"),
+    )
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const { rank } = input;
+  if (!rank) {
+    for (const issue of candidates)
+      if (await canStart(input, issue))
+        return { kind: "selected", issue, reason: OLDEST_REASON };
+    return { kind: "none" };
+  }
+  const eligible: TrackedIssue[] = [];
+  for (const issue of candidates)
+    if ((await canStart(input, issue)) && !(await locked(input, issue)))
+      eligible.push(issue);
+  if (!eligible.length) return { kind: "none" };
+  if (eligible.length === 1)
+    return { kind: "selected", issue: eligible[0]!, reason: ONLY_REASON };
+  const ranked = await rank(eligible);
+  if (ranked === "aborted" || !ranked[0]) return { kind: "none" };
+  return { kind: "selected", ...ranked[0] };
+}
+
+/** The automatic checks: no open dependency and no Planning pull request wait. */
+async function canStart(
+  input: SelectionInput,
+  issue: TrackedIssue,
+): Promise<boolean> {
   try {
-    issues =
-      explicit === undefined
-        ? await workflow.openIssues()
-        : [await workflow.issue(explicit)];
+    const dependencies = await input.host.listIssueDependencies(issue.number);
+    if (dependencies.some((dependency) => dependency.state === "open"))
+      return false;
   } catch (error) {
-    if (explicit === undefined) throw error;
+    input.warn(
+      issue.number,
+      `Cannot read dependencies for issue #${issue.number}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return false;
+  }
+  const pullRequest = await waitingPullRequest(
+    input.host,
+    input.readFacts,
+    issue,
+  );
+  if (pullRequest === undefined) return true;
+  input.warn(
+    issue.number,
+    `planning pull request #${pullRequest} is waiting for review; skipping it.`,
+  );
+  return false;
+}
+
+/** A held issue lock excludes the issue; a probe error does not. */
+async function locked(
+  input: SelectionInput,
+  issue: TrackedIssue,
+): Promise<boolean> {
+  let held = false;
+  try {
+    held = (await input.lockHeld?.(issue.number)) ?? false;
+  } catch {
+    // The claim still refuses a held lock later.
+  }
+  if (held)
+    input.warn(issue.number, "another Run attempt is active; skipping it.");
+  return held;
+}
+
+async function selectExplicit(
+  input: SelectionInput,
+  explicit: number,
+): Promise<RunIssueSelection> {
+  const { host, workflow } = input;
+  let issue: TrackedIssue;
+  try {
+    issue = await workflow.issue(explicit);
+  } catch (error) {
     return { kind: "refused", issue: explicit, reason: String(error) };
   }
-  const candidates =
-    explicit === undefined
-      ? issues
-          .filter(
-            (issue) =>
-              issue.state === "open" &&
-              (issue.status === "ready" || issue.status === "inProgress"),
-          )
-          .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-      : issues.filter(
-          (issue) => issue.state === "open" && issue.number === explicit,
-        );
-  for (const issue of candidates) {
-    let reason: string;
+  if (issue.state !== "open" || issue.number !== explicit)
+    return {
+      kind: "refused",
+      issue: explicit,
+      reason: "Issue is missing or closed.",
+    };
+  let reason: string;
+  try {
+    const open = (await host.listIssueDependencies(issue.number)).filter(
+      (dependency) => dependency.state === "open",
+    );
+    if (!open.length)
+      return { kind: "selected", issue, reason: EXPLICIT_REASON };
+    let repository: string | undefined;
     try {
-      const open = (await host.listIssueDependencies(issue.number)).filter(
-        (dependency) => dependency.state === "open",
-      );
-      if (!open.length) {
-        if (explicit !== undefined) return { kind: "selected", issue };
-        const pullRequest = await waitingPullRequest(host, readFacts, issue);
-        if (pullRequest === undefined) return { kind: "selected", issue };
-        warn(
-          issue.number,
-          `planning pull request #${pullRequest} is waiting for review; skipping it.`,
-        );
-        continue;
-      }
-      let repository: string | undefined;
-      if (explicit !== undefined) {
-        try {
-          const { owner, repo } = await host.repository();
-          repository = `${owner}/${repo}`.toLowerCase();
-        } catch {
-          // Repository lookup is best effort; still refuse blocked work.
-        }
-      }
-      const blockers = await Promise.all(
-        open.map(async (dependency) => {
-          let note = "";
-          if (repository === dependency.repository.toLowerCase()) {
-            try {
-              note = blockerNote(
-                (await workflow.issue(dependency.number)).status,
-              );
-            } catch {
-              // Status lookup must not hide the blocker or prevent refusal.
-            }
-          }
-          return `${dependency.repository}#${dependency.number}${note}`;
-        }),
-      );
-      reason = `Issue #${issue.number} is blocked by: ${blockers.join(", ")}.`;
-    } catch (error) {
-      reason = `Cannot read dependencies for issue #${issue.number}: ${error instanceof Error ? error.message : String(error)}`;
-      warn(issue.number, reason);
+      const { owner, repo } = await host.repository();
+      repository = `${owner}/${repo}`.toLowerCase();
+    } catch {
+      // Repository lookup is best effort; still refuse blocked work.
     }
-    if (explicit !== undefined)
-      return { kind: "refused", issue: explicit, reason };
+    const blockers = await Promise.all(
+      open.map(async (dependency) => {
+        let note = "";
+        if (repository === dependency.repository.toLowerCase()) {
+          try {
+            note = blockerNote(
+              (await workflow.issue(dependency.number)).status,
+            );
+          } catch {
+            // Status lookup must not hide the blocker or prevent refusal.
+          }
+        }
+        return `${dependency.repository}#${dependency.number}${note}`;
+      }),
+    );
+    reason = `Issue #${issue.number} is blocked by: ${blockers.join(", ")}.`;
+  } catch (error) {
+    reason = `Cannot read dependencies for issue #${issue.number}: ${error instanceof Error ? error.message : String(error)}`;
+    input.warn(issue.number, reason);
   }
-  return explicit === undefined
-    ? { kind: "none" }
-    : {
-        kind: "refused",
-        issue: explicit,
-        reason: "Issue is missing or closed.",
-      };
+  return { kind: "refused", issue: explicit, reason };
 }
 
 /**

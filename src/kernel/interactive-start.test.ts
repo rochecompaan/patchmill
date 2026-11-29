@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import type { PatchmillConfig } from "../config/config.ts";
+import fs from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import {
+  createHangingPi,
+  createTriagePi,
+  waitForLaunch,
+} from "../../test-support/triage-fixture.ts";
+import { parseConfig } from "../config/config.ts";
 import { prepareInteractiveRun } from "./interactive-start.ts";
 import type { RunOnceDeps } from "./run-once.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
@@ -8,6 +16,9 @@ import type { TrackedIssue } from "./workflow-state.ts";
 const issue = (number: number, state = "open") =>
   ({
     number,
+    title: `Issue ${number}`,
+    labels: ["agent-ready"],
+    comments: [],
     state,
     status: "ready",
     createdAt: "2026-01-01",
@@ -48,7 +59,7 @@ function deps(options: { issues?: TrackedIssue[]; blockers?: number[] } = {}): {
     } as unknown as RunOnceDeps,
   };
 }
-const config = {} as PatchmillConfig;
+const config = parseConfig({});
 
 test("prepareInteractiveRun refuses what selectRunIssue refuses", async () => {
   const d = deps({ blockers: [1] });
@@ -108,4 +119,55 @@ test("prepareInteractiveRun returns ready with the selected issue", async () => 
   assert.deepEqual(start, { kind: "ready", issue: 7 });
   assert.deepEqual(d.synced, [7]);
   assert.deepEqual(reports, ["swept"]);
+});
+
+async function withSelectionSkill(t: TestContext) {
+  const root = await fs.mkdtemp(join(tmpdir(), "patchmill-interactive-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const d = deps({
+    issues: [issue(7), { ...issue(8), createdAt: "2026-02-01" }],
+  });
+  d.deps.repoRoot = root;
+  return {
+    root,
+    d,
+    config: parseConfig({ skills: { selection: "skills/selection" } }),
+  };
+}
+
+test("prepareInteractiveRun reports the selected line with a selection skill", async (t) => {
+  const s = await withSelectionSkill(t);
+  s.d.deps.piCommand = await createTriagePi(s.root, [
+    "```json\n" +
+      JSON.stringify({ order: [{ issue: 8, reason: "milestone v1" }] }) +
+      "\n```",
+  ]);
+  const reports: string[] = [];
+  const start = await prepareInteractiveRun({
+    config: s.config,
+    deps: s.d.deps,
+    report: (line) => reports.push(line),
+    sweep: async () => {},
+  });
+  assert.deepEqual(start, { kind: "ready", issue: 8 });
+  assert.deepEqual(reports, ["Selected issue #8: milestone v1"]);
+});
+
+test("prepareInteractiveRun returns cancelled when the signal aborts during ranking", async (t) => {
+  const s = await withSelectionSkill(t);
+  s.d.deps.piCommand = await createHangingPi(s.root);
+  const controller = new AbortController();
+  const reports: string[] = [];
+  const started = prepareInteractiveRun({
+    config: s.config,
+    deps: s.d.deps,
+    report: (line) => reports.push(line),
+    signal: controller.signal,
+    sweep: async () => {},
+  });
+  // A failed launch must fail the test, not leave the run waiting.
+  await Promise.race([waitForLaunch(s.root), started]);
+  controller.abort();
+  assert.deepEqual(await started, { kind: "cancelled" });
+  assert.deepEqual(reports, []);
 });

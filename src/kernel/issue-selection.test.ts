@@ -9,6 +9,8 @@ import type { Issue, IssueDependency, PullRequest } from "../host/types.ts";
 import type { FactsResult } from "./facts.ts";
 import { LabelWorkflowState } from "./label-workflow.ts";
 import { selectRunIssue } from "./issue-selection.ts";
+import type { RankedIssue } from "./issue-ranking.ts";
+import type { TrackedIssue } from "./workflow-state.ts";
 
 function issue(number: number, labels = ["agent-ready"]): Issue {
   return {
@@ -86,6 +88,21 @@ async function setup(
         ...(n === undefined ? {} : { issue: n }),
         readFacts,
         warn: (n, reason) => warnings.push(`#${n}: ${reason}`),
+      }),
+    ranked: (
+      seam: {
+        rank?: (eligible: TrackedIssue[]) => Promise<RankedIssue[] | "aborted">;
+        lockHeld?: (issue: number) => Promise<boolean>;
+      },
+      n?: number,
+    ) =>
+      selectRunIssue({
+        host,
+        workflow: new LabelWorkflowState(host, DEFAULT_CONFIG.labels),
+        ...(n === undefined ? {} : { issue: n }),
+        readFacts,
+        warn: (n, reason) => warnings.push(`#${n}: ${reason}`),
+        ...seam,
       }),
   };
 }
@@ -327,4 +344,171 @@ test("a blocked candidate is not read", async (t) => {
   );
   assert.deepEqual(await f.select(), { kind: "none" });
   assert.deepEqual(f.readIssues, [10]);
+});
+
+/** A fake `rank` that records its input and returns a fixed order. */
+function fakeRank(order: number[] | "aborted") {
+  const calls: number[][] = [];
+  const rank = async (eligible: TrackedIssue[]) => {
+    calls.push(eligible.map((i) => i.number));
+    if (order === "aborted") return "aborted" as const;
+    return order.map((n) => ({
+      issue: eligible.find((i) => i.number === n)!,
+      reason: `ranked #${n}`,
+    }));
+  };
+  return { calls, rank };
+}
+
+function markInProgress(f: { host: FakeHost; stateFile: string }, n: number) {
+  const state = f.host.state();
+  state.issues.find((i) => i.number === n)!.labels = [
+    DEFAULT_CONFIG.labels.inProgress,
+  ];
+  writeFakeHostState(f.stateFile, state);
+}
+
+test("without rank, the selection reason is oldest eligible issue", async (t) => {
+  const f = await setup(t);
+  const selected = await f.select();
+  assert.equal(selected.kind === "selected" && selected.issue.number, 9);
+  assert.equal(
+    selected.kind === "selected" && selected.reason,
+    "oldest eligible issue",
+  );
+  const explicit = await f.select(10);
+  assert.equal(
+    explicit.kind === "selected" && explicit.reason,
+    "requested with --issue",
+  );
+});
+
+test("rank orders the eligible issues", async (t) => {
+  const f = await setup(t);
+  const fake = fakeRank([10, 9]);
+  const selected = await f.ranked({ rank: fake.rank });
+  assert.equal(selected.kind === "selected" && selected.issue.number, 10);
+  assert.equal(selected.kind === "selected" && selected.reason, "ranked #10");
+  assert.deepEqual(fake.calls, [[9, 10]]);
+});
+
+test("rank is not called for one eligible issue", async (t) => {
+  const f = await setup(t, [
+    { repository: "fixture/repo", number: 1, state: "open" },
+  ]);
+  const fake = fakeRank([10]);
+  const selected = await f.ranked({ rank: fake.rank });
+  assert.equal(selected.kind === "selected" && selected.issue.number, 10);
+  assert.equal(
+    selected.kind === "selected" && selected.reason,
+    "only eligible issue",
+  );
+  assert.deepEqual(fake.calls, []);
+});
+
+test("rank is not called when no issue is eligible", async (t) => {
+  const f = await setup(t);
+  f.host.listIssueDependencies = async () => [
+    { repository: "fixture/repo", number: 1, state: "open" },
+  ];
+  const fake = fakeRank([]);
+  assert.deepEqual(await f.ranked({ rank: fake.rank }), { kind: "none" });
+  assert.deepEqual(fake.calls, []);
+});
+
+test("blocked, unreadable and waiting issues never reach rank", async (t) => {
+  const f = await setup(t, [], { 12: facts({}) });
+  const state = f.host.state();
+  state.issues.push(issue(11), issue(12), issue(13), issue(14));
+  state.dependencies = {
+    11: [{ repository: "fixture/repo", number: 1, state: "open" }],
+  };
+  writeFakeHostState(f.stateFile, state);
+  const read = f.host.listIssueDependencies.bind(f.host);
+  f.host.listIssueDependencies = async (n) => {
+    if (n === 13) throw new Error("dependency access denied");
+    return read(n);
+  };
+  const fake = fakeRank([14, 9, 10]);
+  const selected = await f.ranked({ rank: fake.rank });
+  assert.equal(selected.kind === "selected" && selected.issue.number, 14);
+  assert.deepEqual(fake.calls, [[9, 10, 14]]);
+  assert.match(f.warnings.join("\n"), /#13.*dependency access denied/);
+  assert.match(f.warnings.join("\n"), /#12: planning pull request #48/);
+});
+
+test("a locked issue never reaches rank and is not selected", async (t) => {
+  const f = await setup(t);
+  markInProgress(f, 9);
+  const fake = fakeRank([9, 10]);
+  const selected = await f.ranked({
+    rank: fake.rank,
+    lockHeld: async (n) => n === 9,
+  });
+  assert.equal(selected.kind === "selected" && selected.issue.number, 10);
+  assert.equal(
+    selected.kind === "selected" && selected.reason,
+    "only eligible issue",
+  );
+  assert.deepEqual(fake.calls, []);
+  assert.deepEqual(f.warnings, [
+    "#9: another Run attempt is active; skipping it.",
+  ]);
+});
+
+test("a lock probe error does not exclude the issue", async (t) => {
+  const f = await setup(t);
+  const fake = fakeRank([10, 9]);
+  const selected = await f.ranked({
+    rank: fake.rank,
+    lockHeld: async (n) => {
+      if (n === 9) throw new Error("probe failed");
+      return false;
+    },
+  });
+  assert.equal(selected.kind === "selected" && selected.issue.number, 10);
+  assert.deepEqual(fake.calls, [[9, 10]]);
+});
+
+test("without rank, lockHeld is not called", async (t) => {
+  const f = await setup(t);
+  const probed: number[] = [];
+  const selected = await f.ranked({
+    lockHeld: async (n) => {
+      probed.push(n);
+      return true;
+    },
+  });
+  assert.equal(selected.kind === "selected" && selected.issue.number, 9);
+  assert.deepEqual(probed, []);
+});
+
+test("an explicit issue never calls rank or lockHeld", async (t) => {
+  const f = await setup(t);
+  const fake = fakeRank([9, 10]);
+  const probed: number[] = [];
+  const selected = await f.ranked(
+    {
+      rank: fake.rank,
+      lockHeld: async (n) => {
+        probed.push(n);
+        return true;
+      },
+    },
+    10,
+  );
+  assert.equal(selected.kind === "selected" && selected.issue.number, 10);
+  assert.equal(
+    selected.kind === "selected" && selected.reason,
+    "requested with --issue",
+  );
+  assert.deepEqual(fake.calls, []);
+  assert.deepEqual(probed, []);
+});
+
+test("an aborted rank returns none", async (t) => {
+  const f = await setup(t);
+  const fake = fakeRank("aborted");
+  assert.deepEqual(await f.ranked({ rank: fake.rank }), { kind: "none" });
+  assert.deepEqual(fake.calls, [[9, 10]]);
 });

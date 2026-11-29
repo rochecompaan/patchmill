@@ -15,6 +15,7 @@ import { parsePlanningBranch } from "./names.ts";
 import type { Phase } from "./phase.ts";
 import { previousStallsFact } from "./stall-text.ts";
 import type { Stall } from "./stall-watch.ts";
+import type { TrackedIssue } from "./workflow-state.ts";
 
 export type RunEnvelopeInput = {
   repository: Repository;
@@ -68,6 +69,11 @@ export function renderIssue(
         `### Comment by ${comment.author} (${trusted.includes(comment.author) ? "trusted" : "untrusted"}, ${comment.createdAt})\n\n${comment.body}`,
     ),
   ].join("\n\n");
+  return untrustedBlock(content);
+}
+
+/** Wraps `content` in the untrusted boundary, escaping markers inside it. */
+function untrustedBlock(content: string): string {
   const escaped = content
     .replaceAll(UNTRUSTED_BEGIN, `\\${UNTRUSTED_BEGIN}`)
     .replaceAll(UNTRUSTED_END, `\\${UNTRUSTED_END}`);
@@ -212,6 +218,34 @@ export function renderTriageEnvelope(input: TriageEnvelopeInput): string {
     needsInfo: input.labels.needsInfo,
     unsuitable: input.labels.unsuitable,
     issue: renderIssue(input.issue, input.trusted, input.dependencies),
+  });
+}
+
+export type SelectionEnvelopeInput = {
+  repository: { owner: string; repo: string };
+  provider: HostProviderId;
+  skillPath: string;
+  issues: TrackedIssue[];
+};
+
+/** The Issue ranking prompt: eligible issues without bodies or comments. */
+export function renderSelectionEnvelope(input: SelectionEnvelopeInput): string {
+  const issues = input.issues
+    .map((issue) =>
+      [
+        `- #${issue.number}: ${issue.title}`,
+        `  Status: ${issue.status === "inProgress" ? "In Progress" : "Ready"}`,
+        `  Labels: ${issue.labels.join(", ") || "none"}`,
+        `  Created: ${issue.createdAt}`,
+        `  URL: ${issue.url}`,
+      ].join("\n"),
+    )
+    .join("\n");
+  return renderTemplate("selection-envelope.md", {
+    repository: `${input.repository.owner}/${input.repository.repo}`,
+    provider: input.provider,
+    skillPath: input.skillPath,
+    issues: untrustedBlock(issues),
   });
 }
 

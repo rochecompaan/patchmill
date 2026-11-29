@@ -67,6 +67,7 @@ test("npm pack dry-run includes bundled runtime resources and notices", () => {
   const packEntries = JSON.parse(result.stdout) as NpmPackEntry[];
   const files = new Set(packEntries[0]?.files?.map((file) => file.path) ?? []);
   assert.equal(files.has("skills/patchmill-issue-triage/SKILL.md"), true);
+  assert.equal(files.has("skills/patchmill-issue-selection/SKILL.md"), true);
   assert.equal(files.has("skills/module-size/SKILL.md"), true);
   assert.equal(files.has("skills/patchmill-planning/SKILL.md"), true);
   assert.deepEqual(

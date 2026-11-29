@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
+  createHangingPi,
+  createTriagePi,
+  waitForLaunch,
+} from "../../test-support/triage-fixture.ts";
+import { acquireLock } from "./lock.ts";
+import {
+  type Scenario,
   setupRun,
   spec,
   plan,
@@ -128,4 +136,97 @@ test("a phase session gets the configured command limits", async (t) => {
   const { dir } = await c.records();
   const log = await fs.readFile(`${dir}/pi.log`, "utf8");
   assert.match(log, /^120\n0$/m);
+});
+
+async function withSecondIssue(c: Scenario, skill = true) {
+  if (skill) c.config.skills.selection = "skills/selection";
+  await c.mutate((s) =>
+    s.issues.push({
+      ...s.issues[0]!,
+      number: 10,
+      title: "Add logout",
+      url: "https://example.invalid/10",
+      createdAt: "2026-10-16",
+    }),
+  );
+}
+
+const ranking = (issue: number, reason: string) =>
+  "```json\n" + JSON.stringify({ order: [{ issue, reason }] }) + "\n```";
+
+test("dry run shows the selection reason", async (t) => {
+  const c = await setupRun(t);
+  await withSecondIssue(c, false);
+  await c.run({ dryRun: true });
+  const text = c.output.join("\n");
+  assert.match(text, /Issue:\s+#9/);
+  assert.match(text, /Selection:\s+oldest eligible issue/);
+  assert.doesNotMatch(text, /Selected issue/);
+});
+
+test("dry run with a selection skill shows the skill's reason", async (t) => {
+  const c = await setupRun(t);
+  await withSecondIssue(c);
+  const piCommand = await createTriagePi(c.dir, [ranking(10, "milestone v1")]);
+  const outcome = await c.run({ dryRun: true }, { piCommand });
+  assert.deepEqual(
+    { status: outcome.status, issue: "issue" in outcome && outcome.issue },
+    { status: "dry-run", issue: 10 },
+  );
+  const text = c.output.join("\n");
+  assert.match(text, /Selection:\s+milestone v1/);
+  assert.doesNotMatch(text, /Selected issue/);
+});
+
+test("a run with a selection skill prints the selected line", async (t) => {
+  const c = await setupRun(t);
+  await withSecondIssue(c);
+  // The ranking ranks #9; the planning session that follows gets no result.
+  const piCommand = await createTriagePi(c.dir, [ranking(9, "milestone v1")]);
+  const outcome = await c.run({}, { piCommand });
+  assert.equal("issue" in outcome && outcome.issue, 9);
+  assert.ok(c.output.includes("Selected issue #9: milestone v1"));
+});
+
+test("an explicit run with a selection skill prints no selected line", async (t) => {
+  const c = await setupRun(t, [
+    { result: { status: "needs-input", summary: "Q" } },
+  ]);
+  await withSecondIssue(c);
+  await c.run({ issue: 9 });
+  assert.doesNotMatch(c.output.join("\n"), /Selected issue/);
+  await assert.rejects(fs.stat(join(c.dir, "launches")), { code: "ENOENT" });
+});
+
+test("an abort during ranking returns no-work without a claim", async (t) => {
+  const c = await setupRun(t);
+  await withSecondIssue(c);
+  const piCommand = await createHangingPi(c.dir);
+  const controller = new AbortController();
+  const run = c.run({ signal: controller.signal }, { piCommand });
+  // A failed launch must fail the test, not leave the run waiting.
+  await Promise.race([waitForLaunch(c.dir), run]);
+  controller.abort();
+  assert.deepEqual(await run, { status: "no-work" });
+  assert.doesNotMatch(c.output.join("\n"), /No eligible issue|Selected issue/);
+  assert.deepEqual(
+    c.host.state().issues.map((issue) => issue.labels),
+    [["agent-ready"], ["agent-ready"]],
+  );
+  await assert.rejects(fs.stat(c.lockPath), { code: "ENOENT" });
+});
+
+test("with a selection skill, an issue that another run holds is skipped", async (t) => {
+  const c = await setupRun(t);
+  await withSecondIssue(c);
+  await fs.mkdir(dirname(c.lockPath), { recursive: true });
+  const held = await acquireLock(c.lockPath, { now: c.deps.now });
+  t.after(() => held.release());
+  const piCommand = await createTriagePi(c.dir, []);
+  await c.run({ dryRun: true }, { piCommand });
+  const text = c.output.join("\n");
+  assert.match(text, /Issue #9: another Run attempt is active; skipping it\./);
+  assert.match(text, /Issue:\s+#10/);
+  assert.match(text, /Selection:\s+only eligible issue/);
+  await assert.rejects(fs.stat(join(c.dir, "launches")), { code: "ENOENT" });
 });

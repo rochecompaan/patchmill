@@ -27,7 +27,8 @@ Unknown keys fail by name. Copy only the values that your repository needs.
     "triage": ".patchmill/skills/patchmill-issue-triage",
     "planning": ".patchmill/skills/patchmill-planning",
     "implementation": ".patchmill/skills/patchmill-implementation",
-    "retro": ".patchmill/skills/patchmill-retro"
+    "retro": ".patchmill/skills/patchmill-retro",
+    "selection": null
   },
   "pi": {
     "agentDir": ".patchmill/pi-agent",
@@ -57,5 +58,6 @@ seed the detected username for comment trust, not account selection.
 
 `git.baseBranch: null` uses the remote default branch. Both planning gates
 default off. The four skill paths each name a directory with `SKILL.md`.
-`retro.unattended` is off, so only interactive runs offer a Retro. See
+`skills.selection` is `null`, so selection is oldest first. `retro.unattended`
+is off, so only interactive runs offer a Retro. See
 [Configuration](/getting-started/configuration/) for these boundaries.

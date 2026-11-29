@@ -153,9 +153,9 @@ export async function runDoctorChecks(deps: {
   });
   await check("skills", "fail", async () => {
     const missing = await missingFiles(
-      Object.values(config.skills).map((path) =>
-        resolve(repoRoot, path, "SKILL.md"),
-      ),
+      Object.values(config.skills)
+        .filter((path) => path !== null)
+        .map((path) => resolve(repoRoot, path, "SKILL.md")),
     );
     return missing.length
       ? { ok: false, message: `Missing skill files: ${missing.join(", ")}` }

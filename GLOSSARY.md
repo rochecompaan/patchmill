@@ -228,8 +228,10 @@ Session timeout, Command timeout
 
 **Session cap**: The optional wall-clock limit of one phase session or triage
 session, set by `pi.timeoutMinutes`. There is none by default. A triage session
-without one gets a built-in backstop. Subagents of a capped session get the same
-limit as their default deadline. _Avoid_: Session timeout, time limit
+without one gets a built-in backstop. An Issue ranking session has a 15-minute
+limit, or the Session cap when that is smaller. Subagents of a capped session
+get the same limit as their default deadline. _Avoid_: Session timeout, time
+limit
 
 **Cap warning**: The message that Patchmill sends to a capped Pi RPC phase
 session 5 minutes before its Session cap, at most once per Pi process. It tells
@@ -248,6 +250,14 @@ limit. _Avoid_: Pause, Drain
 **Selection gate**: The pre-run check that desired mode, Budget windows, and
 host-retry state allow one Run-once workflow to start. _Avoid_: Budget check,
 throttle
+
+**Selection skill**: The optional, project-written skill that sets the order of
+the eligible issues in automatic selection. It only orders issues that the
+kernel already found eligible. _Avoid_: Selection gate, priority gate
+
+**Issue ranking**: One read-only Selection skill session and its result: the
+eligible issues in order, each with a reason. A failed Issue ranking falls back
+to oldest first. _Avoid_: Work queue
 
 **Operator control**: A maintainer instruction that changes runner intent, such
 as pause, resume, drain, or shutdown. _Avoid_: Workflow action

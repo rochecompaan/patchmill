@@ -38,6 +38,7 @@ async function fixture(t: TestContext) {
   config.paths.runsDir = "custom/runs";
   config.pi.agentDir = "custom/agent";
   for (const path of Object.values(config.skills)) {
+    if (path === null) continue;
     await mkdir(join(repoRoot, path), { recursive: true });
     await writeFile(join(repoRoot, path, "SKILL.md"), "fixture");
   }
@@ -349,4 +350,20 @@ test("doctor CLI prints diagnostics and fails only for failures or invalid input
   );
   assert.equal(await main([], options), 1);
   assert.match(stderr.join("\n"), /retired/);
+});
+
+test("skills check ignores a null selection skill", async (t) => {
+  const f = await fixture(t);
+  assert.equal(f.config.skills.selection, null);
+  const checks = await runDoctorChecks(f.deps);
+  assert.equal(checks.find((c) => c.name === "skills")!.status, "pass");
+});
+
+test("skills check reports a missing selection skill", async (t) => {
+  const f = await fixture(t);
+  f.config.skills.selection = "missing/skill";
+  const checks = await runDoctorChecks(f.deps);
+  const skills = checks.find((c) => c.name === "skills")!;
+  assert.equal(skills.status, "fail");
+  assert.ok(skills.message.includes(join("missing/skill", "SKILL.md")));
 });
