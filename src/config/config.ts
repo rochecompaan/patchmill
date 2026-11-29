@@ -27,6 +27,8 @@ export type PatchmillConfig = {
     planning: string;
     implementation: string;
     retro: string;
+    /** The Selection skill that ranks eligible issues, or null for oldest first. */
+    selection: string | null;
   };
   pi: {
     agentDir: string;
@@ -85,6 +87,7 @@ export const DEFAULT_CONFIG: PatchmillConfig = {
     planning: ".patchmill/skills/patchmill-planning",
     implementation: ".patchmill/skills/patchmill-implementation",
     retro: ".patchmill/skills/patchmill-retro",
+    selection: null,
   },
   pi: {
     agentDir: ".patchmill/pi-agent",
@@ -135,6 +138,7 @@ const schema: { path: string; kind: Kind }[] = [
   { path: "skills.planning", kind: "string" },
   { path: "skills.implementation", kind: "string" },
   { path: "skills.retro", kind: "string" },
+  { path: "skills.selection", kind: "string|null" },
   { path: "pi.agentDir", kind: "string" },
   { path: "pi.timeoutMinutes", kind: "number|null" },
   { path: "pi.commandTimeoutMinutes", kind: "number" },

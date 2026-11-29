@@ -476,3 +476,25 @@ test("pi.timeoutMinutes rejects a string with an error that names it", () => {
       error.message.includes("pi.timeoutMinutes"),
   );
 });
+test("skills.selection defaults to null", () => {
+  assert.equal(parseConfig({}).skills.selection, null);
+  assert.equal(DEFAULT_CONFIG.skills.selection, null);
+});
+test("skills.selection accepts a path and null", () => {
+  assert.equal(
+    parseConfig({ skills: { selection: "x" } }).skills.selection,
+    "x",
+  );
+  assert.equal(
+    parseConfig({ skills: { selection: null } }).skills.selection,
+    null,
+  );
+});
+test("skills.selection rejects a number", () => {
+  assert.throws(
+    () => parseConfig({ skills: { selection: 3 } }),
+    (error: unknown) =>
+      error instanceof ConfigError &&
+      /Invalid type for skills.selection/.test(error.message),
+  );
+});
