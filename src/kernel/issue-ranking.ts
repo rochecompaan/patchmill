@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { PatchmillConfig } from "../config/config.ts";
 import { renderSelectionEnvelope } from "./envelope.ts";
+import { probeIssueLock } from "./lock.ts";
 import { newRunId } from "./names.ts";
 import { supervisePi } from "./pi-supervisor.ts";
 import {
@@ -191,4 +192,38 @@ export async function rankEligibleIssues(
     if (!ranked.some((r) => r.issue.number === issue.number))
       ranked.push({ issue, reason: NOT_RANKED_REASON });
   return inProgressFirst(ranked);
+}
+
+/**
+ * The `rank` and `lockHeld` inputs of `selectRunIssue` for a run. Empty when
+ * no Selection skill is configured, so selection stays oldest first.
+ */
+export function rankingInputs(input: {
+  config: PatchmillConfig;
+  deps: RankingDeps;
+  signal?: AbortSignal;
+  report: (line: string) => void;
+}): {
+  rank?: (eligible: TrackedIssue[]) => Promise<RankedIssue[] | "aborted">;
+  lockHeld?: (issue: number) => Promise<boolean>;
+} {
+  const { config, deps, signal, report } = input;
+  if (config.skills.selection === null) return {};
+  return {
+    rank: (eligible) =>
+      rankEligibleIssues({
+        eligible,
+        config,
+        deps,
+        ...(signal ? { signal } : {}),
+        warn: (message) => report(`Warning: ${message}`),
+      }),
+    lockHeld: (issue) =>
+      probeIssueLock(
+        join(
+          resolve(deps.repoRoot, config.paths.runsDir, `issue-${issue}`),
+          "lock",
+        ),
+      ),
+  };
 }

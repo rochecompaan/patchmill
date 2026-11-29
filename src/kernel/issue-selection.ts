@@ -17,6 +17,7 @@ export type RunIssueSelection =
 export const EXPLICIT_REASON = "requested with --issue";
 export const OLDEST_REASON = "oldest eligible issue";
 export const ONLY_REASON = "only eligible issue";
+export const CONFLICT_REASON = "conflict resolution";
 
 type SelectionInput = {
   host: Host;

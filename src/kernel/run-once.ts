@@ -44,7 +44,8 @@ import { runSnapshot, type RunSnapshot } from "./run-snapshot.ts";
 import { projectRunProgress, writeRunProgress } from "./run-progress.ts";
 import { createRunHistory } from "./run-history.ts";
 import { gateWaitPublished } from "./gate-wait.ts";
-import { selectRunIssue } from "./issue-selection.ts";
+import { CONFLICT_REASON, selectRunIssue } from "./issue-selection.ts";
+import { rankingInputs } from "./issue-ranking.ts";
 import { newRunId } from "./names.ts";
 import { cleanupMergedIssue, type CleanupResult } from "./merged-cleanup.ts";
 import { sweepMergedIssues } from "./merged-cleanup-sweep.ts";
@@ -189,7 +190,11 @@ export async function runOneIssue(
     }
   }
   const selection = conflictSelection
-    ? { kind: "selected" as const, issue: conflictSelection.issue }
+    ? {
+        kind: "selected" as const,
+        issue: conflictSelection.issue,
+        reason: CONFLICT_REASON,
+      }
     : await selectRunIssue({
         host,
         workflow,
@@ -197,6 +202,12 @@ export async function runOneIssue(
         readFacts: (issue) => collectFacts({ ...deps, config }, issue),
         warn: (issue, message) =>
           output.stderr(`Warning: Issue #${issue}: ${message}`),
+        ...rankingInputs({
+          config,
+          deps,
+          ...(options.signal ? { signal: options.signal } : {}),
+          report: output.stderr,
+        }),
       });
   if (selection.kind === "refused")
     return {
@@ -205,12 +216,20 @@ export async function runOneIssue(
       reason: selection.reason,
     };
   if (selection.kind === "none") {
+    // A stop request during the Issue ranking is a stop, not an empty queue.
+    if (options.signal?.aborted) return { status: "no-work" };
     output.stdout(
       formatRunResult({ label: "No eligible issue", severity: "success" }),
     );
     return { status: "no-work" };
   }
   const selected = selection.issue;
+  if (
+    config.skills.selection !== null &&
+    options.issue === undefined &&
+    !options.dryRun
+  )
+    output.stderr(`Selected issue #${selected.number}: ${selection.reason}`);
   const issueNumber = selected.number;
   const collect = (issue: Issue, workspace?: Pick<Facts, "stage" | "branch">) =>
     collectFacts({ ...deps, config }, issue, workspace);
@@ -225,6 +244,7 @@ export async function runOneIssue(
         label: "Dry run",
         severity: "success",
         issue: selected,
+        selectionReason: selection.reason,
         transition: derived,
         ...(result.kind === "facts" ? { facts: result.facts } : {}),
       }),

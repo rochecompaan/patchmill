@@ -21,6 +21,8 @@ export type RunDisplay = {
   label: string;
   severity: TerminalResultSeverity;
   issue?: Issue;
+  /** Why selection picked the issue, shown in a dry run. */
+  selectionReason?: string;
   facts?: Facts;
   transition?: Derived | "ambiguous-branches";
   outcomeLabel?: string;
@@ -80,6 +82,7 @@ export function formatRunResult(
     fields("Issue and workspace", [
       ["Issue", `#${display.issue.number}`],
       ["Title", display.issue.title],
+      ["Selection", display.selectionReason],
       ["Outcome", display.outcomeLabel],
       ["Branch", display.facts?.branch],
       ["Worktree", display.facts?.worktree],
