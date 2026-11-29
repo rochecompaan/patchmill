@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { recordingRunner } from "../../test-support/recording-runner.ts";
+import { DEFAULT_CONFIG } from "../config/config.ts";
+import { planningWorkspace } from "../kernel/planning-workspace.ts";
 import { CommandFailedError } from "../process/command.ts";
 import { createHostForProvider } from "./factory.ts";
 import { ForgejoHost } from "./forgejo-tea.ts";
@@ -562,6 +564,47 @@ test("an open pull request with a deleted head branch keeps its branch name", as
     (await host.listOpenPullRequests()).map((p) => p.headBranch),
     ["topic"],
   );
+});
+
+test("a merged spec pull request with a deleted head branch passes the spec gate", async () => {
+  const merged = {
+    ...pr,
+    merged: true,
+    base: { ref: "main" },
+    head: {
+      ref: "refs/pull/1/head",
+      label: "agent/issue-9-add-login--spec",
+      repo: { full_name: "owner/repo" },
+    },
+  };
+  const { host } = fixture(JSON.stringify([merged]));
+  const result = await planningWorkspace({
+    host,
+    workflow: {
+      ...DEFAULT_CONFIG.workflow,
+      specApproval: { required: true },
+      planApproval: { required: false },
+    },
+    issue: {
+      number: 9,
+      title: "Add login",
+      body: "",
+      labels: [],
+      state: "open",
+      url: "https://host/9",
+      author: "author",
+      createdAt: "today",
+      comments: [],
+    },
+    branches: [],
+    baseBranch: "main",
+    baseSlugs: ["add-login"],
+  });
+  assert.equal(result.kind, "workspace");
+  if (result.kind !== "workspace") return;
+  assert.equal(result.workspace.stage, "implementation");
+  assert.deepEqual(result.workspace.merged, ["spec"]);
+  assert.equal(result.workspace.branch, "agent/issue-9-add-login");
 });
 
 test("pushRepository is origin's owner/repo", async () => {
