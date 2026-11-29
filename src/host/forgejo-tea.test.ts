@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { recordingRunner } from "../../test-support/recording-runner.ts";
+import { DEFAULT_CONFIG } from "../config/config.ts";
+import { planningWorkspace } from "../kernel/planning-workspace.ts";
 import { CommandFailedError } from "../process/command.ts";
 import { createHostForProvider } from "./factory.ts";
 import { ForgejoHost } from "./forgejo-tea.ts";
@@ -496,6 +498,114 @@ for (const [raw, state, draft, headRepository] of [
     assert.deepEqual(await host.listPullRequests("missing"), []);
   });
 }
+
+test("listPullRequests finds a merged pull request after the head branch is deleted", async () => {
+  const deleted = {
+    ...pr,
+    merged: true,
+    head: {
+      ref: "refs/pull/1/head",
+      label: "agent/issue-9--spec",
+      repo: { full_name: "owner/repo" },
+    },
+  };
+  const otherDeleted = {
+    ...deleted,
+    number: 2,
+    head: { ...deleted.head, ref: "refs/pull/2/head", label: "other" },
+  };
+  const noLabel = {
+    ...deleted,
+    number: 3,
+    head: { ref: "refs/pull/3/head", repo: { full_name: "owner/repo" } },
+  };
+  const { host } = fixture(JSON.stringify([otherDeleted, noLabel, deleted]));
+  const found = await host.listPullRequests("agent/issue-9--spec");
+  assert.deepEqual(
+    found.map((p) => [p.number, p.state, p.headBranch, p.headRepository]),
+    [[1, "merged", "agent/issue-9--spec", "owner/repo"]],
+  );
+  assert.deepEqual(await host.listPullRequests("refs/pull/1/head"), []);
+});
+
+test("the head label is used only for a refs/pull head and loses an owner prefix", async () => {
+  const existing = {
+    ...pr,
+    head: { ref: "topic", label: "owner:other", repo: null },
+  };
+  const prefixed = {
+    ...pr,
+    number: 2,
+    head: { ref: "refs/pull/2/head", label: "owner:topic", repo: null },
+  };
+  const { host } = fixture(JSON.stringify([existing, prefixed]));
+  assert.deepEqual(
+    (await host.listPullRequests("topic")).map((p) => p.number),
+    [1, 2],
+  );
+  assert.deepEqual(await host.listPullRequests("other"), []);
+});
+
+test("an open pull request with a deleted head branch keeps its branch name", async () => {
+  const { host } = fixture(
+    JSON.stringify([
+      {
+        ...pr,
+        state: "open",
+        head: {
+          ref: "refs/pull/1/head",
+          label: "topic",
+          repo: { full_name: "owner/repo" },
+        },
+      },
+    ]),
+  );
+  assert.deepEqual(
+    (await host.listOpenPullRequests()).map((p) => p.headBranch),
+    ["topic"],
+  );
+});
+
+test("a merged spec pull request with a deleted head branch passes the spec gate", async () => {
+  const merged = {
+    ...pr,
+    merged: true,
+    base: { ref: "main" },
+    head: {
+      ref: "refs/pull/1/head",
+      label: "agent/issue-9-add-login--spec",
+      repo: { full_name: "owner/repo" },
+    },
+  };
+  const { host } = fixture(JSON.stringify([merged]));
+  const result = await planningWorkspace({
+    host,
+    workflow: {
+      ...DEFAULT_CONFIG.workflow,
+      specApproval: { required: true },
+      planApproval: { required: false },
+    },
+    issue: {
+      number: 9,
+      title: "Add login",
+      body: "",
+      labels: [],
+      state: "open",
+      url: "https://host/9",
+      author: "author",
+      createdAt: "today",
+      comments: [],
+    },
+    branches: [],
+    baseBranch: "main",
+    baseSlugs: ["add-login"],
+  });
+  assert.equal(result.kind, "workspace");
+  if (result.kind !== "workspace") return;
+  assert.equal(result.workspace.stage, "implementation");
+  assert.deepEqual(result.workspace.merged, ["spec"]);
+  assert.equal(result.workspace.branch, "agent/issue-9-add-login");
+});
 
 test("pushRepository is origin's owner/repo", async () => {
   const { host } = fixture("[]", "", "forgejo-alias:owner/repo.git");
