@@ -125,6 +125,7 @@ test("installs complete real packs with hashes, repairs files and preserves unch
     "patchmill-frontend-review/references/web-interface-guidelines.md",
     "patchmill-retro/SKILL.md",
     "patchmill-retro/LICENSE",
+    "patchmill-issue-selection/SKILL.md",
   ])
     await stat(join(destination, path));
   assert.deepEqual(

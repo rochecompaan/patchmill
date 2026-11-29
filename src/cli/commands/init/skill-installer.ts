@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 
 export const PATCHMILL_SKILLS = [
   "patchmill-issue-triage",
+  "patchmill-issue-selection",
   "patchmill-planning",
   "patchmill-implementation",
   "patchmill-retro",

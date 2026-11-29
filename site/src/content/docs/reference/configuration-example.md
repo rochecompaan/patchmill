@@ -27,7 +27,8 @@ Unknown keys fail by name. Copy only the values that your repository needs.
     "triage": ".patchmill/skills/patchmill-issue-triage",
     "planning": ".patchmill/skills/patchmill-planning",
     "implementation": ".patchmill/skills/patchmill-implementation",
-    "retro": ".patchmill/skills/patchmill-retro"
+    "retro": ".patchmill/skills/patchmill-retro",
+    "selection": null
   },
   "pi": {
     "agentDir": ".patchmill/pi-agent",

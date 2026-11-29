@@ -128,9 +128,23 @@ triggers and retry behavior.
 
 ## Skills and Pi
 
-`skills` contains only `triage`, `planning`, `implementation`, and `retro`. Each
-value names a directory with a `SKILL.md` file. Put repository procedures in
-skills and `AGENTS.md`, not extra configuration keys.
+`skills` contains `triage`, `planning`, `implementation`, and `retro`, and the
+optional `selection`. Each value names a directory with a `SKILL.md` file. Put
+repository procedures in skills and `AGENTS.md`, not extra configuration keys.
+
+`skills.selection` (default `null`) names a Selection skill. When at least two
+issues can start, automatic selection asks the skill to rank them, then starts
+the first one. Patchmill still checks dependencies, planning gates, and active
+runs, and it keeps In Progress issues before Ready work. The skill runs
+read-only, for at most 15 minutes, or `pi.timeoutMinutes` if that is shorter. If
+the skill fails or returns no usable order, selection uses oldest first and
+prints a warning. With `null`, selection is oldest first.
+
+The example skill `.patchmill/skills/patchmill-issue-selection` ranks by
+milestone due date, then by `priority:critical`, `priority:high`,
+`priority:medium`, and `priority:low`, then by age. To use another order, copy
+it and edit the copy. `run-once --dry-run` shows the reason for the selected
+issue in its `Selection` row.
 
 `pi.agentDir` defaults to `.patchmill/pi-agent`.
 
@@ -204,7 +218,8 @@ shell without opening Pi chat. See
     "triage": ".patchmill/skills/patchmill-issue-triage",
     "planning": ".patchmill/skills/patchmill-planning",
     "implementation": ".patchmill/skills/patchmill-implementation",
-    "retro": ".patchmill/skills/patchmill-retro"
+    "retro": ".patchmill/skills/patchmill-retro",
+    "selection": null
   },
   "pi": {
     "agentDir": ".patchmill/pi-agent",
