@@ -31,8 +31,8 @@ test("a TTY rewrites one line in place and finish settles it", async () => {
   display.finish();
   // The last text stays as the phase marker; the next line starts clean.
   assert.deepEqual(raw, [
-    "\r01 planning · 0 s · active\x1b[K",
-    "\r01 planning · 1 min · active\x1b[K",
+    "\r01 planning · 0 s · active now\x1b[K",
+    "\r01 planning · 1 min · active now\x1b[K",
     "\n",
   ]);
 });
@@ -59,8 +59,8 @@ test("without a TTY a liveness line prints at a bounded cadence", async () => {
   now = 61_000;
   await display.show(beat({ elapsedMs: 59_000 }));
   assert.deepEqual(lines, [
-    "01 planning · 0 s · active",
-    "01 planning · 59 s · active",
+    "01 planning · 0 s · active now",
+    "01 planning · 59 s · active now",
   ]);
 });
 
@@ -123,5 +123,5 @@ test("settleLivenessLine settles a drawn line for any line writer", async () => 
   settleLivenessLine();
   settleLivenessLine();
   display.finish();
-  assert.deepEqual(raw, ["\r01 planning · 0 s · active\x1b[K", "\n"]);
+  assert.deepEqual(raw, ["\r01 planning · 0 s · active now\x1b[K", "\n"]);
 });

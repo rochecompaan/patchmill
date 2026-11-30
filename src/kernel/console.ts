@@ -192,7 +192,8 @@ export type LivenessLine = Omit<PhaseLiveness, "calls"> & {
   >;
 };
 
-const ACTIVE_WITHIN_MS = 5_000;
+/** Within the last minute, Activity reads as active with its age. */
+const ACTIVE_WITHIN_MS = 60_000;
 const MAX_LIVENESS_CALLS = 2;
 
 function livenessCall(
@@ -202,22 +203,25 @@ function livenessCall(
   return `${callTool(call)} (${durationText(call.runningMs)})${where}`;
 }
 
-/** One liveness line: "01 planning · 8 min · quiet 45 s of 10 min · bash `npm test` (40 s)". */
+function activityText(beat: LivenessLine): string {
+  if (beat.waitingOnCommand) return "waiting on command timeout";
+  if (beat.quietMs > ACTIVE_WITHIN_MS)
+    return `quiet ${durationText(beat.quietMs)}${
+      beat.quietLimitMs > 0 ? ` of ${durationText(beat.quietLimitMs)}` : ""
+    }`;
+  if (beat.quietMs <= 1_000) return "active now";
+  return `active ${durationText(beat.quietMs)} ago`;
+}
+
+/** One liveness line: "01 planning · 8 min · active 3 s ago · bash `npm test` (40 s)". */
 export function formatLiveness(beat: LivenessLine): string {
-  const quiet = beat.waitingOnCommand
-    ? "waiting on command timeout"
-    : beat.quietMs <= ACTIVE_WITHIN_MS
-      ? "active"
-      : `quiet ${durationText(beat.quietMs)}${
-          beat.quietLimitMs > 0 ? ` of ${durationText(beat.quietLimitMs)}` : ""
-        }`;
   const calls = beat.calls.slice(0, MAX_LIVENESS_CALLS).map(livenessCall);
   if (beat.calls.length > MAX_LIVENESS_CALLS)
     calls.push(`+${beat.calls.length - MAX_LIVENESS_CALLS} more`);
   return [
     formatPhaseStart(beat.phase, beat.session),
     durationText(beat.elapsedMs),
-    quiet,
+    activityText(beat),
     ...(calls.length ? [calls.join("; ")] : []),
   ].join(" · ");
 }

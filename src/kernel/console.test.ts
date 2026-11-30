@@ -97,7 +97,7 @@ test("a liveness line shows the phase age, Activity and the open call", () => {
         },
       ],
     }),
-    "01 planning · 8 min · active · bash `nix build` (40 s)",
+    "01 planning · 8 min · active 3 s ago · bash `nix build` (40 s)",
   );
 });
 
@@ -107,11 +107,11 @@ test("Quiet time counts against the stall limit", () => {
       phase: "planning",
       session: 2,
       elapsedMs: 60_000,
-      quietMs: 45_000,
+      quietMs: 65_000,
       quietLimitMs: 600_000,
       calls: [],
     }),
-    "02 planning · 1 min · quiet 45 s of 10 min",
+    "02 planning · 1 min · quiet 1 min of 10 min",
   );
 });
 
@@ -121,11 +121,11 @@ test("without a stall limit the of-clause is omitted", () => {
       phase: "planning",
       session: 2,
       elapsedMs: 60_000,
-      quietMs: 45_000,
+      quietMs: 65_000,
       quietLimitMs: 0,
       calls: [],
     }),
-    "02 planning · 1 min · quiet 45 s",
+    "02 planning · 1 min · quiet 1 min",
   );
 });
 
@@ -135,7 +135,7 @@ test("a subagent call says where it runs", () => {
       phase: "implementation",
       session: 3,
       elapsedMs: 120_000,
-      quietMs: 45_000,
+      quietMs: 65_000,
       quietLimitMs: 0,
       calls: [
         {
@@ -146,7 +146,7 @@ test("a subagent call says where it runs", () => {
         },
       ],
     }),
-    "03 implementation · 2 min · quiet 45 s · read (10 s) in subagent run 3f2a",
+    "03 implementation · 2 min · quiet 1 min · read (10 s) in subagent run 3f2a",
   );
 });
 
@@ -165,7 +165,7 @@ test("at most two calls are shown", () => {
       quietLimitMs: 600_000,
       calls,
     }),
-    "01 planning · 0 s · active · t1 (1 s); t2 (1 s); +2 more",
+    "01 planning · 0 s · active now · t1 (1 s); t2 (1 s); +2 more",
   );
 });
 
@@ -188,5 +188,19 @@ test("a command inside its timeout holds the watchdog", () => {
       ],
     }),
     "01 planning · 21 min · waiting on command timeout · bash `nix build` (15 min)",
+  );
+});
+
+test("recent Activity shows its age", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 1,
+      elapsedMs: 8 * 60_000,
+      quietMs: 3_000,
+      quietLimitMs: 600_000,
+      calls: [],
+    }),
+    "01 planning · 8 min · active 3 s ago",
   );
 });

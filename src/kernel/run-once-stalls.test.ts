@@ -201,7 +201,7 @@ test("a hanging session shows a liveness line before the stall notice", async (t
   assert.equal(outcome.status, "completed");
   const text = c.output.join("\n");
   const line = text.match(
-    /^\d\d (planning|implementation) · \d+ s · (active|quiet[^\n]*)$/m,
+    /^\d\d (planning|implementation) · \d+ s · (active|quiet)[^\n]*$/m,
   );
   assert.ok(line, text);
   assert.ok(
@@ -229,7 +229,10 @@ test("on a TTY the liveness line replaces the phase-start echo", async (t) => {
   // The bare phase-start echo is gone; the liveness line carries the prefix.
   assert.doesNotMatch(lines.join("\n"), /^\d\d (planning|implementation)$/m);
   const beats = raw.join("");
-  assert.match(beats, /\r\d\d (planning|implementation) · 0 s · active\x1b\[K/);
+  assert.match(
+    beats,
+    /\r\d\d (planning|implementation) · 0 s · active now\x1b\[K/,
+  );
   // The line settles at the phase end, so the next output starts clean.
   assert.ok(beats.includes("\n"), beats);
 });
