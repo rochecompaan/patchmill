@@ -49,7 +49,11 @@ export type ResolvedCommand = {
 };
 
 export const DEFAULT_OUTPUT: CliOutput = {
-  stdout: (line) => console.log(line),
+  stdout: (line) => {
+    // A printed line never glues onto the in-place liveness line.
+    eraseLivenessLine();
+    console.log(line);
+  },
   stderr: (line) => {
     // A stderr line never glues onto the in-place liveness line.
     eraseLivenessLine();

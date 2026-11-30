@@ -48,7 +48,9 @@ export type StallDecision =
   | { kind: "block"; stalls: Stall[]; reason: string };
 /** Liveness of a phase session, for display only. */
 export type Liveness = {
-  /** Quiet time: milliseconds since the last Activity or an expired exemption. */
+  /** Quiet time as the stall rule counts it: since the last Activity, or
+   * since an expired command exemption. While a command exemption holds,
+   * this is raw time since the last Activity and the watchdog waits. */
   quietMs: number;
   /** The tool calls currently open. */
   calls: StallCall[];

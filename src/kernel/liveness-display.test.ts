@@ -79,6 +79,7 @@ test("a long line is cut to the terminal width", async () => {
   assert.ok(line.endsWith("\x1b[K"), line);
   assert.ok(line.includes("…"), line);
   assert.ok(visibleWidth(stripTerminalSequences(line)) <= 19, line);
+  display.finish();
 });
 
 test("a failing write never propagates", async () => {

@@ -181,17 +181,16 @@ export function formatPhaseStart(phase: Phase, step: number): string {
 }
 
 /** The liveness of one phase session, as one terminal line. */
-export type LivenessLine = {
+export type LivenessLine = Omit<PhaseLiveness, "calls"> & {
   phase: Phase;
   session: number;
-} & PhaseLiveness & {
-    /** The stall-stop Quiet limit; 0 when no limit applies. */
-    quietLimitMs: number;
-    /** The tool calls currently open. */
-    calls: ReadonlyArray<
-      Pick<StallCall, "session" | "run" | "tool" | "command" | "runningMs">
-    >;
-  };
+  /** The stall-stop Quiet limit; 0 when no limit applies. */
+  quietLimitMs: number;
+  /** The tool calls currently open. */
+  calls: ReadonlyArray<
+    Pick<StallCall, "session" | "run" | "tool" | "command" | "runningMs">
+  >;
+};
 
 const ACTIVE_WITHIN_MS = 5_000;
 const MAX_LIVENESS_CALLS = 2;
