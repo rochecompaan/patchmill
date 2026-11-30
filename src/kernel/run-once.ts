@@ -520,7 +520,18 @@ export async function runOneIssue(
           phase,
           stage: facts.stage,
         });
-        await progressOutput("stderr", formatPhaseStart(phase, sessionNumber));
+        // On a TTY the liveness line carries the phase prefix and rewrites
+        // itself; a phase-start echo would print the same prefix twice.
+        if (liveness?.ownsPhasePrefix())
+          await history.progress(
+            "stderr",
+            formatPhaseStart(phase, sessionNumber),
+          );
+        else
+          await progressOutput(
+            "stderr",
+            formatPhaseStart(phase, sessionNumber),
+          );
         const launched = await launchPhase(
           launch,
           launcher,

@@ -11,7 +11,7 @@ import { main as setupTestRepoMain } from "./commands/setup-test-repo/main.ts";
 import { main as skillsMain } from "./commands/skills/main.ts";
 import { main as versionMain } from "./commands/version/main.ts";
 import { main as serveMain } from "./commands/serve/main.ts";
-import { eraseLivenessLine } from "../kernel/liveness-display.ts";
+import { settleLivenessLine } from "../kernel/liveness-display.ts";
 
 export const HELP_TEXT = `Usage:
   patchmill <command> [options]
@@ -51,12 +51,12 @@ export type ResolvedCommand = {
 export const DEFAULT_OUTPUT: CliOutput = {
   stdout: (line) => {
     // A printed line never glues onto the in-place liveness line.
-    eraseLivenessLine();
+    settleLivenessLine();
     console.log(line);
   },
   stderr: (line) => {
     // A stderr line never glues onto the in-place liveness line.
-    eraseLivenessLine();
+    settleLivenessLine();
     console.error(line);
   },
   ...(process.stderr.isTTY

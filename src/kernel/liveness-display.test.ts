@@ -4,7 +4,7 @@ import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import type { LivenessLine } from "./console.ts";
 import {
   createLivenessDisplay,
-  eraseLivenessLine,
+  settleLivenessLine,
 } from "./liveness-display.ts";
 
 const beat = (over: Partial<LivenessLine> = {}): LivenessLine => ({
@@ -17,22 +17,32 @@ const beat = (over: Partial<LivenessLine> = {}): LivenessLine => ({
   ...over,
 });
 
-test("a TTY rewrites one line in place and finish erases it", async () => {
+test("a TTY rewrites one line in place and finish settles it", async () => {
   const raw: string[] = [];
   const display = createLivenessDisplay({
     write: (line) => raw.push(line),
     rewrite: (text) => raw.push(text),
     columns: () => 80,
   });
+  assert.equal(display.ownsPhasePrefix(), true);
   await display.show(beat());
   await display.show(beat({ elapsedMs: 60_000 }));
   display.finish();
   display.finish();
+  // The last text stays as the phase marker; the next line starts clean.
   assert.deepEqual(raw, [
     "\r01 planning · 0 s · active\x1b[K",
     "\r01 planning · 1 min · active\x1b[K",
-    "\r\x1b[K",
+    "\n",
   ]);
+});
+
+test("without a rewrite the display does not own the phase prefix", () => {
+  const display = createLivenessDisplay({
+    write: () => undefined,
+    now: () => 0,
+  });
+  assert.equal(display.ownsPhasePrefix(), false);
 });
 
 test("without a TTY a liveness line prints at a bounded cadence", async () => {
@@ -80,6 +90,7 @@ test("a long line is cut to the terminal width", async () => {
   assert.ok(line.includes("…"), line);
   assert.ok(visibleWidth(stripTerminalSequences(line)) <= 19, line);
   display.finish();
+  assert.equal(raw[1], "\n");
 });
 
 test("a failing write never propagates", async () => {
@@ -101,7 +112,7 @@ test("a failing write never propagates", async () => {
   assert.doesNotThrow(() => tty.finish());
 });
 
-test("eraseLivenessLine erases a drawn line for any stderr writer", async () => {
+test("settleLivenessLine settles a drawn line for any line writer", async () => {
   const raw: string[] = [];
   const display = createLivenessDisplay({
     write: (line) => raw.push(line),
@@ -109,8 +120,8 @@ test("eraseLivenessLine erases a drawn line for any stderr writer", async () => 
     columns: () => 80,
   });
   await display.show(beat());
-  eraseLivenessLine();
-  eraseLivenessLine();
+  settleLivenessLine();
+  settleLivenessLine();
   display.finish();
-  assert.deepEqual(raw, ["\r01 planning · 0 s · active\x1b[K", "\r\x1b[K"]);
+  assert.deepEqual(raw, ["\r01 planning · 0 s · active\x1b[K", "\n"]);
 });

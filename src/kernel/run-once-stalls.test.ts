@@ -209,3 +209,27 @@ test("a hanging session shows a liveness line before the stall notice", async (t
     "the liveness line comes before the stall notice",
   );
 });
+
+test("on a TTY the liveness line replaces the phase-start echo", async (t) => {
+  const { c } = await setup(t, [{ hang: true, recovery: implement }]);
+  const raw: string[] = [];
+  const lines: string[] = [];
+  const outcome = await c.run(
+    {},
+    {
+      output: {
+        stdout: (line) => lines.push(line),
+        stderr: (line) => lines.push(line),
+        stderrRaw: (text) => raw.push(text),
+        stderrColumns: () => 120,
+      },
+    },
+  );
+  assert.equal(outcome.status, "completed");
+  // The bare phase-start echo is gone; the liveness line carries the prefix.
+  assert.doesNotMatch(lines.join("\n"), /^\d\d (planning|implementation)$/m);
+  const beats = raw.join("");
+  assert.match(beats, /\r\d\d (planning|implementation) · 0 s · active\x1b\[K/);
+  // The line settles at the phase end, so the next output starts clean.
+  assert.ok(beats.includes("\n"), beats);
+});
