@@ -2,7 +2,8 @@ import type { Issue } from "../host/types.ts";
 import type { Facts } from "./facts.ts";
 import type { Derived, Phase } from "./phase.ts";
 import type { PiUsage } from "./pi-cost.ts";
-import type { StallNotice } from "./stall-supervisor.ts";
+import type { PhaseLiveness, StallNotice } from "./stall-supervisor.ts";
+import type { StallCall } from "./stall-watch.ts";
 import {
   callTool,
   callWhere,
@@ -177,6 +178,48 @@ export function formatRunResult(
 
 export function formatPhaseStart(phase: Phase, step: number): string {
   return `${String(step).padStart(2, "0")} ${phase}`;
+}
+
+/** The liveness of one phase session, as one terminal line. */
+export type LivenessLine = {
+  phase: Phase;
+  session: number;
+} & PhaseLiveness & {
+    /** The stall-stop Quiet limit; 0 when no limit applies. */
+    quietLimitMs: number;
+    /** The tool calls currently open. */
+    calls: ReadonlyArray<
+      Pick<StallCall, "session" | "run" | "tool" | "command" | "runningMs">
+    >;
+  };
+
+const ACTIVE_WITHIN_MS = 5_000;
+const MAX_LIVENESS_CALLS = 2;
+
+function livenessCall(
+  call: Pick<StallCall, "session" | "run" | "tool" | "command" | "runningMs">,
+): string {
+  const where = isTopSession(call.session) ? "" : ` in ${callWhere(call)}`;
+  return `${callTool(call)} (${durationText(call.runningMs)})${where}`;
+}
+
+/** One liveness line: "01 planning · 8 min · quiet 45 s of 10 min · bash `npm test` (40 s)". */
+export function formatLiveness(beat: LivenessLine): string {
+  const quiet =
+    beat.quietMs <= ACTIVE_WITHIN_MS
+      ? "active"
+      : `quiet ${durationText(beat.quietMs)}${
+          beat.quietLimitMs > 0 ? ` of ${durationText(beat.quietLimitMs)}` : ""
+        }`;
+  const calls = beat.calls.slice(0, MAX_LIVENESS_CALLS).map(livenessCall);
+  if (beat.calls.length > MAX_LIVENESS_CALLS)
+    calls.push(`+${beat.calls.length - MAX_LIVENESS_CALLS} more`);
+  return [
+    formatPhaseStart(beat.phase, beat.session),
+    durationText(beat.elapsedMs),
+    quiet,
+    ...(calls.length ? [calls.join("; ")] : []),
+  ].join(" · ");
 }
 
 export function formatPhaseComplete(

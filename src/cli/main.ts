@@ -36,6 +36,10 @@ export type CommandHandler = (args: string[]) => number | Promise<number>;
 export type CliOutput = {
   stdout: (line: string) => void;
   stderr: (line: string) => void;
+  /** Raw stderr write for the in-place liveness line; a TTY only. */
+  stderrRaw?: (text: string) => void;
+  /** The terminal width of the stderr stream. */
+  stderrColumns?: () => number;
 };
 
 export type ResolvedCommand = {
@@ -43,9 +47,17 @@ export type ResolvedCommand = {
   args: string[];
 };
 
-const DEFAULT_OUTPUT: CliOutput = {
+export const DEFAULT_OUTPUT: CliOutput = {
   stdout: (line) => console.log(line),
   stderr: (line) => console.error(line),
+  ...(process.stderr.isTTY
+    ? {
+        stderrRaw: (text: string) => {
+          process.stderr.write(text);
+        },
+        stderrColumns: () => process.stderr.columns ?? 80,
+      }
+    : {}),
 };
 
 export function resolveCommand(

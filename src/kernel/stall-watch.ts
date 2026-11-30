@@ -46,6 +46,13 @@ export type StallDecision =
   | { kind: "recorded"; stall: Stall }
   | { kind: "recover"; stall: Stall; prompt: string; restartPrompt: string }
   | { kind: "block"; stalls: Stall[]; reason: string };
+/** Liveness of a phase session, for display only. */
+export type Liveness = {
+  /** Quiet time: monotonic milliseconds since the last Activity. */
+  quietMs: number;
+  /** The tool calls currently open. */
+  calls: StallCall[];
+};
 export type StallWatch = ReturnType<typeof createStallWatch>;
 
 const EXEMPT_MARGIN_MS = 60_000;
@@ -378,6 +385,14 @@ export function createStallWatch(options: {
     },
     stalls(): readonly Stall[] {
       return stalls;
+    },
+    /** The liveness of the session right now, for display only. */
+    liveness(): Liveness {
+      const at = now();
+      return {
+        quietMs: Math.max(0, at - lastActivity),
+        calls: [...open.values()].map((call) => stallCall(call, at)),
+      };
     },
     /** The top-level session file of the phase session, when it exists. */
     sessionFile(): string | undefined {

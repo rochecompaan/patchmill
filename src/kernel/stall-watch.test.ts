@@ -434,3 +434,40 @@ test("a planning watch names the planning session", async (t) => {
     /^The planning session stopped: the same command stalled twice\./,
   );
 });
+
+test("liveness reports the Quiet time and the open calls", async (t) => {
+  const s = await setup(t);
+  await s.call(TOP, "b1", "bash", { command: "npm test" });
+  await s.calls(CHILD, [["r1", "read", {}]]);
+  s.at(40_000);
+  await s.poll();
+  s.at(70_000);
+  assert.deepEqual(s.watch.liveness(), {
+    quietMs: 30_000,
+    calls: [
+      {
+        session: "implementation session",
+        tool: "bash",
+        command: "npm test",
+        startedAt: new Date(1_800_000_000_000).toISOString(),
+        runningMs: 30_000,
+      },
+      {
+        session: CHILD,
+        run: "3f2a",
+        tool: "read",
+        startedAt: new Date(1_800_000_000_000).toISOString(),
+        runningMs: 30_000,
+      },
+    ],
+  });
+});
+
+test("liveness Quiet time follows Activity", async (t) => {
+  const s = await setup(t);
+  await s.poll();
+  s.at(60_000);
+  assert.equal(s.watch.liveness().quietMs, 60_000);
+  s.watch.record({ type: "message_update" });
+  assert.equal(s.watch.liveness().quietMs, 0);
+});

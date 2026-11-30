@@ -4,7 +4,11 @@ import type { PiCommandSpec } from "../cli/pi-cli.ts";
 import type { Phase } from "./phase.ts";
 import { COMMAND_TIMEOUT_EXTENSION_PATH } from "../pi/command-timeout-extension.ts";
 import { runPiRpc, type PiRpcOptions } from "./pi-rpc.ts";
-import { superviseStalls, type StallNotice } from "./stall-supervisor.ts";
+import {
+  superviseStalls,
+  type PhaseLiveness,
+  type StallNotice,
+} from "./stall-supervisor.ts";
 import type { Stall, StallLimits } from "./stall-watch.ts";
 import type { PiSession } from "./pi-supervisor.ts";
 import {
@@ -38,6 +42,8 @@ export type PhaseLaunch = {
   signal?: AbortSignal;
   /** Receives each Stall of a launch with a Stall policy. */
   onStall?: (notice: StallNotice) => Promise<void>;
+  /** Receives the liveness of an unattended session on each poll tick. */
+  onLiveness?: (beat: PhaseLiveness) => void | Promise<void>;
 };
 export type PhaseRun = {
   planningApproval?: "pr" | "no-pr";
@@ -114,6 +120,7 @@ export function rpcModeLauncher(options: {
       limits: options.stall.limits,
       phase: options.stall.phase,
       onStall: launch.onStall ?? (async () => {}),
+      ...(launch.onLiveness ? { onLiveness: launch.onLiveness } : {}),
     });
     const { session } = supervised;
     return {

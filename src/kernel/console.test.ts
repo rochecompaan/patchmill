@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import type { Issue } from "../host/types.ts";
-import { formatRunResult, formatRunStart } from "./console.ts";
+import { formatLiveness, formatRunResult, formatRunStart } from "./console.ts";
 
 const issue: Issue = {
   number: 9,
@@ -78,4 +78,93 @@ test("selection progress keeps issue-supplied text on one plain line", () => {
   const text = formatRunStart(issue);
   assert.equal(text, "issue #9 · Login red second line 界");
   assert.doesNotMatch(text, /\n|\u001b/);
+});
+
+test("a liveness line shows the phase age, Activity and the open call", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 1,
+      elapsedMs: 8 * 60_000,
+      quietMs: 3_000,
+      quietLimitMs: 600_000,
+      calls: [
+        {
+          session: "planning session",
+          tool: "bash",
+          command: "nix build",
+          runningMs: 40_000,
+        },
+      ],
+    }),
+    "01 planning · 8 min · active · bash `nix build` (40 s)",
+  );
+});
+
+test("Quiet time counts against the stall limit", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 2,
+      elapsedMs: 60_000,
+      quietMs: 45_000,
+      quietLimitMs: 600_000,
+      calls: [],
+    }),
+    "02 planning · 1 min · quiet 45 s of 10 min",
+  );
+});
+
+test("without a stall limit the of-clause is omitted", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 2,
+      elapsedMs: 60_000,
+      quietMs: 45_000,
+      quietLimitMs: 0,
+      calls: [],
+    }),
+    "02 planning · 1 min · quiet 45 s",
+  );
+});
+
+test("a subagent call says where it runs", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "implementation",
+      session: 3,
+      elapsedMs: 120_000,
+      quietMs: 45_000,
+      quietLimitMs: 0,
+      calls: [
+        {
+          session: "p/3f2a/run-0/session.jsonl",
+          run: "3f2a",
+          tool: "read",
+          runningMs: 10_000,
+        },
+      ],
+    }),
+    "03 implementation · 2 min · quiet 45 s · read (10 s) in subagent run 3f2a",
+  );
+});
+
+test("at most two calls are shown", () => {
+  const calls = [1, 2, 3, 4].map((n) => ({
+    session: "planning session",
+    tool: `t${n}`,
+    runningMs: 1_000,
+  }));
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 1,
+      elapsedMs: 0,
+      quietMs: 0,
+      quietLimitMs: 600_000,
+      calls,
+    }),
+    "01 planning · 0 s · active · t1 (1 s); t2 (1 s); +2 more",
+  );
 });

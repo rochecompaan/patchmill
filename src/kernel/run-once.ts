@@ -36,6 +36,7 @@ import {
   formatPhaseComplete,
   formatStall,
 } from "./console.ts";
+import { createLivenessDisplay } from "./liveness-display.ts";
 import { consumeStallBlock, writeStallBlock } from "./stall-block.ts";
 import type { OutcomeLabel } from "./verify.ts";
 import { reviewedDocuments, verifyPlanningApproval } from "./chat-approval.ts";
@@ -89,7 +90,14 @@ export type RunOnceDeps = {
   extensionPaths: string[];
   repoRoot: string;
   now: () => Date;
-  output: { stdout: (line: string) => void; stderr: (line: string) => void };
+  output: {
+    stdout: (line: string) => void;
+    stderr: (line: string) => void;
+    /** Raw stderr write for the in-place liveness line; a TTY only. */
+    stderrRaw?: (text: string) => void;
+    /** The terminal width of the stderr stream. */
+    stderrColumns?: () => number;
+  };
 };
 export type RunOnceOutcome =
   | { status: "no-work" }
@@ -283,10 +291,29 @@ export async function runOneIssue(
     now,
     warn: output.stderr,
   });
+  const quietLimitMs = config.pi.stallStopMinutes * 60_000;
   const progressOutput = async (stream: "stdout" | "stderr", text: string) => {
+    // Erase the in-place liveness line so each progress line starts clean.
+    if (stream === "stderr") liveness?.finish();
     await history.progress(stream, text);
     output[stream](text);
   };
+  // The liveness line of an unattended run: one line, redrawn on each
+  // session poll tick. A failing or stale line must not affect the run.
+  // Without a TTY the line is a progress line, recorded like the others.
+  const liveness = deps.human
+    ? undefined
+    : createLivenessDisplay({
+        write: (line) => progressOutput("stderr", line),
+        ...(output.stderrRaw
+          ? {
+              rewrite: output.stderrRaw,
+              ...(output.stderrColumns
+                ? { columns: output.stderrColumns }
+                : {}),
+            }
+          : {}),
+      });
   const snapshot = runSnapshot(
     { issue: issueNumber, runId, runDir, startedAt },
     deps.observe,
@@ -479,6 +506,13 @@ export async function runOneIssue(
         launch.onStall = (notice) =>
           progressOutput("stderr", formatStall(notice, config.pi.maxStalls));
         sessionNumber++;
+        launch.onLiveness = (beat) =>
+          liveness?.show({
+            phase,
+            session: sessionNumber,
+            quietLimitMs,
+            ...beat,
+          }) ?? Promise.resolve();
         sinceHuman++;
         await snapshot.phase(phase, sessionNumber);
         await history.session({
@@ -494,6 +528,7 @@ export async function runOneIssue(
           feedback,
           resume?.text,
         );
+        liveness?.finish();
         const run =
           launched.session.timedOut ||
           launched.session.aborted ||

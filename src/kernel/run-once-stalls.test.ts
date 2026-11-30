@@ -194,3 +194,18 @@ test("the next planning attempt names the stalled command", async (t) => {
     code: "ENOENT",
   });
 });
+
+test("a hanging session shows a liveness line before the stall notice", async (t) => {
+  const { c } = await setup(t, [{ hang: true, recovery: implement }]);
+  const outcome = await c.run();
+  assert.equal(outcome.status, "completed");
+  const text = c.output.join("\n");
+  const line = text.match(
+    /^\d\d (planning|implementation) · \d+ s · (active|quiet[^\n]*)$/m,
+  );
+  assert.ok(line, text);
+  assert.ok(
+    text.indexOf(line[0]!) < text.indexOf("Stall 1 of 3"),
+    "the liveness line comes before the stall notice",
+  );
+});
