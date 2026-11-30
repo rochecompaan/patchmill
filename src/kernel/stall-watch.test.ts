@@ -435,7 +435,7 @@ test("a planning watch names the planning session", async (t) => {
   );
 });
 
-test("liveness reports the Quiet time and the open calls", async (t) => {
+test("liveness holds the watchdog while a command runs inside its timeout", async (t) => {
   const s = await setup(t);
   await s.call(TOP, "b1", "bash", { command: "npm test" });
   await s.calls(CHILD, [["r1", "read", {}]]);
@@ -444,6 +444,7 @@ test("liveness reports the Quiet time and the open calls", async (t) => {
   s.at(70_000);
   assert.deepEqual(s.watch.liveness(), {
     quietMs: 30_000,
+    waitingOnCommand: true,
     calls: [
       {
         session: "implementation session",
@@ -470,4 +471,16 @@ test("liveness Quiet time follows Activity", async (t) => {
   assert.equal(s.watch.liveness().quietMs, 60_000);
   s.watch.record({ type: "message_update" });
   assert.equal(s.watch.liveness().quietMs, 0);
+});
+
+test("liveness Quiet time resumes after an exemption expires", async (t) => {
+  const s = await setup(t);
+  await s.call(TOP, "b1", "bash", { command: "npm test", timeout: 1 });
+  await s.poll();
+  s.at(70_000);
+  // The 1 s timeout plus the margin ends the exemption at 61 s; the watchdog
+  // counts Quiet time from there, not from the last Activity.
+  const beat = s.watch.liveness();
+  assert.equal(beat.waitingOnCommand, undefined);
+  assert.equal(beat.quietMs, 9_000);
 });

@@ -6,12 +6,17 @@ const DEFAULT_CADENCE_MS = 60_000;
 const DEFAULT_COLUMNS = 80;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-export type LivenessDisplay = {
-  /** Draw one beat. Never throws and never rejects: display only. */
-  show(beat: LivenessLine): Promise<void>;
-  /** Erase the in-place line so the next output starts clean. */
-  finish(): void;
-};
+type LineOwner = { erase: () => void };
+/** The display whose in-place line is drawn now, if any. */
+let owner: LineOwner | undefined;
+
+/** Erase the drawn in-place liveness line, if any. A stderr line writer calls
+ * this first, so its line never glues onto the in-place liveness line. */
+export function eraseLivenessLine(): void {
+  const erase = owner;
+  owner = undefined;
+  erase?.erase();
+}
 
 /** Cut the line to the terminal width so a rewrite leaves no wrap behind. */
 function fit(line: string, width: number): string {
@@ -26,6 +31,13 @@ function fit(line: string, width: number): string {
   }
   return `${shortened.trimEnd()}…`;
 }
+
+export type LivenessDisplay = {
+  /** Draw one beat. Never throws and never rejects: display only. */
+  show(beat: LivenessLine): Promise<void>;
+  /** Erase the in-place line so the next output starts clean. */
+  finish(): void;
+};
 
 /**
  * The liveness line of one unattended run. On a TTY it rewrites one line in
@@ -56,28 +68,36 @@ export function createLivenessDisplay(options: {
     }
   };
   const width = () => options.columns?.() ?? DEFAULT_COLUMNS;
+  let claimLine: LineOwner | undefined;
+  if (rewrite) {
+    const erase = () => {
+      if (!drawn) return;
+      drawn = false;
+      if (owner === claimLine) owner = undefined;
+      safe(`\r${CLEAR_LINE}`, rewrite);
+    };
+    claimLine = { erase };
+  }
   return {
     async show(beat) {
-      const line = formatLiveness(beat);
-      if (rewrite) {
+      const text = formatLiveness(beat);
+      if (rewrite && claimLine) {
         drawn = true;
-        safe(`\r${fit(line, width())}${CLEAR_LINE}`, rewrite);
+        owner = claimLine;
+        safe(`\r${fit(text, width())}${CLEAR_LINE}`, rewrite);
         return;
       }
       const at = now();
       if (printedAt !== undefined && at - printedAt < cadenceMs) return;
       printedAt = at;
       try {
-        await write(line);
+        await write(text);
       } catch {
         /* Display only. */
       }
     },
     finish() {
-      if (rewrite && drawn) {
-        drawn = false;
-        safe(`\r${CLEAR_LINE}`, rewrite);
-      }
+      claimLine?.erase();
     },
   };
 }

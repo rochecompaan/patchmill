@@ -48,10 +48,12 @@ export type StallDecision =
   | { kind: "block"; stalls: Stall[]; reason: string };
 /** Liveness of a phase session, for display only. */
 export type Liveness = {
-  /** Quiet time: monotonic milliseconds since the last Activity. */
+  /** Quiet time: milliseconds since the last Activity or an expired exemption. */
   quietMs: number;
   /** The tool calls currently open. */
   calls: StallCall[];
+  /** A bash call is inside its command timeout: the stall watchdog waits. */
+  waitingOnCommand?: true;
 };
 export type StallWatch = ReturnType<typeof createStallWatch>;
 
@@ -386,12 +388,25 @@ export function createStallWatch(options: {
     stalls(): readonly Stall[] {
       return stalls;
     },
-    /** The liveness of the session right now, for display only. */
+    /** The liveness of the session right now, for display only. The Quiet
+     * time follows the stall rule: an exempt command holds the watchdog. */
     liveness(): Liveness {
       const at = now();
+      const calls = [...open.values()].map((call) => stallCall(call, at));
+      let quietStart = lastActivity;
+      for (const call of open.values()) {
+        if (call.exemptUntil === undefined) continue;
+        if (call.exemptUntil > at)
+          return {
+            quietMs: Math.max(0, at - quietStart),
+            calls,
+            waitingOnCommand: true,
+          };
+        quietStart = Math.max(quietStart, call.exemptUntil);
+      }
       return {
-        quietMs: Math.max(0, at - lastActivity),
-        calls: [...open.values()].map((call) => stallCall(call, at)),
+        quietMs: Math.max(0, at - quietStart),
+        calls,
       };
     },
     /** The top-level session file of the phase session, when it exists. */

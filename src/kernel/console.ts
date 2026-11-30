@@ -205,8 +205,9 @@ function livenessCall(
 
 /** One liveness line: "01 planning · 8 min · quiet 45 s of 10 min · bash `npm test` (40 s)". */
 export function formatLiveness(beat: LivenessLine): string {
-  const quiet =
-    beat.quietMs <= ACTIVE_WITHIN_MS
+  const quiet = beat.waitingOnCommand
+    ? "waiting on command timeout"
+    : beat.quietMs <= ACTIVE_WITHIN_MS
       ? "active"
       : `quiet ${durationText(beat.quietMs)}${
           beat.quietLimitMs > 0 ? ` of ${durationText(beat.quietLimitMs)}` : ""

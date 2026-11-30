@@ -168,3 +168,25 @@ test("at most two calls are shown", () => {
     "01 planning · 0 s · active · t1 (1 s); t2 (1 s); +2 more",
   );
 });
+
+test("a command inside its timeout holds the watchdog", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 1,
+      elapsedMs: 21 * 60_000,
+      quietMs: 15 * 60_000,
+      quietLimitMs: 600_000,
+      waitingOnCommand: true,
+      calls: [
+        {
+          session: "planning session",
+          tool: "bash",
+          command: "nix build",
+          runningMs: 15 * 60_000,
+        },
+      ],
+    }),
+    "01 planning · 21 min · waiting on command timeout · bash `nix build` (15 min)",
+  );
+});

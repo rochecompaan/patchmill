@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import type { LivenessLine } from "./console.ts";
-import { createLivenessDisplay } from "./liveness-display.ts";
+import {
+  createLivenessDisplay,
+  eraseLivenessLine,
+} from "./liveness-display.ts";
 
 const beat = (over: Partial<LivenessLine> = {}): LivenessLine => ({
   phase: "planning",
@@ -95,4 +98,18 @@ test("a failing write never propagates", async () => {
   });
   await assert.doesNotReject(tty.show(beat()));
   assert.doesNotThrow(() => tty.finish());
+});
+
+test("eraseLivenessLine erases a drawn line for any stderr writer", async () => {
+  const raw: string[] = [];
+  const display = createLivenessDisplay({
+    write: (line) => raw.push(line),
+    rewrite: (text) => raw.push(text),
+    columns: () => 80,
+  });
+  await display.show(beat());
+  eraseLivenessLine();
+  eraseLivenessLine();
+  display.finish();
+  assert.deepEqual(raw, ["\r01 planning · 0 s · active\x1b[K", "\r\x1b[K"]);
 });
