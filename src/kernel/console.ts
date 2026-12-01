@@ -231,7 +231,7 @@ function activityAge(ageMs: number): string {
 
 /** Activity age, and the stall watchdog's countdown once it is worth
  * reading: past a minute of Quiet time, or past half of a shorter limit. */
-function activityText(beat: LivenessLine): string {
+function activityText(beat: LivenessLine, compact = false): string {
   const age = activityAge(beat.activityAgeMs);
   const limit = beat.quietLimitMs;
   if (limit <= 0)
@@ -239,7 +239,7 @@ function activityText(beat: LivenessLine): string {
       ? `quiet ${durationText(beat.activityAgeMs)}`
       : age;
   if (beat.quietMs === undefined)
-    return `${age} · stall watch held by command timeout`;
+    return `${age} · ${compact ? "held" : "stall watch held by command timeout"}`;
   if (beat.quietMs < Math.min(ACTIVE_WITHIN_MS, limit / 2)) return age;
   // Rounded down, so the countdown never reads as the limit before it acts.
   // A limit that is not whole minutes counts in seconds on both sides.
@@ -258,8 +258,9 @@ function activityText(beat: LivenessLine): string {
  * or "   8 min · active 3 s ago · …" without the phase prefix.
  * Given a width, the line gives up detail in order until it fits: the second
  * call (keeping a "+N more" count), then the first call's command text is
- * shortened, then the count goes, then the command text goes. The first
- * call's tool, age and place go last; the display cuts what remains.
+ * shortened, then the count goes, then the command text goes, then a held
+ * watchdog is shown as "held". The first call's tool, age and place go last;
+ * the display cuts what remains.
  */
 export function formatLiveness(
   beat: LivenessLine,
@@ -272,10 +273,23 @@ export function formatLiveness(
 ): string {
   const width = options.width ?? Number.POSITIVE_INFINITY;
   const withPhase = options.phase ?? true;
+  const full = layout(beat, width, withPhase, false);
+  // Last resort before the display cuts the line: a compact held label.
+  return visibleWidth(full) <= width || beat.quietMs !== undefined
+    ? full
+    : layout(beat, width, withPhase, true);
+}
+
+function layout(
+  beat: LivenessLine,
+  width: number,
+  withPhase: boolean,
+  compact: boolean,
+): string {
   const head = [
     ...(withPhase ? [formatPhaseStart(beat.phase, beat.session)] : []),
     durationText(beat.elapsedMs),
-    activityText(beat),
+    activityText(beat, compact),
   ];
   const indent = withPhase ? "" : "   ";
   const line = (calls: readonly LivenessCall[], more: number) => {

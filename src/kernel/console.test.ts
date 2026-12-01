@@ -399,3 +399,28 @@ test("a fractional stall limit never reads as reached early", () => {
     "01 planning · 2 min · quiet 60 s of 72 s",
   );
 });
+
+test("on an 80-column terminal a held call keeps its age and place", () => {
+  const line = formatLiveness(
+    {
+      phase: "implementation",
+      session: 3,
+      elapsedMs: 12 * 60_000,
+      activityAgeMs: 8 * 60_000,
+      quietLimitMs: 600_000,
+      calls: [
+        {
+          session: "p/3f2a/run-0/session.jsonl",
+          run: "3f2a",
+          tool: "bash",
+          command: "nix build .#checks.x86_64-linux.everything",
+          runningMs: 8 * 60_000,
+        },
+      ],
+    },
+    { width: 79, phase: false },
+  );
+  assert.ok(visibleWidth(line) <= 79, line);
+  assert.match(line, /held/u);
+  assert.match(line, /bash.* \(8 min\) in subagent run 3f2a$/u);
+});
