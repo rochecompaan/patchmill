@@ -204,3 +204,27 @@ test("recent Activity shows its age", () => {
     "01 planning · 8 min · active 3 s ago",
   );
 });
+
+test("agent text on a liveness line cannot carry terminal controls", () => {
+  const line = formatLiveness({
+    phase: "implementation",
+    session: 1,
+    elapsedMs: 0,
+    quietMs: 0,
+    quietLimitMs: 600_000,
+    calls: [
+      {
+        session: "p/3f\x1b[2Ja/run-0/session.jsonl",
+        run: "3f\x1b[2Ja",
+        tool: "ba\x1b]0;owned\x07sh",
+        command: "npm test\r\x1b[1Aecho hi",
+        runningMs: 1_000,
+      },
+    ],
+  });
+  assert.doesNotMatch(line, /[\x00-\x1f\x7f]/u);
+  assert.equal(
+    line,
+    "01 implementation · 0 s · active now · bash `npm test [1Aecho hi` (1 s) in subagent run 3fa",
+  );
+});

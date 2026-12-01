@@ -196,9 +196,24 @@ export type LivenessLine = Omit<PhaseLiveness, "calls"> & {
 const ACTIVE_WITHIN_MS = 60_000;
 const MAX_LIVENESS_CALLS = 2;
 
-function livenessCall(
-  call: Pick<StallCall, "session" | "run" | "tool" | "command" | "runningMs">,
-): string {
+type LivenessCall = LivenessLine["calls"][number];
+
+/** Agent-written call fields, stripped of terminal controls: the line is
+ * rewritten in place on a TTY, so a control sequence would act, not print. */
+function cleanCall(call: LivenessCall): LivenessCall {
+  return {
+    ...call,
+    session: cleanValue(call.session),
+    tool: cleanValue(call.tool),
+    ...(call.run !== undefined ? { run: cleanValue(call.run) } : {}),
+    ...(call.command !== undefined
+      ? { command: cleanValue(call.command) }
+      : {}),
+  };
+}
+
+function livenessCall(raw: LivenessCall): string {
+  const call = cleanCall(raw);
   const where = isTopSession(call.session) ? "" : ` in ${callWhere(call)}`;
   return `${callTool(call)} (${durationText(call.runningMs)})${where}`;
 }
