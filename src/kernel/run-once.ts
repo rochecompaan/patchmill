@@ -37,6 +37,7 @@ import {
   formatStall,
 } from "./console.ts";
 import { createLivenessDisplay } from "./liveness-display.ts";
+import type { CliOutput } from "../cli/output.ts";
 import { consumeStallBlock, writeStallBlock } from "./stall-block.ts";
 import type { OutcomeLabel } from "./verify.ts";
 import { reviewedDocuments, verifyPlanningApproval } from "./chat-approval.ts";
@@ -90,14 +91,7 @@ export type RunOnceDeps = {
   extensionPaths: string[];
   repoRoot: string;
   now: () => Date;
-  output: {
-    stdout: (line: string) => void;
-    stderr: (line: string) => void;
-    /** Raw stderr write for the in-place liveness line; a TTY only. */
-    stderrRaw?: (text: string) => void;
-    /** The terminal width of the stderr stream. */
-    stderrColumns?: () => number;
-  };
+  output: CliOutput;
 };
 export type RunOnceOutcome =
   | { status: "no-work" }

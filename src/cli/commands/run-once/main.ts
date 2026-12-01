@@ -4,7 +4,7 @@ import { startConsole } from "../../../console/start.ts";
 import { loadConfig } from "../../../config/config.ts";
 import { runOneIssue, type RunOnceOptions } from "../../../kernel/run-once.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
-import { DEFAULT_OUTPUT, type CliOutput } from "../../main.ts";
+import { DEFAULT_OUTPUT, type CliOutput } from "../../output.ts";
 import type { sweepMergedIssues } from "../../../kernel/merged-cleanup-sweep.ts";
 import { createRunOnceDeps } from "./deps.ts";
 

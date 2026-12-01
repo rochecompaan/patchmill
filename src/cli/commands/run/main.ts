@@ -11,7 +11,7 @@ import { runRunnerShell } from "../../../kernel/runner/shell.ts";
 import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
 import { runTriage } from "../../../kernel/triage.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
-import { DEFAULT_OUTPUT, type CliOutput } from "../../main.ts";
+import { DEFAULT_OUTPUT, type CliOutput } from "../../output.ts";
 import { createRunOnceDeps } from "../run-once/deps.ts";
 import { createTriageProgressReporter } from "../triage/progress-output.ts";
 
