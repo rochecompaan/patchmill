@@ -1,6 +1,9 @@
 ---
 name: patchmill-release-notes
-description: Use when preparing a Patchmill release, or when asked to write, rewrite, or review the release notes or the description of the release-please release PR ("chore(main): release X.Y.Z").
+description:
+  'Use when preparing a Patchmill release, or when asked to write, rewrite, or
+  review the release notes or the description of the release-please release PR
+  ("chore(main): release X.Y.Z").'
 ---
 
 # Patchmill release notes
