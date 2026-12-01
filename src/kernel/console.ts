@@ -219,6 +219,12 @@ function livenessCall(raw: LivenessCall): string {
   return `${callTool(call)} (${durationText(call.runningMs)})${where}`;
 }
 
+function countdownText(ms: number): string {
+  return ms >= 60_000
+    ? `${Math.floor(ms / 60_000)} min`
+    : `${Math.floor(ms / 1000)} s`;
+}
+
 function activityAge(ageMs: number): string {
   return ageMs <= 1_000 ? "active now" : `active ${durationText(ageMs)} ago`;
 }
@@ -227,15 +233,16 @@ function activityAge(ageMs: number): string {
  * reading: past a minute of Quiet time, or past half of a shorter limit. */
 function activityText(beat: LivenessLine): string {
   const age = activityAge(beat.activityAgeMs);
-  if (beat.waitingOnCommand || beat.quietMs === undefined)
-    return `${age} · stall watch held by command timeout`;
   const limit = beat.quietLimitMs;
   if (limit <= 0)
     return beat.activityAgeMs > ACTIVE_WITHIN_MS
       ? `quiet ${durationText(beat.activityAgeMs)}`
       : age;
+  if (beat.quietMs === undefined)
+    return `${age} · stall watch held by command timeout`;
   if (beat.quietMs < Math.min(ACTIVE_WITHIN_MS, limit / 2)) return age;
-  const countdown = `quiet ${durationText(beat.quietMs)} of ${durationText(limit)}`;
+  // Rounded down, so the countdown never reads as the limit before it acts.
+  const countdown = `quiet ${countdownText(beat.quietMs)} of ${durationText(limit)}`;
   // Quiet time restarts when a command exemption ends; Activity age does not.
   return beat.activityAgeMs - beat.quietMs < 1_000
     ? countdown

@@ -56,8 +56,6 @@ export type Liveness = {
   quietMs?: number;
   /** The tool calls currently open. */
   calls: StallCall[];
-  /** A bash call is inside its command timeout: the stall watchdog waits. */
-  waitingOnCommand?: true;
 };
 export type StallWatch = ReturnType<typeof createStallWatch>;
 
@@ -409,7 +407,7 @@ export function createStallWatch(options: {
       const activityAgeMs = Math.max(0, at - lastActivity);
       const quietStart = quietSince(at);
       return quietStart === undefined
-        ? { activityAgeMs, calls, waitingOnCommand: true }
+        ? { activityAgeMs, calls }
         : { activityAgeMs, quietMs: Math.max(0, at - quietStart), calls };
     },
     /** The top-level session file of the phase session, when it exists. */

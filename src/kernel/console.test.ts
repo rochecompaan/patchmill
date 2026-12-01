@@ -187,7 +187,6 @@ test("a command inside its timeout holds the watchdog", () => {
       elapsedMs: 21 * 60_000,
       activityAgeMs: 15 * 60_000,
       quietLimitMs: 600_000,
-      waitingOnCommand: true,
       calls: [
         {
           session: "planning session",
@@ -267,7 +266,7 @@ test("after a command exemption ends, Activity age and the countdown differ", ()
       quietLimitMs: 600_000,
       calls: [],
     }),
-    "01 planning · 5 min · active 4 min ago · quiet 2 min of 10 min",
+    "01 planning · 5 min · active 4 min ago · quiet 1 min of 10 min",
   );
 });
 
@@ -354,5 +353,34 @@ test("under a printed phase line the liveness line is indented, not prefixed", (
       { phase: false },
     ),
     "   8 min · active 3 s ago",
+  );
+});
+
+test("the countdown never reaches the limit before the watchdog acts", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 1,
+      elapsedMs: 10 * 60_000,
+      activityAgeMs: 575_000,
+      quietMs: 575_000,
+      quietLimitMs: 600_000,
+      calls: [],
+    }),
+    "01 planning · 10 min · quiet 9 min of 10 min",
+  );
+});
+
+test("without a stall limit a running command holds nothing", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 1,
+      elapsedMs: 60_000,
+      activityAgeMs: 3_000,
+      quietLimitMs: 0,
+      calls: [],
+    }),
+    "01 planning · 1 min · active 3 s ago",
   );
 });

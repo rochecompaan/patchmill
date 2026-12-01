@@ -444,7 +444,6 @@ test("liveness holds the watchdog while a command runs inside its timeout", asyn
   s.at(70_000);
   assert.deepEqual(s.watch.liveness(), {
     activityAgeMs: 30_000,
-    waitingOnCommand: true,
     calls: [
       {
         session: "implementation session",
@@ -483,7 +482,6 @@ test("liveness Quiet time resumes after an exemption expires", async (t) => {
   // The 1 s timeout plus the margin ends the exemption at 61 s; the watchdog
   // counts Quiet time from there, not from the last Activity.
   const beat = s.watch.liveness();
-  assert.equal(beat.waitingOnCommand, undefined);
   assert.equal(beat.quietMs, 9_000);
   // The last Activity is still 70 s old: expiry is not Activity.
   assert.equal(beat.activityAgeMs, 70_000);
