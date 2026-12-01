@@ -4,7 +4,7 @@ import { startConsole } from "../../../console/start.ts";
 import { loadConfig } from "../../../config/config.ts";
 import { runOneIssue, type RunOnceOptions } from "../../../kernel/run-once.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
-import type { CliOutput } from "../../main.ts";
+import { DEFAULT_OUTPUT, type CliOutput } from "../../output.ts";
 import type { sweepMergedIssues } from "../../../kernel/merged-cleanup-sweep.ts";
 import { createRunOnceDeps } from "./deps.ts";
 
@@ -55,10 +55,7 @@ export async function main(
   args: string[] = process.argv.slice(2),
   options: Options = {},
 ): Promise<number> {
-  const output = options.output ?? {
-    stdout: console.log,
-    stderr: console.error,
-  };
+  const output = options.output ?? DEFAULT_OUTPUT;
   if (args.length === 1 && ["--help", "-h", "help"].includes(args[0]!)) {
     output.stdout(HELP);
     return 0;

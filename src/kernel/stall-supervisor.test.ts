@@ -6,7 +6,11 @@ import { test, type TestContext } from "node:test";
 import { feedClock } from "../../test-support/feed-clock.ts";
 import type { PiRpcOptions, PiRpcSession } from "./pi-rpc.ts";
 import type { PiSession } from "./pi-supervisor.ts";
-import { superviseStalls, type StallNotice } from "./stall-supervisor.ts";
+import {
+  superviseStalls,
+  type PhaseLiveness,
+  type StallNotice,
+} from "./stall-supervisor.ts";
 import type { StallLimits } from "./stall-watch.ts";
 
 const LIMITS: StallLimits = {
@@ -36,6 +40,7 @@ async function setup(
   recoverWith: ("continued" | "unresponsive" | "pending")[] = [],
   limits: Partial<StallLimits> = {},
   rpc: Partial<PiRpcOptions> = {},
+  onLiveness?: (beat: PhaseLiveness) => void | Promise<void>,
 ) {
   const dir = await fs.mkdtemp(join(tmpdir(), "patchmill-supervise-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -43,6 +48,7 @@ async function setup(
   const clock = feedClock();
   const sessions: Scripted[] = [];
   const notices: StallNotice[] = [];
+  const beats: PhaseLiveness[] = [];
   const pending: (() => void)[] = [];
   const start = (options: PiRpcOptions): PiRpcSession => {
     const ended = Promise.withResolvers<PiSession>();
@@ -91,6 +97,11 @@ async function setup(
     onStall: async (notice) => {
       notices.push(notice);
     },
+    onLiveness:
+      onLiveness ??
+      ((beat) => {
+        beats.push(beat);
+      }),
   });
   const sessionFile = join(dir, "sessions", "main.jsonl");
   return {
@@ -98,6 +109,7 @@ async function setup(
     clock,
     sessions,
     notices,
+    beats,
     pending,
     running,
     sessionFile,
@@ -291,4 +303,90 @@ test("an early restart gets no warnNow", async (t) => {
   assert.equal(restarted.warnNow, undefined);
   s.sessions[1]!.end();
   await s.running;
+});
+
+test("liveness starts at once and follows the poll tick", async (t) => {
+  const s = await setup(t);
+  assert.deepEqual(s.beats, [
+    { elapsedMs: 0, activityAgeMs: 0, quietMs: 0, calls: [] },
+  ]);
+  await s.writeSession();
+  await s.advance(15_000);
+  assert.equal(s.beats.length, 2);
+  assert.equal(s.beats[1]!.elapsedMs, 15_000);
+  // The session file grew, so the tick that read it was Activity.
+  assert.equal(s.beats[1]!.quietMs, 0);
+  s.sessions[0]!.end();
+  await s.running;
+});
+
+test("liveness shows the Quiet time of an open call", async (t) => {
+  const s = await setup(t);
+  await fs.mkdir(join(s.dir, "sessions"), { recursive: true });
+  await fs.writeFile(
+    s.sessionFile,
+    `${JSON.stringify({
+      type: "message",
+      message: {
+        role: "assistant",
+        content: [
+          {
+            type: "toolCall",
+            id: "b1",
+            name: "bash",
+            arguments: { command: "npm test" },
+          },
+        ],
+      },
+    })}\n`,
+  );
+  await s.advance(15_000);
+  await s.advance(30_000);
+  assert.equal(s.beats.at(-1)!.quietMs, 30_000);
+  assert.deepEqual(s.beats.at(-1)!.calls, [
+    {
+      session: "implementation session",
+      tool: "bash",
+      command: "npm test",
+      startedAt: "",
+      runningMs: 30_000,
+    },
+  ]);
+  s.sessions[0]!.end();
+  await s.running;
+});
+
+test("a failing liveness display never affects the run", async (t) => {
+  const s = await setup(t, [], {}, {}, () => {
+    throw new Error("display failed");
+  });
+  await s.writeSession();
+  await s.advance(15_000);
+  await s.advance(600_000);
+  assert.deepEqual(
+    s.notices.map((notice) => notice.action),
+    ["recovering"],
+  );
+  s.sessions[0]!.end();
+  const result = await s.running;
+  assert.equal(result.block, undefined);
+});
+
+test("a pending liveness display never holds back stall recovery or shutdown", async (t) => {
+  // The display never settles, as a stuck history write or terminal would.
+  const s = await setup(t, [], {}, {}, () => new Promise<void>(() => {}));
+  await s.writeSession();
+  await s.advance(15_000);
+  await s.advance(600_000);
+  assert.deepEqual(
+    s.notices.map((notice) => notice.action),
+    ["recovering"],
+  );
+  s.sessions[0]!.end();
+  const timeout = new Promise<"hung">((resolve) => {
+    const timer = setTimeout(() => resolve("hung"), 2_000);
+    t.after(() => clearTimeout(timer));
+  });
+  const outcome = await Promise.race([s.running.then(() => "done"), timeout]);
+  assert.equal(outcome, "done");
 });

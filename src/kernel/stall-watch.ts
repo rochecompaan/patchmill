@@ -46,6 +46,17 @@ export type StallDecision =
   | { kind: "recorded"; stall: Stall }
   | { kind: "recover"; stall: Stall; prompt: string; restartPrompt: string }
   | { kind: "block"; stalls: Stall[]; reason: string };
+/** Liveness of a phase session, for display only. */
+export type Liveness = {
+  /** Time since the last Activity. */
+  activityAgeMs: number;
+  /** Quiet time as the stall rule counts it: since the last Activity, or
+   * since an expired command exemption. Absent while a command exemption
+   * holds the watchdog. */
+  quietMs?: number;
+  /** The tool calls currently open. */
+  calls: StallCall[];
+};
 export type StallWatch = ReturnType<typeof createStallWatch>;
 
 const EXEMPT_MARGIN_MS = 60_000;
@@ -120,6 +131,19 @@ export function createStallWatch(options: {
   let stoppedPeriod: number | undefined;
   let blocked = false;
   let topFile: string | undefined;
+
+  /** When Quiet time started, as the stall rule counts it: at the last
+   * Activity or at the end of an expired command exemption. Undefined while
+   * a command inside its timeout holds the watchdog. */
+  const quietSince = (at: number): number | undefined => {
+    let quietStart = lastActivity;
+    for (const call of open.values()) {
+      if (call.exemptUntil === undefined) continue;
+      if (call.exemptUntil > at) return undefined;
+      quietStart = Math.max(quietStart, call.exemptUntil);
+    }
+    return quietStart;
+  };
 
   const stallCall = (call: OpenCall, at: number): StallCall => {
     const run = runOf(call.file);
@@ -342,12 +366,8 @@ export function createStallWatch(options: {
       }
       const at = now();
       if (limits.stopAfterMs <= 0) return out;
-      let quietStart = lastActivity;
-      for (const call of open.values()) {
-        if (call.exemptUntil === undefined) continue;
-        if (call.exemptUntil > at) return out;
-        quietStart = Math.max(quietStart, call.exemptUntil);
-      }
+      const quietStart = quietSince(at);
+      if (quietStart === undefined) return out;
       if (at - quietStart < limits.stopAfterMs || stoppedPeriod === quietStart)
         return out;
       stoppedPeriod = quietStart;
@@ -378,6 +398,17 @@ export function createStallWatch(options: {
     },
     stalls(): readonly Stall[] {
       return stalls;
+    },
+    /** The liveness of the session right now, for display only. The Quiet
+     * time follows the stall rule: an exempt command holds the watchdog. */
+    liveness(): Liveness {
+      const at = now();
+      const calls = [...open.values()].map((call) => stallCall(call, at));
+      const activityAgeMs = Math.max(0, at - lastActivity);
+      const quietStart = quietSince(at);
+      return quietStart === undefined
+        ? { activityAgeMs, calls }
+        : { activityAgeMs, quietMs: Math.max(0, at - quietStart), calls };
     },
     /** The top-level session file of the phase session, when it exists. */
     sessionFile(): string | undefined {

@@ -434,3 +434,55 @@ test("a planning watch names the planning session", async (t) => {
     /^The planning session stopped: the same command stalled twice\./,
   );
 });
+
+test("liveness holds the watchdog while a command runs inside its timeout", async (t) => {
+  const s = await setup(t);
+  await s.call(TOP, "b1", "bash", { command: "npm test" });
+  await s.calls(CHILD, [["r1", "read", {}]]);
+  s.at(40_000);
+  await s.poll();
+  s.at(70_000);
+  assert.deepEqual(s.watch.liveness(), {
+    activityAgeMs: 30_000,
+    calls: [
+      {
+        session: "implementation session",
+        tool: "bash",
+        command: "npm test",
+        startedAt: new Date(1_800_000_000_000).toISOString(),
+        runningMs: 30_000,
+      },
+      {
+        session: CHILD,
+        run: "3f2a",
+        tool: "read",
+        startedAt: new Date(1_800_000_000_000).toISOString(),
+        runningMs: 30_000,
+      },
+    ],
+  });
+});
+
+test("liveness Quiet time follows Activity", async (t) => {
+  const s = await setup(t);
+  await s.poll();
+  s.at(60_000);
+  assert.equal(s.watch.liveness().quietMs, 60_000);
+  assert.equal(s.watch.liveness().activityAgeMs, 60_000);
+  s.watch.record({ type: "message_update" });
+  assert.equal(s.watch.liveness().quietMs, 0);
+  assert.equal(s.watch.liveness().activityAgeMs, 0);
+});
+
+test("liveness Quiet time resumes after an exemption expires", async (t) => {
+  const s = await setup(t);
+  await s.call(TOP, "b1", "bash", { command: "npm test", timeout: 1 });
+  await s.poll();
+  s.at(70_000);
+  // The 1 s timeout plus the margin ends the exemption at 61 s; the watchdog
+  // counts Quiet time from there, not from the last Activity.
+  const beat = s.watch.liveness();
+  assert.equal(beat.quietMs, 9_000);
+  // The last Activity is still 70 s old: expiry is not Activity.
+  assert.equal(beat.activityAgeMs, 70_000);
+});
