@@ -119,6 +119,10 @@ function stallFact(stall: RunEnvelopeInput["stallStop"]): string {
   return `\n- Stalls: a command that times out is a stall. ${count} second timeout of the same command${stall.maxStalls > 0 ? "," : ""} ${stall.maxStalls > 0 ? "the run stops" : "stops the run"} as blocked.`;
 }
 
+// Patchmill posts the summary unchanged, so ask for readable Markdown.
+const SUMMARY_FORMAT =
+  "Patchmill posts `summary` unchanged as a Markdown issue comment. Write it for a maintainer: short paragraphs or bullet lists, separated by blank lines (`\\n\\n` in a JSON string), with file paths, branches and commit hashes in backticks.";
+
 export function renderRunEnvelope(input: RunEnvelopeInput): string {
   const { facts } = input;
   const interactivePlanning = input.interactive && input.phase === "planning";
@@ -141,10 +145,12 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
       : "\n- Do not end your turn while a subagent run that you started or resumed is still running. Wait for it in the same turn with `bg_wait({ id, stopOnAttention: false })`, then read its result.",
     humanRules: interactivePlanning
       ? "A maintainer is present in this chat. Ask them your questions here and wait for their answers. Do not return `needs-input` for questions."
-      : "Put questions in the summary.\n- End with the JSON block. Do not put text after it.",
+      : "Put questions at the end of the summary, under a `**Question**` line.\n- End with the JSON block. Do not put text after it.",
     resultRules: interactivePlanning
-      ? `When the document is ready and committed${laterGate || reviewed ? " but not pushed" : " and pushed"}, call \`patchmill_submit_planning_result\` with \`status\`, \`summary\` and \`highlights\` (2–5 single lines of at most 72 characters each about the document’s main decisions; no file paths, branch, commit or check results). Its dialog asks the maintainer to approve, so do not ask for approval or review in the chat first. Do not end with a JSON block.`
-      : 'Return only the fields `status` and `summary` in a final `json` block. Use\n`done`, `needs-input`, or `failed` for `status`. Use a string for `summary`.\n\nThis block is the required last step. Patchmill reads the result only from\nthis block. Write it after all other work and after every subagent has\nfinished. If the runtime asks you to write your findings to a file, still end\nyour last message with this block.\n\n```json\n{ "status": "done", "summary": "Describe the result." }\n```',
+      ? `When the document is ready and committed${laterGate || reviewed ? " but not pushed" : " and pushed"}, call \`patchmill_submit_planning_result\` with \`status\`, \`summary\` and \`highlights\` (2–5 single lines of at most 72 characters each about the document’s main decisions; no file paths, branch, commit or check results). Its dialog asks the maintainer to approve, so do not ask for approval or review in the chat first. Do not end with a JSON block. ${SUMMARY_FORMAT}`
+      : "Return only the fields `status` and `summary` in a final `json` block. Use\n`done`, `needs-input`, or `failed` for `status`. Use a string for `summary`.\n" +
+        SUMMARY_FORMAT +
+        '\n\nThis block is the required last step. Patchmill reads the result only from\nthis block. Write it after all other work and after every subagent has\nfinished. If the runtime asks you to write your findings to a file, still end\nyour last message with this block.\n\n```json\n{ "status": "done", "summary": "Describe the result." }\n```',
     planningRules: interactivePlanning
       ? "\n\nInteractive planning overrides the skill's PR-before-submit and merge-only rules. The submit tool's single select dialog is the only approval question: it records approval and the PR choice. Supply single-line highlights of decisions (at most 72 characters each), not file paths, branch, commit or check results; keep the full result in summary, which is not displayed in the dialog. If the maintainer declines, ask what to change. Do not open a planning PR before submitting. Open it only when feedback says the maintainer chose PR and the PR is missing, then submit again."
       : "",
