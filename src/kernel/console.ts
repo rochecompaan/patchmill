@@ -253,8 +253,9 @@ function activityText(beat: LivenessLine): string {
  * One liveness line: "01 planning · 8 min · active 3 s ago · bash `npm test` (40 s)",
  * or "   8 min · active 3 s ago · …" without the phase prefix.
  * Given a width, the line gives up detail in order until it fits: the second
- * call, the count of further calls, then the first call's command text. The
- * first call's tool, age and place go last; the display cuts what remains.
+ * call (keeping a "+N more" count), then the first call's command text is
+ * shortened, then the count goes, then the command text goes. The first
+ * call's tool, age and place go last; the display cuts what remains.
  */
 export function formatLiveness(
   beat: LivenessLine,
