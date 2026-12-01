@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import type { Issue } from "../host/types.ts";
-import { formatLiveness, formatRunResult, formatRunStart } from "./console.ts";
+import {
+  formatLiveness,
+  formatRunResult,
+  formatRunStart,
+  type LivenessLine,
+} from "./console.ts";
 
 const issue: Issue = {
   number: 9,
@@ -279,4 +284,57 @@ test("just after a command exemption ends, the line does not claim Activity", ()
     }),
     "01 planning · 5 min · active 4 min ago",
   );
+});
+
+function narrowBeat(): LivenessLine {
+  return {
+    phase: "implementation",
+    session: 3,
+    elapsedMs: 12 * 60_000,
+    activityAgeMs: 3_000,
+    quietMs: 3_000,
+    quietLimitMs: 600_000,
+    calls: [
+      {
+        session: "p/3f2a/run-0/session.jsonl",
+        run: "3f2a",
+        tool: "bash",
+        command:
+          "npm test -- --test-name-pattern='a very long pattern that goes on and on'",
+        runningMs: 40_000,
+      },
+      { session: "implementation session", tool: "read", runningMs: 1_000 },
+    ],
+  };
+}
+
+test("on a narrow line the command shortens before the call's age and place", () => {
+  const line = formatLiveness(narrowBeat(), 110);
+  assert.ok(visibleWidth(line) <= 110, line);
+  assert.match(
+    line,
+    /^03 implementation · 12 min · active 3 s ago · bash `npm test .*…` \(40 s\) in subagent run 3f2a; \+1 more$/u,
+  );
+});
+
+test("on an 80-column terminal the first call keeps its age and place", () => {
+  const line = formatLiveness(narrowBeat(), 79);
+  assert.ok(visibleWidth(line) <= 79, line);
+  assert.match(line, /bash.* \(40 s\) in subagent run 3f2a$/u);
+});
+
+test("a line that fits keeps every call", () => {
+  const beat = {
+    phase: "planning" as const,
+    session: 1,
+    elapsedMs: 0,
+    activityAgeMs: 0,
+    quietMs: 0,
+    quietLimitMs: 600_000,
+    calls: [
+      { session: "planning session", tool: "read", runningMs: 1_000 },
+      { session: "planning session", tool: "grep", runningMs: 1_000 },
+    ],
+  };
+  assert.equal(formatLiveness(beat, 200), formatLiveness(beat));
 });

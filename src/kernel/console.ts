@@ -1,3 +1,4 @@
+import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { Issue } from "../host/types.ts";
 import type { Facts } from "./facts.ts";
 import type { Derived, Phase } from "./phase.ts";
@@ -241,17 +242,47 @@ function activityText(beat: LivenessLine): string {
     : `${age} · ${countdown}`;
 }
 
-/** One liveness line: "01 planning · 8 min · active 3 s ago · bash `npm test` (40 s)". */
-export function formatLiveness(beat: LivenessLine): string {
-  const calls = beat.calls.slice(0, MAX_LIVENESS_CALLS).map(livenessCall);
-  if (beat.calls.length > MAX_LIVENESS_CALLS)
-    calls.push(`+${beat.calls.length - MAX_LIVENESS_CALLS} more`);
-  return [
+/**
+ * One liveness line: "01 planning · 8 min · active 3 s ago · bash `npm test` (40 s)".
+ * Given a width, the line gives up detail in order until it fits: the second
+ * call, the count of further calls, then the first call's command text. The
+ * first call's tool, age and place go last; the display cuts what remains.
+ */
+export function formatLiveness(
+  beat: LivenessLine,
+  width = Number.POSITIVE_INFINITY,
+): string {
+  const head = [
     formatPhaseStart(beat.phase, beat.session),
     durationText(beat.elapsedMs),
     activityText(beat),
-    ...(calls.length ? [calls.join("; ")] : []),
-  ].join(" · ");
+  ];
+  const line = (calls: readonly LivenessCall[], more: number) => {
+    const shown = calls.map(livenessCall);
+    if (more > 0) shown.push(`+${more} more`);
+    return [...head, ...(shown.length ? [shown.join("; ")] : [])].join(" · ");
+  };
+  const all = beat.calls;
+  const shown = all.slice(0, MAX_LIVENESS_CALLS);
+  const full = line(shown, all.length - shown.length);
+  if (visibleWidth(full) <= width || all.length === 0) return full;
+  const first = all[0]!;
+  const fallbacks = [
+    (call: LivenessCall) => line([call], all.length - 1),
+    (call: LivenessCall) => line([call], 0),
+  ];
+  for (const fallback of fallbacks) {
+    const one = fallback(first);
+    if (visibleWidth(one) <= width) return one;
+    if (first.command === undefined) continue;
+    const room = width - visibleWidth(fallback({ ...first, command: "" }));
+    // Keep a shortened command only when a few characters of it fit.
+    if (room < 8) continue;
+    const command = cleanValue(first.command).replace(/\s+/g, " ");
+    return fallback({ ...first, command: truncateToWidth(command, room, "…") });
+  }
+  const { command: _command, ...bare } = first;
+  return line([bare], 0);
 }
 
 export function formatPhaseComplete(

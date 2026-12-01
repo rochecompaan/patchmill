@@ -95,6 +95,34 @@ test("a long line is cut to the terminal width", async () => {
   assert.equal(raw[1], "\n");
 });
 
+test("an 80-column TTY keeps the first call's age and place", async () => {
+  const raw: string[] = [];
+  const display = createLivenessDisplay({
+    write: (line) => raw.push(line),
+    rewrite: (text) => raw.push(text),
+    columns: () => 80,
+  });
+  await display.show(
+    beat({
+      phase: "implementation",
+      session: 3,
+      elapsedMs: 12 * 60_000,
+      calls: [
+        {
+          session: "p/3f2a/run-0/session.jsonl",
+          run: "3f2a",
+          tool: "bash",
+          command: "npm test -- --test-name-pattern='a long pattern'",
+          runningMs: 40_000,
+        },
+      ],
+    }),
+  );
+  const line = stripTerminalSequences(raw[0]!);
+  assert.ok(visibleWidth(line) <= 79, line);
+  assert.match(line, /\(40 s\) in subagent run 3f2a$/u);
+});
+
 test("a failing write never propagates", async () => {
   const plain = createLivenessDisplay({
     write: () => {

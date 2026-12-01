@@ -1,10 +1,9 @@
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth } from "@earendil-works/pi-tui";
 import { formatLiveness, type LivenessLine } from "./console.ts";
 
 const CLEAR_LINE = "\x1b[K";
 const DEFAULT_CADENCE_MS = 60_000;
 const DEFAULT_COLUMNS = 80;
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 type LineOwner = { settle: () => void };
 /** The display whose in-place line is drawn now, if any. */
@@ -21,16 +20,7 @@ export function settleLivenessLine(): void {
 
 /** Cut the line to the terminal width so a rewrite leaves no wrap behind. */
 function fit(line: string, width: number): string {
-  if (visibleWidth(line) <= width - 1) return line;
-  let used = 0;
-  let shortened = "";
-  for (const { segment } of graphemes.segment(line)) {
-    const columns = visibleWidth(segment);
-    if (used + columns > width - 2) break;
-    shortened += segment;
-    used += columns;
-  }
-  return `${shortened.trimEnd()}…`;
+  return truncateToWidth(line, width, "…");
 }
 
 export type LivenessDisplay = {
@@ -88,13 +78,18 @@ export function createLivenessDisplay(options: {
   }
   return {
     async show(beat) {
-      const text = formatLiveness(beat);
       if (rewrite && claimLine) {
+        // One column stays free, so the cursor never wraps to a new row.
+        const columns = Math.max(1, width() - 1);
         drawn = true;
         owner = claimLine;
-        safe(`\r${fit(text, width())}${CLEAR_LINE}`, rewrite);
+        safe(
+          `\r${fit(formatLiveness(beat, columns), columns)}${CLEAR_LINE}`,
+          rewrite,
+        );
         return;
       }
+      const text = formatLiveness(beat);
       const at = now();
       if (printedAt !== undefined && at - printedAt < cadenceMs) return;
       printedAt = at;
