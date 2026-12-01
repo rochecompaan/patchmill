@@ -520,18 +520,7 @@ export async function runOneIssue(
           phase,
           stage: facts.stage,
         });
-        // On a TTY the liveness line carries the phase prefix and rewrites
-        // itself; a phase-start echo would print the same prefix twice.
-        if (liveness?.ownsPhasePrefix())
-          await history.progress(
-            "stderr",
-            formatPhaseStart(phase, sessionNumber),
-          );
-        else
-          await progressOutput(
-            "stderr",
-            formatPhaseStart(phase, sessionNumber),
-          );
+        await progressOutput("stderr", formatPhaseStart(phase, sessionNumber));
         let launched: Awaited<ReturnType<typeof launchPhase>>;
         try {
           launched = await launchPhase(
@@ -542,8 +531,8 @@ export async function runOneIssue(
             resume?.text,
           );
         } finally {
-          // The phase keeps its last beat as its marker, even when it fails.
-          liveness?.finish();
+          // The liveness row is transient: it goes when the phase ends.
+          liveness?.clear();
         }
         const run =
           launched.session.timedOut ||

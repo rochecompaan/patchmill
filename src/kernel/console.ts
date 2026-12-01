@@ -243,24 +243,33 @@ function activityText(beat: LivenessLine): string {
 }
 
 /**
- * One liveness line: "01 planning · 8 min · active 3 s ago · bash `npm test` (40 s)".
+ * One liveness line: "01 planning · 8 min · active 3 s ago · bash `npm test` (40 s)",
+ * or "   8 min · active 3 s ago · …" without the phase prefix.
  * Given a width, the line gives up detail in order until it fits: the second
  * call, the count of further calls, then the first call's command text. The
  * first call's tool, age and place go last; the display cuts what remains.
  */
 export function formatLiveness(
   beat: LivenessLine,
-  width = Number.POSITIVE_INFINITY,
+  options: {
+    width?: number;
+    /** False under a printed phase line: the line is indented instead of
+     * repeating the phase prefix. */
+    phase?: boolean;
+  } = {},
 ): string {
+  const width = options.width ?? Number.POSITIVE_INFINITY;
+  const withPhase = options.phase ?? true;
   const head = [
-    formatPhaseStart(beat.phase, beat.session),
+    ...(withPhase ? [formatPhaseStart(beat.phase, beat.session)] : []),
     durationText(beat.elapsedMs),
     activityText(beat),
   ];
+  const indent = withPhase ? "" : "   ";
   const line = (calls: readonly LivenessCall[], more: number) => {
     const shown = calls.map(livenessCall);
     if (more > 0) shown.push(`+${more} more`);
-    return [...head, ...(shown.length ? [shown.join("; ")] : [])].join(" · ");
+    return `${indent}${[...head, ...(shown.length ? [shown.join("; ")] : [])].join(" · ")}`;
   };
   const all = beat.calls;
   const shown = all.slice(0, MAX_LIVENESS_CALLS);

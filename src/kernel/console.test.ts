@@ -309,7 +309,7 @@ function narrowBeat(): LivenessLine {
 }
 
 test("on a narrow line the command shortens before the call's age and place", () => {
-  const line = formatLiveness(narrowBeat(), 110);
+  const line = formatLiveness(narrowBeat(), { width: 110 });
   assert.ok(visibleWidth(line) <= 110, line);
   assert.match(
     line,
@@ -318,7 +318,7 @@ test("on a narrow line the command shortens before the call's age and place", ()
 });
 
 test("on an 80-column terminal the first call keeps its age and place", () => {
-  const line = formatLiveness(narrowBeat(), 79);
+  const line = formatLiveness(narrowBeat(), { width: 79 });
   assert.ok(visibleWidth(line) <= 79, line);
   assert.match(line, /bash.* \(40 s\) in subagent run 3f2a$/u);
 });
@@ -336,5 +336,23 @@ test("a line that fits keeps every call", () => {
       { session: "planning session", tool: "grep", runningMs: 1_000 },
     ],
   };
-  assert.equal(formatLiveness(beat, 200), formatLiveness(beat));
+  assert.equal(formatLiveness(beat, { width: 200 }), formatLiveness(beat));
+});
+
+test("under a printed phase line the liveness line is indented, not prefixed", () => {
+  assert.equal(
+    formatLiveness(
+      {
+        phase: "planning",
+        session: 1,
+        elapsedMs: 8 * 60_000,
+        activityAgeMs: 3_000,
+        quietMs: 3_000,
+        quietLimitMs: 600_000,
+        calls: [],
+      },
+      { phase: false },
+    ),
+    "   8 min · active 3 s ago",
+  );
 });

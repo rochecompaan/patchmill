@@ -18,34 +18,24 @@ const beat = (over: Partial<LivenessLine> = {}): LivenessLine => ({
   ...over,
 });
 
-test("a TTY rewrites one line in place and finish settles it", async () => {
+test("a TTY rewrites one indented row in place and clear erases it", async () => {
   const raw: string[] = [];
   const display = createLivenessDisplay({
     write: (line) => raw.push(line),
     rewrite: (text) => raw.push(text),
     columns: () => 80,
   });
-  assert.equal(display.ownsPhasePrefix(), true);
   await display.show(beat());
   await display.show(beat({ elapsedMs: 60_000 }));
-  display.finish();
-  display.finish();
-  // The last text stays as the phase marker; the next line starts clean.
+  display.clear();
+  display.clear();
+  // The phase line is printed above; the row carries no phase prefix.
   assert.deepEqual(raw, [
-    "\r01 planning · 0 s · active now\x1b[K",
-    "\r01 planning · 1 min · active now\x1b[K",
-    "\n",
+    "\r   0 s · active now\x1b[K",
+    "\r   1 min · active now\x1b[K",
+    "\r\x1b[K",
   ]);
 });
-
-test("without a rewrite the display does not own the phase prefix", () => {
-  const display = createLivenessDisplay({
-    write: () => undefined,
-    now: () => 0,
-  });
-  assert.equal(display.ownsPhasePrefix(), false);
-});
-
 test("without a TTY a liveness line prints at a bounded cadence", async () => {
   const lines: string[] = [];
   let now = 0;
@@ -91,8 +81,8 @@ test("a long line is cut to the terminal width", async () => {
   assert.ok(line.endsWith("\x1b[K"), line);
   assert.ok(line.includes("…"), line);
   assert.ok(visibleWidth(stripTerminalSequences(line)) <= 19, line);
-  display.finish();
-  assert.equal(raw[1], "\n");
+  display.clear();
+  assert.equal(raw[1], "\r\x1b[K");
 });
 
 test("an 80-column TTY keeps the first call's age and place", async () => {
@@ -139,7 +129,7 @@ test("a failing write never propagates", async () => {
     columns: () => 80,
   });
   await assert.doesNotReject(tty.show(beat()));
-  assert.doesNotThrow(() => tty.finish());
+  assert.doesNotThrow(() => tty.clear());
 });
 
 test("clearLivenessLine erases a drawn line for any line writer", async () => {
@@ -152,37 +142,7 @@ test("clearLivenessLine erases a drawn line for any line writer", async () => {
   await display.show(beat());
   clearLivenessLine();
   clearLivenessLine();
-  assert.deepEqual(raw, ["\r01 planning · 0 s · active now\x1b[K", "\r\x1b[K"]);
-});
-
-test("an erased beat comes back once, as the phase marker", async () => {
-  const raw: string[] = [];
-  const display = createLivenessDisplay({
-    write: (line) => raw.push(line),
-    rewrite: (text) => raw.push(text),
-    columns: () => 80,
-  });
-  await display.show(beat());
-  display.clear();
-  display.finish();
-  display.finish();
-  assert.deepEqual(raw, [
-    "\r01 planning · 0 s · active now\x1b[K",
-    "\r\x1b[K",
-    "\r01 planning · 0 s · active now\x1b[K\n",
-  ]);
-});
-
-test("a phase without a beat leaves no marker", () => {
-  const raw: string[] = [];
-  const display = createLivenessDisplay({
-    write: (line) => raw.push(line),
-    rewrite: (text) => raw.push(text),
-    columns: () => 80,
-  });
-  display.clear();
-  display.finish();
-  assert.deepEqual(raw, []);
+  assert.deepEqual(raw, ["\r   0 s · active now\x1b[K", "\r\x1b[K"]);
 });
 
 test("a TTY that reports no width draws at the default width", async () => {
