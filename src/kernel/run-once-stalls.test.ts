@@ -233,6 +233,12 @@ test("on a TTY the liveness line replaces the phase-start echo", async (t) => {
     beats,
     /\r\d\d (planning|implementation) · 0 s · active now\x1b\[K/,
   );
-  // The line settles at the phase end, so the next output starts clean.
-  assert.ok(beats.includes("\n"), beats);
+  // A progress line mid-phase (the stall notice) erases the beat instead of
+  // keeping a stale copy; each phase settles exactly one marker at its end.
+  assert.ok(lines.some((line) => line.includes("Stall 1 of 3")));
+  assert.ok(beats.includes("\r\x1b[K"), "the stall notice erases the beat");
+  const phases = new Set(
+    [...beats.matchAll(/\r(\d\d \w+) · /g)].map((match) => match[1]),
+  );
+  assert.equal(beats.split("\n").length - 1, phases.size, beats);
 });

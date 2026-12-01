@@ -5,17 +5,17 @@ const CLEAR_LINE = "\x1b[K";
 const DEFAULT_CADENCE_MS = 60_000;
 const DEFAULT_COLUMNS = 80;
 
-type LineOwner = { settle: () => void };
+type LineOwner = { clear: () => void };
 /** The display whose in-place line is drawn now, if any. */
 let owner: LineOwner | undefined;
 
-/** Settle the drawn in-place liveness line, if any: keep its last text and
- * move to the next row. A line writer calls this first, so its line never
- * glues onto the in-place liveness line. */
-export function settleLivenessLine(): void {
-  const settle = owner;
+/** Erase the drawn in-place liveness line, if any. A line writer calls this
+ * first, so its line never glues onto the liveness line and no stale beat
+ * stays behind in the scrollback. The next beat redraws the line. */
+export function clearLivenessLine(): void {
+  const drawn = owner;
   owner = undefined;
-  settle?.settle();
+  drawn?.clear();
 }
 
 /** Cut the line to the terminal width so a rewrite leaves no wrap behind. */
@@ -29,16 +29,18 @@ export type LivenessDisplay = {
   /** True when the display rewrites in place and carries the phase prefix
    * itself, so a separate phase-start echo would duplicate it. */
   ownsPhasePrefix(): boolean;
-  /** Settle the line: keep the last text and move to the next row, so the
-   * next output line starts clean and the phase keeps its marker. */
+  /** Erase the drawn line before another progress line is written. */
+  clear(): void;
+  /** End the phase: leave its last beat as the phase marker and move to the
+   * next row, even when a progress line erased it last. */
   finish(): void;
 };
 
 /**
  * The liveness line of one unattended run. On a TTY it rewrites one line in
  * place and carries the phase prefix itself, so the phase-start echo is
- * skipped there; at the end of a phase the line settles and stays as that
- * phase's marker. Without a TTY it prints a liveness line at a bounded
+ * skipped there. Other progress lines erase it first; at the end of a phase
+ * its last beat stays as that phase's one marker. Without a TTY it prints a liveness line at a bounded
  * cadence. A failing write never propagates — the footer rule applies:
  * display only.
  */
@@ -57,6 +59,8 @@ export function createLivenessDisplay(options: {
   const cadenceMs = options.cadenceMs ?? DEFAULT_CADENCE_MS;
   const now = options.now ?? (() => Date.now());
   let drawn = false;
+  /** The last beat of this phase, as drawn; cleared when the phase ends. */
+  let last: string | undefined;
   let printedAt: number | undefined;
   const safe = (text: string, out: (t: string) => void) => {
     try {
@@ -68,25 +72,23 @@ export function createLivenessDisplay(options: {
   const width = () => options.columns?.() ?? DEFAULT_COLUMNS;
   let claimLine: LineOwner | undefined;
   if (rewrite) {
-    const settle = () => {
+    const clear = () => {
       if (!drawn) return;
       drawn = false;
       if (owner === claimLine) owner = undefined;
-      safe("\n", rewrite);
+      safe(`\r${CLEAR_LINE}`, rewrite);
     };
-    claimLine = { settle };
+    claimLine = { clear };
   }
   return {
     async show(beat) {
       if (rewrite && claimLine) {
         // One column stays free, so the cursor never wraps to a new row.
         const columns = Math.max(1, width() - 1);
+        last = fit(formatLiveness(beat, columns), columns);
         drawn = true;
         owner = claimLine;
-        safe(
-          `\r${fit(formatLiveness(beat, columns), columns)}${CLEAR_LINE}`,
-          rewrite,
-        );
+        safe(`\r${last}${CLEAR_LINE}`, rewrite);
         return;
       }
       const text = formatLiveness(beat);
@@ -102,8 +104,16 @@ export function createLivenessDisplay(options: {
     ownsPhasePrefix() {
       return claimLine !== undefined;
     },
+    clear() {
+      claimLine?.clear();
+    },
     finish() {
-      claimLine?.settle();
+      if (!rewrite || last === undefined) return;
+      const marker = drawn ? "\n" : `\r${last}${CLEAR_LINE}\n`;
+      drawn = false;
+      last = undefined;
+      if (owner === claimLine) owner = undefined;
+      safe(marker, rewrite);
     },
   };
 }

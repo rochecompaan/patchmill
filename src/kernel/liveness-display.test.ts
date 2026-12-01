@@ -4,7 +4,7 @@ import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import type { LivenessLine } from "./console.ts";
 import {
   createLivenessDisplay,
-  settleLivenessLine,
+  clearLivenessLine,
 } from "./liveness-display.ts";
 
 const beat = (over: Partial<LivenessLine> = {}): LivenessLine => ({
@@ -142,7 +142,7 @@ test("a failing write never propagates", async () => {
   assert.doesNotThrow(() => tty.finish());
 });
 
-test("settleLivenessLine settles a drawn line for any line writer", async () => {
+test("clearLivenessLine erases a drawn line for any line writer", async () => {
   const raw: string[] = [];
   const display = createLivenessDisplay({
     write: (line) => raw.push(line),
@@ -150,8 +150,37 @@ test("settleLivenessLine settles a drawn line for any line writer", async () => 
     columns: () => 80,
   });
   await display.show(beat());
-  settleLivenessLine();
-  settleLivenessLine();
+  clearLivenessLine();
+  clearLivenessLine();
+  assert.deepEqual(raw, ["\r01 planning · 0 s · active now\x1b[K", "\r\x1b[K"]);
+});
+
+test("an erased beat comes back once, as the phase marker", async () => {
+  const raw: string[] = [];
+  const display = createLivenessDisplay({
+    write: (line) => raw.push(line),
+    rewrite: (text) => raw.push(text),
+    columns: () => 80,
+  });
+  await display.show(beat());
+  display.clear();
   display.finish();
-  assert.deepEqual(raw, ["\r01 planning · 0 s · active now\x1b[K", "\n"]);
+  display.finish();
+  assert.deepEqual(raw, [
+    "\r01 planning · 0 s · active now\x1b[K",
+    "\r\x1b[K",
+    "\r01 planning · 0 s · active now\x1b[K\n",
+  ]);
+});
+
+test("a phase without a beat leaves no marker", () => {
+  const raw: string[] = [];
+  const display = createLivenessDisplay({
+    write: (line) => raw.push(line),
+    rewrite: (text) => raw.push(text),
+    columns: () => 80,
+  });
+  display.clear();
+  display.finish();
+  assert.deepEqual(raw, []);
 });

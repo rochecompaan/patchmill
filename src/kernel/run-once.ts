@@ -294,7 +294,7 @@ export async function runOneIssue(
   const quietLimitMs = config.pi.stallStopMinutes * 60_000;
   const progressOutput = async (stream: "stdout" | "stderr", text: string) => {
     // Erase the in-place liveness line so each progress line starts clean.
-    if (stream === "stderr") liveness?.finish();
+    liveness?.clear();
     await history.progress(stream, text);
     output[stream](text);
   };
@@ -532,14 +532,19 @@ export async function runOneIssue(
             "stderr",
             formatPhaseStart(phase, sessionNumber),
           );
-        const launched = await launchPhase(
-          launch,
-          launcher,
-          deps.human,
-          feedback,
-          resume?.text,
-        );
-        liveness?.finish();
+        let launched: Awaited<ReturnType<typeof launchPhase>>;
+        try {
+          launched = await launchPhase(
+            launch,
+            launcher,
+            deps.human,
+            feedback,
+            resume?.text,
+          );
+        } finally {
+          // The phase keeps its last beat as its marker, even when it fails.
+          liveness?.finish();
+        }
         const run =
           launched.session.timedOut ||
           launched.session.aborted ||
