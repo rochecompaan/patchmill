@@ -307,7 +307,9 @@ test("an early restart gets no warnNow", async (t) => {
 
 test("liveness starts at once and follows the poll tick", async (t) => {
   const s = await setup(t);
-  assert.deepEqual(s.beats, [{ elapsedMs: 0, quietMs: 0, calls: [] }]);
+  assert.deepEqual(s.beats, [
+    { elapsedMs: 0, activityAgeMs: 0, quietMs: 0, calls: [] },
+  ]);
   await s.writeSession();
   await s.advance(15_000);
   assert.equal(s.beats.length, 2);

@@ -11,6 +11,7 @@ const beat = (over: Partial<LivenessLine> = {}): LivenessLine => ({
   phase: "planning",
   session: 1,
   elapsedMs: 0,
+  activityAgeMs: 0,
   quietMs: 0,
   quietLimitMs: 600_000,
   calls: [],
@@ -74,6 +75,7 @@ test("a long line is cut to the terminal width", async () => {
   await display.show(
     beat({
       elapsedMs: 60_000,
+      activityAgeMs: 45_000,
       quietMs: 45_000,
       calls: [
         {

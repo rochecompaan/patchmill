@@ -86,6 +86,7 @@ test("a liveness line shows the phase age, Activity and the open call", () => {
       phase: "planning",
       session: 1,
       elapsedMs: 8 * 60_000,
+      activityAgeMs: 3_000,
       quietMs: 3_000,
       quietLimitMs: 600_000,
       calls: [
@@ -107,6 +108,7 @@ test("Quiet time counts against the stall limit", () => {
       phase: "planning",
       session: 2,
       elapsedMs: 60_000,
+      activityAgeMs: 65_000,
       quietMs: 65_000,
       quietLimitMs: 600_000,
       calls: [],
@@ -121,6 +123,7 @@ test("without a stall limit the of-clause is omitted", () => {
       phase: "planning",
       session: 2,
       elapsedMs: 60_000,
+      activityAgeMs: 65_000,
       quietMs: 65_000,
       quietLimitMs: 0,
       calls: [],
@@ -135,6 +138,7 @@ test("a subagent call says where it runs", () => {
       phase: "implementation",
       session: 3,
       elapsedMs: 120_000,
+      activityAgeMs: 65_000,
       quietMs: 65_000,
       quietLimitMs: 0,
       calls: [
@@ -161,6 +165,7 @@ test("at most two calls are shown", () => {
       phase: "planning",
       session: 1,
       elapsedMs: 0,
+      activityAgeMs: 0,
       quietMs: 0,
       quietLimitMs: 600_000,
       calls,
@@ -175,7 +180,7 @@ test("a command inside its timeout holds the watchdog", () => {
       phase: "planning",
       session: 1,
       elapsedMs: 21 * 60_000,
-      quietMs: 15 * 60_000,
+      activityAgeMs: 15 * 60_000,
       quietLimitMs: 600_000,
       waitingOnCommand: true,
       calls: [
@@ -187,7 +192,7 @@ test("a command inside its timeout holds the watchdog", () => {
         },
       ],
     }),
-    "01 planning · 21 min · waiting on command timeout · bash `nix build` (15 min)",
+    "01 planning · 21 min · active 15 min ago · stall watch held by command timeout · bash `nix build` (15 min)",
   );
 });
 
@@ -197,6 +202,7 @@ test("recent Activity shows its age", () => {
       phase: "planning",
       session: 1,
       elapsedMs: 8 * 60_000,
+      activityAgeMs: 3_000,
       quietMs: 3_000,
       quietLimitMs: 600_000,
       calls: [],
@@ -210,6 +216,7 @@ test("agent text on a liveness line cannot carry terminal controls", () => {
     phase: "implementation",
     session: 1,
     elapsedMs: 0,
+    activityAgeMs: 0,
     quietMs: 0,
     quietLimitMs: 600_000,
     calls: [
@@ -226,5 +233,50 @@ test("agent text on a liveness line cannot carry terminal controls", () => {
   assert.equal(
     line,
     "01 implementation · 0 s · active now · bash `npm test [1Aecho hi` (1 s) in subagent run 3fa",
+  );
+});
+
+test("a stall limit under a minute is shown as soon as Quiet time counts", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 1,
+      elapsedMs: 60_000,
+      activityAgeMs: 50_000,
+      quietMs: 50_000,
+      quietLimitMs: 54_000,
+      calls: [],
+    }),
+    "01 planning · 1 min · quiet 50 s of 54 s",
+  );
+});
+
+test("after a command exemption ends, Activity age and the countdown differ", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 1,
+      elapsedMs: 5 * 60_000,
+      activityAgeMs: 4 * 60_000,
+      quietMs: 90_000,
+      quietLimitMs: 600_000,
+      calls: [],
+    }),
+    "01 planning · 5 min · active 4 min ago · quiet 2 min of 10 min",
+  );
+});
+
+test("just after a command exemption ends, the line does not claim Activity", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 1,
+      elapsedMs: 5 * 60_000,
+      activityAgeMs: 4 * 60_000,
+      quietMs: 0,
+      quietLimitMs: 600_000,
+      calls: [],
+    }),
+    "01 planning · 5 min · active 4 min ago",
   );
 });

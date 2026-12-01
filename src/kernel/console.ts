@@ -218,14 +218,27 @@ function livenessCall(raw: LivenessCall): string {
   return `${callTool(call)} (${durationText(call.runningMs)})${where}`;
 }
 
+function activityAge(ageMs: number): string {
+  return ageMs <= 1_000 ? "active now" : `active ${durationText(ageMs)} ago`;
+}
+
+/** Activity age, and the stall watchdog's countdown once it is worth
+ * reading: past a minute of Quiet time, or past half of a shorter limit. */
 function activityText(beat: LivenessLine): string {
-  if (beat.waitingOnCommand) return "waiting on command timeout";
-  if (beat.quietMs > ACTIVE_WITHIN_MS)
-    return `quiet ${durationText(beat.quietMs)}${
-      beat.quietLimitMs > 0 ? ` of ${durationText(beat.quietLimitMs)}` : ""
-    }`;
-  if (beat.quietMs <= 1_000) return "active now";
-  return `active ${durationText(beat.quietMs)} ago`;
+  const age = activityAge(beat.activityAgeMs);
+  if (beat.waitingOnCommand || beat.quietMs === undefined)
+    return `${age} · stall watch held by command timeout`;
+  const limit = beat.quietLimitMs;
+  if (limit <= 0)
+    return beat.activityAgeMs > ACTIVE_WITHIN_MS
+      ? `quiet ${durationText(beat.activityAgeMs)}`
+      : age;
+  if (beat.quietMs < Math.min(ACTIVE_WITHIN_MS, limit / 2)) return age;
+  const countdown = `quiet ${durationText(beat.quietMs)} of ${durationText(limit)}`;
+  // Quiet time restarts when a command exemption ends; Activity age does not.
+  return beat.activityAgeMs - beat.quietMs < 1_000
+    ? countdown
+    : `${age} · ${countdown}`;
 }
 
 /** One liveness line: "01 planning · 8 min · active 3 s ago · bash `npm test` (40 s)". */
