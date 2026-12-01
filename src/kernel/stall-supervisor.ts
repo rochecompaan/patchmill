@@ -87,19 +87,32 @@ export async function superviseStalls(options: {
   const lead = rpc.warnBeforeMs ?? CAP_WARNING_MS;
   const onRecord = (record: { type?: unknown }) => watch.record(record);
   // The liveness line spends the poll tick it already has; its failures are
-  // display failures and never affect the run.
+  // display failures and never affect the run. A beat is never awaited: a
+  // slow or stuck display must not hold back polling, recovery or shutdown.
+  // While one beat is still being drawn, later beats are dropped.
   const startedAt = clock.now();
-  const emitLiveness = async () => {
+  let drawing = false;
+  const emitLiveness = () => {
     const onLiveness = options.onLiveness;
-    if (!onLiveness) return;
+    if (!onLiveness || drawing) return;
+    let drawn: void | Promise<void>;
     try {
-      await onLiveness({
+      drawn = onLiveness({
         elapsedMs: clock.now() - startedAt,
         ...watch.liveness(),
       });
     } catch {
-      /* Display only. */
+      return; /* Display only. */
     }
+    if (!drawn) return;
+    drawing = true;
+    drawn
+      .catch(() => {
+        /* Display only. */
+      })
+      .finally(() => {
+        drawing = false;
+      });
   };
   let session = start({ ...rpc, onRecord });
   let block: { reason: string } | undefined;
@@ -168,7 +181,7 @@ export async function superviseStalls(options: {
           await handle(decision);
           if (block) return;
         }
-        await emitLiveness();
+        emitLiveness();
       } catch (error) {
         failure ??= error;
         await session.stop();
@@ -184,7 +197,7 @@ export async function superviseStalls(options: {
   );
   // The first beat lands after the poll interval is live, so the run shows
   // its liveness line long before the first tick.
-  await emitLiveness();
+  emitLiveness();
   let result: PiSession;
   try {
     for (;;) {

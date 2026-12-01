@@ -40,7 +40,7 @@ async function setup(
   recoverWith: ("continued" | "unresponsive" | "pending")[] = [],
   limits: Partial<StallLimits> = {},
   rpc: Partial<PiRpcOptions> = {},
-  onLiveness?: (beat: PhaseLiveness) => void,
+  onLiveness?: (beat: PhaseLiveness) => void | Promise<void>,
 ) {
   const dir = await fs.mkdtemp(join(tmpdir(), "patchmill-supervise-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -368,4 +368,23 @@ test("a failing liveness display never affects the run", async (t) => {
   s.sessions[0]!.end();
   const result = await s.running;
   assert.equal(result.block, undefined);
+});
+
+test("a pending liveness display never holds back stall recovery or shutdown", async (t) => {
+  // The display never settles, as a stuck history write or terminal would.
+  const s = await setup(t, [], {}, {}, () => new Promise<void>(() => {}));
+  await s.writeSession();
+  await s.advance(15_000);
+  await s.advance(600_000);
+  assert.deepEqual(
+    s.notices.map((notice) => notice.action),
+    ["recovering"],
+  );
+  s.sessions[0]!.end();
+  const timeout = new Promise<"hung">((resolve) => {
+    const timer = setTimeout(() => resolve("hung"), 2_000);
+    t.after(() => clearTimeout(timer));
+  });
+  const outcome = await Promise.race([s.running.then(() => "done"), timeout]);
+  assert.equal(outcome, "done");
 });
