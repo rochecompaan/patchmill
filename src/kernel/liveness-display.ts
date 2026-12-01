@@ -1,5 +1,6 @@
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { formatLiveness, type LivenessLine } from "./console.ts";
+import { normalizeWidth } from "./terminal-layout.ts";
 
 const CLEAR_LINE = "\x1b[K";
 const DEFAULT_CADENCE_MS = 60_000;
@@ -69,7 +70,8 @@ export function createLivenessDisplay(options: {
       /* Display only. */
     }
   };
-  const width = () => options.columns?.() ?? DEFAULT_COLUMNS;
+  // A pty opened without a window size reports 0 columns.
+  const width = () => normalizeWidth(options.columns?.() ?? DEFAULT_COLUMNS);
   let claimLine: LineOwner | undefined;
   if (rewrite) {
     const clear = () => {

@@ -184,3 +184,15 @@ test("a phase without a beat leaves no marker", () => {
   display.finish();
   assert.deepEqual(raw, []);
 });
+
+test("a TTY that reports no width draws at the default width", async () => {
+  // A pseudo-terminal opened without a window size reports 0 columns.
+  const raw: string[] = [];
+  const display = createLivenessDisplay({
+    write: (line) => raw.push(line),
+    rewrite: (text) => raw.push(text),
+    columns: () => 0,
+  });
+  await display.show(beat());
+  assert.ok(raw[0]!.includes("0 s · active now"), raw[0]);
+});

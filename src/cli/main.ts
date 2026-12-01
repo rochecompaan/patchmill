@@ -94,7 +94,7 @@ export const DEFAULT_OUTPUT: CliOutput = {
   ...(process.stderr.isTTY
     ? {
         stderrRaw: rawStreamWriter(process.stderr),
-        stderrColumns: () => process.stderr.columns ?? 80,
+        stderrColumns: () => process.stderr.columns || 80,
       }
     : {}),
 };
