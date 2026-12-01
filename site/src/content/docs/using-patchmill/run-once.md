@@ -187,6 +187,23 @@ the agent to continue another way. After `pi.maxStalls` Stalls, or a second
 Stall of the same command, the Run attempt stops at Needs Info. A triage session
 stops after 90 minutes when no cap is set.
 
+While an unattended session runs, Patchmill shows a liveness line under the
+phase line, for example:
+
+```text
+01 planning
+   8 min · active 3 s ago · bash `npm test` (40 s)
+```
+
+The line shows how long the phase has run, how long ago the agent was last
+active, and up to two open tool calls. A call in a subagent names its run. When
+the agent is quiet, the line counts toward the stall limit, for example
+`quiet 4 min of 10 min`. At the limit, Patchmill stops the turn as described
+above. `stall watch held by command timeout` means a command is still inside its
+own timeout, so the stall limit does not count yet. On a terminal, the line is
+rewritten in place and goes away when the phase ends. Without a terminal, for
+example in a log file, Patchmill prints it at most once a minute.
+
 `pi.timeoutMinutes` sets an optional Session cap. About 5 minutes before the
 cap, Patchmill asks the agent to start no new work and hand off. Subagents
 follow the same cap through `<agentDir>/extensions/subagent/config.json`, which
