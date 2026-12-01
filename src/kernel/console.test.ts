@@ -384,3 +384,18 @@ test("without a stall limit a running command holds nothing", () => {
     "01 planning · 1 min · active 3 s ago",
   );
 });
+
+test("a fractional stall limit never reads as reached early", () => {
+  assert.equal(
+    formatLiveness({
+      phase: "planning",
+      session: 1,
+      elapsedMs: 2 * 60_000,
+      activityAgeMs: 60_000,
+      quietMs: 60_000,
+      quietLimitMs: 72_000,
+      calls: [],
+    }),
+    "01 planning · 2 min · quiet 60 s of 72 s",
+  );
+});

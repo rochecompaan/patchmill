@@ -242,7 +242,11 @@ function activityText(beat: LivenessLine): string {
     return `${age} · stall watch held by command timeout`;
   if (beat.quietMs < Math.min(ACTIVE_WITHIN_MS, limit / 2)) return age;
   // Rounded down, so the countdown never reads as the limit before it acts.
-  const countdown = `quiet ${countdownText(beat.quietMs)} of ${durationText(limit)}`;
+  // A limit that is not whole minutes counts in seconds on both sides.
+  const countdown =
+    limit % 60_000 === 0
+      ? `quiet ${countdownText(beat.quietMs)} of ${durationText(limit)}`
+      : `quiet ${Math.floor(beat.quietMs / 1000)} s of ${Math.round(limit / 1000)} s`;
   // Quiet time restarts when a command exemption ends; Activity age does not.
   return beat.activityAgeMs - beat.quietMs < 1_000
     ? countdown
