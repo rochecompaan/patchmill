@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Change explainer: three examples</title>
+    <style>
+      @font-face {
+        font-family: "AHN";
+        font-weight: 200 800;
+        font-display: swap;
+        src:
+          url("/fonts/atkinson-hyperlegible-next.woff2") format("woff2"),
+          url("../../../web/fonts/atkinson-hyperlegible-next.woff2")
+            format("woff2");
+      }
+      @font-face {
+        font-family: "AHM";
+        font-weight: 200 800;
+        font-display: swap;
+        src:
+          url("/fonts/atkinson-hyperlegible-mono.woff2") format("woff2"),
+          url("../../../web/fonts/atkinson-hyperlegible-mono.woff2")
+            format("woff2");
+      }
+      :root {
+        color-scheme: dark;
+        --bg: #08090b;
+        --panel: #121418;
+        --panel-2: #181b20;
+        --line: #262a31;
+        --text: #e4e4e4;
+        --dim: #a39e98;
+        --faint: #6f6a65;
+        --brass: #c4a882;
+        --add: #39c96b;
+        --font-ui: "AHN", "Noto Sans", sans-serif;
+        --font-mono: "AHM", "DejaVu Sans Mono", monospace;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          color-scheme: light;
+          --bg: #f3f0ea;
+          --panel: #fffefb;
+          --panel-2: #ece7df;
+          --line: #dcd5ca;
+          --text: #1c1a17;
+          --dim: #5c564f;
+          --faint: #847c73;
+          --brass: #7f6038;
+          --add: #187a41;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 16px/1.55 var(--font-ui);
+      }
+      main {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 40px 20px 80px;
+      }
+      .eyebrow {
+        font: 600 0.78rem var(--font-mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--brass);
+      }
+      h1 {
+        font-size: 2rem;
+        margin: 0.4rem 0 0.6rem;
+      }
+      p {
+        color: var(--dim);
+        max-width: 68ch;
+      }
+      code {
+        font-family: var(--font-mono);
+        font-size: 0.88em;
+      }
+      .ex {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+        gap: 14px;
+        margin: 28px 0 40px;
+      }
+      .ex a {
+        display: block;
+        text-decoration: none;
+        color: var(--text);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+        transition: border-color 0.2s;
+      }
+      .ex a:hover,
+      .ex a:focus-visible {
+        border-color: var(--brass);
+        outline: none;
+      }
+      .ex .k {
+        font: 600 0.72rem var(--font-mono);
+        color: var(--brass);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .ex h2 {
+        font-size: 1.05rem;
+        margin: 6px 0;
+      }
+      .ex p {
+        font-size: 0.9rem;
+        margin: 0;
+      }
+      .ex .try {
+        margin-top: 10px;
+        font: 0.78rem var(--font-mono);
+        color: var(--add);
+      }
+      h3 {
+        margin: 0 0 10px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.92rem;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      td,
+      th {
+        padding: 9px 12px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+        background: var(--panel-2);
+      }
+      td:first-child {
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .y {
+        color: var(--add);
+      }
+      .n {
+        color: var(--faint);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">Proposed skill · draft examples</div>
+      <h1>Change explainer</h1>
+      <p>
+        One HTML page per spec. It helps a reader understand what the spec will
+        change in the code: where the change is, how behavior differs, and what
+        it touches beyond its own files. The examples share one structure. Each
+        page uses only the parts its change needs, so a small fix gets a small
+        page.
+      </p>
+
+      <div class="ex">
+        <a href="issue-440-explainer.html"
+          ><div class="k">#440 · small fix</div>
+          <h2>Merged planning PRs after Forgejo deletes the branch</h2>
+          <p>
+            Before/after chain, a payload playground that highlights the line
+            taken, other readers of the field, and the whole diff.
+          </p>
+          <div class="try">Try: “Deleted, no label”</div></a
+        >
+        <a href="issue-438-explainer.html"
+          ><div class="k">#438 · new pipeline stage</div>
+          <h2>Rank eligible issues with a Selection skill</h2>
+          <p>
+            A selection lab that runs the real rules on a sample backlog, a
+            clickable change map tied to spec decisions, and the seam contract.
+          </p>
+          <div class="try">Try: turn the skill off, then block #41</div></a
+        >
+        <a href="issue-319-explainer.html"
+          ><div class="k">#319 · runtime behavior over time</div>
+          <h2>Recover stalled implementation sessions</h2>
+          <p>
+            Predict-then-play timelines for six scenarios, who-does-what call
+            paths, and how the code has drifted from the spec since.
+          </p>
+          <div class="try">
+            Try: <code>#child</code>, <code>#twice&amp;t=45</code>
+          </div></a
+        >
+      </div>
+
+      <h3>Parts, and when each page uses them</h3>
+      <table>
+        <tr>
+          <th>Part</th>
+          <th>Purpose</th>
+          <th>#440</th>
+          <th>#438</th>
+          <th>#319</th>
+        </tr>
+        <tr>
+          <td>Headline + chips</td>
+          <td>
+            Say what changes in one sentence. Show its size, its boundaries, and
+            whether it is implemented.
+          </td>
+          <td class="y">●</td>
+          <td class="y">●</td>
+          <td class="y">●</td>
+        </tr>
+        <tr>
+          <td>Before / after</td>
+          <td>
+            Show the same flow both ways, with the changed step highlighted.
+          </td>
+          <td class="y">●</td>
+          <td class="n">in lab (skill off)</td>
+          <td class="n">—</td>
+        </tr>
+        <tr>
+          <td>Shape of the change</td>
+          <td>
+            A diagram of only the classes, functions, and types the spec
+            touches, and how they relate. Before / After / Changes views. New,
+            changed, and removed members are marked. Click a box to see its role
+            and relations. Shared renderer:
+            <code
+              >skills/patchmill-spec-explainer/assets/structure-diagram.js</code
+            >.
+          </td>
+          <td class="y">●</td>
+          <td class="y">●</td>
+          <td class="y">●</td>
+        </tr>
+        <tr>
+          <td>Try it (simulator)</td>
+          <td>
+            A small JS copy of the new rules, run on realistic data. The reader
+            changes the inputs. Use it only when the rules have branches worth
+            exploring.
+          </td>
+          <td class="y">mapping</td>
+          <td class="y">pipeline</td>
+          <td class="y">timeline</td>
+        </tr>
+        <tr>
+          <td>Predict first</td>
+          <td>
+            Ask a question and hide the answer. It helps with behavior that is
+            surprising or happens over time.
+          </td>
+          <td class="n">—</td>
+          <td class="n">—</td>
+          <td class="y">●</td>
+        </tr>
+        <tr>
+          <td>Change map</td>
+          <td>
+            Files grouped by layer and marked new, changed, or unchanged on
+            purpose. Each file links to its spec decisions and key lines.
+          </td>
+          <td class="n">chips only</td>
+          <td class="y">●</td>
+          <td class="y">●</td>
+        </tr>
+        <tr>
+          <td>Who does what</td>
+          <td>The call order across modules for each path.</td>
+          <td class="n">—</td>
+          <td class="n">seam only</td>
+          <td class="y">●</td>
+        </tr>
+        <tr>
+          <td>Ripples / surprises</td>
+          <td>
+            Effects outside the obvious files: other callers, costs, and
+            behavior shifts.
+          </td>
+          <td class="y">●</td>
+          <td class="y">●</td>
+          <td class="n">in map</td>
+        </tr>
+        <tr>
+          <td>Since this spec</td>
+          <td>
+            Where the current code differs from the spec. Only for implemented
+            specs.
+          </td>
+          <td class="n">none found</td>
+          <td class="n">none found</td>
+          <td class="y">●</td>
+        </tr>
+        <tr>
+          <td>Proof</td>
+          <td>
+            The tests that check each criterion, and what is not automated.
+          </td>
+          <td class="y">●</td>
+          <td class="y">●</td>
+          <td class="y">●</td>
+        </tr>
+      </table>
+      <p style="margin-top: 18px; font-size: 0.88rem">
+        All three examples are about implemented specs, so they show the real
+        diffs. On a spec that is not yet built, the same page would show the
+        code that exists today next to the shape the spec proposes, and it would
+        leave out “Since this spec”.
+      </p>
+    </main>
+  </body>
+</html>

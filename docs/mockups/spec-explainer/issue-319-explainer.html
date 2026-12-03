@@ -1,0 +1,2036 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      #319 · Recover stalled implementation sessions — change explainer
+    </title>
+    <style>
+      @font-face {
+        font-family: "AHN";
+        font-weight: 200 800;
+        font-display: swap;
+        src:
+          url("/fonts/atkinson-hyperlegible-next.woff2") format("woff2"),
+          url("../../../web/fonts/atkinson-hyperlegible-next.woff2")
+            format("woff2");
+      }
+      @font-face {
+        font-family: "AHM";
+        font-weight: 200 800;
+        font-display: swap;
+        src:
+          url("/fonts/atkinson-hyperlegible-mono.woff2") format("woff2"),
+          url("../../../web/fonts/atkinson-hyperlegible-mono.woff2")
+            format("woff2");
+      }
+      :root {
+        color-scheme: dark;
+        --bg: #08090b;
+        --bg-raise: #0d0f12;
+        --panel: #121418;
+        --panel-2: #181b20;
+        --line: #262a31;
+        --line-soft: #1a1d22;
+        --text: #e4e4e4;
+        --dim: #a39e98;
+        --faint: #6f6a65;
+        --brass: #c4a882;
+        --add: #39c96b;
+        --del: #ff4c4c;
+        --del-text: #ff8a8a;
+        --same: #9a9590;
+        --font-ui: "AHN", "Noto Sans", sans-serif;
+        --font-mono: "AHM", "DejaVu Sans Mono", monospace;
+        --blue: #93aed1;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          color-scheme: light;
+          --bg: #f3f0ea;
+          --bg-raise: #f9f7f3;
+          --panel: #fffefb;
+          --panel-2: #ece7df;
+          --line: #dcd5ca;
+          --line-soft: #e7e1d7;
+          --text: #1c1a17;
+          --dim: #5c564f;
+          --faint: #847c73;
+          --brass: #7f6038;
+          --add: #187a41;
+          --del: #c42b2b;
+          --del-text: #a82020;
+          --same: #8a847c;
+          --blue: #3f5f8a;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 16px/1.55 var(--font-ui);
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 40px 20px 80px;
+      }
+      code,
+      pre,
+      .mono {
+        font-family: var(--font-mono);
+        font-size: 0.88em;
+      }
+      a {
+        color: var(--brass);
+      }
+      button {
+        font-family: inherit;
+      }
+      .eyebrow {
+        font: 600 0.78rem/1 var(--font-mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--brass);
+      }
+      h1 {
+        font-size: clamp(1.6rem, 3.4vw, 2.3rem);
+        line-height: 1.15;
+        margin: 0.5rem 0 0.8rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        max-width: 32ch;
+      }
+      .lead {
+        font-size: 1.1rem;
+        max-width: 70ch;
+        margin: 0 0 1rem;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 0 0 1.2rem;
+      }
+      .chip {
+        font: 600 0.75rem/1 var(--font-mono);
+        padding: 6px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        color: var(--dim);
+        background: var(--panel);
+      }
+      .chip.add {
+        color: var(--add);
+        border-color: color-mix(in srgb, var(--add) 40%, var(--line));
+      }
+      .chip.chg {
+        color: var(--brass);
+        border-color: color-mix(in srgb, var(--brass) 40%, var(--line));
+      }
+      .chip.warn {
+        color: var(--del-text);
+        border-color: color-mix(in srgb, var(--del) 40%, var(--line));
+      }
+      nav.toc {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        font-size: 0.9rem;
+        margin: 0 0 2.6rem;
+      }
+      nav.toc a {
+        color: var(--dim);
+        text-decoration: none;
+        border-bottom: 1px dotted var(--line);
+      }
+      section {
+        margin: 0 0 3.4rem;
+      }
+      .sh {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        border-top: 1px solid var(--line);
+        padding-top: 18px;
+        margin-bottom: 6px;
+      }
+      .sh .n {
+        font: 700 0.8rem var(--font-mono);
+        color: var(--brass);
+      }
+      .sh h2 {
+        margin: 0;
+        font-size: 1.3rem;
+      }
+      .why {
+        color: var(--dim);
+        margin: 0 0 18px 34px;
+        max-width: 72ch;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .label {
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin: 0 0 6px;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--brass);
+        outline-offset: 1px;
+      }
+      /* terms */
+      .terms {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 10px;
+        margin-bottom: 2.6rem;
+      }
+      .term-card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 12px;
+      }
+      .term-card b {
+        display: block;
+        font-size: 0.95rem;
+        color: var(--brass);
+      }
+      .term-card span {
+        color: var(--dim);
+        font-size: 0.86rem;
+      }
+      /* scenario picker */
+      .scen {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+      .scen button {
+        font: 600 0.82rem var(--font-ui);
+        background: var(--panel-2);
+        color: var(--dim);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+      .scen button[aria-pressed="true"] {
+        border-color: var(--brass);
+        color: var(--text);
+        box-shadow: 0 0 0 1px var(--brass) inset;
+      }
+      .q {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+        background: var(--bg-raise);
+        border: 1px dashed var(--line);
+        border-radius: 10px;
+        padding: 10px 14px;
+        margin-bottom: 14px;
+      }
+      .q .qt {
+        flex: 1;
+        min-width: 240px;
+      }
+      .q .qt small {
+        display: block;
+        color: var(--faint);
+        font: 600 0.68rem var(--font-mono);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .btn {
+        font: 600 0.85rem var(--font-ui);
+        background: var(--brass);
+        color: #15110b;
+        border: 0;
+        border-radius: 8px;
+        padding: 8px 14px;
+        cursor: pointer;
+      }
+      .btn.ghost {
+        background: transparent;
+        color: var(--dim);
+        border: 1px solid var(--line);
+      }
+      .ans {
+        display: none;
+        color: var(--add);
+        font-size: 0.92rem;
+        margin-top: 4px;
+      }
+      .ans.show {
+        display: block;
+      }
+      /* timeline */
+      .tl {
+        position: relative;
+        display: grid;
+        grid-template-columns: 150px 1fr;
+        row-gap: 6px;
+        user-select: none;
+      }
+      .tl .ln {
+        font: 0.74rem var(--font-mono);
+        color: var(--faint);
+        align-self: center;
+        padding-right: 8px;
+        text-align: right;
+      }
+      .tl .tr {
+        position: relative;
+        height: 22px;
+        background: var(--bg-raise);
+        border-radius: 5px;
+        overflow: hidden;
+      }
+      .tl .tr.tall {
+        height: 70px;
+      }
+      .bar {
+        position: absolute;
+        top: 3px;
+        bottom: 3px;
+        border-radius: 3px;
+        font: 0.66rem/16px var(--font-mono);
+        padding: 0 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        color: #0c0d0f;
+      }
+      .bar.act {
+        background: var(--add);
+        opacity: 0.75;
+      }
+      .bar.child {
+        background: var(--blue);
+        opacity: 0.8;
+      }
+      .bar.hb {
+        background: repeating-linear-gradient(
+          90deg,
+          var(--faint) 0 1px,
+          transparent 1px 6px
+        );
+        opacity: 0.7;
+        color: var(--dim);
+      }
+      .bar.call {
+        background: var(--panel-2);
+        border: 1px solid var(--line-hover, #3b4048);
+        color: var(--dim);
+      }
+      .bar.bash {
+        background: #d8c8a8;
+        color: #15110b;
+      }
+      .bar.bash.to {
+        background: var(--del);
+        color: #fff;
+      }
+      .bar.ex {
+        background: repeating-linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--brass) 35%, transparent) 0 4px,
+          transparent 4px 8px
+        );
+        top: 0;
+        bottom: 0;
+        border-radius: 0;
+        opacity: 0.9;
+      }
+      .axis {
+        position: relative;
+        height: 18px;
+        font: 0.66rem var(--font-mono);
+        color: var(--faint);
+      }
+      .axis span {
+        position: absolute;
+        transform: translateX(-50%);
+      }
+      .cursor {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: var(--text);
+        pointer-events: none;
+        z-index: 5;
+      }
+      .mark {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 0;
+        border-left: 2px dashed var(--brass);
+        z-index: 4;
+        pointer-events: none;
+      }
+      .mark.block {
+        border-left-color: var(--del);
+      }
+      .mark.restart {
+        border-left-color: var(--blue);
+      }
+      .mark span {
+        position: absolute;
+        top: 2px;
+        left: 4px;
+        font: 600 0.66rem var(--font-mono);
+        background: var(--panel);
+        padding: 1px 4px;
+        border-radius: 4px;
+        white-space: nowrap;
+        color: var(--brass);
+      }
+      .mark.block span {
+        color: var(--del-text);
+      }
+      .mark.restart span {
+        color: var(--blue);
+      }
+      svg.q {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .ctrl {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin-top: 10px;
+      }
+      .ctrl input[type="range"] {
+        flex: 1;
+        accent-color: var(--brass);
+      }
+      .ctrl .tm {
+        font: 600 0.9rem var(--font-mono);
+        min-width: 64px;
+        text-align: right;
+      }
+      .state {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 14px;
+      }
+      @media (max-width: 800px) {
+        .state {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .tl {
+          grid-template-columns: 90px 1fr;
+        }
+      }
+      .stat {
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .stat .v {
+        font: 700 1.3rem var(--font-mono);
+      }
+      .stat .s {
+        color: var(--dim);
+        font-size: 0.8rem;
+      }
+      .meter {
+        height: 6px;
+        background: var(--bg-raise);
+        border-radius: 3px;
+        margin-top: 6px;
+        overflow: hidden;
+      }
+      .meter i {
+        display: block;
+        height: 100%;
+        background: var(--brass);
+        transition: width 0.1s;
+      }
+      .meter i.hot {
+        background: var(--del);
+      }
+      .out {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 12px;
+        margin-top: 12px;
+      }
+      @media (max-width: 800px) {
+        .out {
+          grid-template-columns: 1fr;
+        }
+      }
+      .termbox {
+        background: #050607;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 12px 14px;
+        font: 0.78rem/1.55 var(--font-mono);
+        color: #cfcac4;
+        white-space: pre-wrap;
+        min-height: 160px;
+        max-height: 320px;
+        overflow: auto;
+      }
+      @media (prefers-color-scheme: light) {
+        .termbox {
+          background: #1c1a17;
+          color: #ece7df;
+        }
+      }
+      .termbox .w {
+        color: #e0b46a;
+      }
+      .termbox .r {
+        color: #ff8a8a;
+      }
+      .termbox .d {
+        color: #8a847c;
+      }
+      .termbox .g {
+        color: #5fd68b;
+      }
+      /* who-does-what */
+      .paths {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+      }
+      .flow {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+      }
+      .fs {
+        display: grid;
+        grid-template-columns: 200px 1fr;
+        gap: 12px;
+        align-items: stretch;
+      }
+      .fs .mod {
+        font: 600 0.78rem var(--font-mono);
+        padding: 10px 0;
+        text-align: right;
+        color: var(--dim);
+      }
+      .fs .mod.new {
+        color: var(--add);
+      }
+      .fs .act {
+        border-left: 2px solid var(--line);
+        padding: 8px 0 8px 18px;
+        position: relative;
+      }
+      .fs .act::before {
+        content: "";
+        position: absolute;
+        left: -6px;
+        top: 15px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--panel);
+        border: 2px solid var(--brass);
+      }
+      .fs .act .ref {
+        font: 0.72rem var(--font-mono);
+        color: var(--faint);
+      }
+      @media (max-width: 640px) {
+        .fs {
+          grid-template-columns: 1fr;
+        }
+        .fs .mod {
+          text-align: left;
+          padding: 6px 0 0;
+        }
+      }
+      /* map */
+      .map {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 10px;
+      }
+      .mf {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 12px;
+      }
+      .mf.new {
+        border-left: 3px solid var(--add);
+      }
+      .mf.chg {
+        border-left: 3px solid var(--brass);
+      }
+      .mf.same {
+        border-left: 3px dashed var(--same);
+      }
+      .mf h3 {
+        margin: 0 0 4px;
+        font: 600 0.82rem var(--font-mono);
+      }
+      .mf p {
+        margin: 0;
+        color: var(--dim);
+        font-size: 0.86rem;
+      }
+      .mf .n {
+        float: right;
+        font: 0.7rem var(--font-mono);
+        color: var(--faint);
+      }
+      .drift {
+        border: 1px solid color-mix(in srgb, var(--brass) 45%, var(--line));
+        background: color-mix(in srgb, var(--brass) 8%, transparent);
+        border-radius: 12px;
+        padding: 14px 16px;
+      }
+      .drift h3 {
+        margin: 0 0 6px;
+        font-size: 1rem;
+        color: var(--brass);
+      }
+      .drift ul {
+        margin: 0;
+        padding-left: 18px;
+      }
+      .drift li {
+        margin: 6px 0;
+      }
+      .foot {
+        color: var(--faint);
+        font-size: 0.85rem;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">
+        Issue #319 · Change explainer · new runtime behavior
+      </div>
+      <h1>
+        Patchmill stops a stuck session and asks the agent to try another way
+      </h1>
+      <p class="lead">
+        An unattended implementation session can hang: a frozen model reply, a
+        stuck subagent, or a frozen Pi process. Now Patchmill watches the
+        session files. After 10 minutes with no activity, it stops the turn and
+        sends the agent a recovery prompt in the <em>same</em> session. After 3
+        stalls, or the second stall of the same command, the run stops as
+        <b>needs-info</b>. The worktree and branch stay as they are.
+      </p>
+      <div class="chips">
+        <span class="chip add">new · stall-watch.ts</span
+        ><span class="chip add">new · stall-supervisor.ts</span
+        ><span class="chip add">new · stall-block.ts</span
+        ><span class="chip add">new · stall-text.ts</span>
+        <span class="chip chg"
+          >changed · pi-rpc.ts, pi-supervisor.ts, launch.ts, run-once.ts,
+          verify.ts, envelope.ts +3</span
+        >
+        <span class="chip"
+          >config · pi.stallStopMinutes = 10 · pi.maxStalls = 3</span
+        >
+        <span class="chip warn">code now differs from spec: see 04</span>
+        <span class="chip">implemented · 357220c</span>
+      </div>
+      <nav class="toc">
+        <a href="#lab">01 Watch a session</a
+        ><a href="#who">02 Who does what at a Stall</a
+        ><a href="#map">03 What changed where</a
+        ><a href="#drift">04 Since this spec</a><a href="#proof">05 Proof</a>
+      </nav>
+
+      <div class="terms">
+        <div class="term-card">
+          <b>Activity</b
+          ><span
+            >New bytes in any session file, or a streaming model reply.
+            Heartbeats from pi-subagents do not count.</span
+          >
+        </div>
+        <div class="term-card">
+          <b>Quiet time</b
+          ><span
+            >Time since the last Activity. A <code>bash</code> call inside its
+            Command timeout (+60 s) is not quiet.</span
+          >
+        </div>
+        <div class="term-card">
+          <b>Stall</b
+          ><span
+            >Either a Command timeout or a Stall stop (10 min of Quiet
+            time).</span
+          >
+        </div>
+        <div class="term-card">
+          <b>Stall limit</b
+          ><span
+            >The 3rd Stall, or a second Stall with the same command. It ends the
+            run as needs-info.</span
+          >
+        </div>
+      </div>
+
+      <section id="lab">
+        <div class="sh">
+          <span class="n">01</span>
+          <h2>Watch a session</h2>
+        </div>
+        <p class="why">
+          Each scenario is a short session timeline, run through the Stall
+          rules. Guess the result first, then press play or drag the slider. The
+          text below shows what Patchmill prints and what it sends to the agent.
+        </p>
+        <div class="panel">
+          <div class="scen" id="scen"></div>
+          <div class="q">
+            <div class="qt">
+              <small>Predict</small><span id="qq"></span>
+              <div class="ans" id="qa"></div>
+            </div>
+            <button class="btn ghost" id="reveal">Reveal</button
+            ><button class="btn" id="play">▶ Play</button>
+          </div>
+          <div class="tl" id="tl"></div>
+          <div class="ctrl">
+            <input
+              type="range"
+              id="slider"
+              min="0"
+              max="100"
+              step="0.05"
+              value="0"
+              aria-label="Time in minutes"
+            /><span class="tm" id="tm">0:00</span>
+          </div>
+          <div class="state" id="state"></div>
+          <div class="out">
+            <div>
+              <div class="label">Runner stderr · history.jsonl</div>
+              <div class="termbox" id="log"></div>
+            </div>
+            <div>
+              <div class="label" id="msgLabel">Sent to the agent</div>
+              <div class="termbox" id="msg"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="sh">
+          <span class="n">02</span>
+          <h2>Shape of the change</h2>
+        </div>
+        <p class="why">
+          What spec commit <code>357220c</code> added and changed. Stall
+          handling is a new layer between the launcher and the Pi process:
+          <code>superviseStalls</code> owns the session, and
+          <code>StallWatch</code> decides. Launches without a Stall policy take
+          the old path unchanged. Since then, #371 has extended the policy to
+          planning (<code>stall: { limits, phase }</code>). See "Since this
+          spec".
+        </p>
+        <div id="structure"></div>
+      </section>
+
+      <section id="who">
+        <div class="sh">
+          <span class="n">03</span>
+          <h2>Who does what at a Stall</h2>
+        </div>
+        <p class="why">
+          Four modules share the work. Pick a path to see the order of calls.
+          The watch only decides. It starts no processes and has no timers. That
+          is why its tests can run on fake session files and a manual clock.
+        </p>
+        <div class="panel">
+          <div class="paths scen" id="paths"></div>
+          <div class="flow" id="flow"></div>
+        </div>
+      </section>
+
+      <section id="map">
+        <div class="sh">
+          <span class="n">04</span>
+          <h2>What changed where</h2>
+        </div>
+        <p class="why">
+          The new modules first. Then the existing files that now connect to
+          them. Line counts are from the commit.
+        </p>
+        <div class="map" id="mapgrid"></div>
+      </section>
+
+      <section id="drift">
+        <div class="sh">
+          <span class="n">05</span>
+          <h2>Since this spec</h2>
+        </div>
+        <p class="why">
+          The spec describes the intent at the time. The code has changed since.
+          Read these notes before you rely on the spec text.
+        </p>
+        <div class="drift">
+          <h3>Two differences between the spec and the current code</h3>
+          <ul>
+            <li>
+              <b>Planning sessions now get the Stall policy too.</b> The spec
+              says “only in unattended implementation sessions” and lists
+              planning as a non-goal. #371 (<code>e7f87a2</code>) widened it:
+              <code>interactive-loop.ts:163</code> “An unattended planning or
+              implementation session gets the Stall policy.” This is why
+              <code>stall-text.ts</code> has <code>topSession(phase)</code>.
+            </li>
+            <li>
+              <b>The text moved to its own module.</b> The spec puts the prompt
+              and reason text in the Stall watch. The builder moved it to
+              <code>stall-text.ts</code>, which <code>console.ts</code> also
+              uses for the progress line. The behavior is the same.
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="proof">
+        <div class="sh">
+          <span class="n">06</span>
+          <h2>Proof</h2>
+        </div>
+        <p class="why">
+          No test waits real minutes. The watch and the supervisor run on a
+          manual clock. Process tests use a fake Pi that fails on any unexpected
+          call, and limits below one second.
+        </p>
+        <div class="map">
+          <div class="mf">
+            <h3>stall-watch.test.ts <span class="n">+405</span></h3>
+            <p>
+              Heartbeats do not prevent a stop · a quiet parent with a growing
+              child file · a bash call inside its timeout · timeouts in nested
+              files · the same-command rule · prompt and reason text.
+            </p>
+          </div>
+          <div class="mf">
+            <h3>stall-supervisor.test.ts <span class="n">+242</span></h3>
+            <p>
+              The order abort → prompt · restart arguments and the remaining
+              deadline · block stops Pi.
+            </p>
+          </div>
+          <div class="mf">
+            <h3>pi-rpc.test.ts <span class="n">+120</span></h3>
+            <p>
+              A fake Pi that ignores abort and starts a child in its own process
+              group. After <code>stop()</code>, both are gone.
+            </p>
+          </div>
+          <div class="mf">
+            <h3>run-once-stalls.test.ts <span class="n">+138</span></h3>
+            <p>
+              The needs-info label, the comment, <code>stall-block.json</code>,
+              and kept worktree changes · one recovered Stall still ends as
+              completed · the next attempt gets the “Previous stalls” fact.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <p class="foot">
+        Spec:
+        <a
+          href="../../specs/2026-11-24-issue-319-recover-stalled-run-once-implementation-sessions-design.md"
+          >2026-11-24-issue-319-…-design.md</a
+        >. Why 10 minutes: in 31 past sessions, the longest healthy quiet period
+        was 6.3 minutes. The only model reply over 10 minutes was a 33.6-minute
+        Provider failure.
+      </p>
+    </main>
+    <script src="../../../skills/patchmill-spec-explainer/assets/structure-diagram.js"></script>
+    <script>
+      StructureDiagram.mount(document.getElementById("structure"), {
+        width: 1420,
+        height: 640,
+        label: "Functions and types changed by issue 319",
+        hint: "Click a box to see its role and highlight its relations. Start with superviseStalls: it is the new owner of an unattended implementation session.",
+        lanes: [
+          { x: 10, w: 350, label: "Run · run-once, interactive-loop" },
+          { x: 370, w: 330, label: "Launch · launch.ts, stall-block.ts" },
+          { x: 710, w: 340, label: "Stall layer · new modules" },
+          { x: 1060, w: 350, label: "Pi process · pi-rpc, pi-supervisor" },
+        ],
+        nodes: [
+          {
+            id: "run",
+            kind: "fn",
+            name: "runOneIssue",
+            file: "kernel/run-once.ts",
+            x: 22,
+            y: 48,
+            s: "changed",
+            note: "Reports each Stall, turns a Stall block into a failed attempt, and keeps a record for the next attempt.",
+            members: [
+              {
+                t: "launch.onStall = formatStall(…)",
+                k: "onStall",
+                s: "new",
+                note: "formatStall is new in console.ts: one stderr line per Stall with the count and the action.",
+              },
+              {
+                t: "verifyOutcome: stallBlock → failure",
+                k: "failed",
+                s: "new",
+                note: "verify.ts: a Stall block fails the attempt. The blocked reason becomes the needs-info comment.",
+              },
+              {
+                t: "writeStallBlock(issueDir, …)",
+                k: "write",
+                s: "new",
+                note: "So the next attempt knows what already stalled.",
+              },
+              {
+                t: "consumeStallBlock(…) on resume",
+                k: "consume",
+                s: "new",
+                note: "The record is used once, by an attempt that did not pause.",
+              },
+            ],
+          },
+          {
+            id: "prep",
+            kind: "fn",
+            name: "preparePhasePrompt",
+            file: "kernel/interactive-loop.ts",
+            x: 22,
+            y: 300,
+            s: "changed",
+            note: "Builds the launch. Gives unattended implementation sessions a Stall policy and tells the agent about it.",
+            members: [
+              {
+                t: "reads pi.stallStopMinutes, maxStalls",
+                k: "cfg",
+                s: "new",
+                note: "New settings in config.ts. Defaults: 10 minutes and 3 Stalls. 0 turns each off.",
+              },
+              {
+                t: "launch.stall = { limits }",
+                k: "stall",
+                s: "new",
+                note: "Only for unattended implementation, the spec's scope.",
+              },
+              {
+                t: "readStallBlock(issueDir)",
+                k: "read",
+                s: "new",
+                note: "Earlier Stalls of this issue, if the last attempt was blocked.",
+              },
+              {
+                t: "renderRunEnvelope: stall facts",
+                k: "env",
+                s: "new",
+                note: "envelope.ts: the agent learns the quiet-time limit up front, and on a retry, which commands stalled before (previousStallsFact).",
+              },
+            ],
+          },
+          {
+            id: "pl",
+            kind: "type",
+            name: "PhaseLaunch",
+            file: "kernel/launch.ts",
+            x: 382,
+            y: 48,
+            s: "changed",
+            members: [
+              { t: "prompt · cwd · timeout · …", k: "misc" },
+              { t: "onStall?(notice)", k: "onStall", s: "new" },
+            ],
+          },
+          {
+            id: "rml",
+            kind: "fn",
+            name: "rpcModeLauncher",
+            file: "kernel/launch.ts",
+            x: 382,
+            y: 190,
+            s: "changed",
+            note: "The fork. Without a Stall policy it calls runPiRpc as before. With one, it hands the session to superviseStalls.",
+            members: [
+              { t: "options.stall?: { limits }", k: "opt", s: "new" },
+              { t: "no stall → runPiRpc(rpc)", k: "plain" },
+              { t: "stall → superviseStalls(…)", k: "sup", s: "new" },
+            ],
+          },
+          {
+            id: "pr",
+            kind: "type",
+            name: "PhaseRun",
+            file: "kernel/launch.ts",
+            x: 382,
+            y: 345,
+            s: "changed",
+            members: [
+              { t: "result · session", k: "misc" },
+              { t: "stalls?: Stall[]", k: "stalls", s: "new" },
+              { t: "stallBlock?: string", k: "block", s: "new" },
+            ],
+          },
+          {
+            id: "blk",
+            kind: "module",
+            name: "stall-block",
+            file: "kernel/stall-block.ts",
+            x: 382,
+            y: 495,
+            s: "new",
+            note: "A small stall-block.json in the issue directory. It carries the Stalls of a blocked attempt to the next one.",
+            members: [
+              { t: "writeStallBlock(…)", k: "write", s: "new" },
+              { t: "readStallBlock(…)", k: "read", s: "new" },
+              { t: "consumeStallBlock(…)", k: "consume", s: "new" },
+            ],
+          },
+          {
+            id: "sup",
+            kind: "fn",
+            name: "superviseStalls",
+            file: "kernel/stall-supervisor.ts",
+            x: 722,
+            y: 48,
+            s: "new",
+            note: "Starts Pi, polls the watch on a timer, and acts on each decision. Recovery is abort + new prompt. If Pi does not answer, it restarts Pi on the same session file.",
+            members: [
+              { t: "every pollMs: watch.poll()", k: "poll", s: "new" },
+              {
+                t: "recover → session.recover(prompt)",
+                k: "recover",
+                s: "new",
+              },
+              {
+                t: "unresponsive → stop, restart",
+                k: "restart",
+                s: "new",
+                note: "Starts a new Pi with --session on the same file and a restart prompt.",
+              },
+              { t: "block → stop, return block", k: "block", s: "new" },
+              { t: "onStall({ stall, action })", k: "notify", s: "new" },
+            ],
+          },
+          {
+            id: "sw",
+            kind: "fn",
+            name: "createStallWatch",
+            file: "kernel/stall-watch.ts → StallWatch",
+            x: 722,
+            y: 265,
+            s: "new",
+            note: "Pure decision logic, no timers. It reads Pi's session files for open tool calls and their age, and counts Stalls.",
+            members: [
+              {
+                t: "record(rpcRecord)",
+                k: "record",
+                s: "new",
+                note: "message_update counts as activity.",
+              },
+              {
+                t: "poll() → StallDecision[]",
+                k: "poll",
+                s: "new",
+                note: "recorded | recover | block.",
+              },
+              { t: "recovered() · fail(cause)", k: "rec", s: "new" },
+              { t: "stalls()", k: "stalls", s: "new" },
+            ],
+          },
+          {
+            id: "txt",
+            kind: "module",
+            name: "stall-text",
+            file: "kernel/stall-text.ts",
+            x: 722,
+            y: 470,
+            s: "new",
+            note: "All wording the agent and the human see: recovery prompt, blocked reason, retry fact.",
+            members: [
+              { t: "recoveryPrompt(…)", k: "rp", s: "new" },
+              { t: "blockReason(opening, stalls)", k: "br", s: "new" },
+              { t: "previousStallsFact(stalls)", k: "psf", s: "new" },
+            ],
+          },
+          {
+            id: "rpc",
+            kind: "type",
+            name: "PiRpcSession",
+            file: "kernel/pi-rpc.ts",
+            x: 1072,
+            y: 48,
+            s: "changed",
+            note: "The handle on a running Pi process. Two new verbs make recovery possible.",
+            members: [
+              { t: "steer · followUp · abort · done", k: "misc" },
+              {
+                t: "recover(message, graceMs)",
+                k: "recover",
+                s: "new",
+                note: "RPC abort, then a new prompt in the same session. 'unresponsive' if Pi does not answer the abort in time.",
+              },
+              {
+                t: "stop()",
+                k: "stop",
+                s: "new",
+                note: "Ends the session without marking it aborted or timed out.",
+              },
+            ],
+          },
+          {
+            id: "spr",
+            kind: "fn",
+            name: "startPiRpc",
+            file: "kernel/pi-rpc.ts",
+            x: 1072,
+            y: 215,
+            s: "changed",
+            members: [
+              {
+                t: "options.onRecord?(record)",
+                k: "onRecord",
+                s: "new",
+                note: "Feeds every RPC record to the watch.",
+              },
+              {
+                t: "options.sessionFile → --session",
+                k: "sf",
+                s: "new",
+                note: "Lets a restart continue the same Pi session.",
+              },
+              { t: "options.appendLogs", k: "logs", s: "new" },
+              {
+                t: "kill: descendantGroups(pid)",
+                k: "kill",
+                s: "changed",
+                b: "kill: process group",
+                note: "Kills the process groups of stuck tool commands too.",
+              },
+            ],
+          },
+          {
+            id: "dg",
+            kind: "fn",
+            name: "descendantGroups",
+            file: "kernel/pi-supervisor.ts",
+            x: 1072,
+            y: 420,
+            s: "new",
+            note: "Finds every process group below Pi, from /proc on Linux or ps elsewhere.",
+          },
+          {
+            id: "sess",
+            kind: "file",
+            name: "Pi session files",
+            file: "<session dir>/**/*.jsonl",
+            x: 1072,
+            y: 520,
+            note: "Unchanged. Pi already wrote them. The watch now reads new bytes from them on each poll.",
+          },
+        ],
+        edges: [
+          {
+            from: "run",
+            fm: "onStall",
+            to: "pl",
+            tm: "onStall",
+            kind: "provide",
+            s: "new",
+          },
+          {
+            from: "run",
+            fm: "write",
+            to: "blk",
+            tm: "write",
+            kind: "call",
+            s: "new",
+          },
+          {
+            from: "prep",
+            fm: "read",
+            to: "blk",
+            tm: "read",
+            kind: "call",
+            s: "new",
+          },
+          {
+            from: "prep",
+            fm: "stall",
+            to: "rml",
+            tm: "opt",
+            kind: "provide",
+            s: "new",
+          },
+          {
+            from: "rml",
+            fm: "@head",
+            to: "spr",
+            tm: "@head",
+            kind: "call",
+            label: "runPiRpc (no stall policy)",
+            ly: -2,
+          },
+          { from: "rml", fm: "sup", to: "sup", kind: "call", s: "new" },
+          { from: "rml", to: "pr", kind: "data", label: "returns" },
+          {
+            from: "sup",
+            to: "sw",
+            kind: "call",
+            s: "new",
+            label: "poll",
+            lx: 18,
+            ly: 14,
+          },
+          {
+            from: "sup",
+            fm: "recover",
+            to: "rpc",
+            tm: "recover",
+            kind: "call",
+            s: "new",
+          },
+          {
+            from: "sup",
+            fm: "restart",
+            to: "spr",
+            tm: "sf",
+            kind: "call",
+            s: "new",
+            label: "restart",
+          },
+          {
+            from: "sw",
+            fm: "poll",
+            to: "txt",
+            tm: "rp",
+            kind: "call",
+            s: "new",
+          },
+          {
+            from: "sw",
+            fm: "stalls",
+            to: "sess",
+            kind: "data",
+            s: "new",
+            label: "reads new bytes",
+          },
+          { from: "spr", fm: "kill", to: "dg", kind: "call", s: "new" },
+          { from: "spr", to: "rpc", kind: "data", label: "returns" },
+        ],
+      });
+    </script>
+    <script>
+      // ENGINE START
+      const BASE = Date.UTC(2026, 10, 24, 10, 0, 0);
+      const iso = (m) =>
+        new Date(BASE + Math.round(m * 60) * 1000)
+          .toISOString()
+          .replace(".000", "");
+      function durationText(ms) {
+        return ms >= 60000
+          ? `${Math.round(ms / 60000)} min`
+          : `${Math.round(ms / 1000)} s`;
+      }
+      function quote(c) {
+        return "`" + c.replace(/\s+/g, " ").trim().replaceAll("`", "'") + "`";
+      }
+      function callTool(c) {
+        return c.cmd !== undefined ? `${c.tool} ${quote(c.cmd)}` : c.tool;
+      }
+      function callWhere(c) {
+        return c.run ? `subagent run ${c.run}` : "implementation session";
+      }
+      function keyOf(c) {
+        return c.cmd !== undefined
+          ? c.cmd
+          : c.tool + JSON.stringify(c.args || {});
+      }
+      function simulate(sc) {
+        const stop = sc.stop ?? 10,
+          max = sc.max ?? 3,
+          dt = 0.05,
+          EPS = 1e-6;
+        const R = {
+          series: [],
+          marks: [],
+          log: [],
+          msgs: [],
+          stalls: [],
+          end: sc.end,
+          blockedAt: null,
+        };
+        let lastAct = 0,
+          exemptEnd = -1,
+          wasExempt = false,
+          num = 0,
+          pauseUntil = -1,
+          quietStart = 0;
+        const keys = new Set(),
+          listed = new Set(),
+          closed = new Map();
+        R.closed = closed;
+        const near = (a, t) => a != null && Math.abs(a - t) < dt / 2 + EPS;
+        const prompt = (stall, restart) => {
+          const runs = [
+            ...new Set(stall.calls.filter((c) => c.run).map((c) => c.run)),
+          ];
+          const calls = stall.calls.length
+            ? stall.calls
+                .map(
+                  (c) =>
+                    `- ${callWhere(c)}: ${callTool(c)}, started ${iso(c.from)}, ran ${durationText((stall.t - c.from) * 60000)}`,
+                )
+                .join("\n")
+            : "- none: the model reply made no progress";
+          const stopped = restart
+            ? "Patchmill restarted Pi. It stopped all commands and subagent runs of this session."
+            : `Patchmill stopped the turn and any command of this session.${runs.length ? ` A call in a background subagent run can still be running: check run ${runs.join(", run ")} and stop it if it is stuck.` : ""}`;
+          return `Patchmill stopped your turn: the session and its subagent sessions showed no activity for ${stop} minutes. This is stall ${stall.number}${max > 0 ? ` of ${max}` : ""}.\n\nStalled tool calls:\n${calls}\n\n${stopped} Find out why the call made no progress. Then continue another way: for example, run a narrower command or give the command a shorter timeout. Do not run the same command again unchanged: a second stall of it stops the run. If you cannot continue, end with \`needs-input\` and say why.`;
+        };
+        const progress = (stall, action) => {
+          const calls = stall.calls.length
+            ? ` (${stall.calls.map((c) => (c.run ? `${callTool(c)} in ${callWhere(c)}` : callTool(c))).join("; ")})`
+            : "";
+          const what =
+            stall.kind === "stall-stop"
+              ? `no activity for ${durationText(stall.quietMs)}${calls}`
+              : `command timed out after ${durationText(stall.quietMs)}${calls}`;
+          const act = {
+            recorded: "The agent continues.",
+            recovering: "Recovering in the same session.",
+            restarted:
+              "Pi did not answer the stop; restarted it on the same session.",
+            blocked: "Stall limit reached; stopping the run.",
+          }[action];
+          return `   Stall ${stall.number}${max > 0 ? ` of ${max}` : ""}: ${what}. ${act}`;
+        };
+        for (let k = 0; k * dt <= sc.end + EPS; k++) {
+          const t = +(k * dt).toFixed(3);
+          const act =
+            sc.spans.some(
+              (s) => s.lane !== "hb" && t >= s.from - EPS && t <= s.to + EPS,
+            ) || sc.calls.some((c) => near(c.from, t) || near(c.to, t));
+          if (act) lastAct = t;
+          // A later message in the same file closes an open call: the recovery prompt closes the implementation session's calls.
+          const open = sc.calls.filter(
+            (c) =>
+              c.from <= t + EPS &&
+              (c.to == null || c.to > t + EPS) &&
+              !(closed.has(c) && closed.get(c) <= t + EPS),
+          );
+          const exemptCalls = open.filter(
+            (c) =>
+              c.tool === "bash" &&
+              c.timeout != null &&
+              t < c.from + c.timeout + 1 - EPS,
+          );
+          const exempt = exemptCalls.length > 0;
+          if (wasExempt && !exempt) exemptEnd = t;
+          wasExempt = exempt;
+          const since = Math.max(lastAct, exemptEnd);
+          let quiet = exempt || t < pauseUntil ? 0 : t - since;
+          let stall = null;
+          const timedOut = sc.calls.find(
+            (c) => c.result === "timeout" && near(c.to, t),
+          );
+          if (timedOut && t >= pauseUntil)
+            stall = {
+              kind: "command-timeout",
+              calls: [timedOut],
+              quietMs: (timedOut.to - timedOut.from) * 60000,
+              keys: [keyOf(timedOut)],
+            };
+          else if (stop > 0 && quiet >= stop - EPS && t >= pauseUntil) {
+            const calls = open.filter((c) => !listed.has(c));
+            stall = {
+              kind: "stall-stop",
+              calls,
+              quietMs: quiet * 60000,
+              keys: calls.map(keyOf),
+            };
+          }
+          if (stall) {
+            stall.number = ++num;
+            stall.t = t;
+            stall.calls.forEach((c) => listed.add(c));
+            const dup = stall.keys.some((x) => keys.has(x));
+            stall.keys.forEach((x) => keys.add(x));
+            R.stalls.push(stall);
+            if (dup || (max > 0 && num >= max)) {
+              const opening = dup
+                ? "The implementation stopped: the same command stalled twice."
+                : `The implementation stopped after ${num} stalls.`;
+              R.log.push({ t, text: progress(stall, "blocked"), cls: "r" });
+              R.marks.push({ t, label: `Stall ${num} · block`, cls: "block" });
+              const lines = [opening, "Stalls:"];
+              for (const s of R.stalls) {
+                lines.push(
+                  s.kind === "stall-stop"
+                    ? `${s.number}. No activity for ${durationText(s.quietMs)} (stall stop).`
+                    : `${s.number}. Command timeout after ${durationText(s.quietMs)}.`,
+                );
+                lines.push(
+                  ...(s.calls.length
+                    ? s.calls.map(
+                        (c) =>
+                          `   - ${callWhere(c)}: ${callTool(c)}, started ${iso(c.from)}, ran ${durationText((s.t - c.from) * 60000)}`,
+                      )
+                    : ["   - no open tool call"]),
+                );
+              }
+              const cmds = [
+                ...new Set(
+                  R.stalls
+                    .flatMap((s) => s.calls)
+                    .map(
+                      (c) =>
+                        `${c.cmd !== undefined ? quote(c.cmd) : "`" + c.tool + "`"} (${callWhere(c)})`,
+                    ),
+                ),
+              ];
+              R.msgs.push({
+                t,
+                kind: "block",
+                text: `Issue → needs-info. Comment:\n\n${lines.join("\n")}\n\n— stall-block.json written. After a relabel, the next attempt's envelope gets:\n\n- Previous stalls: the last Run attempt stopped after repeated stalls. Stalled commands: ${cmds.length ? cmds.join(", ") : "none recorded"}. Do not run these commands again unchanged. Find out why they made no progress.`,
+              });
+              R.series.push({ t, quiet, exempt });
+              R.blockedAt = t;
+              break;
+            }
+            if (stall.kind === "command-timeout") {
+              R.log.push({ t, text: progress(stall, "recorded"), cls: "w" });
+              R.marks.push({ t, label: `Stall ${num} · recorded` });
+            } else {
+              R.log.push({ t, text: progress(stall, "recovering"), cls: "w" });
+              R.marks.push({ t, label: `Stall ${num} · recover` });
+              for (const c of open)
+                if (!c.run)
+                  closed.set(c, sc.abortIgnored ? +(t + 0.5).toFixed(3) : t);
+              if (sc.abortIgnored) {
+                const t2 = +(t + 0.5).toFixed(3);
+                R.log.push({
+                  t: t2,
+                  text: progress(stall, "restarted"),
+                  cls: "w",
+                });
+                R.marks.push({
+                  t: t2,
+                  label: "restart --session",
+                  cls: "restart",
+                });
+                R.msgs.push({
+                  t: t2,
+                  kind: "prompt",
+                  text: prompt(stall, true),
+                });
+                pauseUntil = t2;
+                lastAct = t2;
+                exemptEnd = -1;
+              } else {
+                R.msgs.push({ t, kind: "prompt", text: prompt(stall, false) });
+                lastAct = t;
+              }
+            }
+          }
+          R.series.push({ t, quiet: t < pauseUntil ? 0 : quiet, exempt });
+        }
+        return R;
+      }
+      // ENGINE END
+      const SCEN = [
+        {
+          id: "build",
+          name: "Long quiet build",
+          end: 26,
+          q: "The agent runs an 18-minute nix build that prints nothing. Does Patchmill stop it at minute 12?",
+          a: "No. An open bash call inside its Command timeout (here 25 min, +60 s) is not quiet. Quiet time stays at 0 for the whole build.",
+          spans: [
+            { lane: "model", from: 0, to: 2 },
+            { lane: "model", from: 20.05, to: 23 },
+          ],
+          calls: [
+            {
+              tool: "bash",
+              cmd: "nix build .#checks.x86_64-linux.default",
+              from: 2,
+              to: 20,
+              timeout: 25,
+              result: "ok",
+            },
+          ],
+        },
+        {
+          id: "frozen",
+          name: "Frozen model reply",
+          end: 20,
+          q: "The model stops streaming at minute 3 and never resumes. What happens, and does the run fail?",
+          a: "At minute 13, Patchmill aborts the turn and sends a recovery prompt in the same session. This is Stall 1 of 3. The agent continues, and the run can still end as done.",
+          spans: [
+            { lane: "model", from: 0, to: 3 },
+            { lane: "model", from: 13.1, to: 18.5 },
+          ],
+          calls: [],
+        },
+        {
+          id: "child",
+          name: "Busy subagent, quiet parent",
+          end: 40,
+          q: "The parent waits in bg_wait for 33 minutes, and pi-subagents sends a heartbeat every second. The child writes its session file until minute 24. When does Patchmill step in?",
+          a: "At minute 34: 10 minutes after the child stopped writing. Child file writes count as Activity. Heartbeats do not. The prompt names the background run, because the abort does not stop it.",
+          spans: [
+            { lane: "model", from: 0, to: 1 },
+            { lane: "child", from: 1, to: 24 },
+            { lane: "hb", from: 1, to: 40 },
+            { lane: "model", from: 34.1, to: 38 },
+          ],
+          calls: [
+            { tool: "bg_wait", from: 1, to: null },
+            { tool: "web_fetch", run: "3f2a…", from: 23.9, to: null },
+          ],
+        },
+        {
+          id: "twice",
+          name: "Same command twice",
+          end: 47,
+          q: "npm test hangs and hits its 20-minute Command timeout. The agent runs npm test again, unchanged, and it hangs again. How many Stalls before the run stops?",
+          a: "Two. The first timeout is recorded, and the agent continues. The second has the same command key, so it is the Stall limit, even though the limit is 3.",
+          spans: [
+            { lane: "model", from: 0, to: 2 },
+            { lane: "model", from: 22.05, to: 25 },
+          ],
+          calls: [
+            {
+              tool: "bash",
+              cmd: "npm test",
+              from: 2,
+              to: 22,
+              timeout: 20,
+              result: "timeout",
+            },
+            {
+              tool: "bash",
+              cmd: "npm test",
+              from: 25,
+              to: 45,
+              timeout: 20,
+              result: "timeout",
+            },
+          ],
+        },
+        {
+          id: "restart",
+          name: "Pi ignores the abort",
+          end: 18,
+          abortIgnored: true,
+          q: "Pi itself is frozen and does not answer the RPC abort. What does Patchmill do?",
+          a: "It waits 30 s, then stops Pi, kills its descendant process groups, and starts Pi again with --session on the same file. The deadline stays the same: the restart gets only the time that remains.",
+          spans: [
+            { lane: "model", from: 0, to: 2 },
+            { lane: "model", from: 12.6, to: 17 },
+          ],
+          calls: [],
+        },
+        {
+          id: "three",
+          name: "Three different stalls",
+          end: 46,
+          q: "A frozen reply, then a lint timeout, then another frozen reply. Each one is different. Where does the run end?",
+          a: "At the 3rd Stall (minute 43). Different causes still count toward pi.maxStalls. The comment lists all three.",
+          spans: [
+            { lane: "model", from: 0, to: 1 },
+            { lane: "model", from: 11.1, to: 12 },
+            { lane: "model", from: 32.05, to: 33 },
+          ],
+          calls: [
+            {
+              tool: "bash",
+              cmd: "npm run lint",
+              from: 12,
+              to: 32,
+              timeout: 20,
+              result: "timeout",
+            },
+          ],
+        },
+      ];
+      let cur = SCEN[0],
+        R = simulate(cur),
+        playing = null;
+      const $ = (id) => document.getElementById(id);
+      const fmt = (m) => {
+        const s = Math.round(m * 60);
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      };
+      const pct = (m) => (m / cur.end) * 100 + "%";
+      $("scen").innerHTML = SCEN.map(
+        (s, i) =>
+          `<button data-i="${i}" aria-pressed="${i === 0}">${s.name}</button>`,
+      ).join("");
+      $("scen").onclick = (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        cur = SCEN[+b.dataset.i];
+        document
+          .querySelectorAll("#scen button")
+          .forEach((x) => x.setAttribute("aria-pressed", x === b));
+        load();
+      };
+      function load() {
+        stopPlay();
+        R = simulate(cur);
+        $("qq").textContent = cur.q;
+        $("qa").textContent = cur.a;
+        $("qa").classList.remove("show");
+        const end = R.blockedAt ?? cur.end;
+        const lane = (name, html, tall) =>
+          `<div class="ln">${name}</div><div class="tr ${tall ? "tall" : ""}">${html}</div>`;
+        const bar = (from, to, cls, txt = "") =>
+          `<div class="bar ${cls}" style="left:${pct(from)};width:calc(${pct(Math.min(to ?? end, end) - from)} )">${txt}</div>`;
+        let model = cur.spans
+          .filter((s) => s.lane === "model" && s.from < end)
+          .map((s) => bar(s.from, s.to, "act", "model output"))
+          .join("");
+        let child = cur.spans
+          .filter((s) => s.lane === "child")
+          .map((s) => bar(s.from, s.to, "child", "child session file"))
+          .join("");
+        let hb = cur.spans
+          .filter((s) => s.lane === "hb")
+          .map((s) =>
+            bar(s.from, s.to, "hb", "setWidget / tool_execution_update"),
+          )
+          .join("");
+        let tools = cur.calls
+          .map((c) => {
+            let h = "";
+            if (c.tool === "bash" && c.timeout != null)
+              h += `<div class="bar ex" style="left:${pct(c.from)};width:${pct(Math.min(c.to ?? end, c.from + c.timeout + 1, end) - c.from)}" title="exempt"></div>`;
+            return (
+              h +
+              bar(
+                c.from,
+                c.to ?? R.closed.get(c) ?? null,
+                c.tool === "bash"
+                  ? "bash" + (c.result === "timeout" ? " to" : "")
+                  : "call",
+                `${c.run ? "[" + c.run + "] " : ""}${c.tool}${c.cmd ? " " + c.cmd : ""}`,
+              )
+            );
+          })
+          .join("");
+        // quiet chart
+        const stop = cur.stop ?? 10,
+          H = 70,
+          pts = R.series
+            .map(
+              (p) =>
+                `${((p.t / cur.end) * 1000).toFixed(1)},${(H - Math.min(p.quiet / stop, 1) * (H - 6)).toFixed(1)}`,
+            )
+            .join(" ");
+        const thY = 6;
+        const qsvg = `<svg class="q" viewBox="0 0 1000 ${H}" preserveAspectRatio="none"><line x1="0" x2="1000" y1="${thY}" y2="${thY}" stroke="var(--del)" stroke-dasharray="6 5" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="${pts}" fill="none" stroke="var(--brass)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+        const marks = R.marks
+          .map(
+            (m) =>
+              `<div class="mark ${m.cls || ""}" style="left:${pct(m.t)}"><span${m.t / cur.end > 0.8 ? ' style="left:auto;right:4px"' : ""}>${m.label}</span></div>`,
+          )
+          .join("");
+        const ticks = [];
+        for (let m = 0; m <= cur.end; m += cur.end > 30 ? 5 : 2)
+          ticks.push(`<span style="left:${pct(m)}">${m}m</span>`);
+        $("tl").innerHTML =
+          lane("model reply", model) +
+          (child ? lane("subagent files", child) : "") +
+          lane("tool calls", tools || "") +
+          (hb ? lane("heartbeats (ignored)", hb) : "") +
+          lane("quiet time", qsvg, true) +
+          `<div class="ln"></div><div class="axis">${ticks.join("")}</div>` +
+          `<div style="grid-column:2;grid-row:1/-2;position:relative;pointer-events:none" id="overlay">${marks}<div class="cursor" id="cursor"></div></div>`;
+        // overlay must span rows: position it absolutely over the tracks column
+        const ov = $("overlay");
+        ov.style.position = "absolute";
+        ov.style.left = "150px";
+        ov.style.right = "0";
+        ov.style.top = "0";
+        ov.style.bottom = "24px";
+        if (matchMedia("(max-width:800px)").matches) ov.style.left = "90px";
+        $("slider").max = cur.end;
+        $("slider").value = 0;
+        update(0);
+      }
+      function update(t) {
+        t = +t;
+        $("tm").textContent = fmt(t);
+        $("cursor").style.left = pct(t);
+        const end = R.blockedAt;
+        const p = R.series.reduce(
+          (a, b) => (b.t <= t + 1e-6 ? b : a),
+          R.series[0],
+        );
+        const stop = cur.stop ?? 10,
+          max = cur.max ?? 3;
+        const stalls = R.stalls.filter((s) => s.t <= t + 1e-6);
+        const blocked = end != null && t >= end - 1e-6;
+        const ex = cur.calls.find(
+          (c) =>
+            c.tool === "bash" &&
+            c.timeout != null &&
+            c.from <= t &&
+            (c.to == null || c.to > t) &&
+            t < c.from + c.timeout + 1,
+        );
+        $("state").innerHTML =
+          `<div class="stat"><div class="label">Quiet time</div><div class="v">${fmt(p.quiet)}</div><div class="meter"><i class="${p.quiet >= stop * 0.8 ? "hot" : ""}" style="width:${Math.min(p.quiet / stop, 1) * 100}%"></i></div><div class="s">stop at ${stop}:00</div></div>` +
+          `<div class="stat"><div class="label">Exempt?</div><div class="v" style="font-size:1rem">${ex ? "yes" : "no"}</div><div class="s">${ex ? `bash inside its ${ex.timeout} min timeout (+60 s)` : "no running bash call"}</div></div>` +
+          `<div class="stat"><div class="label">Stalls</div><div class="v">${stalls.length} <span style="color:var(--faint);font-size:.9rem">of ${max}</span></div><div class="s">${stalls.map((s) => (s.kind === "stall-stop" ? "stop" : "timeout")).join(" · ") || "none yet"}</div></div>` +
+          `<div class="stat"><div class="label">Session</div><div class="v" style="font-size:1rem;color:${blocked ? "var(--del-text)" : "var(--add)"}">${blocked ? "stopped · needs-info" : "running"}</div><div class="s">${blocked ? "worktree, branch, and changes kept" : "same Pi session" + (R.marks.some((m) => m.cls === "restart" && m.t <= t) ? " (restarted with --session)" : "")}</div></div>`;
+        const logs = R.log.filter((l) => l.t <= t + 1e-6);
+        $("log").innerHTML =
+          `<span class="d">→ implementation</span>\n` +
+          (logs.length
+            ? logs
+                .map((l) => `<span class="${l.cls}">${esc(l.text)}</span>`)
+                .join("\n")
+            : `<span class="d">(no stall lines yet)</span>`);
+        const m = R.msgs.filter((x) => x.t <= t + 1e-6).pop();
+        $("msgLabel").textContent =
+          m?.kind === "block"
+            ? "Issue comment and next attempt"
+            : "Sent to the agent";
+        $("msg").innerHTML = m
+          ? esc(m.text)
+          : `<span class="d">Nothing yet. A recovery prompt appears here after a Stall stop.</span>`;
+      }
+      const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      $("slider").oninput = (e) => update(e.target.value);
+      function stopPlay() {
+        if (playing) {
+          cancelAnimationFrame(playing);
+          playing = null;
+          $("play").textContent = "▶ Play";
+        }
+      }
+      $("play").onclick = () => {
+        if (playing) return stopPlay();
+        const end = R.blockedAt ?? cur.end;
+        let t = +$("slider").value;
+        if (t >= end - 0.01) t = 0;
+        const reduce = matchMedia("(prefers-reduced-motion:reduce)").matches;
+        if (reduce) {
+          $("slider").value = end;
+          update(end);
+          return;
+        }
+        $("play").textContent = "❚❚ Pause";
+        let last = performance.now();
+        const step = (now) => {
+          t += ((now - last) / 1000) * (cur.end / 8);
+          last = now;
+          if (t >= end) {
+            t = end;
+            $("slider").value = t;
+            update(t);
+            stopPlay();
+            $("qa").classList.add("show");
+            return;
+          }
+          $("slider").value = t;
+          update(t);
+          playing = requestAnimationFrame(step);
+        };
+        playing = requestAnimationFrame(step);
+      };
+      $("reveal").onclick = () => $("qa").classList.toggle("show");
+      load();
+      // Deep link: #twice or #twice&t=45 opens a scenario at a moment.
+      (function () {
+        const [id, tq] = location.hash.slice(1).split("&t=");
+        const i = SCEN.findIndex((s) => s.id === id);
+        if (i < 0) return;
+        document.querySelectorAll("#scen button")[i].click();
+        if (tq) {
+          const t = Math.min(+tq, cur.end);
+          $("slider").value = t;
+          update(t);
+          $("qa").classList.add("show");
+        }
+      })();
+
+      // ---------- who does what ----------
+      const PATHS = {
+        recover: [
+          [
+            "stall-watch.ts",
+            "new",
+            "poll() reads new session bytes. Quiet time reaches 10 min. It returns recover with the prompt text.",
+            "createStallWatch · poll()",
+          ],
+          [
+            "stall-supervisor.ts",
+            "new",
+            "Calls onStall(recovering), then session.recover(prompt, 30 s).",
+            "superviseStalls",
+          ],
+          [
+            "pi-rpc.ts",
+            "chg",
+            "Sends RPC abort. Pi ends the turn and kills the bash process group. Then sends the prompt with streamingBehavior: steer.",
+            "PiRpcSession.recover",
+          ],
+          [
+            "stall-watch.ts",
+            "new",
+            "recovered(): Quiet time starts again. Later tool calls count as “tried”.",
+            "watch.recovered()",
+          ],
+          [
+            "run-once.ts",
+            "chg",
+            "Prints “Stall 1 of 3: … Recovering in the same session.” to stderr and history.jsonl.",
+            "launch.onStall → formatStall",
+          ],
+        ],
+        restart: [
+          ["stall-watch.ts", "new", "Returns recover, as above.", "poll()"],
+          [
+            "pi-rpc.ts",
+            "chg",
+            "recover() gets no abort answer in 30 s and returns unresponsive.",
+            "PiRpcSession.recover",
+          ],
+          [
+            "stall-supervisor.ts",
+            "new",
+            "Calls session.stop() and waits for done.",
+            "superviseStalls",
+          ],
+          [
+            "pi-supervisor.ts",
+            "chg",
+            "descendantGroups(pid) lists the process groups of commands and background runners. After Pi exits, each group gets SIGKILL.",
+            "descendantGroups · /proc or ps",
+          ],
+          [
+            "stall-supervisor.ts",
+            "new",
+            "Starts Pi again with --session <file>, appendLogs, the restart prompt, and the time that remains of the old deadline. No file or no time left → watch.fail() → block.",
+            "start({ sessionFile, appendLogs })",
+          ],
+          [
+            "run-once.ts",
+            "chg",
+            "Prints “Pi did not answer the stop; restarted it on the same session.”",
+            "formatStall",
+          ],
+        ],
+        recorded: [
+          [
+            "stall-watch.ts",
+            "new",
+            "Sees a bash result that starts with “Command timed out after N seconds”, in any session file. Below the limit: recorded.",
+            "TIMEOUT regex",
+          ],
+          [
+            "stall-supervisor.ts",
+            "new",
+            "Calls onStall(recorded). Nothing else: the agent already has the timeout error.",
+            "superviseStalls",
+          ],
+          [
+            "run-once.ts",
+            "chg",
+            "Prints “Stall 1 of 3: command timed out after 20 min (bash `npm test`). The agent continues.”",
+            "formatStall",
+          ],
+        ],
+        block: [
+          [
+            "stall-watch.ts",
+            "new",
+            "3rd Stall or a repeated command key: returns block with the reason text.",
+            "poll() · blockReason",
+          ],
+          [
+            "stall-supervisor.ts",
+            "new",
+            "Calls onStall(blocked), then session.stop(). Returns { block: { reason } }.",
+            "superviseStalls",
+          ],
+          [
+            "launch.ts",
+            "chg",
+            "PhaseRun gets stalls and stallBlock. The Result reminder is not sent.",
+            "rpcModeLauncher",
+          ],
+          [
+            "verify.ts",
+            "chg",
+            "stallBlock becomes the first failure, so the outcome is needsInfo. Warnings about uncommitted changes stay.",
+            "verifyOutcome",
+          ],
+          [
+            "run-once.ts",
+            "chg",
+            "consumeStallBlock() for any old record, then writeStallBlock() → stall-block.json.",
+            "runOneIssue",
+          ],
+          [
+            "stall-block.ts",
+            "new",
+            "Next attempt, after a relabel: readStallBlock() adds the “Previous stalls” fact to the envelope. The record then moves to the run directory.",
+            "readStallBlock · consumeStallBlock",
+          ],
+        ],
+      };
+      const PN = {
+        recover: "Stall stop → recover",
+        restart: "Pi ignores the abort → restart",
+        recorded: "Command timeout → recorded",
+        block: "Stall limit → block",
+      };
+      $("paths").innerHTML = Object.keys(PATHS)
+        .map(
+          (k, i) =>
+            `<button data-k="${k}" aria-pressed="${i === 0}">${PN[k]}</button>`,
+        )
+        .join("");
+      function showPath(k) {
+        $("flow").innerHTML = PATHS[k]
+          .map(
+            ([m, c, a, r]) =>
+              `<div class="fs"><div class="mod ${c === "new" ? "new" : ""}">${m}</div><div class="act">${a}<div class="ref">${r}</div></div></div>`,
+          )
+          .join("");
+      }
+      $("paths").onclick = (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        document
+          .querySelectorAll("#paths button")
+          .forEach((x) => x.setAttribute("aria-pressed", x === b));
+        showPath(b.dataset.k);
+      };
+      showPath("recover");
+
+      // ---------- map ----------
+      const MAP = [
+        [
+          "new",
+          "src/kernel/stall-watch.ts",
+          "+382",
+          "Owns the rules: Activity, Quiet time, open calls, Command timeout detection, the count, the same-command rule. Reads files and returns decisions. No processes and no timers.",
+        ],
+        [
+          "new",
+          "src/kernel/stall-supervisor.ts",
+          "+164",
+          "Owns the order for one launch: poll, recover, restart, block. Clock and Pi start are injected.",
+        ],
+        [
+          "new",
+          "src/kernel/stall-text.ts",
+          "+110",
+          "Prompt, blocked reason, progress line parts, and the resume fact. Cuts commands to 200 characters and quotes them, because the text goes into public comments.",
+        ],
+        [
+          "new",
+          "src/kernel/stall-block.ts",
+          "+70",
+          "The resume record stall-block.json: write, read, consume.",
+        ],
+        [
+          "chg",
+          "src/kernel/pi-rpc.ts",
+          "+96",
+          "recover(), stop(), onRecord, --session restart, append logs. Interrupt paths kill descendant process groups.",
+        ],
+        [
+          "chg",
+          "src/kernel/pi-supervisor.ts",
+          "+71",
+          "descendantGroups(pid): /proc on Linux, ps elsewhere, [] if neither works.",
+        ],
+        [
+          "chg",
+          "src/kernel/launch.ts",
+          "+35",
+          "rpcModeLauncher uses superviseStalls when a Stall policy is set.",
+        ],
+        [
+          "chg",
+          "src/kernel/interactive-loop.ts",
+          "+34",
+          "Decides who gets the policy, and reads stall-block.json into the envelope.",
+        ],
+        [
+          "chg",
+          "src/kernel/run-once.ts · console.ts",
+          "+44",
+          "The progress line, the record write, and stalls in result.json.",
+        ],
+        [
+          "chg",
+          "src/kernel/verify.ts · envelope.ts",
+          "+27",
+          "stallBlock → needsInfo; the Stall stop and Previous stalls facts.",
+        ],
+        [
+          "chg",
+          "src/config/config.ts",
+          "+20",
+          "pi.stallStopMinutes (0–35791, fractions OK) and pi.maxStalls (integer 0–100).",
+        ],
+        [
+          "same",
+          "pi.timeoutMinutes",
+          "",
+          "Not changed here. #371 owns the wall-clock limit. A restart keeps the old deadline.",
+        ],
+        [
+          "same",
+          "interactive Issue runs",
+          "",
+          "No Stall policy. A maintainer is present.",
+        ],
+      ];
+      $("mapgrid").innerHTML = MAP.map(
+        ([k, p, n, d]) =>
+          `<div class="mf ${k}"><h3>${p}<span class="n">${n}</span></h3><p>${d}</p></div>`,
+      ).join("");
+    </script>
+  </body>
+</html>

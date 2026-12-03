@@ -41,14 +41,20 @@ and create the `retro` label.
 
 ## Installed pack
 
-The thirteen bundled Patchmill skills are `patchmill-issue-triage`,
+The fourteen bundled Patchmill skills are `patchmill-issue-triage`,
 `patchmill-issue-selection`, `patchmill-planning`, `patchmill-implementation`,
-`patchmill-retro`, `patchmill-visual-evidence`, `patchmill-frontend-review`,
-`frontend-design`, `show-me`, `module-size`, `patchmill-plan`,
-`patchmill-label`, and `patchmill-cleanup`. Patchmill adapts `patchmill-retro`
-from the Matt Pocock `retro` skill, and vendors `frontend-design` from Anthropic
-and the frontend review rules from Vercel at pinned commits. See
-`THIRD_PARTY_NOTICES.md` for their sources and licenses.
+`patchmill-retro`, `patchmill-visual-evidence`, `patchmill-spec-explainer`,
+`patchmill-frontend-review`, `frontend-design`, `show-me`, `module-size`,
+`patchmill-plan`, `patchmill-label`, and `patchmill-cleanup`. Patchmill adapts
+`patchmill-retro` from the Matt Pocock `retro` skill, and vendors
+`frontend-design` from Anthropic and the frontend review rules from Vercel at
+pinned commits. See `THIRD_PARTY_NOTICES.md` for their sources and licenses.
+
+No stage runs `patchmill-spec-explainer` on its own. Ask an agent to explain a
+spec, and the skill writes one HTML page next to it, for example
+`docs/specs/…-design-explainer.html`. The page shows the types and functions the
+spec changes in a Before / After / Changes diagram, and adds simulators,
+timelines, and a change map when the change needs them.
 
 The thirteen selected Superpowers skills are `brainstorming`, `writing-plans`,
 `executing-plans`, `subagent-driven-development`, `test-driven-development`,
