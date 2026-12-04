@@ -48,7 +48,15 @@ type Dependencies = {
   onRunEnd?: (ended: EndedRun) => void;
   /** Without it, no Retro is offered. */
   retro?: ConsoleRetro;
+  /** The UI select dialog. Without it, a draft pull request stays a draft. */
+  select?: (
+    title: string,
+    options: string[],
+    opts?: { signal?: AbortSignal },
+  ) => Promise<string | undefined>;
 };
+export const MARK_READY = "Mark ready for review";
+export const KEEP_DRAFT = "Keep as draft";
 const aborted: PhaseRun = {
   result: { ok: false, reason: "Console shut down." },
   session: { exitCode: null, timedOut: false, aborted: true },
@@ -69,6 +77,8 @@ export class ConsoleController implements HumanChannel {
   private guidance: ((answer: BlockAnswer) => void) | undefined;
   private next: ((message: string) => void) | undefined;
   private closing = false;
+  /** Dismisses a pending readiness dialog when the controller closes. */
+  private dialogs = new AbortController();
   private shutdownPromise: Promise<void> | undefined;
   constructor(deps: Dependencies) {
     this.deps = deps;
@@ -310,6 +320,28 @@ export class ConsoleController implements HumanChannel {
     return "Guidance submitted.";
   }
 
+  async choosePullRequestReadiness(input: {
+    issue: number;
+    pullRequest: { number: number; url: string };
+    draftFirst: boolean;
+  }): Promise<"ready" | "draft"> {
+    const select = this.deps.select;
+    if (this.closing || !select) return "draft";
+    const title = `Implementation of issue #${input.issue} is done and its checks pass. How should pull request #${input.pullRequest.number} go to review?`;
+    const options = input.draftFirst
+      ? [KEEP_DRAFT, MARK_READY]
+      : [MARK_READY, KEEP_DRAFT];
+    try {
+      const choice = await select(title, options, {
+        signal: this.dialogs.signal,
+      });
+      return choice === MARK_READY && !this.closing ? "ready" : "draft";
+    } catch {
+      // A stale UI context or a dismissed dialog keeps the draft.
+      return "draft";
+    }
+  }
+
   notify(text: string): void {
     this.deps.pi.sendMessage(
       { customType: "patchmill", content: text, display: true },
@@ -335,6 +367,7 @@ export class ConsoleController implements HumanChannel {
   private async close(): Promise<void> {
     this.deps.runStatus?.clear();
     this.closing = true;
+    this.dialogs.abort();
     this.planning.close(aborted);
     this.continuation?.("quit");
     this.continuation = undefined;

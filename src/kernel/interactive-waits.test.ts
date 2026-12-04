@@ -225,3 +225,54 @@ for (const restart of [false, true]) {
     assert.match(comments.at(-1)!.body, /review refresh unavailable/);
   });
 }
+
+const draftImplement = {
+  ...implement,
+  pullRequest: { draft: true, body: "Closes #9" },
+};
+
+test("a verified draft asks the maintainer, then marks it ready before the review wait", async (t) => {
+  const c = await setupRun(t, [draftImplement]);
+  c.config.pullRequests.draft.implementation = true;
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  const human = fakeHuman(c, {
+    onReadiness: async () => "ready",
+    onWait: async (wait) => {
+      assert.equal(wait.kind, "review");
+      assert.match(wait.message, /^Pull request ready for review: https:/);
+      assert.equal(c.host.state().pullRequests[0]!.draft, false);
+      await mergePullRequest(c);
+      return "continue";
+    },
+  });
+  assert.equal((await c.run({ issue: 9 }, { human })).status, "completed");
+  assert.ok(human.calls.includes("readiness:1:true"));
+  assert.ok(
+    human.calls.indexOf("readiness:1:true") <
+      human.calls.indexOf("wait:review"),
+  );
+});
+
+test("a kept draft goes to the review wait as a draft", async (t) => {
+  const c = await setupRun(t, [draftImplement]);
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  const human = fakeHuman(c, {
+    onWait: async (wait) => {
+      assert.match(wait.message, /^Draft pull request open for review: https:/);
+      assert.equal(c.host.state().pullRequests[0]!.draft, true);
+      return "quit";
+    },
+  });
+  await c.run({ issue: 9 }, { human });
+  assert.ok(human.calls.includes("readiness:1:false"));
+  assert.deepEqual(c.host.state().issues[0]!.labels, ["agent-done"]);
+});
+
+test("a ready implementation PR is not asked about", async (t) => {
+  const c = await setupRun(t, [implement]);
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  const human = fakeHuman(c);
+  await c.run({ issue: 9 }, { human });
+  assert.ok(!human.calls.some((call) => call.startsWith("readiness:")));
+  assert.ok(human.calls.includes("wait:review"));
+});

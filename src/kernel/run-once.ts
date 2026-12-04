@@ -42,6 +42,7 @@ import type { CliOutput } from "../cli/output.ts";
 import { consumeStallBlock, writeStallBlock } from "./stall-block.ts";
 import type { OutcomeLabel } from "./verify.ts";
 import { reviewedDocuments, verifyPlanningApproval } from "./chat-approval.ts";
+import { handOffDraft } from "./draft-handoff.ts";
 import { sumSessionUsage, costLine } from "./pi-cost.ts";
 import { runSnapshot, type RunSnapshot } from "./run-snapshot.ts";
 import { projectRunProgress, writeRunProgress } from "./run-progress.ts";
@@ -593,6 +594,11 @@ export async function runOneIssue(
             uncommitted: await git.hasUncommittedChanges(facts.worktree),
             unpushed: await git.unpushedCommits(facts.worktree, facts.branch),
             ...(run.stallBlock ? { stallBlock: run.stallBlock } : {}),
+            draftHandoff:
+              phase === "implementation" &&
+              (!!deps.human ||
+                config.pullRequests.draft.implementation ||
+                (!!resolving && facts.pullRequest?.draft === true)),
             ...(conflict
               ? {
                   conflictGaps: await conflictResolutionGaps(
@@ -651,7 +657,23 @@ export async function runOneIssue(
             continue;
           }
           if (deps.human && phase === "implementation" && stop.label === "done")
-            await review(after.facts, false);
+            await review(
+              await handOffDraft({
+                facts: after.facts,
+                issue: issueNumber,
+                draftFirst: config.pullRequests.draft.implementation,
+                host,
+                human: deps.human,
+                refresh: async () => {
+                  const next = await collect(
+                    await workflow.issue(issueNumber),
+                    after.facts,
+                  );
+                  return next.kind === "facts" ? next.facts : after.facts;
+                },
+              }),
+              false,
+            );
           break;
         }
         if (options.planOnly && phase === "planning") {

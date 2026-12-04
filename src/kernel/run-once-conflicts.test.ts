@@ -311,3 +311,16 @@ test("a failed search does not block ready work", async (t) => {
   assert.equal(outcome.status === "stopped" && outcome.issue, 10);
   assert.ok(c.output.includes("Merge conflict check failed: host down"));
 });
+
+test("a Conflict resolution of a kept draft keeps the draft and stays done", async (t) => {
+  const c = await conflicting(t, [resolveStep], { draft: true });
+  assert.equal(c.config.pullRequests.draft.implementation, false);
+  assert.deepEqual(await c.run(), { status: "completed", issue: 9 });
+  assert.deepEqual(c.host.state().issues[0]!.labels, ["agent-done"]);
+  assert.equal(c.host.state().pullRequests[0]!.draft, true);
+  assert.ok(
+    (await (await c.records()).prompt()).includes(
+      "- Pull request handoff: after the checks pass, put the closing reference in the body but keep the pull request as a draft. Do not mark it ready. A human marks it ready for review. A pull request that is already ready stays ready.",
+    ),
+  );
+});
