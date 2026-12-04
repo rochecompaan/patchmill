@@ -48,11 +48,11 @@ gates off, planning writes both documents and continues to implementation.
 
 ## Draft pull requests
 
-`pullRequests.draft.planning` and `pullRequests.draft.implementation` each
-default to `false`. Set one to `true` to open that kind of pull request as a
-draft in unattended runs. GitHub uses its draft state. Forgejo and Gitea use a
-`WIP:` title prefix. A human marks the draft ready for review. Patchmill does
-not mark it ready later.
+`draftPullRequests.planning` and `draftPullRequests.implementation` each default
+to `false`. Set one to `true` to open that kind of pull request as a draft in
+unattended runs. GitHub uses its draft state. Forgejo and Gitea use a `WIP:`
+title prefix. A human marks the draft ready for review. Patchmill does not mark
+it ready later.
 
 In interactive runs, Patchmill asks instead. The planning approval dialog offers
 "Approve and open a draft planning PR". When implementation is done and its
@@ -247,7 +247,7 @@ shell without opening Pi chat. See
     "specApproval": { "required": false },
     "planApproval": { "required": false }
   },
-  "pullRequests": { "draft": { "planning": false, "implementation": false } },
+  "draftPullRequests": { "planning": false, "implementation": false },
   "retro": { "unattended": "off" },
   "run": {
     "triageIntervalMinutes": 5,

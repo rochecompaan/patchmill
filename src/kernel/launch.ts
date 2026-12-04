@@ -23,7 +23,7 @@ export type PhaseLaunch = {
   planningGate?: {
     required: boolean;
     pullRequest: boolean;
-    /** The draft planning PR option comes first (`pullRequests.draft.planning`). */
+    /** The draft planning PR option comes first (`draftPullRequests.planning`). */
     draftFirst?: boolean;
   };
   planningReview?: {

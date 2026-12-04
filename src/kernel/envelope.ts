@@ -39,7 +39,7 @@ export type RunEnvelopeInput = {
   interactive?: boolean;
   /** The session resolves only `facts.mergeConflict`; see merge-conflicts.ts. */
   conflictResolution?: boolean;
-  /** `pullRequests.draft` of the configuration; absent means both false. */
+  /** `draftPullRequests` of the configuration; absent means both false. */
   draftPullRequests?: { planning: boolean; implementation: boolean };
 };
 export type TriageEnvelopeInput = {

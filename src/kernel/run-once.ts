@@ -597,7 +597,7 @@ export async function runOneIssue(
             draftHandoff: draftHandoffApplies({
               phase,
               interactive: !!deps.human,
-              implementationDraft: config.pullRequests.draft.implementation,
+              implementationDraft: config.draftPullRequests.implementation,
               conflictResolution: !!resolving,
               pullRequest: facts.pullRequest,
             }),
@@ -663,7 +663,7 @@ export async function runOneIssue(
               await handOffDraft({
                 facts: after.facts,
                 issue: issueNumber,
-                draftFirst: config.pullRequests.draft.implementation,
+                draftFirst: config.draftPullRequests.implementation,
                 host,
                 human: deps.human,
                 refresh: () =>

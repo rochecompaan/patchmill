@@ -183,7 +183,7 @@ pull request can be ready or, after a Draft handoff, a draft.
 
 **Draft handoff**: The end of implementation in which the worker puts the
 closing reference in the pull request body but keeps the pull request as a
-draft. Unattended runs do it when `pullRequests.draft.implementation` is set.
+draft. Unattended runs do it when `draftPullRequests.implementation` is set.
 Interactive runs do it when the pull request is a draft, and Patchmill then asks
 the maintainer whether to mark it ready. A Conflict resolution of a draft does
 it too. A human marks a kept draft ready. _Avoid_: Draft mode, WIP PR

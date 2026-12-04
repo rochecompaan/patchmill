@@ -229,8 +229,8 @@ The console agent uses four tools:
 
 When the implementation is done and its checks pass, the console asks how the
 pull request goes to review: "Mark ready for review" or "Keep as draft". With
-`pullRequests.draft.implementation: true`, "Keep as draft" comes first. If you
-do not answer, the pull request stays a draft.
+`draftPullRequests.implementation: true`, "Keep as draft" comes first. If you do
+not answer, the pull request stays a draft.
 
 While the run waits for your review, you can ask the console agent for pull
 request changes. The agent makes them on the issue branch and pushes them. It
@@ -249,7 +249,7 @@ For a required gate, the dialog offers four choices:
   request.
 - Approve and open a draft planning PR: the same, but the pull request opens as
   a draft. You mark it ready and merge it. With
-  `pullRequests.draft.planning: true`, this choice comes first.
+  `draftPullRequests.planning: true`, this choice comes first.
 - Approve without a PR (continue now): Patchmill pushes the approved planning
   commit to the implementation branch and continues at once. Later documents
   stay on that branch.
@@ -448,7 +448,7 @@ Each key is optional. Patchmill rejects unknown keys by name.
     "specApproval": { "required": false },
     "planApproval": { "required": false }
   },
-  "pullRequests": { "draft": { "planning": false, "implementation": false } },
+  "draftPullRequests": { "planning": false, "implementation": false },
   "retro": { "unattended": "off" },
   "run": {
     "triageIntervalMinutes": 5,
@@ -482,7 +482,7 @@ These keys change the most:
   not quiet. `pi.maxStalls` (default 3) is the number of Stalls that stops the
   Run attempt at Needs Info. A second Stall of the same command also stops it.
   `0` turns a limit off.
-- `pullRequests.draft.planning` and `pullRequests.draft.implementation` (default
+- `draftPullRequests.planning` and `draftPullRequests.implementation` (default
   `false`) open planning and implementation pull requests as drafts in
   unattended runs. A human marks a draft ready for review. In interactive runs,
   Patchmill asks, and the configured choice is the first option. GitHub uses its

@@ -610,7 +610,7 @@ test("an unattended draft that closes the issue is done with draft implementatio
   const c = await setupRun(t, [
     { ...implement, pullRequest: { draft: true, body: "Closes #9" } },
   ]);
-  c.config.pullRequests.draft.implementation = true;
+  c.config.draftPullRequests.implementation = true;
   await c.seed({ [spec]: "spec", [plan]: "plan" });
   assert.equal((await c.run({ issue: 9 })).status, "completed");
   assert.ok(c.host.state().issues[0]!.labels.includes("agent-done"));

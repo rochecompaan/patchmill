@@ -314,7 +314,7 @@ test("a failed search does not block ready work", async (t) => {
 
 test("a Conflict resolution of a kept draft keeps the draft and stays done", async (t) => {
   const c = await conflicting(t, [resolveStep], { draft: true });
-  assert.equal(c.config.pullRequests.draft.implementation, false);
+  assert.equal(c.config.draftPullRequests.implementation, false);
   assert.deepEqual(await c.run(), { status: "completed", issue: 9 });
   assert.deepEqual(c.host.state().issues[0]!.labels, ["agent-done"]);
   assert.equal(c.host.state().pullRequests[0]!.draft, true);

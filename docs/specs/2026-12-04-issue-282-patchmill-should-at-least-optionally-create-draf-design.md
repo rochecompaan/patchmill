@@ -21,7 +21,7 @@ maintainer:
 - Both planning pull requests (specs and plans) and implementation pull requests
   can open as drafts.
 - Two opt-in configuration keys control the unattended behavior:
-  `pullRequests.draft.planning` and `pullRequests.draft.implementation`. Both
+  `draftPullRequests.planning` and `draftPullRequests.implementation`. Both
   default to `false`. The default behavior stays as it is now: ready for review.
 - Unattended runs (`run-once`, `patchmill run`) follow the configuration.
 - Interactive runs (Console and Web session) ask the maintainer. The configured
@@ -112,7 +112,7 @@ session forwards `extension_ui_request` to the browser
 Add one section to `PatchmillConfig` in `src/config/config.ts`:
 
 ```json
-{ "pullRequests": { "draft": { "planning": false, "implementation": false } } }
+{ "draftPullRequests": { "planning": false, "implementation": false } }
 ```
 
 Add both paths to the schema as `boolean`. Unknown keys stay rejected. The
@@ -125,7 +125,7 @@ The README configuration example and the site page
 
 ### Planning pull requests
 
-**Unattended.** When `pullRequests.draft.planning` is `true` and the stage
+**Unattended.** When `draftPullRequests.planning` is `true` and the stage
 requires a planning pull request, the run envelope states it in the Gate fact:
 "required; publish the spec PR as a draft and stop until it is merged" (or
 `plan`). The planning skill opens the pull request with `gh pr create --draft`,
@@ -140,7 +140,7 @@ these options:
 - Approve without a PR (continue now)
 - Request changes
 
-When `pullRequests.draft.planning` is `true`, "Approve and open a draft planning
+When `draftPullRequests.planning` is `true`, "Approve and open a draft planning
 PR" comes first, then "Approve and open a planning PR". The tool maps the draft
 option to a new `planningApproval` value `"pr-draft"`. `verifyPlanningApproval`
 treats `"pr-draft"` like `"pr"`. Its missing-PR feedback says: "The maintainer
@@ -186,7 +186,7 @@ is `false`, a draft is a gap, as now. `run-once` sets `draftHandoff` to `true`
 for an implementation phase when one of these applies:
 
 - the run is interactive;
-- `pullRequests.draft.implementation` is `true`;
+- `draftPullRequests.implementation` is `true`;
 - the session is a Conflict resolution and the pull request is a draft.
 
 **Conflict resolution of a kept draft.** A maintainer can keep a draft in an
@@ -205,7 +205,7 @@ before the Review wait, Patchmill asks when the pull request is a draft:
 > - Mark ready for review
 > - Keep as draft
 
-"Keep as draft" comes first when `pullRequests.draft.implementation` is `true`.
+"Keep as draft" comes first when `draftPullRequests.implementation` is `true`.
 When the pull request is already ready, Patchmill does not ask.
 
 - **Mark ready for review:** Patchmill calls the new host operation
@@ -299,7 +299,7 @@ include a draft.
 | Criterion                                                           | Verification                                         |
 | ------------------------------------------------------------------- | ---------------------------------------------------- |
 | Without the keys, behavior does not change                          | Existing suites pass; config default test            |
-| `pullRequests.draft.*` load and reject wrong types                  | `config.test.ts`                                     |
+| `draftPullRequests.*` load and reject wrong types                   | `config.test.ts`                                     |
 | Unattended planning envelope asks for a draft PR                    | `envelope.test.ts`                                   |
 | Planning dialog shows the draft option, in config order             | `planning-dialog.test.ts`                            |
 | Draft option maps to `pr-draft` and draft feedback                  | `planning-approval.test.ts`, `chat-approval.test.ts` |

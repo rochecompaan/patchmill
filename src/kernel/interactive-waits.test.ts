@@ -233,7 +233,7 @@ const draftImplement = {
 
 test("a verified draft asks the maintainer, then marks it ready before the review wait", async (t) => {
   const c = await setupRun(t, [draftImplement]);
-  c.config.pullRequests.draft.implementation = true;
+  c.config.draftPullRequests.implementation = true;
   await c.seed({ [spec]: "spec", [plan]: "plan" });
   const human = fakeHuman(c, {
     onReadiness: async () => "ready",

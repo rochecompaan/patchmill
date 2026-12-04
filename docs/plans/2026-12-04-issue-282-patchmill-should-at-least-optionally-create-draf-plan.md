@@ -64,8 +64,8 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
 
 ## Global Constraints
 
-- Config keys: `pullRequests.draft.planning` and
-  `pullRequests.draft.implementation`, `boolean`, default `false`.
+- Config keys: `draftPullRequests.planning` and
+  `draftPullRequests.implementation`, `boolean`, default `false`.
 - The configured choice comes first in each dialog.
 - New `planningApproval` value: `"pr-draft"`.
 - Without the keys, behavior and texts stay unchanged. Existing tests pass,
@@ -104,14 +104,14 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
 
 **Interfaces:**
 
-- Produces: `config.pullRequests.draft.planning: boolean`,
-  `config.pullRequests.draft.implementation: boolean`.
+- Produces: `config.draftPullRequests.planning: boolean`,
+  `config.draftPullRequests.implementation: boolean`.
 
 - [ ] **Step 1: Write failing tests** in `config.test.ts`:
       `pull request draft keys default to false`,
       `pull request draft keys load booleans` (`implementation: true`), and
       `pull request draft keys reject a string` (`"yes"` throws `ConfigError`
-      naming `pullRequests.draft.planning`).
+      naming `draftPullRequests.planning`).
 - [ ] **Step 2: Run** `node --test src/config/config.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** the type, defaults, and two `boolean` schema paths.
       Add the keys to the README example and key list, and to the site
@@ -121,7 +121,7 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
 - [ ] **Step 4: Run** the test file and `npm run check:types`. Fix full
       `PatchmillConfig` literals in tests if the type check reports them.
       Expected: PASS.
-- [ ] **Step 5: Commit** `feat(config): add pullRequests.draft keys`.
+- [ ] **Step 5: Commit** `feat(config): add draftPullRequests keys`.
 
 ### Task 2: Host operation `markPullRequestReady`
 
@@ -206,7 +206,7 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
 
 **Interfaces:**
 
-- Consumes: `config.pullRequests.draft` (Task 1).
+- Consumes: `config.draftPullRequests` (Task 1).
 - Produces:
   `RunEnvelopeInput.draftPullRequests?: { planning: boolean; implementation: boolean }`.
 
@@ -226,7 +226,7 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
       `handoff` value: T3 when interactive implementation; T4 when unattended
       implementation and either `draftPullRequests.implementation` or
       (`conflictResolution` and `facts.pullRequest?.draft`); otherwise empty.
-      Pass `draftPullRequests: config.pullRequests.draft` from
+      Pass `draftPullRequests: config.draftPullRequests` from
       `preparePhasePrompt`.
 - [ ] **Step 4: Update the skills.** Planning, "Planning pull requests": keep
       the ready default. When the Gate fact or maintainer feedback asks for a
@@ -270,9 +270,9 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
       T7).
 - [ ] **Step 2: Run** the three files. Expected: FAIL.
 - [ ] **Step 3: Implement.** `draftFirst` comes from
-      `config.pullRequests.draft.planning`. The tool maps T1 to `"pr-draft"`
-      only when `gate.required`. `verifyPlanningApproval` treats `"pr-draft"`
-      like `"pr"` and uses T7 as the prefix.
+      `config.draftPullRequests.planning`. The tool maps T1 to `"pr-draft"` only
+      when `gate.required`. `verifyPlanningApproval` treats `"pr-draft"` like
+      `"pr"` and uses T7 as the prefix.
 - [ ] **Step 4: Run** the three files and `npm run check:types`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(console): offer a draft planning PR`.
 
@@ -313,7 +313,7 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
   - `interactive-waits.test.ts`: a worker that ends with a draft `Closes #9`
     pull request and a human that answers `ready` reaches the Review wait with
     `draft: false` on the fake host.
-  - `run-once-failures.test.ts`: with `pullRequests.draft.implementation: true`,
+  - `run-once-failures.test.ts`: with `draftPullRequests.implementation: true`,
     an unattended draft `Closes #9` ends `completed` with `agent-done`.
   - `run-once-conflicts.test.ts`: an unattended Conflict resolution of a `done`
     draft `Closes #9` pull request with config `false` verifies `done`, and its
@@ -322,7 +322,7 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
 - [ ] **Step 3: Implement.**
   - `run-once.ts` passes `draftHandoff` to `verifyPlanningApproval` when
     `phase === "implementation"` and one of: `!!deps.human`,
-    `config.pullRequests.draft.implementation`, or
+    `config.draftPullRequests.implementation`, or
     `resolving && facts.pullRequest?.draft`. It calls `handOffDraft` before
     `review(after.facts, false)` and passes the returned facts on.
   - The controller takes an optional `select(title, options, signal)`
