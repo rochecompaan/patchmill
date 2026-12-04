@@ -42,7 +42,7 @@ import type { CliOutput } from "../cli/output.ts";
 import { consumeStallBlock, writeStallBlock } from "./stall-block.ts";
 import type { OutcomeLabel } from "./verify.ts";
 import { reviewedDocuments, verifyPlanningApproval } from "./chat-approval.ts";
-import { handOffDraft } from "./draft-handoff.ts";
+import { draftHandoffApplies, handOffDraft } from "./draft-handoff.ts";
 import { sumSessionUsage, costLine } from "./pi-cost.ts";
 import { runSnapshot, type RunSnapshot } from "./run-snapshot.ts";
 import { projectRunProgress, writeRunProgress } from "./run-progress.ts";
@@ -594,11 +594,13 @@ export async function runOneIssue(
             uncommitted: await git.hasUncommittedChanges(facts.worktree),
             unpushed: await git.unpushedCommits(facts.worktree, facts.branch),
             ...(run.stallBlock ? { stallBlock: run.stallBlock } : {}),
-            draftHandoff:
-              phase === "implementation" &&
-              (!!deps.human ||
-                config.pullRequests.draft.implementation ||
-                (!!resolving && facts.pullRequest?.draft === true)),
+            draftHandoff: draftHandoffApplies({
+              phase,
+              interactive: !!deps.human,
+              implementationDraft: config.pullRequests.draft.implementation,
+              conflictResolution: !!resolving,
+              pullRequest: facts.pullRequest,
+            }),
             ...(conflict
               ? {
                   conflictGaps: await conflictResolutionGaps(
@@ -664,13 +666,13 @@ export async function runOneIssue(
                 draftFirst: config.pullRequests.draft.implementation,
                 host,
                 human: deps.human,
-                refresh: async () => {
-                  const next = await collect(
-                    await workflow.issue(issueNumber),
+                refresh: () =>
+                  collectReviewFacts(
+                    workflow,
+                    issueNumber,
                     after.facts,
-                  );
-                  return next.kind === "facts" ? next.facts : after.facts;
-                },
+                    collect,
+                  ),
               }),
               false,
             );

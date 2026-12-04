@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handOffDraft } from "./draft-handoff.ts";
+import { draftHandoffApplies, handOffDraft } from "./draft-handoff.ts";
 import type { Facts } from "./facts.ts";
 import type { HumanChannel } from "./human-channel.ts";
 
@@ -120,4 +120,36 @@ test("a host failure notifies and keeps the draft", async () => {
   assert.equal(calls.length, 3);
   assert.match(calls[2]!, /^notify:.*gh: not allowed/);
   assert.match(calls[2]!, /draft/);
+});
+
+test("a Draft handoff applies only to implementation, by mode, key, or a resolved draft", () => {
+  const base = {
+    phase: "implementation" as const,
+    interactive: false,
+    implementationDraft: false,
+    conflictResolution: false,
+    pullRequest: facts.pullRequest,
+  };
+  assert.equal(draftHandoffApplies(base), false);
+  assert.equal(draftHandoffApplies({ ...base, interactive: true }), true);
+  assert.equal(
+    draftHandoffApplies({ ...base, implementationDraft: true }),
+    true,
+  );
+  assert.equal(
+    draftHandoffApplies({ ...base, conflictResolution: true }),
+    true,
+  );
+  assert.equal(
+    draftHandoffApplies({
+      ...base,
+      conflictResolution: true,
+      pullRequest: refreshed.pullRequest,
+    }),
+    false,
+  );
+  assert.equal(
+    draftHandoffApplies({ ...base, phase: "planning", interactive: true }),
+    false,
+  );
 });

@@ -1,6 +1,27 @@
 import type { Host } from "../host/types.ts";
 import type { Facts } from "./facts.ts";
 import type { HumanChannel } from "./human-channel.ts";
+import type { Phase } from "./phase.ts";
+
+/**
+ * Whether a Draft handoff applies: the worker keeps the pull request as a
+ * draft, and verification accepts a draft that closes the issue. The
+ * envelope and verification both use this rule, so they cannot disagree.
+ */
+export function draftHandoffApplies(input: {
+  phase: Phase;
+  interactive: boolean;
+  implementationDraft: boolean;
+  conflictResolution: boolean;
+  pullRequest: Facts["pullRequest"];
+}): boolean {
+  if (input.phase !== "implementation") return false;
+  return (
+    input.interactive ||
+    input.implementationDraft ||
+    (input.conflictResolution && input.pullRequest?.draft === true)
+  );
+}
 
 /**
  * The Draft handoff of an interactive implementation: ask the maintainer

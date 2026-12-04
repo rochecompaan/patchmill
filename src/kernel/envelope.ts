@@ -10,6 +10,7 @@ import type {
   IssueDependency,
   Repository,
 } from "../host/types.ts";
+import { draftHandoffApplies } from "./draft-handoff.ts";
 import type { Facts } from "./facts.ts";
 import { parsePlanningBranch } from "./names.ts";
 import type { Phase } from "./phase.ts";
@@ -215,14 +216,17 @@ const ALREADY_READY = "A pull request that is already ready stays ready.";
 
 /** The Draft handoff fact of an implementation session, or "" without one. */
 function handoffFact(input: RunEnvelopeInput): string {
-  if (input.phase !== "implementation") return "";
-  if (input.interactive)
-    return `${HANDOFF} Patchmill asks the maintainer. ${ALREADY_READY}`;
-  const keptDraft =
-    input.conflictResolution && input.facts.pullRequest?.draft === true;
-  if (input.draftPullRequests?.implementation || keptDraft)
-    return `${HANDOFF} A human marks it ready for review. ${ALREADY_READY}`;
-  return "";
+  const applies = draftHandoffApplies({
+    phase: input.phase,
+    interactive: !!input.interactive,
+    implementationDraft: !!input.draftPullRequests?.implementation,
+    conflictResolution: !!input.conflictResolution,
+    pullRequest: input.facts.pullRequest,
+  });
+  if (!applies) return "";
+  return input.interactive
+    ? `${HANDOFF} Patchmill asks the maintainer. ${ALREADY_READY}`
+    : `${HANDOFF} A human marks it ready for review. ${ALREADY_READY}`;
 }
 
 function mergeConflictFact(input: RunEnvelopeInput): string {
