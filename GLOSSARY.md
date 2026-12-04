@@ -184,9 +184,9 @@ pull request can be ready or, after a Draft handoff, a draft.
 **Draft handoff**: The end of implementation in which the worker puts the
 closing reference in the pull request body but keeps the pull request as a
 draft. Unattended runs do it when `pullRequests.draft.implementation` is set.
-Interactive runs always do it, and Patchmill then asks the maintainer whether to
-mark the pull request ready. A human marks a kept draft ready. _Avoid_: Draft
-mode, WIP PR
+Interactive runs do it when the pull request is a draft, and Patchmill then asks
+the maintainer whether to mark it ready. A Conflict resolution of a draft does
+it too. A human marks a kept draft ready. _Avoid_: Draft mode, WIP PR
 
 **Result block**: The final fenced `json` block, with `status` and `summary`,
 that ends the last message of a phase session. It gives the phase result.

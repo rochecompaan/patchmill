@@ -90,9 +90,12 @@ session forwards `extension_ui_request` to the browser
 - Patchmill does not mark a kept draft ready later by itself.
 - No per-issue or per-label setting. Issue #337 (per-workflow configuration) can
   move or extend these keys later.
-- No change to the merge-conflict search or the Conflict resolution flow. A
-  Conflict resolution keeps the pull request's current state.
+- No change to the merge-conflict search. A Conflict resolution keeps the pull
+  request's current state (see "Conflict resolution of a kept draft").
 - No new Web UI component. The existing select dialog shows the new options.
+- No new wording for the end-of-run line "PR ready · not merged" in
+  `src/console/run-end.ts` and the warning `MISSING_RESULT_WARNING`. A kept
+  draft shows the same line. This is a known wording gap.
 
 ## Anti-goals
 
@@ -113,6 +116,11 @@ Add one section to `PatchmillConfig` in `src/config/config.ts`:
 
 Add both paths to the schema as `boolean`. Unknown keys stay rejected. The
 README configuration example and its key list describe both keys.
+
+### Configuration documentation
+
+The README configuration example and the site page
+`site/src/content/docs/getting-started/configuration.md` document both keys.
 
 ### Planning pull requests
 
@@ -135,7 +143,9 @@ When `pullRequests.draft.planning` is `true`, "Approve and open a draft planning
 PR" comes first, then "Approve and open a planning PR". The tool maps the draft
 option to a new `planningApproval` value `"pr-draft"`. `verifyPlanningApproval`
 treats `"pr-draft"` like `"pr"`. Its missing-PR feedback says: "The maintainer
-chose a draft PR. Open the planning pull request as a draft. …".
+chose a draft PR. Open the planning pull request as a draft. …". The interactive
+`planningRules` in the envelope say: "Open it only when feedback says the
+maintainer chose PR or a draft PR, then submit again."
 
 The skill reuses an existing planning pull request in its current state.
 Patchmill does not check the draft state of a planning pull request: a draft and
@@ -145,11 +155,12 @@ a ready planning pull request both wait for the same merge.
 
 The handoff rule depends on the mode:
 
-| Mode        | Configuration          | Worker ends with          | Then                     |
-| ----------- | ---------------------- | ------------------------- | ------------------------ |
-| Unattended  | `implementation` false | ready PR (as now)         | Done                     |
-| Unattended  | `implementation` true  | draft PR with `Closes #N` | Done; a human marks it   |
-| Interactive | either                 | draft PR with `Closes #N` | Dialog, then Review wait |
+| Mode                           | Configuration          | Worker ends with          | Then                     |
+| ------------------------------ | ---------------------- | ------------------------- | ------------------------ |
+| Unattended                     | `implementation` false | ready PR (as now)         | Done                     |
+| Unattended                     | `implementation` true  | draft PR with `Closes #N` | Done; a human marks it   |
+| Interactive                    | either                 | draft PR with `Closes #N` | Dialog, then Review wait |
+| Unattended Conflict resolution | either, PR is a draft  | draft PR with `Closes #N` | Done; the draft stays    |
 
 **Envelope fact.** The implementation envelope gets a `Pull request handoff`
 fact line when a draft handoff applies:
@@ -157,19 +168,32 @@ fact line when a draft handoff applies:
 - Interactive: "after the checks pass, put the closing reference in the body but
   keep the pull request as a draft. Do not mark it ready. Patchmill asks the
   maintainer. A pull request that is already ready stays ready."
-- Unattended with `implementation` true: "after the checks pass, put the closing
-  reference in the body but keep the pull request as a draft. Do not mark it
-  ready. A human marks it ready for review."
+- Unattended, when `implementation` is true or the session is a Conflict
+  resolution of a draft: "after the checks pass, put the closing reference in
+  the body but keep the pull request as a draft. Do not mark it ready. A human
+  marks it ready for review. A pull request that is already ready stays ready."
 
 Without the fact, the skill's normal ready step applies. The implementation
-skill's "Ready" section names this fact as the one exception.
+skill's "Ready" section names this fact as the one exception. The skill's "Merge
+conflicts" section changes "Keep the pull request ready" to "Keep the pull
+request's current state".
 
 **Verification.** `VerifyInput` gets `draftHandoff: boolean`. When it is `true`,
 `pullRequestGaps` does not report a draft. The closing-reference check stays. So
 an unfinished draft that still says `Refs #N` still fails. When `draftHandoff`
 is `false`, a draft is a gap, as now. `run-once` sets `draftHandoff` to `true`
-for an interactive implementation phase, or for an unattended one with
-`pullRequests.draft.implementation` set.
+for an implementation phase when one of these applies:
+
+- the run is interactive;
+- `pullRequests.draft.implementation` is `true`;
+- the session is a Conflict resolution and the pull request is a draft.
+
+**Conflict resolution of a kept draft.** A maintainer can keep a draft in an
+interactive run while the repository config is `false`. The issue is then
+`done`. A later unattended Conflict resolution of that pull request must keep
+the draft. Without the third rule above, verification would report the draft and
+move the issue to Needs Info, or the worker would mark the draft ready without a
+human.
 
 **Interactive dialog.** After a verified implementation stops with `done` and
 before the Review wait, Patchmill asks when the pull request is a draft:
@@ -188,7 +212,10 @@ When the pull request is already ready, Patchmill does not ask.
 - **Keep as draft:** Patchmill makes no host change.
 - **No answer** (the dialog is dismissed, the Console has no UI, or it shuts
   down): Patchmill keeps the draft. This makes no host change, and the Review
-  wait still lets the maintainer ask for "ready".
+  wait still lets the maintainer ask for "ready". The controller passes an
+  `AbortSignal` to `select` and aborts it when it closes. In Pi RPC mode, a
+  pending dialog ends only through a response, a signal, or a timeout, so
+  without the signal a shutdown during the dialog would hang.
 - **Host failure** when it marks the pull request ready: Patchmill notifies the
   chat with the reason and continues into the Review wait with the draft.
 
@@ -198,7 +225,9 @@ When the pull request is already ready, Patchmill does not ask.
 - GitHub: `gh pr ready <n>`.
 - Forgejo: read the pull request, remove a leading `WIP:`, `[WIP]`, `Draft:`, or
   `[Draft]` prefix from its title, and save the title through the API. Forgejo
-  reports `draft` from the title, so the pull request is then ready.
+  reports `draft` from the title, so the pull request is then ready. When the
+  host reports a draft but no known prefix matches (Gitea can configure other
+  prefixes), the operation throws. The host-failure path then notifies the chat.
 - The fake host sets `draft` to `false`.
 
 ### Review wait
@@ -211,6 +240,11 @@ not count.
 `reviewWaitMessage` gets `draft: boolean`. For a draft, the first line is "Draft
 pull request open for review: URL". One more bullet says: "The pull request is a
 draft. When you want it ready for review, tell me to mark it ready."
+
+For an open draft planning pull request, `planningGateComment`
+(`src/kernel/comments.ts`) says "The spec pull request is a draft. Mark it ready
+and merge it before continuing." instead of "… is ready. Waiting for it to be
+merged …".
 
 The Console agent's prompt guidelines in `src/console/tools.ts` change from
 "Keep the pull request ready" to: keep the pull request's current state. A ready
@@ -276,6 +310,11 @@ include a draft.
 | Review wait accepts a draft with `Closes #N` and names it           | `review-wait.test.ts`                                |
 | `markPullRequestReady` runs the right host commands                 | `github-gh.test.ts`, `forgejo-tea.test.ts`           |
 | A merged planning PR that started as a draft passes the gate        | existing gate tests (state `merged`); no new test    |
+| Unattended config `true`: a draft with `Closes #N` ends done        | `run-once-failures.test.ts`                          |
+| A Conflict resolution of a kept draft keeps it and verifies done    | `run-once-conflicts.test.ts`                         |
+| Shutdown during the readiness dialog keeps the draft and settles    | `controller.test.ts`                                 |
+| The extension passes `ui.select` to the controller                  | `extension.test.ts`                                  |
+| Forgejo throws when a draft has no known prefix                     | `forgejo-tea.test.ts`                                |
 
 ## Companion artifacts
 
@@ -291,6 +330,7 @@ flowchart TD
     W[Worker: checks pass, body says Closes #N] --> M{Mode}
     M -->|Unattended, implementation=false| R1[Worker marks PR ready] --> D1[Verified: done]
     M -->|Unattended, implementation=true| K1[Worker keeps draft] --> D2[Verified: done; human marks ready]
+    M -->|Unattended Conflict resolution of a draft| K1
     M -->|Interactive| K2[Worker keeps draft] --> V[Verified: done]
     V --> Q{Already ready?}
     Q -->|yes| RW[Review wait]
