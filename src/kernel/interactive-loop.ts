@@ -177,6 +177,7 @@ export async function preparePhasePrompt(
     facts,
     skill,
     interactive: !!deps.human,
+    draftPullRequests: config.pullRequests.draft,
     ...(conflictResolution ? { conflictResolution } : {}),
     timeoutMinutes: config.pi.timeoutMinutes,
     commandLimits: limits,
