@@ -20,7 +20,12 @@ import {
 
 export type PhaseLaunch = {
   phase: Phase;
-  planningGate?: { required: boolean; pullRequest: boolean };
+  planningGate?: {
+    required: boolean;
+    pullRequest: boolean;
+    /** The draft planning PR option comes first (`draftPullRequests.planning`). */
+    draftFirst?: boolean;
+  };
   planningReview?: {
     issue: { number: number; title: string };
     stage: "spec" | "plan" | "implementation";
@@ -46,7 +51,7 @@ export type PhaseLaunch = {
   onLiveness?: (beat: PhaseLiveness) => void | Promise<void>;
 };
 export type PhaseRun = {
-  planningApproval?: "pr" | "no-pr";
+  planningApproval?: "pr" | "pr-draft" | "no-pr";
   result: ParsedResult;
   session: Pick<PiSession, "exitCode" | "timedOut" | "aborted"> &
     Partial<Pick<PiSession, "signal">>;

@@ -26,6 +26,8 @@ export type VerifyInput = {
   conflictGaps?: string[];
   /** The reason when the session reached the Stall limit. */
   stallBlock?: string;
+  /** A Draft handoff applies: a draft that closes the issue completes it. */
+  draftHandoff?: boolean;
 };
 
 export function closesIssue(
@@ -71,7 +73,8 @@ function pullRequestGaps(input: VerifyInput): string[] {
   } else {
     if (pr.state !== "open")
       missing.push(`The pull request is ${pr.state}, not open.`);
-    if (pr.draft) missing.push("The pull request is a draft.");
+    if (pr.draft && !input.draftHandoff)
+      missing.push("The pull request is a draft.");
     if (wrongTarget(pr, facts.baseBranch)) {
       missing.push(
         `The pull request targets ${pr.baseBranch}, not ${facts.baseBranch}.`,

@@ -498,3 +498,27 @@ test("skills.selection rejects a number", () => {
       /Invalid type for skills.selection/.test(error.message),
   );
 });
+
+test("pull request draft keys default to false", () => {
+  assert.deepEqual(parseConfig({}).draftPullRequests, {
+    planning: false,
+    implementation: false,
+  });
+});
+
+test("pull request draft keys load booleans", () => {
+  const config = parseConfig({
+    draftPullRequests: { implementation: true },
+  });
+  assert.equal(config.draftPullRequests.implementation, true);
+  assert.equal(config.draftPullRequests.planning, false);
+});
+
+test("pull request draft keys reject a string", () => {
+  assert.throws(
+    () => parseConfig({ draftPullRequests: { planning: "yes" } }),
+    (error) =>
+      error instanceof ConfigError &&
+      error.message.includes("draftPullRequests.planning"),
+  );
+});

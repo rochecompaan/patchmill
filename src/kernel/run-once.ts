@@ -16,6 +16,7 @@ import { acquireLock, LockHeldError, type IssueLock } from "./lock.ts";
 import type { WorkflowState } from "./workflow-state.ts";
 import { stateTrackingMode } from "./state-tracking-mode.ts";
 import type { HumanChannel } from "./human-channel.ts";
+import type { PhaseRun } from "./launch.ts";
 import {
   preparePhasePrompt,
   launchPhase,
@@ -41,6 +42,7 @@ import type { CliOutput } from "../cli/output.ts";
 import { consumeStallBlock, writeStallBlock } from "./stall-block.ts";
 import type { OutcomeLabel } from "./verify.ts";
 import { reviewedDocuments, verifyPlanningApproval } from "./chat-approval.ts";
+import { draftHandoffApplies, handOffDraft } from "./draft-handoff.ts";
 import { sumSessionUsage, costLine } from "./pi-cost.ts";
 import { runSnapshot, type RunSnapshot } from "./run-snapshot.ts";
 import { projectRunProgress, writeRunProgress } from "./run-progress.ts";
@@ -324,7 +326,7 @@ export async function runOneIssue(
     timedOut: boolean;
     status: string;
     stalls?: number;
-    planningApproval?: "pr" | "no-pr";
+    planningApproval?: PhaseRun["planningApproval"];
   }[] = [];
   let stop: Omit<StopPublication, "cost"> = {
     label: "needsInfo",
@@ -592,6 +594,13 @@ export async function runOneIssue(
             uncommitted: await git.hasUncommittedChanges(facts.worktree),
             unpushed: await git.unpushedCommits(facts.worktree, facts.branch),
             ...(run.stallBlock ? { stallBlock: run.stallBlock } : {}),
+            draftHandoff: draftHandoffApplies({
+              phase,
+              interactive: !!deps.human,
+              implementationDraft: config.draftPullRequests.implementation,
+              conflictResolution: !!resolving,
+              pullRequest: facts.pullRequest,
+            }),
             ...(conflict
               ? {
                   conflictGaps: await conflictResolutionGaps(
@@ -650,7 +659,23 @@ export async function runOneIssue(
             continue;
           }
           if (deps.human && phase === "implementation" && stop.label === "done")
-            await review(after.facts, false);
+            await review(
+              await handOffDraft({
+                facts: after.facts,
+                issue: issueNumber,
+                draftFirst: config.draftPullRequests.implementation,
+                host,
+                human: deps.human,
+                refresh: () =>
+                  collectReviewFacts(
+                    workflow,
+                    issueNumber,
+                    after.facts,
+                    collect,
+                  ),
+              }),
+              false,
+            );
           break;
         }
         if (options.planOnly && phase === "planning") {

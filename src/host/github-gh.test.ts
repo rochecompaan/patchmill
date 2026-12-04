@@ -947,3 +947,9 @@ test("github commentIssue rejects malformed JSON", async () => {
     /gh api comment returned invalid JSON/,
   );
 });
+
+test("markPullRequestReady runs gh pr ready", async () => {
+  const runner = recordingRunner([{ match: /^gh pr ready/, result: {} }]);
+  await new GitHubHost({ runner, repoRoot: "/repo" }).markPullRequestReady(7);
+  assert.deepEqual(runner.calls, [["gh", "pr", "ready", "7"]]);
+});

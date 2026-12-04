@@ -65,6 +65,8 @@ export interface Host {
    */
   listPullRequests(branch: string): Promise<PullRequest[]>;
   updatePullRequestBody(n: number, body: string): Promise<void>;
+  /** Take pull request `n` out of draft, so that it is ready for review. */
+  markPullRequestReady(n: number): Promise<void>;
 }
 export type RepositoryTarget = { owner: string; repo: string; slug: string };
 export interface RepositorySetupHost {
