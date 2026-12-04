@@ -187,6 +187,14 @@ export class FakeHost implements Host {
     });
   }
 
+  async markPullRequestReady(n: number) {
+    this.call(`markPullRequestReady:${n}`, (state) => {
+      const pr = state.pullRequests.find((pr) => pr.number === n);
+      if (!pr) throw new Error(`Pull request ${n} was not found`);
+      pr.draft = false;
+    });
+  }
+
   async pushRepository() {
     return this.call(
       "pushRepository",

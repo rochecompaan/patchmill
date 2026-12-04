@@ -394,6 +394,9 @@ export class GitHubHost implements Host, RepositorySetupHost {
       stdin: body,
     });
   }
+  async markPullRequestReady(n: number): Promise<void> {
+    await this.ghOk(["pr", "ready", String(n)]);
+  }
   async pushRepository(): Promise<string> {
     return originRepository(this.runner, this.repoRoot);
   }
