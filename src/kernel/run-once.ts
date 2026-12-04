@@ -16,6 +16,7 @@ import { acquireLock, LockHeldError, type IssueLock } from "./lock.ts";
 import type { WorkflowState } from "./workflow-state.ts";
 import { stateTrackingMode } from "./state-tracking-mode.ts";
 import type { HumanChannel } from "./human-channel.ts";
+import type { PhaseRun } from "./launch.ts";
 import {
   preparePhasePrompt,
   launchPhase,
@@ -324,7 +325,7 @@ export async function runOneIssue(
     timedOut: boolean;
     status: string;
     stalls?: number;
-    planningApproval?: "pr" | "no-pr";
+    planningApproval?: PhaseRun["planningApproval"];
   }[] = [];
   let stop: Omit<StopPublication, "cost"> = {
     label: "needsInfo",

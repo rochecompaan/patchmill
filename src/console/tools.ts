@@ -1,5 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { renderPlanningDialog } from "./planning-dialog.ts";
+import {
+  DRAFT_PLANNING_PR,
+  PLANNING_PR,
+  renderPlanningDialog,
+} from "./planning-dialog.ts";
 import { Type } from "typebox";
 import type { ConsoleController } from "./controller.ts";
 
@@ -54,10 +58,13 @@ export function registerConsoleTools(
       )
         return text("Not submitted. Ask the maintainer what to change.");
       // An ungated review is a chat approval too: Patchmill then pushes.
-      const approval =
-        gate?.required && choice === "Approve and open a planning PR"
+      const approval = !gate?.required
+        ? "no-pr"
+        : choice === PLANNING_PR
           ? "pr"
-          : "no-pr";
+          : choice === DRAFT_PLANNING_PR
+            ? "pr-draft"
+            : "no-pr";
       return text(await current.submitPlanning(params, approval));
     },
   });

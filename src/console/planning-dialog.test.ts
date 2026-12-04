@@ -40,6 +40,8 @@ test("required spec review presents trustworthy details and highlights, not the 
     submittedFacts,
     { required: true, pullRequest: true },
     highlights,
+    // The draft planning PR option takes one more row than the 80×24 default.
+    { columns: 80, rows: 25 },
   );
   assert.equal(
     dialog.title,
@@ -47,6 +49,7 @@ test("required spec review presents trustworthy details and highlights, not the 
   );
   assert.deepEqual(dialog.options, [
     "Approve and open a planning PR",
+    "Approve and open a draft planning PR",
     "Approve without a PR (continue now)",
     "Request changes",
   ]);
@@ -96,3 +99,31 @@ for (const row of [
     assert.doesNotMatch(dialog.title, /Mockup/);
     assert.deepEqual(dialog.options, ["Reviewed, continue", "Request changes"]);
   });
+
+test("a PR gate offers a draft planning PR", () => {
+  const dialog = renderPlanningDialog(
+    facts,
+    { required: true, pullRequest: true },
+    highlights,
+  );
+  assert.deepEqual(dialog.options, [
+    "Approve and open a planning PR",
+    "Approve and open a draft planning PR",
+    "Approve without a PR (continue now)",
+    "Request changes",
+  ]);
+});
+
+test("draftFirst puts the draft option first", () => {
+  const dialog = renderPlanningDialog(
+    facts,
+    { required: true, pullRequest: true, draftFirst: true },
+    highlights,
+  );
+  assert.deepEqual(dialog.options, [
+    "Approve and open a draft planning PR",
+    "Approve and open a planning PR",
+    "Approve without a PR (continue now)",
+    "Request changes",
+  ]);
+});

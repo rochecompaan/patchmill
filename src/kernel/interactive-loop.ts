@@ -237,6 +237,7 @@ export async function preparePhasePrompt(
               facts.stage !== "implementation" &&
               parsePlanningBranch(issue.number, facts.branch)?.stage ===
                 facts.stage,
+            ...(config.pullRequests.draft.planning ? { draftFirst: true } : {}),
           },
         }
       : {}),

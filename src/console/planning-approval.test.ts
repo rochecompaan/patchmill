@@ -19,6 +19,13 @@ for (const row of [
     questions: 1,
   },
   {
+    name: "required gate with draft PR",
+    gate: { required: true, pullRequest: true },
+    answer: "Approve and open a draft planning PR",
+    approval: "pr-draft",
+    questions: 1,
+  },
+  {
     name: "required gate without PR",
     gate: { required: true, pullRequest: true },
     answer: "Approve without a PR (continue now)",
