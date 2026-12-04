@@ -140,17 +140,17 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
       Forgejo: `markPullRequestReady removes the WIP prefix from the title` (GET
       of pull 7 returns title `WIP: Add polls`; expect a PATCH with
       `{"title":"Add polls"}`);
-      `markPullRequestReady makes no change for a     ready pull request` (no
+      `markPullRequestReady makes no change for a ready pull request` (no
       prefix, `draft` false: no PATCH);
       `markPullRequestReady throws for a draft without a known prefix`
       (`draft: true`, title `Add polls`).
 - [ ] **Step 2: Run** both test files. Expected: FAIL.
 - [ ] **Step 3: Implement.** GitHub: `this.ghOk(["pr", "ready", String(n)])`.
       Forgejo: read the pull through `this.scoped(["api", path])`, strip the
-      prefix with the `mapPull` pattern, PATCH through
-      `scoped(["api", path, "--method", "PATCH", "-d", json])` as
-      `updatePullRequestBody` does. Throw when `draft` is true and nothing
-      matched. Fake host: record the call and set `draft = false`.
+      prefix and the spaces after it (`/^\[?(?:draft|wip)\]?\s*[:\-\s]\s*/i`),
+      PATCH through `scoped(["api", path, "--method", "PATCH", "-d", json])` as
+      `commentIssue` does. Throw when `draft` is true and nothing matched. Fake
+      host: record the call and set `draft = false`.
 - [ ] **Step 4: Run** both test files and `npm run check:types`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(host): mark a draft pull request ready`.
 
@@ -162,8 +162,8 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
 - Modify: `src/kernel/review-wait.ts` (`isReviewWait`, `reviewWaitMessage`,
   `reviewWait`)
 - Modify: `src/kernel/comments.ts` (`planningGateComment`)
-- Test: `src/kernel/verify.test.ts`, `src/kernel/review-wait.test.ts`, the
-  existing `planningGateComment` tests
+- Test: `src/kernel/verify.test.ts`, `src/kernel/review-wait.test.ts`, and a new
+  `src/kernel/comments.test.ts`
 
 **Interfaces:**
 
@@ -173,14 +173,14 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
 - [ ] **Step 1: Write failing tests.** `verify.test.ts`:
       `a draft that closes the issue verifies with a draft handoff` (draft,
       `Closes #9`, `draftHandoff: true` → `done`);
-      `a draft that only refers to     the issue fails with a draft handoff`
+      `a draft that only refers to the issue fails with a draft handoff`
       (`Refs #9` → `needsInfo`, message matches `/does not close #9/`). The
       existing draft case without `draftHandoff` keeps failing.
       `review-wait.test.ts`:
-      `isReviewWait     accepts an open draft that closes the issue`;
-      `isReviewWait rejects an     open draft without a closing reference`;
-      `the draft message names the     draft and how to mark it ready` (T9).
-      Gate comment: an open draft spec pull request gives T10.
+      `isReviewWait accepts an open draft that closes the issue`;
+      `isReviewWait rejects an open draft without a closing reference`;
+      `the draft message names the draft and how to mark it ready` (T9). Gate
+      comment: an open draft spec pull request gives T10.
 - [ ] **Step 2: Run** the files. Expected: FAIL.
 - [ ] **Step 3: Implement.** Skip the draft gap when `input.draftHandoff`. Drop
       `!pr.draft` from `isReviewWait`. `reviewWait` passes
@@ -214,13 +214,13 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
       `unattended planning with draft planning asks for a draft PR` (Gate fact
       is T2); `interactive implementation states the draft handoff` (contains
       T3);
-      `unattended implementation with draft implementation states the     human ready step`
+      `unattended implementation with draft implementation states the human ready step`
       (contains T4);
-      `a conflict resolution of a draft states     the human ready step`
+      `a conflict resolution of a draft states the human ready step`
       (`conflictResolution: true`, `pullRequest.draft` true, config `false`:
       contains T4);
-      `unattended implementation without     the key has no handoff fact`;
-      `interactive planning names the draft PR     choice` (contains T8).
+      `unattended implementation without the key has no handoff fact`;
+      `interactive planning names the draft PR choice` (contains T8).
 - [ ] **Step 2: Run** `node --test src/kernel/envelope.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** the Gate text, `planningRules` (T8), and the
       `handoff` value: T3 when interactive implementation; T4 when unattended
@@ -262,9 +262,9 @@ The spec pull request is a draft. Mark it ready and merge it before continuing.
   `planningApproval?: "pr" | "pr-draft" | "no-pr"`.
 
 - [ ] **Step 1: Write failing tests.** Dialog:
-      `a PR gate offers a draft     planning PR` (options: "Approve and open a
+      `a PR gate offers a draft planning PR` (options: "Approve and open a
       planning PR", T1, "Approve without a PR (continue now)", "Request
-      changes"); `draftFirst puts the     draft option first`. Tool: the draft
+      changes"); `draftFirst puts the draft option first`. Tool: the draft
       option submits `"pr-draft"`. Chat approval:
       `approval plus draft PR asks for a missing draft PR` (feedback starts with
       T7).

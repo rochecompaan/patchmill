@@ -94,8 +94,9 @@ session forwards `extension_ui_request` to the browser
   request's current state (see "Conflict resolution of a kept draft").
 - No new Web UI component. The existing select dialog shows the new options.
 - No new wording for the end-of-run line "PR ready · not merged" in
-  `src/console/run-end.ts` and the warning `MISSING_RESULT_WARNING`. A kept
-  draft shows the same line. This is a known wording gap.
+  `src/console/run-end.ts` and the warning `MISSING_RESULT_WARNING`, and the
+  run-result label `"PR ready"` in `src/kernel/run-once.ts`. A kept draft shows
+  the same line. This is a known wording gap.
 
 ## Anti-goals
 
@@ -145,7 +146,7 @@ option to a new `planningApproval` value `"pr-draft"`. `verifyPlanningApproval`
 treats `"pr-draft"` like `"pr"`. Its missing-PR feedback says: "The maintainer
 chose a draft PR. Open the planning pull request as a draft. …". The interactive
 `planningRules` in the envelope say: "Open it only when feedback says the
-maintainer chose PR or a draft PR, then submit again."
+maintainer chose PR or a draft PR and the PR is missing, then submit again."
 
 The skill reuses an existing planning pull request in its current state.
 Patchmill does not check the draft state of a planning pull request: a draft and
