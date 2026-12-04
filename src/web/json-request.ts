@@ -40,6 +40,18 @@ export async function readBody(
       "unsupported_media_type",
       "Send the body as application/json.",
     );
+  return readLimitedJson(req, maxBytes);
+}
+
+/**
+ * Read a JSON body of at most `maxBytes` bytes, whatever its content type.
+ * Throws a BadRequest with status 413 when it is too large and 400 when it
+ * is not JSON.
+ */
+export async function readLimitedJson(
+  req: IncomingMessage,
+  maxBytes: number,
+): Promise<unknown> {
   const declared = Number(req.headers["content-length"]);
   if (Number.isFinite(declared) && declared > maxBytes)
     throw new BadRequest(413, "too_large", "The request body is too large.");

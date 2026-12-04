@@ -10,7 +10,7 @@ import {
   type WorkflowStatus,
 } from "../kernel/workflow-state.ts";
 import type { StatusChange } from "../state/store.ts";
-import { json } from "../web/json-request.ts";
+import { BadRequest, json, readLimitedJson } from "../web/json-request.ts";
 import { isLoopback } from "../web/request-policy.ts";
 import { DownloadError, type IssueDownload } from "./issue-download.ts";
 import type { ControlPlaneLog } from "./log.ts";
@@ -118,22 +118,15 @@ function statusWrite(body: Record<string, unknown>): StatusWriteRequest {
 async function readJson(
   req: IncomingMessage,
 ): Promise<Record<string, unknown>> {
-  const declared = Number(req.headers["content-length"]);
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES)
-    throw new ApiError("too-large", "The request body is too large.");
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES)
-      throw new ApiError("too-large", "The request body is too large.");
-    chunks.push(chunk);
-  }
   let body: unknown;
   try {
-    body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    throw invalid("The body is not JSON.");
+    body = await readLimitedJson(req, MAX_BODY_BYTES);
+  } catch (error) {
+    if (!(error instanceof BadRequest)) throw error;
+    // The protocol spells its error codes differently from the web page.
+    throw error.status === 413
+      ? new ApiError("too-large", error.message)
+      : invalid(error.message);
   }
   if (!isObject(body)) throw invalid("The body must be a JSON object.");
   return body;
@@ -293,7 +286,14 @@ export async function startControlPlaneApi(input: {
   }
 
   const server = createServer((req, res) => {
-    const url = new URL(req.url ?? "/", "http://control-plane");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://control-plane");
+    } catch {
+      // A thrown error here would end the process.
+      answerError(req, res, "", invalid("The request path is not valid."));
+      return;
+    }
     route(req, url).then(
       ({ status, body }) => json(res, status, body),
       (error: unknown) => answerError(req, res, url.pathname, error),

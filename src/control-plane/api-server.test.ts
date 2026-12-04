@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { request } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -436,4 +437,22 @@ test("the API reports whether it is exposed to the network", async (t) => {
   const { api } = await setup(t);
   assert.equal(api.networkExposed, false);
   assert.match(api.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+});
+
+test("a request path that is not a valid URL is 400 and the server keeps running", async (t) => {
+  const { api, call } = await setup(t);
+  const { port } = new URL(api.url);
+  const answer = await new Promise<string>((resolve, reject) => {
+    const socket = connect(Number(port), "127.0.0.1", () =>
+      socket.write("GET //[ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"),
+    );
+    let text = "";
+    socket.on("data", (chunk) => (text += chunk.toString("utf8")));
+    socket.on("end", () => resolve(text));
+    socket.on("error", reject);
+  });
+  assert.match(answer, /^HTTP\/1\.1 400 /);
+  assert.match(answer, /"code":"invalid-input"/);
+  const health = await call("GET", "/health", undefined, null);
+  assert.equal(health.status, 200);
 });
