@@ -65,8 +65,13 @@ export function formatter(color: boolean, timeZone?: string) {
     style(text, text === "Blockers unknown" ? SGR.yellow : SGR.red);
   return {
     synced: (timestamp: string) => `Synced ${dimDate(timestamp)}`,
-    list(rows: StatusRow[], blockers: Map<number, string>): string[] {
-      if (!rows.length) return ["No issues with local workflow state."];
+    syncedUpTo: (timestamp: string) => `Synced up to ${dimDate(timestamp)}`,
+    list(
+      rows: StatusRow[],
+      blockers: Map<number, string>,
+      empty = "No issues with local workflow state.",
+    ): string[] {
+      if (!rows.length) return [empty];
       const numberWidth = Math.max(
         ...rows.map((r) => `#${r.issue.number}`.length),
       );

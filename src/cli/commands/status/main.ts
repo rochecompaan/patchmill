@@ -4,11 +4,15 @@ import { stateDir, StateStore } from "../../../state/store.ts";
 import { createHost } from "../../../host/factory.ts";
 import { runCommand } from "../../../process/command.ts";
 import { readBlockers, type BlockerHost } from "./blockers.ts";
+import { checkStateRepository } from "../../../state/sync.ts";
+import { connectControlPlane } from "../../../control-plane/client.ts";
+import type { CommandRunner } from "../../../process/command.ts";
+import { controlPlaneStatus } from "./control-plane.ts";
 import { formatter, type StatusRow } from "./format.ts";
 import type { CliOutput } from "../../main.ts";
 
 const HELP = `Usage: patchmill status [--all | --issue N]
-Show local workflow state. Blockers of ready and in-progress issues are read live from the issue tracker. Closed issues are hidden unless --all is passed.`;
+Show workflow state from local state or the control plane. Blockers of ready and in-progress issues are read live from the issue tracker. Closed issues are hidden unless --all is passed.`;
 
 type Options = {
   repoRoot?: string;
@@ -16,6 +20,9 @@ type Options = {
   host?: BlockerHost;
   color?: boolean;
   timeZone?: string;
+  env?: NodeJS.ProcessEnv;
+  runner?: CommandRunner;
+  connectControlPlane?: typeof connectControlPlane;
 };
 
 export async function main(
@@ -46,33 +53,46 @@ export async function main(
   try {
     const repoRoot = options.repoRoot ?? process.cwd();
     const config = await loadConfig(repoRoot);
+    const format = formatter(
+      options.color ??
+        (Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env)),
+      options.timeZone,
+    );
     const mode = stateTrackingMode(config).status;
     if (mode.kind === "refused") {
       output.stderr(mode.reason);
       return 1;
     }
     if (mode.kind === "control-plane") {
-      // Temporary until status reads the control plane.
-      output.stderr(
-        "patchmill status does not support control-plane mode yet.",
-      );
-      return 1;
+      const host = options.host ?? createHost(config, runCommand, repoRoot);
+      return await controlPlaneStatus({
+        client: (options.connectControlPlane ?? connectControlPlane)({
+          config,
+          env: options.env ?? process.env,
+          host,
+          runner: options.runner ?? runCommand,
+          repoRoot,
+        }),
+        host,
+        format,
+        output,
+        ...(showIssue ? { issue: Number(args[1]) } : {}),
+        all: showAll,
+      });
     }
     const store = new StateStore(stateDir(repoRoot), (message) =>
       output.stderr(`Warning: ${message}`),
     );
-    const format = formatter(
-      options.color ??
-        (Boolean(process.stdout.isTTY) && !("NO_COLOR" in process.env)),
-      options.timeZone,
-    );
-    const blockersFor = (candidates: number[]) =>
-      readBlockers(
+    const blockersFor = (candidates: number[]) => {
+      const host = options.host ?? createHost(config, runCommand, repoRoot);
+      return readBlockers(
         candidates,
-        options.host ?? createHost(config, runCommand, repoRoot),
-        store,
+        host,
+        async () => (await checkStateRepository(host, store)).repository,
+        async (n) => (await store.readStatus(n)).at(-1)?.status,
         (message) => output.stderr(`Warning: ${message}`),
       );
+    };
     if (showIssue) {
       const n = Number(args[1]);
       const issue = await store.readIssue(n);
