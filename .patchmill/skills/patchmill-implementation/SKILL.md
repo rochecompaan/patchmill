@@ -143,7 +143,8 @@ If the fact says that the session is a Conflict resolution:
   `git show --remerge-diff <merge commit>` and the conflicted files, not the
   whole branch.
 - Commit the merge, push, and wait for the checks, as in Commit and publish.
-  Keep the pull request ready and keep its closing reference.
+  Keep the pull request's current state, ready or draft, and keep its closing
+  reference.
 
 Otherwise, commit the merge, then continue the normal work of the envelope. The
 normal review, checks, and ready rules apply.
@@ -207,6 +208,10 @@ contains:
 
 ### Ready
 
+When the envelope has a `Pull request handoff` fact, put the closing reference
+in the body but do not mark the pull request ready. A pull request that is
+already ready stays ready. Otherwise, mark it ready as this section says.
+
 For GitHub drafts, use `gh pr ready <number>` after the checks pass. For Forgejo
 title-based drafts, remove the `WIP:` or `Draft:` prefix with
 `tea pulls edit <number> --title <title>`. The installed tea CLI has no ready
@@ -221,9 +226,10 @@ post issue comments, or clean up the workspace.
 
 Use `done` only after validation, the independent review and its fix pass,
 commit, push, passing pull request checks, and the ready pull request handoff
-succeed. Use `needs-input` for missing decisions or prerequisites. Put questions
-in `summary`. Use `failed` for execution failures. Include the pull request URL
-and validation or screenshot paths in the summary as needed.
+(or the draft handoff of a `Pull request handoff` fact) succeed. Use
+`needs-input` for missing decisions or prerequisites. Put questions in
+`summary`. Use `failed` for execution failures. Include the pull request URL and
+validation or screenshot paths in the summary as needed.
 
 The result block is the last and required step. Write it after the ready pull
 request handoff and after every subagent has finished. Patchmill reads the phase

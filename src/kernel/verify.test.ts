@@ -475,3 +475,33 @@ test("a stall block stops with needsInfo and the reason first", () => {
   assert.match(outcome.comment, /^The implementation stopped after 3 stalls\./);
   assert.ok(outcome.warnings.includes("uncommitted changes in the worktree"));
 });
+
+test("a draft that closes the issue verifies with a draft handoff", () => {
+  const outcome = verifyOutcome({
+    ...input,
+    draftHandoff: true,
+    facts: {
+      ...facts,
+      pullRequest: { ...facts.pullRequest!, draft: true, body: "Closes #12" },
+    },
+  });
+  assert.equal(outcome.kind, "stop");
+  if (outcome.kind !== "stop") return;
+  assert.equal(outcome.label, "done");
+});
+
+test("a draft that only refers to the issue fails with a draft handoff", () => {
+  const outcome = verifyOutcome({
+    ...input,
+    draftHandoff: true,
+    facts: {
+      ...facts,
+      pullRequest: { ...facts.pullRequest!, draft: true, body: "Refs #12" },
+    },
+  });
+  assert.equal(outcome.kind, "stop");
+  if (outcome.kind !== "stop") return;
+  assert.equal(outcome.label, "needsInfo");
+  assert.match(outcome.comment, /does not close #12/);
+  assert.doesNotMatch(outcome.comment, /is a draft/);
+});

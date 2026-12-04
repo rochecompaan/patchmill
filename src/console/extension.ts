@@ -75,6 +75,15 @@ export function createPatchmillExtension(options: {
         workers: createWorkerLauncher(client),
         startRun: options.startRun,
         ...(runStatus ? { runStatus } : {}),
+        ...(ctx.hasUI
+          ? {
+              select: (
+                title: string,
+                choices: string[],
+                opts?: { signal?: AbortSignal },
+              ) => ctx.ui.select(title, choices, opts),
+            }
+          : {}),
         ...(options.announceRunEnd === undefined
           ? {}
           : { announceRunEnd: options.announceRunEnd }),

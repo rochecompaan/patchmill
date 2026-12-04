@@ -87,6 +87,37 @@ test("approval plus PR still asks for a missing gate PR and waits for its merge"
   assert.ok(human.calls.includes("wait:gate"));
 });
 
+test("approval plus draft PR asks for a missing draft PR", async (t) => {
+  const c = await setupRun(t, [
+    planning({ [spec]: "spec" }),
+    { pullRequest: { draft: true, body: "Refs #9" }, result: done },
+    planning({ [plan]: "plan" }),
+    implement,
+  ]);
+  c.config.workflow.specApproval.required = true;
+  const human = fakeHuman(c, {
+    onWait: async (wait) => {
+      if (wait.kind === "gate") {
+        await merge(c, "agent/issue-9-add-login--spec");
+        return "continue";
+      }
+      return "quit";
+    },
+  });
+  const launch = human.runPlanning.bind(human);
+  human.runPlanning = async (request, feedback) => ({
+    ...(await launch(request, feedback)),
+    planningApproval: "pr-draft",
+  });
+  assert.equal((await c.run({ issue: 9 }, { human })).status, "completed");
+  assert.ok(
+    human.feedback[0]!.startsWith(
+      "The maintainer chose a draft PR. Open the planning pull request as a draft.",
+    ),
+  );
+  assert.ok(human.calls.includes("wait:gate"));
+});
+
 test("later plan gate stays on implementation and offers chat-only approval", async (t) => {
   const c = await setupRun(t, [
     planning({ [spec]: "spec" }),

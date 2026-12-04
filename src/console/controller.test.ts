@@ -594,3 +594,85 @@ test("guidance tool requires confirmation and preserves a declined block", async
   assert.deepEqual(await pending, { kind: "guidance", text: "Use OAuth" });
   await controller.shutdown();
 });
+
+type Select = (
+  title: string,
+  options: string[],
+  opts?: { signal?: AbortSignal },
+) => Promise<string | undefined>;
+function readinessSetup(select?: Select) {
+  const pi = fakeExtensionApi();
+  const controller = new ConsoleController({
+    pi,
+    workers: {
+      run: async () => result,
+      resume: async () => result,
+      active: () => undefined,
+      stopActive: async () => {},
+    },
+    startRun: async () => ({ status: "no-work" }),
+    ...(select ? { select } : {}),
+  });
+  return controller;
+}
+const readiness = (draftFirst: boolean) => ({
+  issue: 282,
+  pullRequest: { number: 301, url: "https://x/pr/301" },
+  draftFirst,
+});
+
+test("the readiness dialog uses the configured order", async () => {
+  const asked: { title: string; options: string[] }[] = [];
+  const controller = readinessSetup(async (title, options) => {
+    asked.push({ title, options });
+    return "Mark ready for review";
+  });
+  assert.equal(
+    await controller.choosePullRequestReadiness(readiness(false)),
+    "ready",
+  );
+  assert.equal(
+    await controller.choosePullRequestReadiness(readiness(true)),
+    "ready",
+  );
+  const title =
+    "Implementation of issue #282 is done and its checks pass. How should pull request #301 go to review?";
+  assert.deepEqual(asked, [
+    { title, options: ["Mark ready for review", "Keep as draft"] },
+    { title, options: ["Keep as draft", "Mark ready for review"] },
+  ]);
+});
+
+test("no answer keeps the draft", async () => {
+  const controller = readinessSetup(async () => undefined);
+  assert.equal(
+    await controller.choosePullRequestReadiness(readiness(false)),
+    "draft",
+  );
+});
+
+test("a controller without select keeps the draft", async () => {
+  assert.equal(
+    await readinessSetup().choosePullRequestReadiness(readiness(false)),
+    "draft",
+  );
+});
+
+test("shutdown during a pending readiness dialog keeps the draft and settles", async () => {
+  let signal: AbortSignal | undefined;
+  const controller = readinessSetup(
+    (_title, _options, opts) =>
+      new Promise((resolve) => {
+        signal = opts?.signal;
+        opts?.signal?.addEventListener("abort", () => resolve(undefined));
+      }),
+  );
+  const answer = controller.choosePullRequestReadiness(readiness(false));
+  await controller.shutdown();
+  assert.equal(signal?.aborted, true);
+  assert.equal(await answer, "draft");
+  assert.equal(
+    await controller.choosePullRequestReadiness(readiness(false)),
+    "draft",
+  );
+});

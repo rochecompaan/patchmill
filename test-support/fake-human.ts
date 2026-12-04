@@ -17,6 +17,7 @@ export function fakeHuman(
     onWait?: (wait: Wait, count: number) => Promise<"continue" | "quit">;
     onGuidance?: (summary: string) => Promise<BlockAnswer>;
     quitPlanningAt?: number;
+    onReadiness?: () => Promise<"ready" | "draft">;
   } = {},
 ): HumanChannel & { calls: string[]; feedback: string[] } {
   const calls: string[] = [];
@@ -57,6 +58,10 @@ export function fakeHuman(
     async awaitGuidance(summary) {
       calls.push("guidance");
       return script.onGuidance?.(summary) ?? { kind: "quit" };
+    },
+    async choosePullRequestReadiness(input) {
+      calls.push(`readiness:${input.pullRequest.number}:${input.draftFirst}`);
+      return script.onReadiness?.() ?? "draft";
     },
     notify(text) {
       calls.push(`notify:${text}`);

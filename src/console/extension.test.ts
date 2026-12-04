@@ -385,3 +385,33 @@ test("issue command refuses active and closing runs, validates issue numbers, an
   assert.equal(await api.callCommand("11"), "The console is shutting down.");
   assert.deepEqual(switched, [10]);
 });
+
+test("session_start passes ui.select to the controller", async (t) => {
+  const api = fakeExtensionApi();
+  let channel: HumanChannel | undefined;
+  await createPatchmillExtension({
+    firstIssue: 9,
+    client: (events) => new SubagentsClient(events),
+    startRun: async (_issue, human) => {
+      channel = human;
+      return { status: "no-work" };
+    },
+  })(api);
+  t.after(() => api.fire("session_shutdown"));
+  api.selectAnswer = "Mark ready for review";
+  await api.fire("session_start");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(channel);
+  assert.equal(
+    await channel.choosePullRequestReadiness({
+      issue: 9,
+      pullRequest: { number: 4, url: "https://x/pr/4" },
+      draftFirst: false,
+    }),
+    "ready",
+  );
+  assert.deepEqual(api.selections.at(-1)?.options, [
+    "Mark ready for review",
+    "Keep as draft",
+  ]);
+});

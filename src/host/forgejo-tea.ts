@@ -78,14 +78,14 @@ function headBranch(head: RawPull["head"]): string {
   const label = head.label?.slice(head.label.lastIndexOf(":") + 1);
   return label ? label : head.ref;
 }
+/** The work-in-progress title prefix that makes a Forgejo pull request a draft. */
+const DRAFT_PREFIX = /^(?:\[?(?:draft|wip)\]?\s*[:\-\s])/i;
 function mapPull(raw: RawPull): PullRequest {
   return {
     number: raw.number,
     url: raw.html_url,
     state: raw.merged ? "merged" : raw.state === "open" ? "open" : "closed",
-    draft:
-      raw.draft === true ||
-      /^(?:\[?(?:draft|wip)\]?\s*[:\-\s])/i.test(raw.title),
+    draft: raw.draft === true || DRAFT_PREFIX.test(raw.title),
     body: raw.body ?? "",
     headRepository: raw.head.repo?.full_name ?? null,
     headBranch: headBranch(raw.head),
@@ -340,6 +340,28 @@ export class ForgejoHost implements Host, RepositorySetupHost {
       "PATCH",
       "--field",
       `body=${body}`,
+    ]);
+  }
+  async markPullRequestReady(n: number): Promise<void> {
+    const path = `/repos/{owner}/{repo}/pulls/${n}`;
+    const raw = json<Pick<RawPull, "title" | "draft">>(
+      (await this.scoped(["api", path])).stdout,
+    );
+    const title = raw.title.replace(DRAFT_PREFIX, "").trimStart();
+    if (title === raw.title) {
+      if (raw.draft === true)
+        throw new Error(
+          `Pull request #${n} is a draft, but its title has no known work-in-progress prefix.`,
+        );
+      return;
+    }
+    await this.scoped([
+      "api",
+      path,
+      "--method",
+      "PATCH",
+      "-d",
+      JSON.stringify({ title }),
     ]);
   }
   async pushRepository(): Promise<string> {

@@ -926,3 +926,57 @@ test("forgejo commentIssue rejects malformed JSON", async () => {
     /tea returned invalid JSON/,
   );
 });
+
+function readyFixture(pull: { title: string; draft: boolean }) {
+  const runner = recordingRunner([
+    {
+      match: /^git remote get-url origin$/,
+      result: { stdout: "git@host:owner/repo.git" },
+    },
+    { match: /^tea api \S+ --method PATCH/, result: { stdout: "{}" } },
+    { match: /^tea api /, result: { stdout: JSON.stringify(pull) } },
+  ]);
+  return {
+    runner,
+    host: new ForgejoHost({ runner, repoRoot: "/repo", login: "" }),
+  };
+}
+const patches = (calls: string[][]) => calls.filter((c) => c.includes("PATCH"));
+
+test("markPullRequestReady removes the WIP prefix from the title", async () => {
+  const { runner, host } = readyFixture({
+    title: "WIP: Add polls",
+    draft: true,
+  });
+  await host.markPullRequestReady(7);
+  assert.deepEqual(patches(runner.calls), [
+    [
+      "tea",
+      "api",
+      "/repos/{owner}/{repo}/pulls/7",
+      "--method",
+      "PATCH",
+      "-d",
+      '{"title":"Add polls"}',
+      "--repo",
+      "owner/repo",
+    ],
+  ]);
+  assert.deepEqual(runner.calls.find((c) => c[0] === "tea")?.slice(0, 3), [
+    "tea",
+    "api",
+    "/repos/{owner}/{repo}/pulls/7",
+  ]);
+});
+
+test("markPullRequestReady makes no change for a ready pull request", async () => {
+  const { runner, host } = readyFixture({ title: "Add polls", draft: false });
+  await host.markPullRequestReady(7);
+  assert.deepEqual(patches(runner.calls), []);
+});
+
+test("markPullRequestReady throws for a draft without a known prefix", async () => {
+  const { runner, host } = readyFixture({ title: "Add polls", draft: true });
+  await assert.rejects(host.markPullRequestReady(7), /prefix/);
+  assert.deepEqual(patches(runner.calls), []);
+});

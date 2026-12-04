@@ -46,6 +46,20 @@ issue lock. Ungated documents go into the next required planning pull request,
 or the implementation pull request when no later gate is required. With both
 gates off, planning writes both documents and continues to implementation.
 
+## Draft pull requests
+
+`draftPullRequests.planning` and `draftPullRequests.implementation` each default
+to `false`. Set one to `true` to open that kind of pull request as a draft in
+unattended runs. GitHub uses its draft state. Forgejo and Gitea use a `WIP:`
+title prefix. A human marks the draft ready for review. Patchmill does not mark
+it ready later.
+
+In interactive runs, Patchmill asks instead. The planning approval dialog offers
+"Approve and open a draft planning PR". When implementation is done and its
+checks pass, Patchmill asks "Mark ready for review" or "Keep as draft". The
+configured choice is the first option. A draft planning pull request still
+unlocks its gate when it is merged.
+
 ## Run loop
 
 The `run` section controls `patchmill run`. Other commands ignore it, except
@@ -233,6 +247,7 @@ shell without opening Pi chat. See
     "specApproval": { "required": false },
     "planApproval": { "required": false }
   },
+  "draftPullRequests": { "planning": false, "implementation": false },
   "retro": { "unattended": "off" },
   "run": {
     "triageIntervalMinutes": 5,

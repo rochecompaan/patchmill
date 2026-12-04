@@ -18,6 +18,9 @@ export type PlanningDialogFacts = {
   earlierStage?: "spec" | "plan";
 };
 
+export const PLANNING_PR = "Approve and open a planning PR";
+export const DRAFT_PLANNING_PR = "Approve and open a draft planning PR";
+
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 function prose(value: string, limit: number): string {
@@ -59,7 +62,9 @@ export function renderPlanningDialog(
     ...(gate?.required
       ? gate.pullRequest
         ? [
-            "Approve and open a planning PR",
+            ...(gate.draftFirst
+              ? [DRAFT_PLANNING_PR, PLANNING_PR]
+              : [PLANNING_PR, DRAFT_PLANNING_PR]),
             "Approve without a PR (continue now)",
           ]
         : ["Approve (continue now)"]

@@ -152,8 +152,9 @@ Planning review as an input document.
 ## Planning pull requests
 
 Publish a pull request only when the Gate fact requires it. Use the provided
-Branch as the head and Base as the target. Keep the pull request ready for human
-review and merge, not draft. Reuse the named pull request if one exists. After
+Branch as the head and Base as the target. Open the pull request ready for human
+review and merge, unless the Gate fact or the maintainer's feedback asks for a
+draft. Reuse the named pull request if one exists, in its current state. After
 an uncertain host response, inspect current state before retrying.
 
 The body must contain `Refs #N`, with the actual issue number. Planning does not
@@ -166,8 +167,9 @@ For GitHub, use
 `gh pr create --head <branch> --base <base> --title <title> --body <body>`. For
 Forgejo, use
 `tea pulls create --head <branch> --base <base> --title <title> --description <body>`.
-Do not add `--draft` or a `WIP:` title. Put the artifact paths, pull request
-URL, and merge requirement in the final summary.
+Add `--draft` (GitHub) or a `WIP: <title>` title (Forgejo) only for a draft. A
+human marks a draft ready. Do not mark it ready yourself. Put the artifact
+paths, pull request URL, and merge requirement in the final summary.
 
 ## Conceptual visualizations
 
