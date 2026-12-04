@@ -227,8 +227,14 @@ The console agent uses four tools:
 - `patchmill_confirm_block_guidance`: send guidance to a blocked worker after
   you confirm it.
 
+When the implementation is done and its checks pass, the console asks how the
+pull request goes to review: "Mark ready for review" or "Keep as draft". With
+`pullRequests.draft.implementation: true`, "Keep as draft" comes first. If you
+do not answer, the pull request stays a draft.
+
 While the run waits for your review, you can ask the console agent for pull
-request changes. The agent makes them on the issue branch and pushes them. The
+request changes. The agent makes them on the issue branch and pushes them. It
+keeps a draft as a draft until you ask it to mark the pull request ready. The
 status bar keeps the issue and its state until you quit or switch issues. When
 the run ends, the console says the outcome, the cleanup result, and the next
 step.
@@ -237,10 +243,13 @@ The planning dialog names the issue and the document. It shows the files, the
 branch, and a short commit hash. It lists two to five key decisions, not the
 full summary of the agent.
 
-For a required gate, the dialog offers three choices:
+For a required gate, the dialog offers four choices:
 
 - Approve and open a planning PR: the run waits for you to merge that pull
   request.
+- Approve and open a draft planning PR: the same, but the pull request opens as
+  a draft. You mark it ready and merge it. With
+  `pullRequests.draft.planning: true`, this choice comes first.
 - Approve without a PR (continue now): Patchmill pushes the approved planning
   commit to the implementation branch and continues at once. Later documents
   stay on that branch.
