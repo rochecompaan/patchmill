@@ -42,6 +42,11 @@ export async function main(
     const issueNumber = Number(args[1]);
     const repoRoot = options.repoRoot ?? process.cwd();
     const config = await loadConfig(repoRoot);
+    const gate = stateTrackingMode(config).release;
+    if (!gate.allowed) {
+      output.stderr(gate.reason);
+      return 1;
+    }
     const lock = await acquireLock(
       resolve(repoRoot, config.paths.runsDir, `issue-${issueNumber}`, "lock"),
     );

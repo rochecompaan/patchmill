@@ -1,4 +1,5 @@
 import { loadConfig } from "../../../config/config.ts";
+import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
 import { stateDir, StateStore } from "../../../state/store.ts";
 import { createHost } from "../../../host/factory.ts";
 import { runCommand } from "../../../process/command.ts";
@@ -45,9 +46,15 @@ export async function main(
   try {
     const repoRoot = options.repoRoot ?? process.cwd();
     const config = await loadConfig(repoRoot);
-    if (config.workflow.stateTracking !== "local") {
+    const mode = stateTrackingMode(config).status;
+    if (mode.kind === "refused") {
+      output.stderr(mode.reason);
+      return 1;
+    }
+    if (mode.kind === "control-plane") {
+      // Temporary until status reads the control plane.
       output.stderr(
-        'patchmill status requires workflow.stateTracking "local".',
+        "patchmill status does not support control-plane mode yet.",
       );
       return 1;
     }

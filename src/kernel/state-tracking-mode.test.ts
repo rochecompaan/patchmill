@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { FakeHost, writeFakeHostState } from "../../test-support/fake-host.ts";
 import { parseConfig, type PatchmillConfig } from "../config/config.ts";
+import { ControlPlaneWorkflowState } from "./control-plane-workflow.ts";
 import { LabelWorkflowState } from "./label-workflow.ts";
 import { LocalWorkflowState } from "./local-workflow.ts";
 import {
@@ -76,4 +77,88 @@ test("labels and local modes allow run with the local work source", () => {
     if (mode.run.allowed)
       assert.equal(mode.run.createWorkSource, localWorkSource);
   }
+});
+
+test("labels and local modes allow every command and serve the file board", () => {
+  for (const stateTracking of ["labels", "local"] as const) {
+    const mode = stateTrackingMode(
+      parseConfig({ workflow: { stateTracking } }),
+    );
+    for (const gate of [
+      mode.release,
+      mode.runOnce,
+      mode.interactiveRunOnce,
+      mode.triage,
+    ])
+      assert.deepEqual(gate, { allowed: true });
+    assert.equal(mode.serve, "file");
+  }
+  assert.deepEqual(stateTrackingMode(parseConfig({})).status, {
+    kind: "refused",
+    reason:
+      'patchmill status requires workflow.stateTracking "local" or "control-plane".',
+  });
+  assert.deepEqual(
+    stateTrackingMode(parseConfig({ workflow: { stateTracking: "local" } }))
+      .status,
+    { kind: "local" },
+  );
+});
+
+test("control-plane mode answers and refuses later-slice commands", () => {
+  const config = parseConfig({ workflow: { stateTracking: "control-plane" } });
+  const mode = stateTrackingMode(config);
+  assert.equal(mode.name, "control-plane");
+  assert.deepEqual(mode.statusTitles(config), WORKFLOW_STATUS_TITLES);
+  assert.equal(mode.doctorWorkflowCheck, "control-plane");
+  assert.deepEqual(mode.ignoredStatePaths, []);
+  assert.deepEqual(mode.status, { kind: "control-plane" });
+  assert.equal(mode.serve, "control-plane");
+  assert.deepEqual(mode.labelsSetup, {
+    allowed: false,
+    reason: "Control-plane mode does not use labels.",
+  });
+  assert.deepEqual(mode.run, {
+    allowed: false,
+    reason: "patchmill run does not support control-plane mode yet (#360).",
+  });
+  assert.deepEqual(mode.release, {
+    allowed: false,
+    reason:
+      "patchmill release does not work in control-plane mode. Use patchmill control-plane abandon (#360).",
+  });
+  assert.deepEqual(mode.runOnce, {
+    allowed: false,
+    reason:
+      "patchmill run-once without --interactive does not work in control-plane mode. Use patchmill run (#360).",
+  });
+  assert.deepEqual(mode.interactiveRunOnce, {
+    allowed: false,
+    reason:
+      "patchmill run-once --interactive does not support control-plane mode yet (#362).",
+  });
+  assert.deepEqual(mode.triage, {
+    allowed: false,
+    reason: "patchmill triage does not support control-plane mode yet (#359).",
+  });
+});
+
+test("control-plane createWorkflowState builds the backend without running anything", async (t) => {
+  const config = parseConfig({ workflow: { stateTracking: "control-plane" } });
+  let runs = 0;
+  const workflowInput = {
+    ...(await input(t, config)),
+    runner: async () => {
+      runs++;
+      return { code: 0, stdout: "", stderr: "" };
+    },
+    env: {},
+  };
+  const state = stateTrackingMode(config).createWorkflowState(workflowInput);
+  assert.ok(state instanceof ControlPlaneWorkflowState);
+  assert.equal(runs, 0);
+  await assert.rejects(
+    fs.readdir(join(workflowInput.repoRoot, ".patchmill/state")),
+    { code: "ENOENT" },
+  );
 });

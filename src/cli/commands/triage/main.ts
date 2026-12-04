@@ -1,4 +1,5 @@
 import { loadConfig } from "../../../config/config.ts";
+import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
 import { createHost } from "../../../host/factory.ts";
 import { createWorkflowState } from "../../../kernel/workflow-factory.ts";
 import { runTriage, type TriageOptions } from "../../../kernel/triage.ts";
@@ -55,6 +56,11 @@ export async function main(
     const runOptions = parseArgs(args);
     const repoRoot = options.repoRoot ?? process.cwd();
     const config = await loadConfig(repoRoot);
+    const gate = stateTrackingMode(config).triage;
+    if (!gate.allowed) {
+      output.stderr(gate.reason);
+      return 1;
+    }
     const host = createHost(config, options.runner ?? runCommand, repoRoot);
     const check = await host.checkCli();
     if (!check.ok) throw new Error(check.message);
