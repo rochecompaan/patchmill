@@ -371,3 +371,37 @@ src/console/planning-dialog   Task 5  draft planning PR option
 src/kernel/draft-handoff.ts   Task 6  ask, mark ready, report failure
 src/console/controller.ts     Task 6  readiness dialog, abort on shutdown
 ```
+
+## Planning review
+
+### Entry 1: combined pass (spec and plan)
+
+- **Scope:** this plan, together with
+  `docs/specs/2026-12-04-issue-282-patchmill-should-at-least-optionally-create-draf-design.md`.
+- **Reviewer:** canonical `reviewer` agent, model
+  `claude-bridge/claude-opus-5-5`, thinking `high`, base revision `2fedc52`.
+- **Reviewed body SHA-256:** plan
+  `9e53b2f51d5e1886a3289d34063f85e8c3c6d6e8428ff945f303c281f2e02dc4`, spec
+  `ae5321195e8897728fd1413909c210d299f2aa928e89ac617cbb21e701477001`.
+- **Survey:** as in the spec record. The reviewer found the new seams real (two
+  production host adapters plus the fake; Console controller plus `fakeHuman`)
+  and `draft-handoff.ts` deep enough to pass the deletion test.
+- **Findings and dispositions:**
+  - B1 and B2 (blockers): accepted, with Task 4 and Task 6 tests for the
+    conflict path and the shutdown path.
+  - S1, literal texts broken by reflow. Accepted: the "Exact texts" block
+    (T1–T10).
+  - S2, no `run-once` test for the unattended opt-in. Accepted (Task 6).
+  - S3, extension `select` wiring untested. Accepted (Task 6).
+  - S9, interactive test placement. Accepted: `interactive-waits.test.ts`.
+  - S4–S8: see the spec record; plan tasks follow them.
+- **Inspection limits:** as in the spec record.
+- **Confirmation:** a fresh scoped pass on `bc61571` found no blockers. It
+  suggested S-C2 (exact Forgejo strip pattern, cite `commentIssue`), S-C3
+  (spaces inside test names), and S-C4 (name `comments.test.ts`). All accepted
+  as editorial fixes.
+- **Compared spec body SHA-256:**
+  `e685787a6e6fecb6a454e60c5c5e1f5279621e222ee9f998201e6defcb171107`
+- **Final body SHA-256:**
+  `de5a3b47a043ef5bc87961498e55eaa6d5deffd73cdc000aec9c600bf41197f4`
+- **Outcome:** `ready`

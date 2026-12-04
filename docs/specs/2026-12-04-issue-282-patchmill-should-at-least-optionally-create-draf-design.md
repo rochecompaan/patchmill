@@ -349,3 +349,42 @@ Approve and open a planning PR        -> "pr"        -> agent opens a ready PR
 Approve and open a draft planning PR  -> "pr-draft"  -> agent opens a draft / WIP: PR
 Approve without a PR (continue now)   -> "no-pr"     -> Patchmill pushes the documents
 ```
+
+## Planning review
+
+### Entry 1: combined pass (spec and plan)
+
+- **Scope:** this spec, together with
+  `docs/plans/2026-12-04-issue-282-patchmill-should-at-least-optionally-create-draf-plan.md`.
+- **Reviewer:** canonical `reviewer` agent, model
+  `claude-bridge/claude-opus-5-5`, thinking `high`, base revision `2fedc52`.
+- **Reviewed body SHA-256:** spec
+  `ae5321195e8897728fd1413909c210d299f2aa928e89ac617cbb21e701477001`, plan
+  `9e53b2f51d5e1886a3289d34063f85e8c3c6d6e8428ff945f303c281f2e02dc4`.
+- **Survey:** verification (`pullRequestGaps`), Review wait (`isReviewWait`),
+  `run-once` flow, merge detection (`derivePhase`), planning approval
+  (`renderPlanningDialog`, `verifyPlanningApproval`), envelope facts,
+  `HumanChannel`, host adapters, conflict search, and config. The reviewer
+  confirmed that merge detection ignores `draft`, and that `ctx.ui.select` works
+  in TUI and RPC modes.
+- **Findings and dispositions:**
+  - B1 (blocker), a Conflict resolution of a kept draft would mark it ready or
+    move a done issue to Needs Info. Accepted: a third `draftHandoff` rule, the
+    unattended handoff fact for it, and a skill wording change in Merge
+    conflicts.
+  - B2 (blocker), a shutdown during a pending readiness dialog can hang in RPC
+    mode. Accepted: the controller aborts the dialog signal in `close()`.
+  - S4, user-visible "ready" texts. Partly accepted: the planning gate comment
+    gets a draft text. The end-of-run line, `MISSING_RESULT_WARNING`, and the
+    "PR ready" label stay as a known wording gap (non-goal).
+  - S5 (agent texts), S6 (site config page), S7 (Forgejo throws without a known
+    prefix), S8 (glossary wording): accepted.
+  - S1, S2, S3, S9: plan-only, see the plan record.
+- **Inspection limits:** no Mermaid rendering, Pi dialog abort checked in the
+  installed bundle only, no Forgejo server prefix settings.
+- **Confirmation:** a fresh scoped pass on `bc61571` found no blockers. It
+  suggested S-C1 (match the `planningRules` quote to the plan) and S-C5 (add the
+  "PR ready" label to the wording gap). Both accepted as editorial fixes.
+- **Final body SHA-256:**
+  `e685787a6e6fecb6a454e60c5c5e1f5279621e222ee9f998201e6defcb171107`
+- **Outcome:** `ready`
