@@ -106,6 +106,12 @@ export async function runDoctorChecks(deps: {
           : { ok: true };
       });
       break;
+    case "control-plane":
+      await check("control plane", "fail", async () => ({
+        ok: false,
+        message: "Control-plane checks are not available yet.",
+      }));
+      break;
     default: {
       const unknown: never = mode.doctorWorkflowCheck;
       throw new Error(`Unknown doctor workflow check: ${String(unknown)}`);

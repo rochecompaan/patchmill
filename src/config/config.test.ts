@@ -498,3 +498,51 @@ test("skills.selection rejects a number", () => {
       /Invalid type for skills.selection/.test(error.message),
   );
 });
+
+test("accepts control-plane state tracking", () => {
+  const config = parseConfig({ workflow: { stateTracking: "control-plane" } });
+  assert.equal(config.workflow.stateTracking, "control-plane");
+  assert.equal(config.controlPlane.url, null);
+  assert.deepEqual(DEFAULT_CONFIG.controlPlane, { url: null });
+});
+
+test("accepts controlPlane.url in control-plane mode", () => {
+  const config = parseConfig({
+    workflow: { stateTracking: "control-plane" },
+    controlPlane: { url: "https://cp.example.org:4281/" },
+  });
+  assert.equal(config.controlPlane.url, "https://cp.example.org:4281/");
+});
+
+test("rejects controlPlane.url in labels and local modes", () => {
+  for (const stateTracking of ["labels", "local"] as const)
+    assert.throws(
+      () =>
+        parseConfig({
+          workflow: { stateTracking },
+          controlPlane: { url: "http://127.0.0.1:4281" },
+        }),
+      (error: unknown) =>
+        error instanceof ConfigError &&
+        error.message.includes("controlPlane.url"),
+    );
+});
+
+test("rejects a controlPlane.url with credentials, query, fragment, or a non-http scheme", () => {
+  for (const url of [
+    "http://user:pass@127.0.0.1:4281",
+    "http://127.0.0.1:4281/?a=1",
+    "http://127.0.0.1:4281/#x",
+    "ftp://127.0.0.1:4281",
+    "not a url",
+  ])
+    assert.throws(
+      () =>
+        parseConfig({
+          workflow: { stateTracking: "control-plane" },
+          controlPlane: { url },
+        }),
+      /controlPlane\.url/,
+      url,
+    );
+});

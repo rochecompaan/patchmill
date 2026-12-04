@@ -29,7 +29,7 @@ export type StateTrackingMode = {
   /** The names to print for each workflow status. */
   statusTitles(config: PatchmillConfig): Record<WorkflowStatus, string>;
   readonly labelsSetup: { allowed: true } | { allowed: false; reason: string };
-  readonly doctorWorkflowCheck: "labels" | "state";
+  readonly doctorWorkflowCheck: "labels" | "state" | "control-plane";
   /** Extra paths that must be ignored by Git in this mode. */
   readonly ignoredStatePaths: readonly string[];
   /** Whether `patchmill run` may start, and the work source it uses. */
@@ -71,6 +71,25 @@ const LOCAL_MODE: StateTrackingMode = {
   run: { allowed: true, createWorkSource: localWorkSource },
 };
 
+// Temporary until the control-plane backend is wired in.
+const CONTROL_PLANE_MODE: StateTrackingMode = {
+  name: "control-plane",
+  createWorkflowState: () => {
+    throw new Error("Control-plane mode is not available yet.");
+  },
+  statusTitles: () => WORKFLOW_STATUS_TITLES,
+  labelsSetup: {
+    allowed: false,
+    reason: "Control-plane mode does not use labels.",
+  },
+  doctorWorkflowCheck: "control-plane",
+  ignoredStatePaths: [],
+  run: {
+    allowed: false,
+    reason: "patchmill run does not support control-plane mode yet (#360).",
+  },
+};
+
 export function stateTrackingMode(config: PatchmillConfig): StateTrackingMode {
   const name = config.workflow.stateTracking;
   switch (name) {
@@ -78,6 +97,8 @@ export function stateTrackingMode(config: PatchmillConfig): StateTrackingMode {
       return LABELS_MODE;
     case "local":
       return LOCAL_MODE;
+    case "control-plane":
+      return CONTROL_PLANE_MODE;
     default: {
       const unknown: never = name;
       throw new Error(`Unknown state-tracking mode: ${String(unknown)}`);

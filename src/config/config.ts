@@ -44,12 +44,14 @@ export type PatchmillConfig = {
     maxStalls: number;
   };
   workflow: {
-    stateTracking: "labels" | "local";
+    stateTracking: "labels" | "local" | "control-plane";
     specApproval: { required: boolean };
     planApproval: { required: boolean };
   };
   retro: { unattended: RetroMode };
   run: RunConfig;
+  /** Where clients reach the Control plane. Only for control-plane mode. */
+  controlPlane: { url: string | null };
 };
 /** Whether an unattended Run attempt runs a Retro at an Issue run end. */
 export type RetroMode = "off" | "findings-only" | "file-issues";
@@ -109,6 +111,7 @@ export const DEFAULT_CONFIG: PatchmillConfig = {
     idleBackoff: { initialSeconds: 60, maxSeconds: 900 },
     errorBackoff: { initialSeconds: 30, maxSeconds: 1800 },
   },
+  controlPlane: { url: null },
 };
 export class ConfigError extends Error {}
 
@@ -155,6 +158,7 @@ const schema: { path: string; kind: Kind }[] = [
   { path: "run.idleBackoff.maxSeconds", kind: "number" },
   { path: "run.errorBackoff.initialSeconds", kind: "number" },
   { path: "run.errorBackoff.maxSeconds", kind: "number" },
+  { path: "controlPlane.url", kind: "string|null" },
 ];
 
 const MAX_WAIT_SECONDS = Math.floor((2 ** 31 - 1) / 1000);
@@ -230,6 +234,40 @@ function checkPi(pi: PatchmillConfig["pi"]) {
     );
 }
 
+/**
+ * Checks a Control plane URL: http or https, without user information, query,
+ * or fragment. Returns the URL as given.
+ */
+export function checkControlPlaneUrl(value: string, source: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ConfigError(
+      `Invalid value for ${source}: use an http or https URL`,
+    );
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:")
+    throw new ConfigError(
+      `Invalid value for ${source}: use an http or https URL`,
+    );
+  if (url.username || url.password || url.search || url.hash)
+    throw new ConfigError(
+      `Invalid value for ${source}: use a URL without user information, query, or fragment`,
+    );
+  return value;
+}
+
+function checkControlPlane(config: PatchmillConfig) {
+  const { url } = config.controlPlane;
+  if (url === null) return;
+  if (config.workflow.stateTracking !== "control-plane")
+    throw new ConfigError(
+      'Invalid key controlPlane.url: use it only with workflow.stateTracking "control-plane"',
+    );
+  checkControlPlaneUrl(url, "controlPlane.url");
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -283,7 +321,8 @@ export function parseConfig(raw: unknown): PatchmillConfig {
         if (
           path === "workflow.stateTracking" &&
           value !== "labels" &&
-          value !== "local"
+          value !== "local" &&
+          value !== "control-plane"
         ) {
           throw new ConfigError(`Invalid value for ${path}`);
         }
@@ -307,6 +346,7 @@ export function parseConfig(raw: unknown): PatchmillConfig {
   }
   walk(raw, config, "");
   checkRun(config.run);
+  checkControlPlane(config);
   checkPi(config.pi);
   // Preserve diagnostic priority independently of status display order.
   const labelKeys = Object.keys(DEFAULT_CONFIG.labels);
