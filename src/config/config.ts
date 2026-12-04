@@ -48,6 +48,8 @@ export type PatchmillConfig = {
     specApproval: { required: boolean };
     planApproval: { required: boolean };
   };
+  /** Opt-in draft pull requests for unattended runs and the first dialog option. */
+  pullRequests: { draft: { planning: boolean; implementation: boolean } };
   retro: { unattended: RetroMode };
   run: RunConfig;
 };
@@ -102,6 +104,7 @@ export const DEFAULT_CONFIG: PatchmillConfig = {
     specApproval: { required: false },
     planApproval: { required: false },
   },
+  pullRequests: { draft: { planning: false, implementation: false } },
   retro: { unattended: "off" },
   run: {
     triageIntervalMinutes: 5,
@@ -148,6 +151,8 @@ const schema: { path: string; kind: Kind }[] = [
   { path: "workflow.stateTracking", kind: "string" },
   { path: "workflow.specApproval.required", kind: "boolean" },
   { path: "workflow.planApproval.required", kind: "boolean" },
+  { path: "pullRequests.draft.planning", kind: "boolean" },
+  { path: "pullRequests.draft.implementation", kind: "boolean" },
   { path: "retro.unattended", kind: "string" },
   { path: "run.triageIntervalMinutes", kind: "number" },
   { path: "run.conflictRetryMinutes", kind: "number" },

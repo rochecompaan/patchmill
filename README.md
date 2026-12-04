@@ -439,6 +439,7 @@ Each key is optional. Patchmill rejects unknown keys by name.
     "specApproval": { "required": false },
     "planApproval": { "required": false }
   },
+  "pullRequests": { "draft": { "planning": false, "implementation": false } },
   "retro": { "unattended": "off" },
   "run": {
     "triageIntervalMinutes": 5,
@@ -472,6 +473,11 @@ These keys change the most:
   not quiet. `pi.maxStalls` (default 3) is the number of Stalls that stops the
   Run attempt at Needs Info. A second Stall of the same command also stops it.
   `0` turns a limit off.
+- `pullRequests.draft.planning` and `pullRequests.draft.implementation` (default
+  `false`) open planning and implementation pull requests as drafts in
+  unattended runs. A human marks a draft ready for review. In interactive runs,
+  Patchmill asks, and the configured choice is the first option. GitHub uses its
+  draft state; Forgejo and Gitea use a `WIP:` title prefix.
 - `retro.unattended` (default `"off"`) runs a [Retro](#retros) at the end of
   each unattended Issue run. `"findings-only"` writes findings only.
   `"file-issues"` also lets the agent file or comment on `retro` issues.
