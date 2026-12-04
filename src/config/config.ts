@@ -1,4 +1,5 @@
 import { WORKFLOW_STATUSES } from "../kernel/workflow-state.ts";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { HostProviderId } from "../host/types.ts";
@@ -368,17 +369,13 @@ export function parseConfig(raw: unknown): PatchmillConfig {
   return config;
 }
 
-export async function loadConfig(repoRoot: string): Promise<PatchmillConfig> {
-  const file = join(repoRoot, CONFIG_FILE);
-  let text: string;
-  try {
-    text = await readFile(file, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new ConfigError(`Missing ${file}; run patchmill init`);
-    }
-    throw new ConfigError(`Cannot read ${file}: ${String(error)}`);
-  }
+function readConfigError(file: string, error: unknown): ConfigError {
+  if ((error as NodeJS.ErrnoException).code === "ENOENT")
+    return new ConfigError(`Missing ${file}; run patchmill init`);
+  return new ConfigError(`Cannot read ${file}: ${String(error)}`);
+}
+
+function parseConfigText(file: string, text: string): PatchmillConfig {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -387,6 +384,29 @@ export async function loadConfig(repoRoot: string): Promise<PatchmillConfig> {
   }
   if (!isObject(raw)) throw new ConfigError(`Expected an object in ${file}`);
   return parseConfig(raw);
+}
+
+export async function loadConfig(repoRoot: string): Promise<PatchmillConfig> {
+  const file = join(repoRoot, CONFIG_FILE);
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (error) {
+    throw readConfigError(file, error);
+  }
+  return parseConfigText(file, text);
+}
+
+/** `loadConfig` without awaiting, for start-up paths that must not yield. */
+export function loadConfigSync(repoRoot: string): PatchmillConfig {
+  const file = join(repoRoot, CONFIG_FILE);
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    throw readConfigError(file, error);
+  }
+  return parseConfigText(file, text);
 }
 
 export function trustedAuthors(config: PatchmillConfig, login = ""): string[] {
