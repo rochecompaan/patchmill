@@ -90,6 +90,25 @@ outcome, Run-once outcome
 clone and its worktrees have at most one Runner. _Avoid_: Issue lock, Console
 session lock
 
+**Control plane**: The `patchmill serve` process and its database in
+control-plane mode. It is the single authority for the Issue copy and the Status
+changes of one repository. It only reads the repository and never runs
+workflows. _Avoid_: Server, hub
+
+**Issue copy**: Patchmill's stored copy of the repository's issues and their
+comments. Local state mode keeps one per checkout. The Control plane keeps one
+for all runners, with dependency links and open pull requests, downloaded on
+each poll and on request. It can be up to one poll interval old. _Avoid_: Cache,
+mirror
+
+**Status change**: One workflow status record of an issue: status, time, and
+optional run ID, summary, cost, warnings, and question URL. Status changes are
+only ever appended. _Avoid_: Label change, state update
+
+**Issue revision**: An opaque value that changes with every Status change of an
+issue. A status write must carry the revision that the writer read, so a stale
+writer cannot overwrite a newer status. _Avoid_: Version, ETag
+
 **Event ledger**: The canonical durable ordered record of normalized Patchmill
 lifecycle, control, usage, approval, failure, quarantine, and notification
 facts. It is the source for runner policy and audit history, but excludes raw Pi
