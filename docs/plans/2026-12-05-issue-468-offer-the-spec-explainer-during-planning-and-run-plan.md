@@ -79,7 +79,10 @@ Tests and code use these strings verbatim. `<label>` is the configured
       creates it with colour `#1d76db` and L-DESC, and returns its name.
       `label-workflow.test.ts`: an issue labelled `spec-explainer` and
       `agent-ready` keeps `spec-explainer` after a `setStatus` call to
-      `inProgress`; `agent-ready` is removed.
+      `inProgress`; `agent-ready` is removed. This case passes only after the
+      config key exists, so it proves the `setStatus` change: run it again
+      between the config change and the `setStatus` change in Step 3, and see it
+      fail there.
 - [ ] **Step 2: Run**
       `node --test src/config/config.test.ts src/kernel/labels.test.ts src/kernel/label-workflow.test.ts`.
       Expected: FAIL.
@@ -92,9 +95,11 @@ Tests and code use these strings verbatim. `<label>` is the configured
       `WORKFLOW_STATUSES.map((status) => this.labels[status])` without the new
       label, instead of `Object.values(this.labels)`.
 - [ ] **Step 4: Update existing catalog assertions.** `labels.test.ts` asserts
-      five catalog entries ("all five roles"), and
+      five catalog entries ("all five roles"), and its custom-labels case has a
+      `names` list, the created list `["working","question","manual"]`, and
+      `stored.length, 7`; add the new label to each.
       `src/cli/commands/labels/main.test.ts` asserts the exact list of created
-      labels. Add `spec-explainer` to both expectations.
+      labels. Add `spec-explainer` there too.
 - [ ] **Step 5: Run** the three files and
       `src/cli/commands/labels/main.test.ts`, then `npm run check:types`. Fix
       every full `LabelsConfig` literal in tests and samples that the type check
@@ -193,8 +198,13 @@ Tests and code use these strings verbatim. `<label>` is the configured
       section says. In `configuration-example.md`, add
       `"specExplainer": "spec-explainer"` to the `labels` object.
 - [ ] **Step 5: Installed pack.** If the worktree has no `node_modules`, run
-      `npm ci` first. Then run `node bin/patchmill.ts skills update`. Check with
-      `git status` that only `.patchmill/skills/` changed, that
+      `npm ci` first. Then run
+      `node -e 'import("./src/cli/commands/init/skill-installer.ts").then(m => m.installSkills({ repoRoot: ".", skillDir: ".patchmill/skills", packageRoot: "." }))'`.
+      Do not use `patchmill skills update`: it refuses, because the installed
+      `patchmill-planning` and `patchmill-implementation` files already differ
+      from the manifest hashes (#469 updated them without the manifest). The
+      direct call rewrites the files and the manifest. Check with `git status`
+      that only `.patchmill/skills/` changed, that
       `.patchmill/skills/patchmill-spec-explainer/SKILL.md` exists, and that
       `diff -r skills/patchmill-planning .patchmill/skills/patchmill-planning`
       and the same for `patchmill-plan` print nothing. Keep the manifest source

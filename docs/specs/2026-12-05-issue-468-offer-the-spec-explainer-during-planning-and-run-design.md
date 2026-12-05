@@ -78,9 +78,10 @@ maintainer. The maintainer accepted each recommendation:
   request. The doctor `labels` check reports every value of `config.labels` that
   the host lacks.
 - `LabelWorkflowState.setStatus` in `src/kernel/label-workflow.ts` adds the new
-  status label and removes every other value of `config.labels`. Triage, the
-  claim at the start of `run-once`, and `patchmill release` call it. The claim
-  runs before `run-once` reads the issue for the envelope.
+  status label and removes every other value of `config.labels`. Every status
+  change calls it, including triage, the claim at the start of `run-once`,
+  publication, the Review wait, and `patchmill release`. The claim runs before
+  `run-once` reads the issue for the envelope.
 - `renderRunEnvelope` in `src/kernel/envelope.ts` fills
   `src/kernel/run-envelope.md`. Its only caller is `preparePhasePrompt` in
   `src/kernel/interactive-loop.ts`, for Console, Web session, and unattended
