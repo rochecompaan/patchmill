@@ -112,7 +112,8 @@ Tests and code use these strings verbatim. `<label>` is the configured
 
 - Create: `src/kernel/spec-explainer.ts`, `src/kernel/spec-explainer.test.ts`
 - Modify: `src/kernel/envelope.ts`, `src/kernel/run-envelope.md`,
-  `src/kernel/envelope.test.ts`, `src/kernel/interactive-loop.ts`
+  `src/kernel/envelope.test.ts`, `src/kernel/interactive-loop.ts`,
+  `src/kernel/phase-prompt.test.ts`
 
 - [ ] **Step 1: Write failing tests.** `spec-explainer.test.ts` covers the
       spec's rule table: implementation with the label gives `none`; planning
@@ -127,8 +128,12 @@ Tests and code use these strings verbatim. `<label>` is the configured
       F-LABEL; an unattended planning envelope without the label, and an
       implementation envelope with it, contain no `Spec explainer` line and
       equal the envelope rendered without `specExplainerLabel`.
+      `phase-prompt.test.ts`, through its `prepare()` helper (unattended
+      planning): with `config.labels.specExplainer` set to `explain-me` and the
+      issue labelled `explain-me`, `launch.envelope` contains F-LABEL with
+      `explain-me`; without the label it has no `Spec explainer` line.
 - [ ] **Step 2: Run**
-      `node --test src/kernel/spec-explainer.test.ts src/kernel/envelope.test.ts`.
+      `node --test src/kernel/spec-explainer.test.ts src/kernel/envelope.test.ts src/kernel/phase-prompt.test.ts`.
       Expected: FAIL.
 - [ ] **Step 3: Implement** `specExplainerRequest` and `specExplainerFact` as
       the spec defines them, with doc comments. Add the optional
@@ -141,7 +146,7 @@ Tests and code use these strings verbatim. `<label>` is the configured
 - [ ] **Step 5: Commit**
       `feat(kernel): state the spec explainer request in the planning envelope`.
 
-### Task 3: Web `explainer` artifact kind
+### Task 3: Web `explainer` artifact kind and the approval dialog
 
 **Files:**
 
@@ -149,6 +154,8 @@ Tests and code use these strings verbatim. `<label>` is the configured
 - Modify: `src/web/issue-file-route.test.ts`, `src/web/browser-links.test.ts`
 - Modify: `src/web/api-types.ts`, `web/links.js`, `web/issue.js`,
   `web/artifacts.js`, `web/index.html`
+- Modify: `src/console/planning-dialog-facts.ts`
+- Create: `src/console/planning-dialog-facts.test.ts`
 
 - [ ] **Step 1: Write failing tests.** `issue-documents.test.ts`: a spec that
       links `…-design-explainer.html` gives one artifact of kind `explainer`, id
@@ -157,15 +164,21 @@ Tests and code use these strings verbatim. `<label>` is the configured
       `docs.file(id)` returns its HTML. `issue-file-route.test.ts`: an
       `explainer-<12 hex>` id is valid; `other-<12 hex>` stays invalid.
       `browser-links.test.ts`: `/files/issues/1/explainer-abcdefabcdef` is an
-      allowed link.
-- [ ] **Step 2: Run** the three files. Expected: FAIL.
+      allowed link. `planning-dialog-facts.test.ts`: in a temporary worktree, a
+      spec whose first `.html` link is `…-design-explainer.html` and second is
+      `../mockups/x.html` (both files exist) gives `mockupPath` for the mockup;
+      a spec that links only `-explainer.html` and `-show-me.html` files gives
+      no `mockupPath`.
+- [ ] **Step 2: Run** the four files. Expected: FAIL.
 - [ ] **Step 3: Implement.** Kind rule: `-explainer.html` → `explainer`,
       `-show-me.html` → `diagram`, else `mockup`. Extend `fileIdPattern`, the
       `web/links.js` pattern, and both kind unions. Add `explainer` to the
       "Planning" chip kinds with label `Explainer`, the viewer label
       `Spec explainer`, and an `icon-explainer` symbol in `web/index.html` (16
-      by 16, `stroke-width="1.5"`, a page outline with one diagram box).
-- [ ] **Step 4: Run** the three files, `npm run check:types`, `npm run lint:ts`,
+      by 16, `stroke-width="1.5"`, a page outline with one diagram box). In
+      `linkedMockup`, skip targets that end in `-explainer.html` or
+      `-show-me.html`.
+- [ ] **Step 4: Run** the four files, `npm run check:types`, `npm run lint:ts`,
       and `npm run test:web`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(web): show spec explainers as their own kind`.
 
@@ -189,13 +202,14 @@ Tests and code use these strings verbatim. `<label>` is the configured
       `../patchmill-spec-explainer/SKILL.md` in `## Required siblings` as an
       optional sibling that is not a missing prerequisite. In `## Final result`,
       add the explainer page path, or the reason there is none, to the summary.
-- [ ] **Step 2: Review brief.** In `planning-review.md`, add: a linked spec
-      explainer is checked only for contradictions with the spec, and a
-      contradiction is a finding against the page.
+- [ ] **Step 2: Review brief.** In `planning-review.md`, inside "Conceptual
+      explanations", add a stated exception: a linked spec explainer is checked
+      only for contradictions with the spec, not with the HTML companion checks,
+      and a contradiction is a finding against the page.
 - [ ] **Step 3: `patchmill-plan`.** Add the one sentence from the spec to its
       Conceptual visualizations paragraph.
-- [ ] **Step 4: Docs.** Update the four site pages as the spec's Documentation
-      section says. In `configuration-example.md`, add
+- [ ] **Step 4: Docs.** Update the four site pages and `README.md` as the spec's
+      Documentation section says. In `configuration-example.md`, add
       `"specExplainer": "spec-explainer"` to the `labels` object.
 - [ ] **Step 5: Installed pack.** If the worktree has no `node_modules`, run
       `npm ci` first. Then run
@@ -236,8 +250,81 @@ Task order and what each task owns:
 flowchart LR
   T1["Task 1<br/>label key, catalog,<br/>status changes"] --> T2["Task 2<br/>request + envelope fact<br/>(kernel)"]
   T2 --> T4["Task 4<br/>skills, docs,<br/>installed pack"]
-  T3["Task 3<br/>Web explainer kind<br/>(web)"] --> T5["Task 5<br/>full verification"]
+  T3["Task 3<br/>Web explainer kind,<br/>approval dialog"] --> T5["Task 5<br/>full verification"]
   T4 --> T5
 ```
 
 Task 3 does not depend on Tasks 1 and 2. Task 4 names the fact texts of Task 2.
+
+## Planning review
+
+### Review 1
+
+- Scope: combined, spec and plan; this document with the spec.
+- Reviewer: `reviewer` agent, `claude-bridge/claude-opus-5-5`, thinking `high`;
+  base revision `79268ff`.
+- Reviewed body: spec
+  `bc6995322acdd103c1e2587eecb1e2975e2fd666913051fbfbe774a705dd5e10`, plan
+  `27b443e9f0acd4bd276e8dff601c0872836b9cc8b8d26472f08715ed88704968`; spec
+  compared: `bc6995322acdd103c1e2587eecb1e2975e2fd666913051fbfbe774a705dd5e10`.
+- Survey: label config, `ensureLabels`, `LabelWorkflowState.setStatus`, the
+  `run-once` claim order, the envelope, the Web document kinds, and the
+  installed skill pack.
+- Findings:
+  - B1 (blocker): `setStatus` removes every `config.labels` value, so the claim
+    strips `spec-explainer` before the kernel reads it. Accepted: status changes
+    remove only status labels; plan Task 1 tests it; the explainer page was
+    refreshed.
+  - S1 (should-fix): Task 1 did not list the existing tests it breaks. Accepted.
+  - S2 (should-fix): "do not open a browser" was ambiguous next to
+    `check-explainer.mjs`. Accepted: the check is required.
+  - Notes on label creation in `local` and `control-plane` modes and on the
+    refresh exception: accepted.
+- Inspection limits: no tests run; the plan is not implemented.
+- Confirmation (same reviewer setup), reviewed body spec
+  `68dd4a2fa1b206235b0da7b1c0be89e6554fc038624d3f004b57d144f8d98b08`, plan
+  `6b2b71239892445aef229894db7551e4ee7f8c533c7eff35cef6bf16c9488d7d`: B1, S1, S2
+  and the notes are corrected. New blocker B-N4: the plan's
+  `patchmill skills update` refuses on this repository, because the installed
+  planning and implementation skill files differ from the pack's recorded
+  hashes. Corrected in `da57b79`: Task 4 calls `installSkills(...)` directly
+  after `npm ci`. Three small suggestions were also accepted.
+- Outcome: `blocked` (B-N4 found at confirmation). The maintainer asked for a
+  new review and ruled that the direct `installSkills(...)` call is the accepted
+  fix.
+
+### Review 2
+
+- Scope: combined, spec and plan; this document with the spec. Requested by the
+  maintainer.
+- Reviewer: `reviewer` agent, `claude-bridge/claude-opus-5-5`, thinking `high`;
+  base revision `79268ff`.
+- Reviewed body: spec
+  `00f28203585d43b139b8ac0ecfbfc2d6f8e06599425c4053ffa23ef6d2cf1942`, plan
+  `bb8b98550f239d1562bc5c4e5f2c69236b79dc3b7902f9544c94944658c838b8`; spec
+  compared: `00f28203585d43b139b8ac0ecfbfc2d6f8e06599425c4053ffa23ef6d2cf1942`.
+- Survey: all spec claims about current behaviour hold at the base; every
+  maintainer decision is consistent; every design decision maps to a task; the
+  Mermaid diagrams and the explainer page do not contradict the spec.
+- Findings:
+  - Blockers: none.
+  - S1 (should-fix): no test showed that `preparePhasePrompt` passes the
+    configured label name. Accepted: Task 2 adds a `phase-prompt.test.ts` case.
+  - S2 (should-fix): `README.md` config example and labels section were not
+    updated. Accepted: added to the Documentation list and Task 4.
+  - N1 (note): the approval dialog would show an explainer as `Mockup`.
+    Accepted: `linkedMockup` skips `-explainer.html` and `-show-me.html`; Task 3
+    covers it with a new test.
+  - N2 (note): the new review rule conflicted with "Conceptual explanations".
+    Accepted: written as a stated exception inside that section.
+  - N3 (note): no review record. Accepted: this section.
+- Inspection limits: no tests run; the explainer was not reopened in a browser
+  by the reviewer (the planner re-ran `check-explainer.mjs` with Chromium after
+  the corrections: OK).
+- Confirmation: not required, because no blocker was accepted. The corrections
+  above are should-fix items and notes only.
+- Final body: spec
+  `cd1f09461998f30fb1b42f5f0424393eeae4be165b932879246cf95cd5a085e2`, plan
+  `03e88cf427974df780f7828bf7428230c7e13aca6af290f25f78f9be35cba438`; spec
+  compared: `cd1f09461998f30fb1b42f5f0424393eeae4be165b932879246cf95cd5a085e2`.
+- Outcome: `ready`.

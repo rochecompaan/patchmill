@@ -261,9 +261,11 @@ a page must be refreshed. A missing explainer skill is not a missing
 prerequisite.
 
 `skills/patchmill-planning/planning-review.md` gets one rule for linked spec
-explainers: check that the page does not contradict the spec, and report a
-contradiction as a finding against the page. Do not review the page's layout,
-polish, or choice of parts.
+explainers, written as a stated exception inside its "Conceptual explanations"
+section: for a spec explainer, check only that the page does not contradict the
+spec, and report a contradiction as a finding against the page. Do not review
+the page's layout, polish, or choice of parts, or the companion checks that the
+section asks for other HTML.
 
 `skills/patchmill-plan/SKILL.md` has no envelope. It gets one sentence: apply
 the sibling's Spec explainer section, make the page without asking when the
@@ -273,6 +275,14 @@ maintainer.
 The `patchmill-spec-explainer` skill does not change. Its own text says that it
 does not edit approved documents. A spec that Planning writes is not approved
 yet, so the Planning rules above do not contradict it.
+
+### Console approval dialog
+
+`linkedMockup` in `src/console/planning-dialog-facts.ts` returns the first
+relative `.html` link of the spec, and the approval dialog shows it as `Mockup`.
+A spec with a linked explainer and no mockup would show the explainer as its
+mockup. `linkedMockup` skips links that end in `-explainer.html` or
+`-show-me.html`, so the dialog shows only real mockups.
 
 ### Web viewer
 
@@ -301,6 +311,9 @@ a mockup does.
 - `site/src/content/docs/getting-started/configuration.md` and
   `site/src/content/docs/reference/configuration-example.md`: add
   `labels.specExplainer`.
+- `README.md`: add `"specExplainer": "spec-explainer"` to the `labels` object of
+  the configuration example, and one row for the opt-in label below the table in
+  "Labels and dependencies".
 - `GLOSSARY.md`: Planning adds **Spec explainer** and changes **Issue document**
   with this spec.
 
@@ -377,6 +390,8 @@ Spec explainer".
 | Planning with the label gets the `label` fact, interactive or not, with any letter case.                   | `spec-explainer.test.ts` and `envelope.test.ts`.                                |
 | Unattended planning without the label, and every implementation session, get no fact and today's envelope. | `envelope.test.ts`.                                                             |
 | `labels.specExplainer` parses, defaults to `spec-explainer`, and must differ from the other labels.        | `config.test.ts`.                                                               |
+| `preparePhasePrompt` passes the configured label name to the envelope.                                     | `phase-prompt.test.ts`.                                                         |
+| The approval dialog does not show an explainer or show-me page as the mockup.                              | `planning-dialog-facts.test.ts`.                                                |
 | A status change keeps `spec-explainer` on the issue.                                                       | `label-workflow.test.ts`.                                                       |
 | `ensureLabels` creates the label when it is missing.                                                       | `labels.test.ts`.                                                               |
 | A linked `-explainer.html` file becomes an `explainer` artifact that the file route serves.                | `issue-documents.test.ts`, `issue-file-route.test.ts`, `browser-links.test.ts`. |
@@ -415,3 +430,73 @@ flowchart LR
   check -->|no| note["no page,<br/>note in summary"]
   link --> review["Planning review:<br/>no contradiction with spec"]
 ```
+
+## Planning review
+
+### Review 1
+
+- Scope: combined, spec and plan; this document with the plan.
+- Reviewer: `reviewer` agent, `claude-bridge/claude-opus-5-5`, thinking `high`;
+  base revision `79268ff`.
+- Reviewed body: spec
+  `bc6995322acdd103c1e2587eecb1e2975e2fd666913051fbfbe774a705dd5e10`, plan
+  `27b443e9f0acd4bd276e8dff601c0872836b9cc8b8d26472f08715ed88704968`.
+- Survey: label config, `ensureLabels`, `LabelWorkflowState.setStatus`, the
+  `run-once` claim order, the envelope, the Web document kinds, and the
+  installed skill pack.
+- Findings:
+  - B1 (blocker): `setStatus` removes every `config.labels` value, so the claim
+    strips `spec-explainer` before the kernel reads it. Accepted: status changes
+    remove only status labels; plan Task 1 tests it; the explainer page was
+    refreshed.
+  - S1 (should-fix): Task 1 did not list the existing tests it breaks. Accepted.
+  - S2 (should-fix): "do not open a browser" was ambiguous next to
+    `check-explainer.mjs`. Accepted: the check is required.
+  - Notes on label creation in `local` and `control-plane` modes and on the
+    refresh exception: accepted.
+- Inspection limits: no tests run; the plan is not implemented.
+- Confirmation (same reviewer setup), reviewed body spec
+  `68dd4a2fa1b206235b0da7b1c0be89e6554fc038624d3f004b57d144f8d98b08`, plan
+  `6b2b71239892445aef229894db7551e4ee7f8c533c7eff35cef6bf16c9488d7d`: B1, S1, S2
+  and the notes are corrected. New blocker B-N4: the plan's
+  `patchmill skills update` refuses on this repository, because the installed
+  planning and implementation skill files differ from the pack's recorded
+  hashes. Corrected in `da57b79`: Task 4 calls `installSkills(...)` directly
+  after `npm ci`. Three small suggestions were also accepted.
+- Outcome: `blocked` (B-N4 found at confirmation). The maintainer asked for a
+  new review and ruled that the direct `installSkills(...)` call is the accepted
+  fix.
+
+### Review 2
+
+- Scope: combined, spec and plan; this document with the plan. Requested by the
+  maintainer.
+- Reviewer: `reviewer` agent, `claude-bridge/claude-opus-5-5`, thinking `high`;
+  base revision `79268ff`.
+- Reviewed body: spec
+  `00f28203585d43b139b8ac0ecfbfc2d6f8e06599425c4053ffa23ef6d2cf1942`, plan
+  `bb8b98550f239d1562bc5c4e5f2c69236b79dc3b7902f9544c94944658c838b8`.
+- Survey: all spec claims about current behaviour hold at the base; every
+  maintainer decision is consistent; every design decision maps to a task; the
+  Mermaid diagrams and the explainer page do not contradict the spec.
+- Findings:
+  - Blockers: none.
+  - S1 (should-fix): no test showed that `preparePhasePrompt` passes the
+    configured label name. Accepted: Task 2 adds a `phase-prompt.test.ts` case.
+  - S2 (should-fix): `README.md` config example and labels section were not
+    updated. Accepted: added to the Documentation list and Task 4.
+  - N1 (note): the approval dialog would show an explainer as `Mockup`.
+    Accepted: `linkedMockup` skips `-explainer.html` and `-show-me.html`; Task 3
+    covers it with a new test.
+  - N2 (note): the new review rule conflicted with "Conceptual explanations".
+    Accepted: written as a stated exception inside that section.
+  - N3 (note): no review record. Accepted: this section.
+- Inspection limits: no tests run; the explainer was not reopened in a browser
+  by the reviewer (the planner re-ran `check-explainer.mjs` with Chromium after
+  the corrections: OK).
+- Confirmation: not required, because no blocker was accepted. The corrections
+  above are should-fix items and notes only.
+- Final body: spec
+  `cd1f09461998f30fb1b42f5f0424393eeae4be165b932879246cf95cd5a085e2`, plan
+  `03e88cf427974df780f7828bf7428230c7e13aca6af290f25f78f9be35cba438`.
+- Outcome: `ready`.

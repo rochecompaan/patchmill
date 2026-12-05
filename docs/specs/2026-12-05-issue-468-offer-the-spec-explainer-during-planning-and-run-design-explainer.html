@@ -587,7 +587,7 @@
             </ul>
           </div>
           <div>
-            <h3>Web (Web viewer)</h3>
+            <h3>Web and Console (Web viewer, Console approval dialog)</h3>
             <ul>
               <li class="chg">
                 src/web/issue-documents.ts: <code>explainer</code> kind, id
@@ -597,13 +597,18 @@
                 src/web/api-types.ts, web/links.js, web/issue.js,
                 web/artifacts.js, web/index.html
               </li>
+              <li class="chg">
+                src/console/planning-dialog-facts.ts: the approval dialog's
+                Mockup line skips explainer and show-me pages
+              </li>
             </ul>
           </div>
           <div>
             <h3>Tests (planned)</h3>
             <ul>
               <li class="add">
-                spec-explainer.test.ts, and changes to 8 existing test files
+                spec-explainer.test.ts and planning-dialog-facts.test.ts, and
+                changes to 9 existing test files
               </li>
             </ul>
           </div>
@@ -701,6 +706,20 @@
               distinct
             </td>
             <td><code>src/config/config.test.ts</code> (planned)</td>
+          </tr>
+          <tr>
+            <td>
+              <code>preparePhasePrompt</code> passes the configured label name
+            </td>
+            <td><code>src/kernel/phase-prompt.test.ts</code> (planned)</td>
+          </tr>
+          <tr>
+            <td>
+              The approval dialog does not show an explainer as the mockup
+            </td>
+            <td>
+              <code>src/console/planning-dialog-facts.test.ts</code> (planned)
+            </td>
           </tr>
           <tr>
             <td>
