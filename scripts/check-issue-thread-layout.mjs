@@ -18,11 +18,27 @@ import { replayIssueRun } from "./issue-run-replay.mjs";
 const cleanups = [];
 const f = await issueThreadFixture({ after: (fn) => cleanups.push(fn) });
 const attack = '<img src=x onerror="window.issueHtmlExecuted=true">';
+// Agent text renders as Markdown. Raw HTML in it stays text.
+const markdown = [
+  "## Findings",
+  "**Problems:**",
+  "- uses `10.0.2.2`",
+  "",
+  "```sh",
+  "echo " + "long-argument-".repeat(20),
+  "```",
+  "",
+  "| Step | Network | Result |",
+  "|---|---|---|",
+  "| Upload log | Proxy on | " + "x".repeat(120) + " |",
+  "",
+  "I inspected the run files. " + attack,
+].join("\n");
 const first = await f.attempt({
   messages: [
     piEntry("prompt", "user", "Patchmill prompt " + attack),
     piEntry("a", "assistant", [
-      { type: "text", text: "I inspected the run files. " + attack },
+      { type: "text", text: markdown },
       {
         type: "toolCall",
         id: "call",
@@ -387,6 +403,37 @@ try {
           false,
         );
         if (number === 9) {
+          const m = ".ev-msg.agent .prose";
+          const text = (selector) =>
+            evaluate(
+              `document.querySelector(${JSON.stringify(selector)})?.textContent`,
+            );
+          const style = (selector, property) =>
+            evaluate(
+              `getComputedStyle(document.querySelector(${JSON.stringify(selector)})).${property}`,
+            );
+          assert.equal(await text(`${m} h2`), "Findings");
+          assert.equal(await text(`${m} strong`), "Problems:");
+          assert.equal(await text(`${m} li code`), "10.0.2.2");
+          assert.equal(
+            await evaluate(
+              `Boolean(document.querySelector("${m} pre") && document.querySelector("${m} table"))`,
+            ),
+            true,
+          );
+          assert.equal(
+            await evaluate('document.querySelector(".thread img")'),
+            null,
+          );
+          assert.ok(
+            (
+              await evaluate(
+                `[...document.querySelectorAll("${m} p")].at(-1).textContent`,
+              )
+            ).endsWith(attack),
+          );
+          assert.equal(await style(`${m} h2`, "fontSize"), "15px");
+          assert.equal(await style(`${m} pre`, "overflowX"), "auto");
           await evaluate('document.querySelector(".tool").open=true');
           assert.match(
             await evaluate('document.querySelector(".thread").textContent'),
