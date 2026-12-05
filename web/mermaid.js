@@ -13,7 +13,8 @@ const STOPPED = "The diagram renderer stopped responding.";
  * @typedef {MermaidImage | { error: string }} MermaidResult
  * @typedef {{ post(message: object): void,
  *             listen(handler: (message: unknown) => void): () => void }} MermaidPort
- * @typedef {{ render(source: string): Promise<MermaidResult>, dispose(): void }} MermaidRenderer
+ * @typedef {{ render(source: string): Promise<MermaidResult>, dispose(): void,
+ *             readonly stopped: boolean }} MermaidRenderer
  * @typedef {{ id: string, source: string,
  *             resolvers: ((result: MermaidResult) => void)[] }} Job
  */
@@ -142,22 +143,25 @@ export function createMermaidRenderer(port, options = {}) {
     dispose() {
       stop(NOT_STARTED);
     },
+    /** After a timeout or `dispose`, every request fails; make a new renderer. */
+    get stopped() {
+      return stopped !== null;
+    },
   };
 }
 
 /**
  * The production port: one hidden, sandboxed renderer frame. It creates the
  * frame on the first `listen`, so the frame loads only when a document needs
- * it, and it accepts messages only from that frame window.
+ * it, and it accepts messages only from that frame window. The renderer posts
+ * only after the frame says `ready`, so the frame listens by then. Stopping
+ * the listener removes the frame.
  * @param {Document} doc
  * @returns {MermaidPort}
  */
 export function mermaidFramePort(doc) {
   /** @type {HTMLIFrameElement | null} */
   let frame = null;
-  let loaded = false;
-  /** @type {object[]} */
-  const outbox = [];
 
   const create = () => {
     const element = doc.createElement("iframe");
@@ -166,11 +170,6 @@ export function mermaidFramePort(doc) {
     element.setAttribute("aria-hidden", "true");
     element.tabIndex = -1;
     element.title = "Diagram renderer";
-    element.addEventListener("load", () => {
-      loaded = true;
-      for (const message of outbox.splice(0))
-        element.contentWindow?.postMessage(message, "*");
-    });
     element.src = "/mermaid-frame";
     doc.body.append(element);
     return element;
@@ -179,8 +178,7 @@ export function mermaidFramePort(doc) {
   return {
     post(message) {
       // The frame has an opaque origin, so no narrower target origin exists.
-      if (frame && loaded) frame.contentWindow?.postMessage(message, "*");
-      else outbox.push(message);
+      frame?.contentWindow?.postMessage(message, "*");
     },
     listen(handler) {
       frame ??= create();
@@ -192,7 +190,10 @@ export function mermaidFramePort(doc) {
       };
       const view = doc.defaultView;
       view?.addEventListener("message", onMessage);
-      return () => view?.removeEventListener("message", onMessage);
+      return () => {
+        view?.removeEventListener("message", onMessage);
+        target.remove();
+      };
     },
   };
 }

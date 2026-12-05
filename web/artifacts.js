@@ -86,7 +86,10 @@ export function mountArtifactViewer(dialog) {
       body.append(article);
       // The renderer frame loads only when a document has a Mermaid block.
       if (article.querySelector("figure.md-mermaid")) {
-        mermaid ??= createMermaidRenderer(mermaidFramePort(doc));
+        // After a timeout the old renderer has stopped and removed its frame;
+        // a later document tries again with a new one.
+        if (!mermaid || mermaid.stopped)
+          mermaid = createMermaidRenderer(mermaidFramePort(doc));
         diagrams = hydrateMermaid(article, mermaid);
       }
     } else if (a.preview.kind === "page" && local) {

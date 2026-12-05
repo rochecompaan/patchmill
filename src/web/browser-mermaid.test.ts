@@ -248,3 +248,26 @@ test("dispose stops listening", async () => {
     error: "The diagram renderer did not start.",
   });
 });
+
+test("a stopped renderer says so and stops listening", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const m = memoryPort();
+  let unlistened = 0;
+  const listen = m.port.listen;
+  m.port.listen = (handler) => {
+    const off = listen(handler);
+    return () => {
+      unlistened += 1;
+      off();
+    };
+  };
+  const renderer = createMermaidRenderer(m.port);
+  assert.equal(renderer.stopped, false);
+  m.deliver({ type: "ready" });
+  const a = renderer.render("a");
+  await settle();
+  t.mock.timers.tick(10_000);
+  await a;
+  assert.equal(renderer.stopped, true);
+  assert.equal(unlistened, 1);
+});
