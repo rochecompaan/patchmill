@@ -46,3 +46,12 @@ test("public assets resolve from package roots and never escape through paths or
   await symlink(join(root, "web-outside/secret.js"), join(root, "web/app.js"));
   assert.equal(await readWebAsset(join(root, "web"), "/app.js"), null);
 });
+test("the project identity module is a public asset", async () => {
+  const asset = await readWebAsset(resolveWebRoot(), "/project-identity.js");
+  assert.ok(asset);
+  assert.equal(asset.contentType, "text/javascript; charset=utf-8");
+  assert.match(
+    asset.body.toString("utf8"),
+    /export function createProjectIdentity/,
+  );
+});
