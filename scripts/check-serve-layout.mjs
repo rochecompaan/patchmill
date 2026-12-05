@@ -218,6 +218,22 @@ try {
     ),
     "The API payload must own the repository name",
   );
+  // The tab names the repository and wears its color (issue #476).
+  await until(
+    'document.querySelector("link[rel=icon]").href.startsWith("data:image/svg+xml,")',
+  );
+  const identity = await evaluate(
+    `({title:document.title,icon:decodeURIComponent(document.querySelector("link[rel=icon]").href)})`,
+  );
+  evidence.push({ identity: { title: identity.title } });
+  check(
+    identity.title === "sample · Patchmill",
+    "The tab title must name the repository",
+  );
+  check(
+    identity.icon.includes("#8b5cf6") && !/#c4a882/i.test(identity.icon),
+    "The favicon must use the project color",
+  );
   // Invalid names must remain editable in the dialog; Cancel must still work.
   await evaluate("document.querySelector('#name-input').value='   '");
   await click("#name-form [value=save]");
@@ -479,6 +495,10 @@ try {
   );
   await evaluate("location.hash='#/issue/173'");
   await until("document.querySelector('.ihead')?.dataset.issue==='173'");
+  check(
+    (await evaluate("document.title")) === "sample · Patchmill",
+    "The tab title must keep the repository on issue pages",
+  );
   await send("Network.setCacheDisabled", { cacheDisabled: true });
   await send("Fetch.enable", {
     patterns: [
