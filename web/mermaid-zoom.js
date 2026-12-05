@@ -19,10 +19,10 @@ function setActual(zoom, actual) {
 
 /**
  * @template {keyof HTMLElementTagNameMap} K
- * @param {Document} doc @param {K} tag @param {string} className
+ * @param {Document} doc @param {K} tag @param {string} [className]
  * @returns {HTMLElementTagNameMap[K]}
  */
-function make(doc, tag, className) {
+function make(doc, tag, className = "") {
   const node = doc.createElement(tag);
   if (className) node.className = className;
   return node;
@@ -35,7 +35,7 @@ function view(doc) {
   const dialog = make(doc, "dialog", "mermaid-zoom");
   dialog.setAttribute("aria-labelledby", "mz-title");
   const head = make(doc, "div", "mz-head");
-  const title = make(doc, "h2", "");
+  const title = make(doc, "h2");
   title.id = "mz-title";
   const size = make(doc, "button", "btn btn-sm");
   size.type = "button";
@@ -80,7 +80,7 @@ function view(doc) {
  */
 export function openMermaidZoom(img, opener) {
   const zoom = view(img.ownerDocument);
-  const copy = make(img.ownerDocument, "img", "");
+  const copy = make(img.ownerDocument, "img");
   copy.alt = img.alt;
   if (img.width && img.height) {
     copy.width = img.width;

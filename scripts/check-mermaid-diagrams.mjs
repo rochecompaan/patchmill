@@ -400,10 +400,16 @@ try {
         scrollArea: [body.tabIndex, body.getAttribute('role'), body.getAttribute('aria-label')],
       };
       const size = dialog.querySelector('[data-mz="size"]');
+      const look = () => {
+        const c = getComputedStyle(size);
+        return [c.borderColor, c.backgroundColor, c.boxShadow].join('|');
+      };
+      const off = look();
       size.click();
       const actual = {
         label: size.textContent,
         pressed: size.getAttribute('aria-pressed'),
+        looksPressed: look() !== off,
         scrolls: body.scrollWidth > body.clientWidth,
       };
       return { label, fit, actual };
@@ -420,7 +426,12 @@ try {
       noScroll: true,
       scrollArea: [0, "group", `Diagram: ${zoom.fit.title}`],
     },
-    actual: { label: "Actual size", pressed: "true", scrolls: true },
+    actual: {
+      label: "Actual size",
+      pressed: "true",
+      looksPressed: true,
+      scrolls: true,
+    },
   });
   assert.ok(zoom.fit.title.length > 0, "the full-screen view has a title");
   await command(

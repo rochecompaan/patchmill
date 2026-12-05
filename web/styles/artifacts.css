@@ -420,6 +420,13 @@ dialog.mermaid-zoom[open] {
 .mz-head .mz-close {
   position: static;
 }
+/* The "Actual size" toggle keeps its label, so its on state must show. */
+.mz-head [aria-pressed="true"] {
+  border-color: var(--brass);
+  background: var(--brass-soft);
+  box-shadow: 0 0 0 2px var(--brass-soft);
+  color: var(--text);
+}
 .mz-body {
   flex: 1;
   min-height: 0;
