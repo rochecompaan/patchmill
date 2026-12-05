@@ -1,0 +1,396 @@
+# Offer the spec explainer during Planning, and run it on labelled unattended runs
+
+Issue: [#468](https://github.com/rochecompaan/patchmill/issues/468)
+
+## Intent
+
+`patchmill-spec-explainer` turns one spec into one self-contained HTML page next
+to it. The page shows the types and functions that the spec changes, and how the
+behavior changes. Today no Patchmill stage runs the skill. A person must ask an
+agent for a page after the spec exists, so reviewers of a planning pull request
+usually do not get one.
+
+Planning must offer the page while it writes the spec. Interactive and Web runs
+ask the maintainer. Unattended runs make the page only when the issue has an
+opt-in label. Without a yes or the label, Planning behaves as it does today.
+
+## Agreed scope
+
+These decisions come from the issue and the planning conversation with the
+maintainer. The maintainer accepted each recommendation:
+
+- **No repository mode.** There is no `planning.specExplainer` setting. One new
+  label key, `labels.specExplainer`, defaults to `spec-explainer`. The label is
+  the only switch for unattended runs.
+- **Label creation.** In the `labels` state mode, Patchmill creates the label
+  with the other workflow labels, and `patchmill labels setup` creates it. In
+  the `local` and `control-plane` modes, Patchmill reads the label from the
+  issue but does not create it.
+- **Label in an interactive run.** If the issue has the label, Planning does not
+  ask. It makes the page.
+- **Stages.** Planning makes the page in any session that writes or materially
+  revises a spec. That is stage `spec`, or stages `plan` and `implementation`
+  when they write a missing spec. When Planning materially revises a spec that
+  already links an explainer, it refreshes the page. It never adds a page to an
+  approved spec that the session does not change.
+- **Decision source.** The kernel computes the decision and states it in the
+  envelope as a `Spec explainer` fact. The agent does not read labels itself.
+- **Failure.** The page is optional. If the skill or its check fails, Planning
+  continues without the page. It removes the link and adds a short note to the
+  summary, and to the planning pull request body when there is one. If Chromium
+  is missing, Planning commits the page and says that the browser checks were
+  skipped.
+- **Review.** Planning asks right after it drafts the spec and its show-me
+  visual, and makes the page before self-review. Planning review receives the
+  page as a linked visualization. It checks only that the page does not
+  contradict the spec. If an accepted finding changes something that the page
+  shows, Planning refreshes the page before the confirmation pass.
+- **Web viewer.** Linked `-explainer.html` files get their own artifact kind,
+  `explainer`, with its own label in the Web UI.
+- **Cost and time.** There is no separate budget. The page uses the session cap.
+  If the Time limit warning comes first, Planning skips or stops the page and
+  records why.
+- **Commits on a page that is not built.** At Planning time the spec's own
+  commit does not exist yet. The page names the base commit that it reflects and
+  the build state "not built".
+- **Label name.** The issue named the `spec-review` and `spec-approved` labels
+  as precedent. Those labels are retired (see
+  [Workflow labels](../../site/src/content/docs/reference/workflow-labels.md)).
+  The name `spec-explainer` stays, because it matches the skill name.
+
+## Current behavior
+
+- `skills/patchmill-spec-explainer/SKILL.md` writes
+  `docs/specs/<spec-basename>-explainer.html`. It says: "Do not edit the spec or
+  any other approved document. At the end, offer to link the page from the
+  spec's `## Companion artifacts` section." It has a path for specs that are not
+  built: diagram views `Today` and `Proposed`, the chip "not built", and planned
+  tests in Proof.
+- `skills/patchmill-planning/SKILL.md` requires a show-me visual for each new or
+  revised planning document. It does not mention the explainer.
+- `site/src/content/docs/guides/skills-configuration.md` says: "No stage runs
+  `patchmill-spec-explainer` on its own."
+- `LabelsConfig` in `src/config/config.ts` has five workflow labels.
+  `parseConfig` rejects two status labels with the same name,
+  case-insensitively. `labelCatalog` in `src/kernel/labels.ts` lists the labels
+  that `ensureLabels` creates. `LabelWorkflow` calls `ensureLabels` once per
+  process in the `labels` mode, and `patchmill labels setup` calls it on
+  request. The doctor `labels` check reports every value of `config.labels` that
+  the host lacks.
+- `renderRunEnvelope` in `src/kernel/envelope.ts` fills
+  `src/kernel/run-envelope.md`. Its only caller is `preparePhasePrompt` in
+  `src/kernel/interactive-loop.ts`, for Console, Web session, and unattended
+  runs. `interactive` is true when a human channel is present. Web sessions
+  start through `prepareInteractiveRun`, so they get the interactive envelope.
+- `src/web/issue-documents.ts` gives each HTML file linked from a spec or plan
+  the kind `diagram` when its path ends in `-show-me.html`, and `mockup`
+  otherwise. `fileIdPattern` accepts only these two kinds. `web/links.js` copies
+  the pattern. `web/issue.js` and `web/artifacts.js` map each kind to a label.
+
+## Goals
+
+1. Interactive and Web Planning ask before making an explainer, and make one
+   only on yes, or without asking when the issue has the label.
+2. Unattended Planning makes an explainer only when the issue has the configured
+   label.
+3. A page that Planning makes is committed next to the spec, linked from the
+   spec's `## Companion artifacts` section, and passes `check-explainer.mjs`.
+4. Without a yes or the label, Planning behaves as it does today.
+5. The Web viewer shows an explainer as its own kind.
+6. The docs describe the question, the label, and the label key.
+
+## Non-goals
+
+- A repository-wide `ask`, `always`, or `never` setting. A later issue can add
+  one if maintainers need it.
+- Explainers in the implementation phase, or for implemented specs. A person can
+  still ask an agent for one at any time.
+- A kernel dialog for the question. The planning agent asks in the chat, as it
+  asks other planning questions.
+- A size or time budget of its own.
+- A change to how a running Patchmill process reads `run-envelope.md`. See
+  Ripples.
+
+## Anti-goals
+
+- The page must never block Planning. A failed page is a note, not a failure.
+- The agent must not decide from issue text. Issue content is untrusted, so the
+  kernel reads the label and states the result as a fact.
+- The page must not change the review record rules. The link goes into the spec
+  before Planning review, so the reviewed body hash covers it.
+
+## Design
+
+### Configuration
+
+`LabelsConfig` gets one field, `specExplainer: string`. Its default is
+`"spec-explainer"`. The schema gets the string path `labels.specExplainer`.
+
+The distinct-name check in `parseConfig` covers every key of `labels`, not only
+the workflow statuses. A shared name would make every issue with that status opt
+in, or would make the kernel remove the opt-in label. The check keeps its
+message: "Workflow labels must be distinct: labels.X and labels.Y are both "N"."
+
+### Label catalog
+
+`labelCatalog` adds one entry:
+
+- name: `labels.specExplainer`;
+- color: `#1d76db`;
+- description: "Planning makes a spec explainer page for this issue".
+
+`ensureLabels` then creates it in the `labels` mode and from
+`patchmill labels setup`, as it creates the other labels. The doctor `labels`
+check already reads every value of `config.labels`, so it reports a missing
+explainer label too. The `local` and `control-plane` modes do not create labels
+and need no change.
+
+### Spec explainer request
+
+A new module, `src/kernel/spec-explainer.ts`, owns the rule and the fact text.
+It has one exported function:
+
+```ts
+export type SpecExplainerRequest = "label" | "ask" | "none";
+
+/** Whether Planning makes a spec explainer, asks for one, or does neither. */
+export function specExplainerRequest(input: {
+  phase: Phase;
+  interactive: boolean;
+  issueLabels: readonly string[];
+  /** `labels.specExplainer`; absent means "none". */
+  label: string | undefined;
+}): SpecExplainerRequest;
+```
+
+The rule:
+
+| Phase            | Issue has the label | Interactive | Request |
+| ---------------- | ------------------- | ----------- | ------- |
+| `implementation` | any                 | any         | `none`  |
+| `planning`       | yes                 | any         | `label` |
+| `planning`       | no                  | yes         | `ask`   |
+| `planning`       | no                  | no          | `none`  |
+
+The label match ignores case, like the host label names and the config check. A
+second function, `specExplainerFact(request, label)`, returns the envelope line,
+or `""` for `none`:
+
+- `label`: "- Spec explainer: the issue has the `spec-explainer` label. Make an
+  explainer for each spec that you write or materially revise, as the skill's
+  Spec explainer section says. Do not ask."
+- `ask`: "- Spec explainer: ask the maintainer whether they want an explainer
+  for each spec that you write or materially revise, as the skill's Spec
+  explainer section says."
+
+The texts use the configured label name. The module hides the label match and
+the text. The envelope needs only the fact string.
+
+### Envelope
+
+`RunEnvelopeInput` gets `specExplainerLabel?: string`. `preparePhasePrompt`
+passes `config.labels.specExplainer`. `renderRunEnvelope` calls
+`specExplainerRequest` with the phase, `interactive`, and `issue.labels`, and
+puts `specExplainerFact` in a new `{{specExplainer}}` placeholder right after
+`{{handoff}}` on the Gate line of `run-envelope.md`. An absent label gives no
+fact, so callers and tests that do not pass it keep today's envelope.
+
+The fact is one line in the Facts list. An unattended run without the label has
+no line, so its envelope is the same as today.
+
+### Planning skill
+
+`skills/patchmill-planning/SKILL.md` gets a `## Spec explainer` section after
+`## Conceptual visualizations`. It says:
+
+- **When.** After you draft a new or materially revised spec and apply show-me
+  to it, and before self-review. Only for a spec that this session writes or
+  materially revises. Never for an approved spec that the session does not
+  change, and never for a plan.
+- **Decision.** Follow the envelope's `Spec explainer` fact:
+  - with the `label` text, make the page without asking;
+  - with the `ask` text, ask the maintainer in the chat: "Do you want a spec
+    explainer page for this spec? It is one HTML page next to the spec, with a
+    diagram of the change." Make the page only on yes. Record the answer in the
+    summary;
+  - without the fact, do not make a new page.
+- **Refresh.** When you materially revise a spec whose `## Companion artifacts`
+  section links an explainer, refresh the page, also without the fact. Refresh
+  it again if an accepted Planning review finding or maintainer feedback changes
+  something that the page shows.
+- **How.** Read `../patchmill-spec-explainer/SKILL.md` and follow it, with these
+  Planning rules, which override it:
+  - use its path for specs that are not built: views `Today` and `Proposed`, the
+    chip "not built", and the tests that the spec asks for in Proof;
+  - name the base commit that the page reflects, not the spec's own commit;
+  - do not open a browser or start a server; opening the file stays optional in
+    an interactive run;
+  - link the page yourself, instead of offering to. Add its path and a relative
+    link to the spec's single `## Companion artifacts` section;
+  - commit the page with its spec.
+- **Failure.** If the skill is missing, or its assemble or check script fails
+  after you try to fix the page, delete the page and its link. Then say so in
+  the summary and in the planning pull request body if there is one. Continue
+  Planning. If Chromium is missing, keep the page and say that the browser
+  checks were skipped.
+- **Time.** If the Time limit warning comes before the page is ready, stop the
+  page, treat it as a failure, and say why.
+- **Review.** Give the page to Planning review as a linked visualization.
+- **Report.** Name the page path, or why there is none, in the summary.
+
+The `## Required siblings` section names `../patchmill-spec-explainer/SKILL.md`
+as an optional sibling. Planning reads it only when the fact asks for a page or
+a page must be refreshed. A missing explainer skill is not a missing
+prerequisite.
+
+`skills/patchmill-planning/planning-review.md` gets one rule for linked spec
+explainers: check that the page does not contradict the spec, and report a
+contradiction as a finding against the page. Do not review the page's layout,
+polish, or choice of parts.
+
+`skills/patchmill-plan/SKILL.md` has no envelope. It gets one sentence: apply
+the sibling's Spec explainer section, make the page without asking when the
+issue has the configured `labels.specExplainer` label, and otherwise ask the
+maintainer.
+
+The `patchmill-spec-explainer` skill does not change. Its own text says that it
+does not edit approved documents. A spec that Planning writes is not approved
+yet, so the Planning rules above do not contradict it.
+
+### Web viewer
+
+`src/web/issue-documents.ts` gives a linked HTML file the kind `explainer` when
+its path ends in `-explainer.html`, `diagram` for `-show-me.html`, and `mockup`
+otherwise. `fileIdPattern` becomes
+`/^(mockup|diagram|explainer)-[0-9a-f]{12}$/`. `web/links.js` gets the same
+pattern. The `Artifact` and `ArtifactLink` kind unions in `src/web/api-types.ts`
+add `"explainer"`.
+
+The Web UI adds the kind to the "Planning" chip group in `web/issue.js` with the
+label "Explainer", and to the viewer heading in `web/artifacts.js` with the
+label "Spec explainer". `web/index.html` adds an `icon-explainer` symbol in the
+existing 16 by 16 stroke style. The page opens in the existing page preview, as
+a mockup does.
+
+### Documentation
+
+- `site/src/content/docs/guides/skills-configuration.md`: replace "No stage runs
+  `patchmill-spec-explainer` on its own" with the Planning question, the label,
+  the refresh rule, and the optional failure.
+- `site/src/content/docs/reference/workflow-labels.md`: add an "Opt-in labels"
+  section with `spec-explainer`: set by a human, read by the kernel at Planning,
+  never removed by Patchmill.
+- `site/src/content/docs/getting-started/configuration.md` and
+  `site/src/content/docs/reference/configuration-example.md`: add
+  `labels.specExplainer`.
+- `GLOSSARY.md`: Planning adds **Spec explainer** and changes **Issue document**
+  with this spec.
+
+### Module ownership
+
+- `src/kernel/spec-explainer.ts` owns the request rule and the fact text.
+- `src/kernel/envelope.ts` owns where the fact goes. It knows nothing about
+  labels.
+- `src/config/config.ts` owns the key, the default, and the distinct-name rule.
+- `src/kernel/labels.ts` owns the label definition.
+- `src/web/issue-documents.ts` owns the artifact kind rule.
+- The planning skill owns the question, the order of work, and the failure rule.
+
+There is no new seam. The request rule is a pure function, so tests call it
+directly and through `renderRunEnvelope`.
+
+### Frontend design
+
+Frontend design does not apply. The Web change adds one kind to the existing
+artifact chips and viewer, with one icon in the existing style. It adds no
+layout, styling, or new component.
+
+### Domain and architecture
+
+The change stays in the single context of `docs/agents/domain.md`. It adds no
+boundary or module seam. One term needs a glossary entry:
+
+**Spec explainer**: One self-contained HTML page next to a spec, made by the
+`patchmill-spec-explainer` skill. It shows the types and functions that the spec
+changes, and how behavior changes. Unlike a Planning visualization, it explains
+the whole change for a reviewer, and it is optional. _Avoid_: Show-me page,
+explainer diagram
+
+**Issue document** then lists "a spec, plan, mockup, Planning visualization, or
+Spec explainer".
+
+### Ripples
+
+- **Running processes.** `renderTemplate` reads `run-envelope.md` at each
+  session start, but the code that fills it loads once. A process that started
+  before an update that adds a placeholder stops with "Unknown envelope
+  placeholder". The first run of this issue stopped that way after #469 added
+  `{{handoff}}`. This change adds `{{specExplainer}}`, so restart running
+  `patchmill` processes after the update. Changing how the template loads is a
+  non-goal.
+- **Doctor.** In the `labels` mode, `patchmill doctor` reports the new label as
+  missing until `ensureLabels` or `patchmill labels setup` creates it.
+- **Cost.** A labelled unattended run spends more model time in Planning. The
+  #412 trial page was about 100 KB.
+- **Installed skill pack.** Repositories get the updated planning skill when
+  they run `patchmill init` again. This repository's `.patchmill/skills` does
+  not yet contain `patchmill-spec-explainer`. The implementation reinstalls the
+  pack.
+
+## Approaches
+
+1. **Kernel fact and skill section (chosen).** The kernel decides from config
+   and labels. The skill does the work. This keeps untrusted issue text out of
+   the decision, and keeps the envelope the single place for run facts.
+2. **Skill only.** The skill reads the `Labels:` line of the issue block. This
+   needs no code, but the line is inside the untrusted block, and the skill
+   cannot know the configured label name.
+3. **Kernel dialog.** The kernel asks a select question before Planning. This
+   asks before the spec exists, so the maintainer cannot judge whether the page
+   helps. It also needs Console and Web dialog work.
+
+## Acceptance criteria and verification
+
+| Criterion                                                                                                  | Verification                                                                    |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Interactive planning without the label gets the `ask` fact.                                                | `spec-explainer.test.ts` and `envelope.test.ts`.                                |
+| Planning with the label gets the `label` fact, interactive or not, with any letter case.                   | `spec-explainer.test.ts` and `envelope.test.ts`.                                |
+| Unattended planning without the label, and every implementation session, get no fact and today's envelope. | `envelope.test.ts`.                                                             |
+| `labels.specExplainer` parses, defaults to `spec-explainer`, and must differ from the other labels.        | `config.test.ts`.                                                               |
+| `ensureLabels` creates the label when it is missing.                                                       | `labels.test.ts`.                                                               |
+| A linked `-explainer.html` file becomes an `explainer` artifact that the file route serves.                | `issue-documents.test.ts`, `issue-file-route.test.ts`, `browser-links.test.ts`. |
+| A made page is committed next to the spec, linked from `## Companion artifacts`, and passes the check.     | Skill text, and this issue's own explainer: `check-explainer.mjs` passes on it. |
+| The docs describe the question, the label, and the key.                                                    | Inspection and `npm run lint:md`.                                               |
+
+The skill text and docs get no tests that assert their wording. The full
+`npm test`, `npm run lint`, and `npm run test:web` run before the pull request.
+
+The first trial of the not-built path is this spec's own explainer, as the issue
+asks. It is linked below.
+
+## Companion artifacts
+
+- `docs/specs/2026-12-05-issue-468-offer-the-spec-explainer-during-planning-and-run-design-explainer.html`:
+  [Spec explainer](2026-12-05-issue-468-offer-the-spec-explainer-during-planning-and-run-design-explainer.html)
+- `GLOSSARY.md`: [Glossary](../../GLOSSARY.md), new term **Spec explainer** and
+  the changed **Issue document** entry.
+
+## Visual explanation
+
+The diagram shows where the decision is made and who acts on it.
+
+```mermaid
+flowchart LR
+  config["labels.specExplainer<br/>(default spec-explainer)"] --> rule
+  labels["issue labels"] --> rule
+  mode["phase + interactive"] --> rule
+  rule{"specExplainerRequest"} -->|label| make["fact: make it,<br/>do not ask"]
+  rule -->|ask| ask["fact: ask the<br/>maintainer"]
+  rule -->|none| none["no fact:<br/>today's Planning"]
+  ask -->|yes| skill
+  make --> skill["Planning applies<br/>patchmill-spec-explainer"]
+  skill --> check{"check passes?"}
+  check -->|yes| link["commit page,<br/>link in Companion artifacts"]
+  check -->|no| note["no page,<br/>note in summary"]
+  link --> review["Planning review:<br/>no contradiction with spec"]
+```

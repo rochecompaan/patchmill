@@ -1,0 +1,1472 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Issue #468 · change explainer · Spec explainer in Planning</title>
+    <style>
+      /*
+ * Shared styles for change explainers. assemble.mjs inlines this file.
+ * System fonts only: a page must not load font files.
+ */
+      :root {
+        color-scheme: dark;
+        --bg: #08090b;
+        --bg-raise: #0d0f12;
+        --panel: #121418;
+        --panel-2: #181b20;
+        --line: #262a31;
+        --line-soft: #1a1d22;
+        --text: #e4e4e4;
+        --dim: #a39e98;
+        --faint: #6f6a65;
+        --brass: #c4a882;
+        --add: #39c96b;
+        --del: #ff4c4c;
+        --del-text: #ff8a8a;
+        --same: #9a9590;
+        --font-ui:
+          "Atkinson Hyperlegible Next", system-ui, "Noto Sans", "Segoe UI",
+          sans-serif;
+        --font-mono:
+          "Atkinson Hyperlegible Mono", ui-monospace, "DejaVu Sans Mono", Menlo,
+          Consolas, monospace;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          color-scheme: light;
+          --bg: #f3f0ea;
+          --bg-raise: #f9f7f3;
+          --panel: #fffefb;
+          --panel-2: #ece7df;
+          --line: #dcd5ca;
+          --line-soft: #e7e1d7;
+          --text: #1c1a17;
+          --dim: #5c564f;
+          --faint: #847c73;
+          --brass: #7f6038;
+          --add: #187a41;
+          --del: #c42b2b;
+          --del-text: #a82020;
+          --same: #8a847c;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 16px/1.55 var(--font-ui);
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 40px 20px 80px;
+      }
+      code,
+      pre,
+      .mono {
+        font-family: var(--font-mono);
+        font-size: 0.88em;
+      }
+      a {
+        color: var(--brass);
+      }
+      .eyebrow {
+        font: 600 0.78rem/1 var(--font-mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--brass);
+      }
+      h1 {
+        font-size: clamp(1.6rem, 3.4vw, 2.3rem);
+        line-height: 1.15;
+        margin: 0.5rem 0 0.8rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .lead {
+        font-size: 1.1rem;
+        color: var(--text);
+        max-width: 62ch;
+        margin: 0 0 1rem;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 0 0 2.5rem;
+      }
+      .chip {
+        font: 600 0.75rem/1 var(--font-mono);
+        padding: 6px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        color: var(--dim);
+        background: var(--panel);
+      }
+      .chip.add {
+        color: var(--add);
+        border-color: color-mix(in srgb, var(--add) 40%, var(--line));
+      }
+      .chip.chg {
+        color: var(--brass);
+        border-color: color-mix(in srgb, var(--brass) 40%, var(--line));
+      }
+      section {
+        margin: 0 0 3.2rem;
+      }
+      .sh {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        border-top: 1px solid var(--line);
+        padding-top: 18px;
+        margin-bottom: 6px;
+      }
+      .sh .n {
+        font: 700 0.8rem var(--font-mono);
+        color: var(--brass);
+      }
+      .sh h2 {
+        margin: 0;
+        font-size: 1.3rem;
+      }
+      .why {
+        color: var(--dim);
+        margin: 0 0 18px 34px;
+        max-width: 64ch;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 18px;
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        margin-bottom: 16px;
+      }
+      .seg button {
+        font: 600 0.85rem var(--font-ui);
+        background: transparent;
+        color: var(--dim);
+        border: 0;
+        padding: 8px 14px;
+        cursor: pointer;
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--brass);
+        color: #15110b;
+      }
+      .seg button:focus-visible {
+        outline: 2px solid var(--brass);
+        outline-offset: -2px;
+      }
+      /* code listings: <pre><span class="l">…</span> with .hl .add .del .meta */
+      pre {
+        margin: 0;
+        background: var(--bg-raise);
+        border: 1px solid var(--line-soft);
+        border-radius: 8px;
+        padding: 12px 0;
+        overflow: auto;
+        line-height: 1.6;
+      }
+      pre .l {
+        display: block;
+        padding: 0 14px;
+        white-space: pre;
+      }
+      pre .l.hl {
+        background: color-mix(in srgb, var(--brass) 16%, transparent);
+        box-shadow: 3px 0 0 var(--brass) inset;
+      }
+      pre .l.add {
+        background: color-mix(in srgb, var(--add) 10%, transparent);
+        color: color-mix(in srgb, var(--add) 70%, var(--text));
+      }
+      pre .l.del {
+        background: color-mix(in srgb, var(--del) 9%, transparent);
+        color: var(--del-text);
+      }
+      pre .l.meta {
+        color: var(--faint);
+      }
+      .k {
+        color: var(--brass);
+      }
+      .s {
+        color: color-mix(in srgb, var(--add) 65%, var(--text));
+      }
+      .c {
+        color: var(--faint);
+      }
+      .label {
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin: 14px 0 6px;
+      }
+      /* before / after comparison grid */
+      .cmp {
+        display: grid;
+        grid-template-columns: auto 1fr 1fr;
+        gap: 1px;
+        background: var(--line);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        font-size: 0.88rem;
+      }
+      .cmp > div {
+        background: var(--panel);
+        padding: 8px 10px;
+      }
+      .cmp .h {
+        background: var(--panel-2);
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+      }
+      /* ripple cards and tags */
+      .rip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+      }
+      .rip .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px;
+      }
+      .rip .card h3 {
+        margin: 0 0 4px;
+        font-size: 0.95rem;
+      }
+      .rip .card p {
+        margin: 6px 0 0;
+        color: var(--dim);
+        font-size: 0.9rem;
+      }
+      .tag {
+        font: 600 0.68rem var(--font-mono);
+        padding: 3px 7px;
+        border-radius: 999px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .tag.fix {
+        background: color-mix(in srgb, var(--add) 15%, transparent);
+        color: var(--add);
+      }
+      .tag.shift {
+        background: color-mix(in srgb, var(--brass) 18%, transparent);
+        color: var(--brass);
+      }
+      .tag.none {
+        background: var(--panel-2);
+        color: var(--same);
+      }
+      /* tables, verdicts, footer */
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+      }
+      td,
+      th {
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+      }
+      .verdict {
+        margin-top: 14px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-size: 0.95rem;
+      }
+      .verdict.bad {
+        background: color-mix(in srgb, var(--del) 10%, transparent);
+        color: var(--del-text);
+      }
+      .verdict.good {
+        background: color-mix(in srgb, var(--add) 12%, transparent);
+        color: var(--add);
+      }
+      .foot {
+        color: var(--faint);
+        font-size: 0.85rem;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      @media (max-width: 760px) {
+        main {
+          padding: 28px 14px 60px;
+        }
+        .why {
+          margin-left: 0;
+        }
+      }
+    </style>
+    <style>
+      .flow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin: 14px 0;
+      }
+      .flow .step {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 7px 11px;
+        background: var(--panel);
+        font-size: 0.86rem;
+      }
+      .flow .step.new {
+        border-color: var(--add);
+        color: color-mix(in srgb, var(--add) 75%, var(--text));
+      }
+      .flow .arrow {
+        color: var(--faint);
+      }
+      .sim-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px 26px;
+        margin: 12px 0;
+      }
+      .sim-controls fieldset {
+        border: 1px solid var(--line-soft);
+        border-radius: 8px;
+        padding: 8px 12px;
+        margin: 0;
+      }
+      .sim-controls legend {
+        font-size: 0.78rem;
+        color: var(--faint);
+        padding: 0 4px;
+      }
+      .sim-controls label {
+        margin-right: 12px;
+        font-size: 0.88rem;
+      }
+      .sim-out {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 12px 14px;
+        background: var(--bg-raise);
+      }
+      .sim-out .req {
+        font: 700 0.95rem var(--font-mono);
+      }
+      .sim-out pre {
+        white-space: pre-wrap;
+        margin: 8px 0 0;
+      }
+      .map {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 12px;
+      }
+      .map div {
+        border: 1px solid var(--line-soft);
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .map h3 {
+        font-size: 0.85rem;
+        margin: 0 0 6px;
+        color: var(--dim);
+      }
+      .map ul {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 0.84rem;
+      }
+      .map .add {
+        color: color-mix(in srgb, var(--add) 75%, var(--text));
+      }
+      .map .chg {
+        color: var(--brass);
+      }
+      .map .same {
+        color: var(--faint);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">
+        Issue #468 · Change explainer · New Planning step
+      </div>
+      <h1>
+        Planning offers a spec explainer page, and makes one on labelled
+        unattended runs
+      </h1>
+      <p class="lead">
+        Today no Patchmill stage runs the spec explainer skill, so reviewers of
+        a planning pull request rarely get an explainer page. The change lets
+        the kernel decide, from the run mode and an opt-in issue label, whether
+        Planning asks the maintainer, makes the page, or does nothing. The
+        planning skill then makes, checks, links, and commits the page. Explains
+        <a
+          href="2026-12-05-issue-468-offer-the-spec-explainer-during-planning-and-run-design.md"
+          >2026-12-05-issue-468-offer-the-spec-explainer-during-planning-and-run-design.md</a
+        >.
+      </p>
+      <div class="chips">
+        <span class="chip add">new · src/kernel/spec-explainer.ts</span>
+        <span class="chip chg">changed · envelope, config, labels</span>
+        <span class="chip chg">changed · planning skill</span>
+        <span class="chip chg">changed · Web artifact kinds</span>
+        <span class="chip">patchmill-spec-explainer skill: untouched</span>
+        <span class="chip">not built · base 79268ff</span>
+      </div>
+
+      <section id="structure-section">
+        <div class="sh">
+          <span class="n">01</span>
+          <h2>Shape of the change</h2>
+        </div>
+        <p class="why">
+          The diagram shows the code as it is at base commit 79268ff
+          (<b>Today</b>) and the shape the spec proposes (<b>Proposed</b>).
+          Start with <code>specExplainerRequest</code>, the new owner of the
+          decision. Click a box to read its role.
+        </p>
+        <div id="structure"></div>
+      </section>
+
+      <section id="before-after">
+        <div class="sh">
+          <span class="n">02</span>
+          <h2>Before / after: the Planning steps</h2>
+        </div>
+        <p class="why">
+          The spec adds one step to Planning, between the show-me visual and
+          self-review. It sits before review on purpose: the link goes into the
+          spec body, and the review record hashes that body.
+        </p>
+        <div class="seg" role="group" aria-label="Planning steps view">
+          <button type="button" id="ba-before" aria-pressed="false">
+            Today
+          </button>
+          <button type="button" id="ba-after" aria-pressed="true">
+            Proposed
+          </button>
+        </div>
+        <div class="flow" id="ba-flow" aria-live="polite"></div>
+        <p class="verdict good" id="ba-verdict"></p>
+      </section>
+
+      <section id="try">
+        <div class="sh">
+          <span class="n">03</span>
+          <h2>Try it: what does the envelope say?</h2>
+        </div>
+        <p class="why">
+          Pick a session. The result is the request and the fact line that the
+          kernel puts in the envelope. The rules copy the spec's table for
+          <code>specExplainerRequest</code>. The function does not exist yet, so
+          the simulator was checked against the spec table, not the code.
+        </p>
+        <div class="sim-controls">
+          <fieldset>
+            <legend>Phase</legend>
+            <label
+              ><input type="radio" name="phase" value="planning" checked />
+              planning</label
+            >
+            <label
+              ><input type="radio" name="phase" value="implementation" />
+              implementation</label
+            >
+          </fieldset>
+          <fieldset>
+            <legend>Run</legend>
+            <label
+              ><input type="radio" name="mode" value="interactive" checked />
+              Console or Web</label
+            >
+            <label
+              ><input type="radio" name="mode" value="unattended" />
+              unattended</label
+            >
+          </fieldset>
+          <fieldset>
+            <legend>Issue labels</legend>
+            <label
+              ><input type="checkbox" id="has-label" />
+              <code>spec-explainer</code></label
+            >
+            <label
+              ><input type="checkbox" id="upper" /> written as
+              <code>Spec-Explainer</code></label
+            >
+          </fieldset>
+        </div>
+        <div class="sim-out" aria-live="polite">
+          <div class="req" id="sim-req"></div>
+          <pre id="sim-fact"></pre>
+          <p id="sim-then"></p>
+        </div>
+      </section>
+
+      <section id="map">
+        <div class="sh">
+          <span class="n">04</span>
+          <h2>Change map</h2>
+        </div>
+        <p class="why">
+          Files by layer. Each one carries a section of the spec's Design.
+        </p>
+        <div class="map">
+          <div>
+            <h3>Config and labels (Configuration, Label catalog)</h3>
+            <ul>
+              <li class="chg">
+                src/config/config.ts: <code>labels.specExplainer</code>,
+                distinct check over all labels
+              </li>
+              <li class="chg">src/kernel/labels.ts: catalog entry</li>
+              <li class="same">
+                src/cli/commands/doctor/checks.ts: unchanged; already checks
+                every label value
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3>Kernel (Spec explainer request, Envelope)</h3>
+            <ul>
+              <li class="add">
+                src/kernel/spec-explainer.ts: rule and fact text
+              </li>
+              <li class="chg">
+                src/kernel/envelope.ts and run-envelope.md:
+                <code>{{specExplainer}}</code>
+              </li>
+              <li class="chg">
+                src/kernel/interactive-loop.ts: passes the label name
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3>Skills (Planning skill)</h3>
+            <ul>
+              <li class="chg">
+                skills/patchmill-planning/SKILL.md: Spec explainer section
+              </li>
+              <li class="chg">
+                skills/patchmill-planning/planning-review.md: contradiction rule
+              </li>
+              <li class="chg">skills/patchmill-plan/SKILL.md: one sentence</li>
+              <li class="same">
+                skills/patchmill-spec-explainer: unchanged on purpose
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3>Web (Web viewer)</h3>
+            <ul>
+              <li class="chg">
+                src/web/issue-documents.ts: <code>explainer</code> kind, id
+                pattern
+              </li>
+              <li class="chg">
+                src/web/api-types.ts, web/links.js, web/issue.js,
+                web/artifacts.js, web/index.html
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3>Tests (planned)</h3>
+            <ul>
+              <li class="add">
+                spec-explainer.test.ts, and changes to 6 existing test files
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="ripples">
+        <div class="sh">
+          <span class="n">05</span>
+          <h2>Ripples</h2>
+        </div>
+        <p class="why">Effects outside the obvious files.</p>
+        <div class="rip">
+          <div class="card">
+            <span class="tag shift">shift</span>
+            <h3>Running processes</h3>
+            <p>
+              A <code>patchmill</code> process that started before the update
+              fills the new template with old code and stops with "Unknown
+              envelope placeholder". The first run of this issue stopped that
+              way after #469. Restart running processes after the merge.
+            </p>
+          </div>
+          <div class="card">
+            <span class="tag shift">shift</span>
+            <h3>Doctor</h3>
+            <p>
+              In the <code>labels</code> mode,
+              <code>patchmill doctor</code> reports
+              <code>spec-explainer</code> as missing until Patchmill or
+              <code>patchmill labels setup</code> creates it.
+            </p>
+          </div>
+          <div class="card">
+            <span class="tag shift">shift</span>
+            <h3>Cost</h3>
+            <p>
+              A labelled unattended run spends more model time in Planning. The
+              #412 trial page was about 100 KB. There is no separate budget; the
+              session cap applies.
+            </p>
+          </div>
+          <div class="card">
+            <span class="tag none">none</span>
+            <h3>Unlabelled unattended runs</h3>
+            <p>
+              No fact line, so their envelope and their Planning stay exactly as
+              today.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="proof">
+        <div class="sh">
+          <span class="n">06</span>
+          <h2>Proof: how we know it works</h2>
+        </div>
+        <p class="why">
+          The spec is not built, so every test below is planned. Skill and doc
+          wording get no tests; lint and inspection cover them.
+        </p>
+        <table>
+          <tr>
+            <th>Criterion</th>
+            <th>Checked by</th>
+          </tr>
+          <tr>
+            <td>Interactive planning without the label gets the ask fact</td>
+            <td>
+              <code>src/kernel/spec-explainer.test.ts</code>,
+              <code>src/kernel/envelope.test.ts</code> (planned)
+            </td>
+          </tr>
+          <tr>
+            <td>
+              Planning with the label gets the label fact, any mode, any letter
+              case
+            </td>
+            <td>
+              <code>src/kernel/spec-explainer.test.ts</code>,
+              <code>src/kernel/envelope.test.ts</code> (planned)
+            </td>
+          </tr>
+          <tr>
+            <td>
+              Unattended without the label, and implementation, get today's
+              envelope
+            </td>
+            <td><code>src/kernel/envelope.test.ts</code> (planned)</td>
+          </tr>
+          <tr>
+            <td>
+              <code>labels.specExplainer</code> parses, defaults, and must be
+              distinct
+            </td>
+            <td><code>src/config/config.test.ts</code> (planned)</td>
+          </tr>
+          <tr>
+            <td><code>ensureLabels</code> creates the label</td>
+            <td><code>src/kernel/labels.test.ts</code> (planned)</td>
+          </tr>
+          <tr>
+            <td>
+              A linked <code>-explainer.html</code> becomes an
+              <code>explainer</code> artifact and is served
+            </td>
+            <td>
+              <code>src/web/issue-documents.test.ts</code>,
+              <code>issue-file-route.test.ts</code>,
+              <code>browser-links.test.ts</code> (planned)
+            </td>
+          </tr>
+          <tr>
+            <td>A made page is committed, linked, and passes the check</td>
+            <td>This page: <code>check-explainer.mjs</code> passes on it</td>
+          </tr>
+          <tr>
+            <td>Simulator in section 03</td>
+            <td>
+              Checked by hand against the spec's rule table, 8 cases; no code
+              exists yet
+            </td>
+          </tr>
+        </table>
+      </section>
+
+      <p class="foot">
+        Sources:
+        <code
+          >docs/specs/2026-12-05-issue-468-offer-the-spec-explainer-during-planning-and-run-design.md</code
+        >, issue #468, and the code at base commit 79268ff. Not built.
+      </p>
+    </main>
+    <script>
+      /*
+       * Structure diagram for change explainers.
+       *
+       * Shows only the classes, modules, functions, and types that a spec touches,
+       * and the relations between them. Three views:
+       *   before  — the code before the change (new parts shown as empty outlines)
+       *   after   — the code after the change
+       *   changes — both, coloured: new (green), changed (brass), removed (red)
+       *
+       * Usage: StructureDiagram.mount(element, data). Data:
+       *   width, height, label                           canvas size and accessible name
+       *   start?: before | after | changes               first view (default changes)
+       *   views?: { before?, after?, changes? }          button names, e.g. for an
+       *                                                   unbuilt spec: Today / Proposed
+       *   hint?                                          text shown before a box is picked
+       *   lanes: [{ x, w, label }]                       optional column backdrops
+       *   nodes: [{ id, kind, name, file, x, y, s, note, members: [
+       *            { t, k?, s?, b?, note? } ] }]          s: new | changed | same | removed
+       *                                                   b: text before the change
+       *   edges: [{ from, fm?, to, tm?, kind, s?, label?, b? }]
+       *            kind: call | impl | data | provide; fm/tm: member key or "@head"
+       *
+       * Edges use lx / ly to nudge a label. assemble.mjs inlines this file.
+       */
+      (function () {
+        const HEAD = 42,
+          ROW = 19,
+          PAD = 8,
+          CH = 6.7;
+        const CSS = `
+.sd-bar{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-bottom:12px}
+.sd-seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.sd-seg button{font:600 .82rem var(--font-ui);background:transparent;color:var(--dim);border:0;padding:7px 12px;cursor:pointer}
+.sd-seg button[aria-pressed=true]{background:var(--brass);color:#15110b}
+.sd-seg button:focus-visible{outline:2px solid var(--brass);outline-offset:-2px}
+.sd-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.76rem;color:var(--faint)}
+.sd-legend span{display:inline-flex;align-items:center;gap:5px}
+.sd-scroll{overflow-x:auto;border:1px solid var(--line-soft);border-radius:10px;background:var(--bg-raise)}
+svg.sd-canvas{display:block;width:100%;min-width:900px;height:auto}
+.sd-lane rect{fill:color-mix(in srgb,var(--panel) 35%,transparent);stroke:var(--line);stroke-dasharray:3 5}
+.sd-lane text{font:600 10px var(--font-mono);fill:var(--faint);letter-spacing:.08em}
+.sd-node{cursor:pointer;outline:none;transition:opacity .2s}
+.sd-box{fill:var(--panel);stroke:var(--line-hover,#3b4048);stroke-width:1.2}
+.sd-headbg{fill:var(--panel-2)}
+.sd-name{font:700 12.5px var(--font-mono);fill:var(--text)}
+.sd-file{font:10px var(--font-mono);fill:var(--faint)}
+.sd-kind{font:600 9.5px var(--font-mono);fill:var(--faint);letter-spacing:.06em}
+.sd-badge{font:700 9.5px var(--font-mono);letter-spacing:.06em}
+.sd-m{font:11px var(--font-mono);fill:var(--dim)}
+.sd-mbg{fill:transparent}
+.sd-node:focus-visible .sd-box,.sd-node.sel .sd-box{stroke:var(--text);stroke-width:2.2}
+.mode-changes .s-new .sd-box{stroke:var(--add);stroke-width:1.8}
+.mode-changes .s-changed .sd-box{stroke:var(--brass);stroke-width:1.8}
+.mode-changes .s-new .sd-badge{fill:var(--add)}
+.mode-changes .s-changed .sd-badge{fill:var(--brass)}
+.mode-changes .ms-new .sd-mbg{fill:color-mix(in srgb,var(--add) 14%,transparent)}
+.mode-changes .ms-new .sd-m{fill:color-mix(in srgb,var(--add) 75%,var(--text))}
+.mode-changes .ms-changed .sd-mbg{fill:color-mix(in srgb,var(--brass) 15%,transparent)}
+.mode-changes .ms-changed .sd-m{fill:var(--text)}
+.mode-changes .ms-removed .sd-mbg{fill:color-mix(in srgb,var(--del) 10%,transparent)}
+.mode-changes .ms-removed .sd-m{fill:var(--del-text);text-decoration:line-through}
+.sd-ghost .sd-box{fill:none;stroke-dasharray:4 4;stroke:var(--line)}
+.sd-ghost .sd-headbg{fill:none}
+.sd-ghost text{opacity:.35}
+.sd-e{transition:opacity .2s}
+.sd-e path{fill:none;stroke:var(--faint);stroke-width:1.3}
+.sd-e.k-impl path{stroke-dasharray:7 4}
+.sd-e.k-data path{stroke-dasharray:2 3}
+.sd-e.k-provide path{stroke-dasharray:9 3 2 3}
+.mode-changes .sd-e.s-new path{stroke:var(--add);stroke-width:1.9}
+.mode-changes .sd-e.s-changed path{stroke:var(--brass);stroke-width:1.9}
+.mode-changes .sd-e.s-removed path{stroke:var(--del);stroke-width:1.9}
+.sd-el{font:10px var(--font-mono);fill:var(--dim);paint-order:stroke;stroke:var(--bg-raise);stroke-width:4px;stroke-linejoin:round}
+.mode-changes .sd-e.s-new .sd-el{fill:var(--add)}
+.mode-changes .sd-e.s-changed .sd-el{fill:var(--brass)}
+.mode-changes .sd-e.s-removed .sd-el{fill:var(--del-text);font-style:italic}
+.has-sel .sd-node:not(.hl),.has-sel .sd-e:not(.hl){opacity:.14}
+.sd-detail{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:78px;font-size:.92rem}
+.sd-detail h4{margin:0;font:700 .95rem var(--font-mono)}
+.sd-detail .f{font:.76rem var(--font-mono);color:var(--faint);margin-left:8px}
+.sd-detail p{margin:6px 0 0;color:var(--dim)}
+.sd-detail ul{margin:8px 0 0;padding-left:18px;color:var(--dim);font-size:.88rem}
+.sd-detail li code{color:var(--text)}
+.sd-detail .hint{color:var(--faint);margin:0}
+`;
+        const esc = (s) =>
+          String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        const keyOf = (m) => m.k ?? (m.t.match(/^[A-Za-z_.$]+/) || [m.t])[0];
+        const COLORS = {
+          same: "var(--faint)",
+          new: "var(--add)",
+          changed: "var(--brass)",
+          removed: "var(--del)",
+        };
+        let uid = 0;
+
+        function injectCss() {
+          if (document.getElementById("sd-css")) return;
+          const s = document.createElement("style");
+          s.id = "sd-css";
+          s.textContent = CSS;
+          document.head.appendChild(s);
+        }
+
+        function rowsFor(n, mode) {
+          const out = [];
+          for (const m of n.members || []) {
+            const s = m.s || "same";
+            if (mode === "before") {
+              if (s === "new") continue;
+              out.push({ ...m, t: m.b ?? m.t, s: "same", k: keyOf(m) });
+            } else if (mode === "after") {
+              if (s === "removed") continue;
+              out.push({ ...m, s: "same", k: keyOf(m) });
+            } else {
+              if (m.b) out.push({ t: m.b, s: "removed", k: "__before" });
+              out.push({ ...m, s, k: keyOf(m) });
+            }
+          }
+          return out;
+        }
+
+        let ctx;
+        function textWidth(text, font) {
+          ctx ||= document.createElement("canvas").getContext("2d");
+          const mono =
+            getComputedStyle(document.documentElement)
+              .getPropertyValue("--font-mono")
+              .trim() || "monospace";
+          ctx.font = `${font} ${mono}`;
+          return ctx.measureText(text).width;
+        }
+
+        function widthOf(n) {
+          if (n.w) return n.w;
+          const texts = (n.members || []).flatMap((m) => [m.t, m.b || ""]);
+          return Math.ceil(
+            Math.max(
+              150,
+              textWidth(n.name, "700 12.5px") + 92,
+              textWidth(n.file || "", "10px") + 88,
+              ...texts.map((t) => textWidth("~ " + t, "11px") + 24),
+            ),
+          );
+        }
+
+        function anchor(N, mk, O) {
+          let y = N.y + N.h / 2,
+            member = false;
+          if (mk === "@head") {
+            y = N.y + 21;
+            member = true;
+          } else if (mk) {
+            const i = N.rows.findIndex((r) => r.k === mk);
+            if (i >= 0) {
+              y = N.y + HEAD + i * ROW + ROW / 2;
+              member = true;
+            }
+          }
+          const right = N.x + N.w;
+          if (O.x >= right + 12) return { x: right, y, dx: 1, dy: 0 };
+          if (O.x + O.w <= N.x - 12) return { x: N.x, y, dx: -1, dy: 0 };
+          if (member) return { x: right, y, dx: 1, dy: 0 };
+          return O.y > N.y
+            ? { x: N.x + N.w / 2, y: N.y + N.h, dx: 0, dy: 1 }
+            : { x: N.x + N.w / 2, y: N.y, dx: 0, dy: -1 };
+        }
+
+        function bez(a, b) {
+          const d = Math.hypot(b.x - a.x, b.y - a.y);
+          const k = Math.max(34, Math.min(170, d * 0.45));
+          const c1 = { x: a.x + a.dx * k, y: a.y + a.dy * k };
+          const c2 = { x: b.x + b.dx * k, y: b.y + b.dy * k };
+          const at = (t) => {
+            const u = 1 - t;
+            return {
+              x:
+                u * u * u * a.x +
+                3 * u * u * t * c1.x +
+                3 * u * t * t * c2.x +
+                t * t * t * b.x,
+              y:
+                u * u * u * a.y +
+                3 * u * u * t * c1.y +
+                3 * u * t * t * c2.y +
+                t * t * t * b.y,
+            };
+          };
+          return {
+            d: `M${a.x},${a.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${b.x},${b.y}`,
+            mid: at(0.5),
+          };
+        }
+
+        function mount(el, data) {
+          injectCss();
+          const id = "sd" + ++uid;
+          let mode = data.start || "changes",
+            sel = null;
+          el.classList.add("sd");
+          el.innerHTML = `
+      <div class="sd-bar">
+        <div class="sd-seg" role="group" aria-label="Diagram view">
+          ${["before", "after", "changes"].map((m) => `<button data-m="${m}">${esc(data.views?.[m] ?? m[0].toUpperCase() + m.slice(1))}</button>`).join("")}
+        </div>
+        <div class="sd-legend">
+          <span><svg width="14" height="10"><rect x="1" y="1" width="12" height="8" rx="2" fill="none" stroke="var(--add)" stroke-width="1.8"/></svg>new</span>
+          <span><svg width="14" height="10"><rect x="1" y="1" width="12" height="8" rx="2" fill="none" stroke="var(--brass)" stroke-width="1.8"/></svg>changed</span>
+          <span><svg width="14" height="10"><rect x="1" y="1" width="12" height="8" rx="2" fill="none" stroke="var(--del)" stroke-width="1.8"/></svg>removed</span>
+          <span><svg width="26" height="10"><path d="M1 5H20" stroke="var(--faint)" stroke-width="1.4"/><path d="M19 1L25 5L19 9Z" fill="var(--faint)"/></svg>calls</span>
+          <span><svg width="26" height="10"><path d="M1 5H18" stroke="var(--faint)" stroke-width="1.4" stroke-dasharray="7 4"/><path d="M18 1L25 5L18 9Z" fill="var(--bg-raise)" stroke="var(--faint)"/></svg>implements</span>
+          <span><svg width="26" height="10"><path d="M1 5H20" stroke="var(--faint)" stroke-width="1.4" stroke-dasharray="2 3"/><path d="M19 1L25 5L19 9Z" fill="var(--faint)"/></svg>reads / returns</span>
+          <span><svg width="26" height="10"><path d="M1 5H20" stroke="var(--faint)" stroke-width="1.4" stroke-dasharray="9 3 2 3"/><path d="M19 1L25 5L19 9Z" fill="var(--faint)"/></svg>provides</span>
+        </div>
+      </div>
+      <div class="sd-scroll"><svg class="sd-canvas" viewBox="0 0 ${data.width} ${data.height}" role="group" aria-label="${esc(data.label || "Structure diagram")}"></svg></div>
+      <div class="sd-detail" aria-live="polite"></div>`;
+          const svg = el.querySelector("svg.sd-canvas");
+          const detail = el.querySelector(".sd-detail");
+          const byId = Object.fromEntries(
+            data.nodes.map((n) => [n.id, { ...n }]),
+          );
+
+          function markers() {
+            return `<defs>${Object.entries(COLORS)
+              .map(
+                ([s, c]) => `
+        <marker id="${id}-a-${s}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:${c}"/></marker>
+        <marker id="${id}-t-${s}" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M1,1L11,6L1,11z" style="fill:var(--bg-raise);stroke:${c};stroke-width:1.3"/></marker>`,
+              )
+              .join("")}</defs>`;
+          }
+
+          function render() {
+            el.classList.toggle("mode-changes", mode === "changes");
+            el.querySelectorAll(".sd-seg button").forEach((b) =>
+              b.setAttribute("aria-pressed", b.dataset.m === mode),
+            );
+            const ghost = new Set();
+            for (const n of Object.values(byId)) {
+              n.w = widthOf(n);
+              n.ghost = mode === "before" && n.s === "new";
+              n.hidden = mode === "after" && n.s === "removed";
+              if (n.ghost || n.hidden) ghost.add(n.id);
+              n.rows = n.ghost ? [] : rowsFor(n, mode);
+              n.h = HEAD + n.rows.length * ROW + (n.rows.length ? PAD : 0);
+            }
+            const edges = data.edges.filter((e) => {
+              const s = e.s || "same";
+              if (mode === "before" && s === "new") return false;
+              if (mode === "after" && s === "removed") return false;
+              return !ghost.has(e.from) && !ghost.has(e.to);
+            });
+            const near = new Set(sel ? [sel] : []);
+            edges.forEach((e) => {
+              if (e.from === sel) near.add(e.to);
+              if (e.to === sel) near.add(e.from);
+            });
+
+            let h = markers(),
+              labels = "";
+            for (const l of data.lanes || [])
+              h += `<g class="sd-lane"><rect x="${l.x}" y="8" width="${l.w}" height="${data.height - 16}" rx="10"/><text x="${l.x + 12}" y="26">${esc(l.label.toUpperCase())}</text></g>`;
+
+            for (const e of edges) {
+              const A = byId[e.from],
+                B = byId[e.to];
+              const a = anchor(A, e.fm, B),
+                b = anchor(B, e.tm, A);
+              const { d, mid } = bez(a, b);
+              const s = mode === "changes" ? e.s || "same" : "same";
+              const mk = `${id}-${e.kind === "impl" ? "t" : "a"}-${s}`;
+              const label = mode === "before" ? (e.b ?? e.label) : e.label;
+              const hl = sel && (e.from === sel || e.to === sel) ? "hl" : "";
+              const ec = `sd-e k-${e.kind || "call"} s-${e.s || "same"} ${hl}`;
+              h += `<g class="${ec}"><path d="${d}" marker-end="url(#${mk})"/></g>`;
+              if (label)
+                labels += `<g class="${ec}"><text class="sd-el" x="${mid.x + (e.lx || 0)}" y="${mid.y + (e.ly || 0) - 3}" text-anchor="middle">${esc(label)}</text></g>`;
+            }
+
+            for (const n of Object.values(byId)) {
+              if (n.hidden) continue;
+              const cls = [
+                "sd-node",
+                `s-${n.s || "same"}`,
+                n.ghost ? "sd-ghost" : "",
+                sel === n.id ? "sel" : "",
+                near.has(n.id) ? "hl" : "",
+              ].join(" ");
+              const badge =
+                mode === "changes" && (n.s === "new" || n.s === "changed")
+                  ? n.s.toUpperCase()
+                  : n.ghost
+                    ? "NOT YET"
+                    : "";
+              h += `<g class="${cls}" data-id="${n.id}" tabindex="0" role="button" aria-pressed="${sel === n.id}" aria-label="${esc(n.kind + " " + n.name)}">
+          <rect class="sd-box" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8"/>
+          <path class="sd-headbg" d="M${n.x + 1},${n.y + 8} q0,-7 7,-7 h${n.w - 16} q7,0 7,7 v${HEAD - 9} h${-(n.w - 2)}z"/>
+          <text class="sd-name" x="${n.x + 10}" y="${n.y + 18}">${esc(n.name)}</text>
+          <text class="sd-file" x="${n.x + 10}" y="${n.y + 33}">${esc(n.file || "")}</text>
+          <text class="sd-kind" x="${n.x + n.w - 10}" y="${n.y + 16}" text-anchor="end">${esc(n.kind.toUpperCase())}</text>
+          ${badge ? `<text class="sd-badge" x="${n.x + n.w - 10}" y="${n.y + 32}" text-anchor="end" style="fill:${n.ghost ? "var(--faint)" : ""}">${badge}</text>` : ""}
+          ${n.rows
+            .map((r, i) => {
+              const y = n.y + HEAD + i * ROW;
+              const mark =
+                mode === "changes"
+                  ? { new: "+", changed: "~", removed: "−" }[r.s] || " "
+                  : " ";
+              return `<g class="ms-${r.s}"><rect class="sd-mbg" x="${n.x + 2}" y="${y + 1}" width="${n.w - 4}" height="${ROW - 2}"/><text class="sd-m" x="${n.x + 10}" y="${y + 13.5}">${mark} ${esc(r.t)}</text></g>`;
+            })
+            .join("")}
+        </g>`;
+            }
+            svg.innerHTML = h + labels;
+            el.classList.toggle("has-sel", !!sel);
+            showDetail();
+          }
+
+          function showDetail() {
+            if (!sel) {
+              detail.innerHTML = `<p class="hint">${esc(data.hint || "Click a box to see what it does in this change and to highlight its relations. Click the background to clear.")}</p>`;
+              return;
+            }
+            const n = byId[sel];
+            const notes = (n.members || []).filter((m) => m.note);
+            const state = {
+              new: "new",
+              changed: "changed",
+              same: "unchanged",
+              removed: "removed",
+            }[n.s || "same"];
+            detail.innerHTML = `<h4>${esc(n.name)}<span class="f">${esc(n.kind)} · ${esc(n.file || "")} · ${state}</span></h4>
+        ${n.note ? `<p>${esc(n.note)}</p>` : ""}
+        ${notes.length ? `<ul>${notes.map((m) => `<li><code>${esc(m.t)}</code>: ${esc(m.note)}</li>`).join("")}</ul>` : ""}`;
+          }
+
+          el.querySelector(".sd-seg").addEventListener("click", (e) => {
+            const b = e.target.closest("button");
+            if (b) {
+              mode = b.dataset.m;
+              render();
+            }
+          });
+          svg.addEventListener("click", (e) => {
+            const g = e.target.closest(".sd-node");
+            sel = g && g.dataset.id !== sel ? g.dataset.id : null;
+            render();
+          });
+          svg.addEventListener("keydown", (e) => {
+            const g = e.target.closest(".sd-node");
+            if (g && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              sel = g.dataset.id !== sel ? g.dataset.id : null;
+              render();
+              svg
+                .querySelector(`.sd-node[data-id="${sel || g.dataset.id}"]`)
+                ?.focus();
+            }
+          });
+          render();
+          document.fonts?.ready.then(render);
+          return {
+            setMode: (m) => {
+              mode = m;
+              render();
+            },
+            select: (s) => {
+              sel = s;
+              render();
+            },
+          };
+        }
+
+        window.StructureDiagram = { mount };
+      })();
+    </script>
+    <script>
+      StructureDiagram.mount(document.getElementById("structure"), {
+        width: 1400,
+        height: 540,
+        label: "Types and functions that the spec explainer change touches",
+        views: { before: "Today", after: "Proposed" },
+        lanes: [
+          { x: 10, w: 330, label: "CONFIG AND LABELS" },
+          { x: 360, w: 340, label: "KERNEL" },
+          { x: 720, w: 340, label: "AGENT SKILLS" },
+          { x: 1080, w: 310, label: "WEB" },
+        ],
+        nodes: [
+          {
+            id: "cfg",
+            kind: "type",
+            name: "LabelsConfig",
+            file: "src/config/config.ts",
+            x: 24,
+            y: 48,
+            s: "changed",
+            note: "The label names. It gets one more: the opt-in label for explainers.",
+            members: [
+              {
+                t: "ready … unsuitable",
+                s: "same",
+                note: "The five workflow status labels.",
+              },
+              {
+                t: "specExplainer: string",
+                s: "new",
+                note: "Default spec-explainer.",
+              },
+            ],
+          },
+          {
+            id: "parse",
+            kind: "fn",
+            name: "parseConfig",
+            file: "src/config/config.ts",
+            x: 24,
+            y: 180,
+            s: "changed",
+            note: "Reads patchmill.config.json and rejects label names that clash.",
+            members: [
+              {
+                t: "distinct: all label keys",
+                s: "changed",
+                b: "distinct: status labels",
+                note: "A shared name would opt every issue of a status in.",
+              },
+            ],
+          },
+          {
+            id: "cat",
+            kind: "fn",
+            name: "labelCatalog",
+            file: "src/kernel/labels.ts",
+            x: 24,
+            y: 290,
+            s: "changed",
+            note: "The labels that Patchmill creates when they are missing.",
+            members: [{ t: "spec-explainer #1d76db", s: "new" }],
+          },
+          {
+            id: "ensure",
+            kind: "fn",
+            name: "ensureLabels",
+            file: "src/kernel/labels.ts",
+            x: 24,
+            y: 400,
+            s: "same",
+            note: "Unchanged. Shown because it now creates the new label in the labels mode and from patchmill labels setup.",
+            members: [{ t: "creates missing catalog labels", s: "same" }],
+          },
+          {
+            id: "prompt",
+            kind: "fn",
+            name: "preparePhasePrompt",
+            file: "src/kernel/interactive-loop.ts",
+            x: 374,
+            y: 48,
+            s: "changed",
+            note: "Writes the envelope for Console, Web, and unattended sessions. It passes the configured label name.",
+            members: [{ t: "specExplainerLabel", s: "new" }],
+          },
+          {
+            id: "req",
+            kind: "module",
+            name: "spec-explainer.ts",
+            file: "src/kernel/spec-explainer.ts",
+            x: 374,
+            y: 180,
+            s: "new",
+            note: "The new owner of the decision. A pure rule: phase, mode, issue labels, and the label name in; label, ask, or none out.",
+            members: [
+              {
+                t: "specExplainerRequest()",
+                s: "new",
+                note: "Ignores letter case. Implementation always gives none.",
+              },
+              {
+                t: "specExplainerFact()",
+                s: "new",
+                note: "The envelope line, or nothing for none.",
+              },
+            ],
+          },
+          {
+            id: "env",
+            kind: "fn",
+            name: "renderRunEnvelope",
+            file: "src/kernel/envelope.ts",
+            x: 374,
+            y: 330,
+            s: "changed",
+            note: "Fills run-envelope.md. It places the fact after the Gate line but knows nothing about labels.",
+            members: [
+              { t: "{{handoff}}", s: "same" },
+              { t: "{{specExplainer}}", s: "new" },
+            ],
+          },
+          {
+            id: "plan",
+            kind: "module",
+            name: "patchmill-planning",
+            file: "skills/patchmill-planning/SKILL.md",
+            x: 734,
+            y: 48,
+            s: "changed",
+            note: "Acts on the fact: asks, makes, refreshes, or skips the page. A failed page is a note, not a failure.",
+            members: [
+              { t: "Conceptual visualizations", s: "same" },
+              {
+                t: "## Spec explainer",
+                s: "new",
+                note: "When, decision, refresh, how, failure, time, review, report.",
+              },
+            ],
+          },
+          {
+            id: "rev",
+            kind: "module",
+            name: "planning-review.md",
+            file: "skills/patchmill-planning/",
+            x: 734,
+            y: 310,
+            s: "changed",
+            note: "The reviewer brief. The reviewer checks the page only for contradictions with the spec.",
+            members: [{ t: "explainer contradiction rule", s: "new" }],
+          },
+          {
+            id: "skill",
+            kind: "module",
+            name: "patchmill-spec-explainer",
+            file: "skills/patchmill-spec-explainer/SKILL.md",
+            x: 734,
+            y: 180,
+            s: "same",
+            note: "Unchanged on purpose. Planning applies it with its not-built path, and links the page itself.",
+            members: [{ t: "not built: Today / Proposed", s: "same" }],
+          },
+          {
+            id: "pplan",
+            kind: "module",
+            name: "patchmill-plan",
+            file: "skills/patchmill-plan/SKILL.md",
+            x: 734,
+            y: 420,
+            s: "changed",
+            note: "Human planning has no envelope. It asks, or makes the page when the issue has the label.",
+            members: [{ t: "apply Spec explainer section", s: "new" }],
+          },
+          {
+            id: "docs",
+            kind: "fn",
+            name: "createIssueDocumentReader",
+            file: "src/web/issue-documents.ts",
+            x: 1094,
+            y: 48,
+            s: "changed",
+            note: "Finds the HTML linked from a spec or plan and gives each file a kind.",
+            members: [
+              {
+                t: "kind: explainer | diagram | mockup",
+                s: "changed",
+                b: "kind: diagram | mockup",
+              },
+              {
+                t: "fileIdPattern + explainer",
+                s: "changed",
+                b: "fileIdPattern",
+              },
+            ],
+          },
+          {
+            id: "ui",
+            kind: "module",
+            name: "artifact chips",
+            file: "web/issue.js, web/artifacts.js",
+            x: 1094,
+            y: 200,
+            s: "changed",
+            note: "Shows each artifact as a chip and opens it in the viewer.",
+            members: [{ t: "Explainer / Spec explainer", s: "new" }],
+          },
+        ],
+        edges: [
+          { from: "cfg", to: "parse", kind: "data", label: "validates" },
+          { from: "cfg", to: "cat", kind: "data" },
+          { from: "ensure", to: "cat", kind: "call" },
+          {
+            from: "cfg",
+            to: "prompt",
+            kind: "data",
+            s: "new",
+            label: "label name",
+          },
+          { from: "prompt", to: "env", kind: "call" },
+          { from: "env", to: "req", kind: "call", s: "new" },
+          { from: "env", to: "plan", kind: "provide", s: "new", label: "fact" },
+          {
+            from: "plan",
+            to: "skill",
+            kind: "call",
+            s: "new",
+            label: "applies",
+          },
+          {
+            from: "skill",
+            to: "docs",
+            kind: "data",
+            s: "new",
+            label: "-explainer.html",
+            lx: -30,
+            ly: 60,
+          },
+          { from: "docs", to: "ui", kind: "provide" },
+        ],
+      });
+
+      // Before / after flow.
+      const flows = {
+        before: [
+          "Draft spec",
+          "Show-me visual",
+          "Self-review",
+          "Planning review",
+          "Commit",
+        ],
+        after: [
+          "Draft spec",
+          "Show-me visual",
+          "+ Spec explainer (ask / label)",
+          "Self-review",
+          "Planning review",
+          "Commit",
+        ],
+      };
+      const verdicts = {
+        before: "No explainer: a reviewer must ask for one after the fact.",
+        after:
+          "The page exists before review, so the reviewed spec body already contains its link.",
+      };
+      function showFlow(view) {
+        const box = document.getElementById("ba-flow");
+        box.textContent = "";
+        flows[view].forEach((name, i) => {
+          if (i) {
+            const a = document.createElement("span");
+            a.className = "arrow";
+            a.textContent = "→";
+            box.append(a);
+          }
+          const s = document.createElement("span");
+          s.className = "step" + (name.startsWith("+") ? " new" : "");
+          s.textContent = name.replace(/^\+ /, "");
+          box.append(s);
+        });
+        const v = document.getElementById("ba-verdict");
+        v.textContent = verdicts[view];
+        v.className = "verdict " + (view === "after" ? "good" : "bad");
+        document
+          .getElementById("ba-before")
+          .setAttribute("aria-pressed", String(view === "before"));
+        document
+          .getElementById("ba-after")
+          .setAttribute("aria-pressed", String(view === "after"));
+      }
+      document
+        .getElementById("ba-before")
+        .addEventListener("click", () => showFlow("before"));
+      document
+        .getElementById("ba-after")
+        .addEventListener("click", () => showFlow("after"));
+      showFlow("after");
+
+      // Copies the proposed specExplainerRequest (src/kernel/spec-explainer.ts, not built yet).
+      function specExplainerRequest({
+        phase,
+        interactive,
+        issueLabels,
+        label,
+      }) {
+        if (phase !== "planning" || !label) return "none";
+        const want = label.toLowerCase();
+        if (issueLabels.some((name) => name.toLowerCase() === want))
+          return "label";
+        return interactive ? "ask" : "none";
+      }
+      function specExplainerFact(request, label) {
+        if (request === "label")
+          return (
+            "- Spec explainer: the issue has the `" +
+            label +
+            "` label. Make an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says. Do not ask."
+          );
+        if (request === "ask")
+          return "- Spec explainer: ask the maintainer whether they want an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says.";
+        return "";
+      }
+      const then = {
+        label:
+          "Planning makes the page without asking, checks it, links it, and commits it with the spec.",
+        ask: "Planning asks in the chat after the show-me visual. It makes the page only on yes.",
+        none: "No fact line. Planning makes no new page. It still refreshes a page that a revised spec already links.",
+      };
+      function runSim() {
+        const phase = document.querySelector("input[name=phase]:checked").value;
+        const interactive =
+          document.querySelector("input[name=mode]:checked").value ===
+          "interactive";
+        const has = document.getElementById("has-label").checked;
+        const upper = document.getElementById("upper").checked;
+        const issueLabels = ["enhancement", "in-progress"].concat(
+          has ? [upper ? "Spec-Explainer" : "spec-explainer"] : [],
+        );
+        const r = specExplainerRequest({
+          phase,
+          interactive,
+          issueLabels,
+          label: "spec-explainer",
+        });
+        document.getElementById("sim-req").textContent = "Request: " + r;
+        document.getElementById("sim-fact").textContent =
+          specExplainerFact(r, "spec-explainer") ||
+          "(no Spec explainer line in the envelope)";
+        document.getElementById("sim-then").textContent = then[r];
+      }
+      document
+        .querySelectorAll(".sim-controls input")
+        .forEach((el) => el.addEventListener("change", runSim));
+      runSim();
+    </script>
+  </body>
+</html>
