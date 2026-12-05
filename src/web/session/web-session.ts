@@ -14,6 +14,7 @@ import type {
   ThreadEvent,
 } from "../api-types.ts";
 import { providerFailureEntry } from "../../kernel/provider-failure.ts";
+import { markdownBlocks } from "../markdown-blocks.ts";
 import { shortened, text as contentText } from "../pi-thread.ts";
 import type {
   HubResult,
@@ -84,7 +85,8 @@ export function createWebSession(input: {
   const answered = new Map<string, string>();
   const streams = new Map<number, string>();
   const tools = new Map<string, string>();
-  const flushes = new Map<string, () => void>();
+  // Pending stream flushes: `cancel` stops the timer, `send` refreshes and emits.
+  const flushes = new Map<string, { cancel: () => void; send: () => void }>();
   let header: Mutable<LiveSessionHeader> = {
     id,
     startedAt,
@@ -138,19 +140,24 @@ export function createWebSession(input: {
     entries[index] = { ...entries[index], ...patch } as Entry;
     if (emit) emitEntries([entries[index]]);
   };
-  const flushLater = (entryId: string) => {
+  /** Sends the entry later. `refresh` runs first and reads the latest state. */
+  const flushLater = (entryId: string, refresh: () => Partial<Entry>) => {
     if (flushes.has(entryId)) return;
-    flushes.set(
-      entryId,
-      after(STREAM_MS, () => {
-        flushes.delete(entryId);
-        const entry = entries.find((e) => e.id === entryId);
-        if (entry) emitEntries([entry]);
-      }),
-    );
+    const send = () => {
+      flushes.delete(entryId);
+      replace(entryId, refresh());
+    };
+    flushes.set(entryId, { cancel: after(STREAM_MS, send), send });
+  };
+  /** Sends a pending entry now, so that no streamed text is lost. */
+  const flushNow = (entryId: string) => {
+    const flush = flushes.get(entryId);
+    if (!flush) return;
+    flush.cancel();
+    flush.send();
   };
   const cancelFlush = (entryId: string) => {
-    flushes.get(entryId)?.();
+    flushes.get(entryId)?.cancel();
     flushes.delete(entryId);
   };
   const divider = (value: string) =>
@@ -186,8 +193,7 @@ export function createWebSession(input: {
 
   const end = (ended: Ended) => {
     if (header.state === "ended") return;
-    for (const cancel of flushes.values()) cancel();
-    flushes.clear();
+    for (const entryId of [...flushes.keys()]) flushNow(entryId);
     if (header.question) answered.set(header.question.id, "");
     changeHeader({ state: "ended", question: null, ended });
     endedSignal.resolve();
@@ -207,12 +213,19 @@ export function createWebSession(input: {
     end({ reason: "crashed", message });
   };
 
+  // Agent text is parsed when the entry is created, when a flush sends it,
+  // and at message_end. Never per delta: that cost grows with the square of
+  // the reply length.
+  const agentBlocks = (value: string) =>
+    ({ blocks: markdownBlocks(value) }) as Partial<Entry>;
   const assistantEntry = (index: number, value: string, final: boolean) => {
     const existing = streams.get(index);
     if (existing) {
-      replace(existing, { blocks: paragraph(value) } as Partial<Entry>, final);
-      if (final) cancelFlush(existing);
-      else flushLater(existing);
+      if (final) {
+        replace(existing, agentBlocks(value), true);
+        cancelFlush(existing);
+      } else
+        flushLater(existing, () => agentBlocks(streamText.get(index) ?? value));
       return;
     }
     streams.set(
@@ -221,7 +234,7 @@ export function createWebSession(input: {
         kind: "message",
         author: "agent",
         role: "agent",
-        blocks: paragraph(value),
+        blocks: markdownBlocks(value),
         note: null,
       }),
     );
@@ -251,6 +264,9 @@ export function createWebSession(input: {
       )
         if (block.text || streams.has(index))
           assistantEntry(index, block.text, true);
+    // A stream that the final message omits keeps its last text. Its pending
+    // flush must not read a later message that reuses the content index.
+    for (const entryId of streams.values()) flushNow(entryId);
     const failure = providerFailureEntry(message);
     if (failure) error(failure.title, failure.text);
     streams.clear();

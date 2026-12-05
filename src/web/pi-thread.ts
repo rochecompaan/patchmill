@@ -1,5 +1,6 @@
 import type { ThreadEvent, TextBlock } from "./api-types.ts";
 import { providerFailureEntry } from "../kernel/provider-failure.ts";
+import { markdownBlocks } from "./markdown-blocks.ts";
 import { object, timestamp } from "./run-files.ts";
 
 export function text(content: unknown, attachmentNotice = false): string {
@@ -21,7 +22,8 @@ export function shortened(value: string): string {
     ? chars.slice(0, 8000).join("") + "\nOutput shortened."
     : value;
 }
-const blocks = (value: string): readonly TextBlock[] => [
+/** Maintainer text stays as typed, line breaks included. */
+const plainBlocks = (value: string): readonly TextBlock[] => [
   { kind: "paragraph", content: [{ kind: "text", text: value }] },
 ];
 
@@ -83,7 +85,7 @@ export function projectPiThread(input: {
               kind: "message",
               author: "maintainer",
               role: "person",
-              blocks: blocks(value),
+              blocks: plainBlocks(value),
               note: null,
             },
       );
@@ -103,7 +105,7 @@ export function projectPiThread(input: {
             kind: "message",
             author: "agent",
             role: "agent",
-            blocks: blocks(b.text),
+            blocks: markdownBlocks(b.text),
             note: null,
           });
         else if (

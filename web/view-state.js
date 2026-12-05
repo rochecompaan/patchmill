@@ -26,6 +26,16 @@ export function createViewState(mount, drafts) {
         .forEach((node, index) =>
           boxes.push([`${entry.getAttribute("data-key")}:${index}`, node]),
         );
+    // Wide code blocks and tables in thread messages scroll on their own.
+    for (const row of mount.querySelectorAll("[data-event-id]"))
+      row
+        .querySelectorAll(".prose pre, .prose table")
+        .forEach((node, index) =>
+          boxes.push([
+            `msg:${row.getAttribute("data-event-id")}:${index}`,
+            node,
+          ]),
+        );
     const input = mount.querySelector("textarea");
     if (input) boxes.push(["composer", input]);
     return boxes;
@@ -65,6 +75,9 @@ export function createViewState(mount, drafts) {
           // Answer buttons share one action; the choice tells them apart.
           choice: control.getAttribute("data-choice"),
           id: control.id,
+          // A focused scroll box (a wide code block, table or tool result)
+          // has no other stable key.
+          box: scrollBoxes().find(([, node]) => node === control)?.[0] ?? null,
         }
       : null;
     return {
@@ -125,7 +138,10 @@ export function createViewState(mount, drafts) {
               ? (composer ?? header)
               : (header ?? composer)
             : null;
-        const target = control ?? fallback;
+        const box = f.box
+          ? scrollBoxes().find(([key]) => key === f.box)?.[1]
+          : null;
+        const target = box ?? control ?? fallback;
         if (target instanceof HTMLElement)
           target.focus({ preventScroll: true });
       }
