@@ -6,6 +6,7 @@ import { stateDir, StateStore } from "../state/store.ts";
 import type { WorkflowStatus } from "../kernel/workflow-state.ts";
 import { createHostBoardCache } from "./host-board-cache.ts";
 import {
+  emptyObservation,
   readIssueObservation,
   readWorkflowRoles,
 } from "./file-run-observations.ts";
@@ -38,6 +39,53 @@ export type BoardRepository = {
   baseBranch: string;
   pushRepository: { slug: string; url: string };
 };
+/** Where the board reads issues, pull requests, and workflow status. */
+export type BoardState = {
+  read(): Promise<{
+    issues: readonly Issue[];
+    pullRequests: readonly PullRequest[];
+    syncedAt: string | null;
+  }>;
+  roles(issue: Issue): Promise<readonly WorkflowStatus[]>;
+  /** Changes when anything the board shows for this issue changes. */
+  fingerprint(issue: number): Promise<string>;
+  /** False when there are no run files to read, as in control-plane mode. */
+  readonly readsRunFiles: boolean;
+  checkRepository(): Promise<void>;
+};
+
+/** Today's board state: the host board cache, labels or local state, and run files. */
+function createFileBoardState(input: {
+  repoRoot: string;
+  config: PatchmillConfig;
+  host: Pick<Host, "listOpenIssues" | "listOpenPullRequests">;
+  metadata: BoardRepository;
+  now: () => Date;
+  warn: (message: string) => void;
+}): BoardState {
+  const { config, metadata, repoRoot, warn } = input;
+  const cache = createHostBoardCache(input);
+  const store = new StateStore(stateDir(repoRoot), () =>
+    warn("Could not read optional local workflow data."),
+  );
+  return {
+    read: () => cache.read(),
+    roles: (issue) => readWorkflowRoles(issue, { config, store }),
+    fingerprint: (issue) => issueFingerprint({ ...input, issue }),
+    readsRunFiles: true,
+    async checkRepository() {
+      if (config.workflow.stateTracking !== "local") return;
+      const cursor = await store.readCursor();
+      if (
+        cursor &&
+        cursor.repository.toLowerCase() !==
+          metadata.repository.name.toLowerCase()
+      )
+        throw Error("Local workflow data belongs to a different repository.");
+    },
+  };
+}
+
 function freeze(value: unknown): void {
   if (value && typeof value === "object" && !Object.isFrozen(value)) {
     Object.values(value).forEach(freeze);
@@ -96,23 +144,15 @@ export function createFileRunDataSource(input: {
   clock?: FeedClock;
   epoch?: () => string;
   sessions?: Pick<SessionHub, "current" | "subscribe">;
+  /** Board state; without it, the host board cache and run files. */
+  board?: BoardState;
 }): RunDataSource {
-  const { config, metadata, repoRoot, warn, sessions } = input;
+  const { config, metadata, warn, sessions } = input;
   const live = (number: number) => sessions?.current(number) ?? null;
-  const cache = createHostBoardCache(input);
-  const store = new StateStore(stateDir(repoRoot), () =>
-    warn("Could not read optional local workflow data."),
-  );
+  const board = input.board ?? createFileBoardState(input);
+  const cache = { read: () => board.read() };
+  const checkRepository = () => board.checkRepository();
   const pending = new Map<number | null, Promise<RunDataSnapshot>>();
-  async function checkRepository() {
-    if (config.workflow.stateTracking !== "local") return;
-    const cursor = await store.readCursor();
-    if (
-      cursor &&
-      cursor.repository.toLowerCase() !== metadata.repository.name.toLowerCase()
-    )
-      throw Error("Local workflow data belongs to a different repository.");
-  }
   const repository = {
     ...input,
     baseBranch: metadata.baseBranch,
@@ -131,12 +171,14 @@ export function createFileRunDataSource(input: {
   async function observeIssue(issue: Issue, pulls: readonly PullRequest[]) {
     let roles: readonly WorkflowStatus[] = [];
     try {
-      roles = await readWorkflowRoles(issue, { config, store });
+      roles = await board.roles(issue);
     } catch {
       warn(`Could not read workflow role for issue #${issue.number}.`);
     }
     if (roles.includes("unsuitable")) return null;
-    const run = await readIssueObservation({ ...input, issue: issue.number });
+    const run = board.readsRunFiles
+      ? await readIssueObservation({ ...input, issue: issue.number })
+      : emptyObservation();
     const associated = associatePullRequests({
       issue: issue.number,
       candidates: pulls,
@@ -190,6 +232,7 @@ export function createFileRunDataSource(input: {
         summary,
         observation: run,
         artifacts,
+        readsRunFiles: board.readsRunFiles,
       }),
     };
   }
@@ -246,7 +289,7 @@ export function createFileRunDataSource(input: {
     warn,
     ...(sessions ? { sessions } : {}),
     fingerprint: async (issue) =>
-      (await issueFingerprint({ ...input, issue })) +
+      (await board.fingerprint(issue)) +
       "\n" +
       (await issueRefsFingerprint({
         ...input,

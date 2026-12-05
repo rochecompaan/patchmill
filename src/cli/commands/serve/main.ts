@@ -3,7 +3,16 @@ import { createServeAuth } from "../../../web/auth.ts";
 import { createServeSource } from "./source.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
 import { startServeServer, type Serving } from "../../../web/server.ts";
-import { parseServeArgs } from "./args.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import {
+  CONFIG_FILE,
+  loadConfigSync,
+  type PatchmillConfig,
+} from "../../../config/config.ts";
+import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
+import { CONTROL_PLANE_FLAGS, parseServeArgs } from "./args.ts";
+import { startControlPlane } from "./control-plane.ts";
 export type ServeMainOptions = {
   output?: CliOutput;
   env?: NodeJS.ProcessEnv;
@@ -11,9 +20,12 @@ export type ServeMainOptions = {
   createSource?: typeof createServeSource;
   repoRoot?: string;
   runner?: CommandRunner;
+  startControlPlane?: typeof startControlPlane;
 };
-const HELP =
-  "Usage: patchmill serve [--sample] [--host HOST] [--port PORT]\nServe the repository board and its Web sessions. Use --sample for view-only design fixtures without a repository. Defaults: 127.0.0.1:4280. Open the printed token link.";
+const HELP = `Usage: patchmill serve [--sample] [--host HOST] [--port PORT]
+       patchmill serve [--host HOST] [--port PORT] [--api-host HOST] [--api-port PORT] [--db PATH] [--poll-interval DURATION]
+Serve the repository board and its Web sessions. Use --sample for view-only design fixtures without a repository. Defaults: 127.0.0.1:4280. Open the printed token link.
+With workflow.stateTracking "control-plane", serve also runs the control plane: its API (default 127.0.0.1:4281), its database (default ~/.local/state/patchmill/control-plane.db), and an issue download every --poll-interval (default 3m).`;
 export async function main(
   args: string[] = process.argv.slice(2),
   options: ServeMainOptions = {},
@@ -23,6 +35,7 @@ export async function main(
     stderr: console.error,
   };
   let serving: Serving | undefined;
+  let controlPlane: { close(): Promise<void> } | undefined;
   let hasSessions = false;
   let stopping = false;
   // Kept until the Web sessions have stopped, so a second Ctrl-C does not
@@ -46,15 +59,48 @@ export async function main(
       output.stdout(HELP);
       return 0;
     }
-    const auth = createServeAuth(
-      (options.env ?? process.env).PATCHMILL_SERVE_TOKEN,
-    );
-    const data = await (options.createSource ?? createServeSource)({
-      sample: flags.sample,
-      repoRoot: options.repoRoot ?? process.cwd(),
-      runner: options.runner ?? runCommand,
-      warn: (message) => output.stderr(`Warning: ${message}`),
-    });
+    const env = options.env ?? process.env;
+    const repoRoot = options.repoRoot ?? process.cwd();
+    const runner = options.runner ?? runCommand;
+    // --sample works without a repository, so it reads only an existing config.
+    const config: PatchmillConfig | undefined =
+      !flags.sample || existsSync(join(repoRoot, CONFIG_FILE))
+        ? loadConfigSync(repoRoot)
+        : undefined;
+    const mode = config ? stateTrackingMode(config).serve : "file";
+    if (mode === "file" && CONTROL_PLANE_FLAGS.some((f) => args.includes(f))) {
+      output.stderr(
+        'Use --api-host, --api-port, --db, and --poll-interval only with workflow.stateTracking "control-plane".',
+      );
+      return 1;
+    }
+    if (mode === "control-plane" && flags.sample) {
+      output.stderr("--sample does not work in control-plane mode.");
+      return 1;
+    }
+    const auth = createServeAuth(env.PATCHMILL_SERVE_TOKEN);
+    let data: Awaited<ReturnType<typeof createServeSource>>;
+    let apiUrl: string | undefined;
+    if (mode === "control-plane" && config) {
+      const started = await (options.startControlPlane ?? startControlPlane)({
+        config,
+        repoRoot,
+        runner,
+        env,
+        flags,
+        output,
+      });
+      controlPlane = started;
+      apiUrl = started.apiUrl;
+      data = { source: started.source, presence: started.presence };
+    } else
+      data = await (options.createSource ?? createServeSource)({
+        sample: flags.sample,
+        repoRoot,
+        runner,
+        ...(config ? { config } : {}),
+        warn: (message) => output.stderr(`Warning: ${message}`),
+      });
     serving = await (options.startServer ?? startServeServer)({
       host: flags.host,
       port: flags.port,
@@ -70,6 +116,7 @@ export async function main(
       output.stderr(
         "Warning: the server is available on the network. HTTP does not encrypt content. Use only a trusted network or VPN.",
       );
+    if (apiUrl) output.stdout(`Patchmill control-plane API: ${apiUrl}`);
     output.stdout(
       `Patchmill ${flags.sample ? "sample data" : "board"}: ${serving.url}`,
     );
@@ -82,7 +129,12 @@ export async function main(
     return 1;
   } finally {
     try {
-      await serving?.close();
+      try {
+        await serving?.close();
+      } finally {
+        // The web server closes first; it reads the store.
+        await controlPlane?.close();
+      }
     } finally {
       process.removeListener("SIGINT", stop);
       process.removeListener("SIGTERM", stop);

@@ -181,7 +181,7 @@ test("status requires local mode", async (t) => {
   await writeFile(h.stateRoot, "not a directory");
   assert.equal(await h.run(), 1);
   assert.deepEqual(h.stderr, [
-    'patchmill status requires workflow.stateTracking "local".',
+    'patchmill status requires workflow.stateTracking "local" or "control-plane".',
   ]);
   assert.deepEqual(h.stdout, []);
 });

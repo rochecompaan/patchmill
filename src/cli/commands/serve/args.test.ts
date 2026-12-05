@@ -36,3 +36,42 @@ test("serve has strict host and port flags with loopback defaults", () => {
   for (const flag of ["--help", "-h", "help"])
     assert.equal(parseServeArgs([flag]), "help");
 });
+
+test("serve parses the control-plane flags", () => {
+  assert.deepEqual(
+    parseServeArgs([
+      "--api-host",
+      "0.0.0.0",
+      "--api-port",
+      "5001",
+      "--db",
+      "/tmp/cp.db",
+      "--poll-interval",
+      "30s",
+    ]),
+    {
+      host: "127.0.0.1",
+      port: 4280,
+      sample: false,
+      apiHost: "0.0.0.0",
+      apiPort: 5001,
+      db: "/tmp/cp.db",
+      pollIntervalMs: 30_000,
+    },
+  );
+  for (const args of [
+    ["--api-host", "a", "--api-host", "b"],
+    ["--api-host"],
+    ["--api-host", "http://x"],
+    ["--api-host", ""],
+    ["--api-port", "0"],
+    ["--api-port", "70000"],
+    ["--db"],
+    ["--db", ""],
+    ["--poll-interval", "5s"],
+    ["--poll-interval", "3"],
+    ["--poll-interval", "25h"],
+    ["--poll-interval"],
+  ])
+    assert.throws(() => parseServeArgs(args), undefined, args.join(" "));
+});

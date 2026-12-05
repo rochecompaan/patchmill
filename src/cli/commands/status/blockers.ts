@@ -1,8 +1,9 @@
 import type { Host } from "../../../host/types.ts";
-import { blockerNote } from "../../../kernel/workflow-state.ts";
+import {
+  blockerNote,
+  type WorkflowStatus,
+} from "../../../kernel/workflow-state.ts";
 import { cleanValue } from "../../../kernel/terminal-layout.ts";
-import type { StateStore } from "../../../state/store.ts";
-import { checkStateRepository } from "../../../state/sync.ts";
 
 export type BlockerHost = Pick<Host, "repository" | "listIssueDependencies">;
 const message = (error: unknown) =>
@@ -11,14 +12,16 @@ const message = (error: unknown) =>
 export async function readBlockers(
   candidates: number[],
   host: BlockerHost,
-  store: StateStore,
+  /** The owner/repo name; called only when there are candidates. */
+  repositoryName: () => Promise<string>,
+  statusOf: (issue: number) => Promise<WorkflowStatus | undefined>,
   warn: (message: string) => void,
 ): Promise<Map<number, string>> {
   const results = new Map<number, string>();
   if (!candidates.length) return results;
   let repository: string;
   try {
-    ({ repository } = await checkStateRepository(host, store));
+    repository = await repositoryName();
   } catch (error) {
     warn(`Cannot read blockers: ${message(error)}`);
     for (const n of candidates) results.set(n, "Blockers unknown");
@@ -39,9 +42,7 @@ export async function readBlockers(
                   return `${cleanValue(d.repository)}#${d.number}`;
                 let note = "";
                 try {
-                  note = blockerNote(
-                    (await store.readStatus(d.number)).at(-1)?.status,
-                  );
+                  note = blockerNote(await statusOf(d.number));
                 } catch {
                   // Status is best effort; the dependency still blocks work.
                 }

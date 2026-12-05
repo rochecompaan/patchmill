@@ -2,6 +2,7 @@ import { prepareInteractiveRun } from "../../../kernel/interactive-start.ts";
 import { formatRunResult } from "../../../kernel/console.ts";
 import { startConsole } from "../../../console/start.ts";
 import { loadConfig } from "../../../config/config.ts";
+import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
 import { runOneIssue, type RunOnceOptions } from "../../../kernel/run-once.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
 import { DEFAULT_OUTPUT, type CliOutput } from "../../output.ts";
@@ -66,6 +67,14 @@ export async function main(
     const runOptions = parseArgs(args);
     const repoRoot = options.repoRoot ?? process.cwd();
     const config = await loadConfig(repoRoot);
+    const mode = stateTrackingMode(config);
+    const gate = runOptions.interactive
+      ? mode.interactiveRunOnce
+      : mode.runOnce;
+    if (!gate.allowed) {
+      output.stderr(gate.reason);
+      return 1;
+    }
     const runner = options.runner ?? runCommand;
     const deps = createRunOnceDeps({ config, repoRoot, runner, output });
     if (runOptions.interactive) {
