@@ -85,7 +85,8 @@ export function createWebSession(input: {
   const answered = new Map<string, string>();
   const streams = new Map<number, string>();
   const tools = new Map<string, string>();
-  const flushes = new Map<string, () => void>();
+  // Pending stream flushes: `cancel` stops the timer, `send` refreshes and emits.
+  const flushes = new Map<string, { cancel: () => void; send: () => void }>();
   let header: Mutable<LiveSessionHeader> = {
     id,
     startedAt,
@@ -140,20 +141,23 @@ export function createWebSession(input: {
     if (emit) emitEntries([entries[index]]);
   };
   /** Sends the entry later. `refresh` runs first and reads the latest state. */
-  const flushLater = (entryId: string, refresh?: () => Partial<Entry>) => {
+  const flushLater = (entryId: string, refresh: () => Partial<Entry>) => {
     if (flushes.has(entryId)) return;
-    flushes.set(
-      entryId,
-      after(STREAM_MS, () => {
-        flushes.delete(entryId);
-        if (refresh) replace(entryId, refresh(), false);
-        const entry = entries.find((e) => e.id === entryId);
-        if (entry) emitEntries([entry]);
-      }),
-    );
+    const send = () => {
+      flushes.delete(entryId);
+      replace(entryId, refresh());
+    };
+    flushes.set(entryId, { cancel: after(STREAM_MS, send), send });
+  };
+  /** Sends a pending entry now, so that no streamed text is lost. */
+  const flushNow = (entryId: string) => {
+    const flush = flushes.get(entryId);
+    if (!flush) return;
+    flush.cancel();
+    flush.send();
   };
   const cancelFlush = (entryId: string) => {
-    flushes.get(entryId)?.();
+    flushes.get(entryId)?.cancel();
     flushes.delete(entryId);
   };
   const divider = (value: string) =>
@@ -189,8 +193,7 @@ export function createWebSession(input: {
 
   const end = (ended: Ended) => {
     if (header.state === "ended") return;
-    for (const cancel of flushes.values()) cancel();
-    flushes.clear();
+    for (const entryId of [...flushes.keys()]) flushNow(entryId);
     if (header.question) answered.set(header.question.id, "");
     changeHeader({ state: "ended", question: null, ended });
     endedSignal.resolve();
@@ -263,11 +266,7 @@ export function createWebSession(input: {
           assistantEntry(index, block.text, true);
     // A stream that the final message omits keeps its last text. Its pending
     // flush must not read a later message that reuses the content index.
-    for (const [index, entryId] of streams)
-      if (flushes.has(entryId)) {
-        replace(entryId, agentBlocks(streamText.get(index) ?? ""), true);
-        cancelFlush(entryId);
-      }
+    for (const entryId of streams.values()) flushNow(entryId);
     const failure = providerFailureEntry(message);
     if (failure) error(failure.title, failure.text);
     streams.clear();

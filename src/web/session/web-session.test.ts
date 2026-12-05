@@ -603,3 +603,50 @@ test("a sent maintainer message stays plain text", async () => {
     { kind: "paragraph", content: [{ kind: "text", text: "a\n**b**" }] },
   ]);
 });
+
+test("an exit mid-reply keeps the text streamed since the last flush", async () => {
+  const s = setup();
+  const delta = (text: string) =>
+    s.fake.emit({
+      type: "message_update",
+      assistantMessageEvent: {
+        type: "text_delta",
+        contentIndex: 0,
+        delta: text,
+      },
+    });
+  delta("The fix is in");
+  delta(" `pi-thread.ts`");
+  delta(" and it works.");
+  s.fake.exit({ exitCode: 3, signal: null, requested: false });
+  await tick();
+  assert.equal(s.session.snapshot().state, "ended");
+  const entries = s.entries() as (ThreadEvent & Record<string, unknown>)[];
+  const agent = entries.find((e) => e.kind === "message");
+  assert.deepEqual(agent?.blocks, [
+    {
+      kind: "paragraph",
+      content: [
+        { kind: "text", text: "The fix is in " },
+        { kind: "code", text: "pi-thread.ts" },
+        { kind: "text", text: " and it works." },
+      ],
+    },
+  ]);
+  const sent = s.changes.filter(
+    (c) =>
+      c.kind === "session-entries" &&
+      c.entries.some((e) => (e as { id?: string }).id === agent?.id),
+  );
+  const lastSent = sent.at(-1);
+  if (lastSent?.kind === "session-entries")
+    assert.deepEqual(
+      (
+        lastSent.entries.find(
+          (e) => (e as { id?: string }).id === agent?.id,
+        ) as Record<string, unknown>
+      ).blocks,
+      agent?.blocks,
+    );
+  assert.equal(s.timers.length, 0);
+});
