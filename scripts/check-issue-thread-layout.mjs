@@ -18,12 +18,36 @@ import { replayIssueRun } from "./issue-run-replay.mjs";
 const cleanups = [];
 const f = await issueThreadFixture({ after: (fn) => cleanups.push(fn) });
 const attack = '<img src=x onerror="window.issueHtmlExecuted=true">';
-// Agent text renders as Markdown. Raw HTML in it stays text.
+// Agent text renders as Markdown. The first message is a realistic review
+// for the reference screenshots. The second holds the edge cases: wide
+// blocks must scroll, and raw HTML must stay text.
 const markdown = [
-  "## Findings",
-  "**Problems:**",
-  "- uses `10.0.2.2`",
+  "## Review of the proxy plan",
   "",
+  "The plan is close, but **two steps** need changes before implementation. " +
+    "See the [proxy notes](https://example.com/proxy-notes) for background.",
+  "",
+  "### Problems",
+  "",
+  "1. The proxy turns off *before* the app uploads its diagnostics log.",
+  "2. The setup script uses `10.0.2.2`, which only an emulator can reach.",
+  "",
+  "### Suggested order",
+  "",
+  "| Step | Network | Result |",
+  "|---|---|---|",
+  "| Upload log | Proxy on | Log reaches the server |",
+  "| Turn proxy off | Direct | Phone stays connected |",
+  "",
+  "```sh",
+  "adb reverse tcp:8080 tcp:8080",
+  "npm run proxy -- --port 8080",
+  "```",
+  "",
+  "- Keep the proxy on until the upload finishes.",
+  "- Replace `10.0.2.2` with `localhost` and `adb reverse`.",
+].join("\n");
+const edgeCases = [
   "```sh",
   "echo " + "long-argument-".repeat(20),
   "```",
@@ -39,6 +63,7 @@ const first = await f.attempt({
     piEntry("prompt", "user", "Patchmill prompt " + attack),
     piEntry("a", "assistant", [
       { type: "text", text: markdown },
+      { type: "text", text: edgeCases },
       {
         type: "toolCall",
         id: "call",
@@ -422,14 +447,23 @@ try {
             evaluate(
               `getComputedStyle(document.querySelector(${JSON.stringify(selector)})).${property}`,
             );
-          assert.equal(await text(`${m} h2`), "Findings");
-          assert.equal(await text(`${m} strong`), "Problems:");
-          assert.equal(await text(`${m} li code`), "10.0.2.2");
+          assert.equal(await text(`${m} h2`), "Review of the proxy plan");
+          assert.equal(await text(`${m} strong`), "two steps");
+          assert.equal(await text(`${m} em`), "before");
+          assert.equal(await text(`${m} a`), "proxy notes");
+          assert.equal(await text(`${m} ol li code`), "10.0.2.2");
+          assert.equal(await text(`${m} ul li code`), "10.0.2.2");
           assert.equal(
             await evaluate(
               `Boolean(document.querySelector("${m} pre") && document.querySelector("${m} table"))`,
             ),
             true,
+          );
+          assert.equal(
+            await evaluate(
+              'document.querySelectorAll(".ev-msg.agent .prose pre, .ev-msg.agent .prose table").length',
+            ),
+            4,
           );
           assert.equal(
             await evaluate('document.querySelector(".thread img")'),
