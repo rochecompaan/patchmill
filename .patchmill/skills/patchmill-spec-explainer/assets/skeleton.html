@@ -1,0 +1,114 @@
+<!doctype html>
+<!--
+  Change explainer skeleton. Copy it to a draft, replace every placeholder
+  marked with the word in capitals, delete this comment and the optional
+  section comments you do not use, then run:
+    node scripts/assemble.mjs draft.html <spec-basename>-explainer.html
+  The include markers below become inline <style> and <script> blocks.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>TODO issue #N · change explainer · TODO short title</title>
+    <!-- include: explainer.css -->
+    <style>
+      /* Page-specific styles. Reuse the tokens in explainer.css (--add, --del, --brass, --panel …). */
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">
+        Issue #TODO · Change explainer · TODO kind of change
+      </div>
+      <h1>TODO One sentence on what changes, in the reader's words</h1>
+      <p class="lead">
+        TODO Two to four sentences: the problem, why it happened, and what the
+        change does about it. Explains
+        <a href="TODO-spec-basename.md">TODO-spec-basename.md</a>.
+      </p>
+      <div class="chips">
+        <span class="chip add">new · TODO path</span>
+        <span class="chip chg">changed · TODO path</span>
+        <span class="chip"
+          >TODO a boundary, for example "GitHub: untouched"</span
+        >
+        <span class="chip">TODO implemented · abc1234 | not built</span>
+      </div>
+
+      <!-- Number sections in page order. Keep Shape of the change and Proof. -->
+
+      <section id="structure-section">
+        <div class="sh">
+          <span class="n">01</span>
+          <h2>Shape of the change</h2>
+        </div>
+        <p class="why">
+          TODO What the diagram shows, which commit it reflects, and where to
+          start clicking.
+        </p>
+        <div id="structure"></div>
+      </section>
+
+      <!-- OPTIONAL: Before / after. The same flow both ways; mark the changed step. -->
+      <!-- OPTIONAL: Try it. A simulator over a pure rules function (see references/anatomy.md). -->
+      <!-- OPTIONAL: Predict first. Hide the answer until the reader picks one. -->
+      <!-- OPTIONAL: Change map. Files by layer: new, changed, unchanged on purpose; link decisions. -->
+      <!-- OPTIONAL: Who does what. Call order across modules for each path. -->
+      <!-- OPTIONAL: Ripples. Effects outside the obvious files. -->
+      <!-- OPTIONAL: Since this spec. Implemented specs whose code has moved on. -->
+
+      <section id="proof">
+        <div class="sh">
+          <span class="n">TODO</span>
+          <h2>Proof: how we know it works</h2>
+        </div>
+        <p class="why">
+          TODO Each acceptance criterion and the test that checks it. Say what
+          is not automated.
+        </p>
+        <table>
+          <tr>
+            <th>Criterion</th>
+            <th>Checked by</th>
+          </tr>
+          <tr>
+            <td>TODO</td>
+            <td><code>TODO path/to/file.test.ts</code>: "TODO test name"</td>
+          </tr>
+        </table>
+      </section>
+
+      <p class="foot">
+        TODO Sources: spec path, issue, and commits this page was built from.
+      </p>
+    </main>
+    <!-- include: structure-diagram.js -->
+    <script>
+      StructureDiagram.mount(document.getElementById("structure"), {
+        width: 1200,
+        height: 440,
+        label: "TODO accessible name of the diagram",
+        // views: { before: "Today", after: "Proposed" },   // for a spec that is not built
+        lanes: [{ x: 10, w: 380, label: "TODO layer" }],
+        nodes: [
+          {
+            id: "a",
+            kind: "fn",
+            name: "TODO",
+            file: "TODO/path.ts",
+            x: 24,
+            y: 48,
+            s: "changed",
+            note: "TODO its role in this change",
+            members: [
+              { t: "TODO newMember()", s: "new", note: "TODO" },
+              { t: "TODO changed()", s: "changed", b: "TODO old text" },
+            ],
+          },
+        ],
+        edges: [],
+      });
+    </script>
+  </body>
+</html>

@@ -32,6 +32,11 @@ companion. Read relevant explanations of input documents too. Verify agreement
 with the document's concepts, behavior, task order, dependencies, and ownership.
 A UI mockup does not replace a conceptual explanation.
 
+Exception: a linked spec explainer (`-explainer.html`) is optional. For it,
+check only that the page does not contradict the spec. Report a contradiction as
+a finding against the page. Do not review its layout, polish, or choice of
+parts, and do not apply the HTML companion checks below to it.
+
 For HTML, verify the actual file exists in the specification's directory. Check
 that contextual and companion links resolve from the owning document and stay
 within the worktree. Check its title, issue number, owning document name,

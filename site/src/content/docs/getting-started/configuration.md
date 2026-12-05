@@ -219,7 +219,8 @@ shell without opening Pi chat. See
     "inProgress": "in-progress",
     "needsInfo": "needs-info",
     "done": "agent-done",
-    "unsuitable": "agent-unsuitable"
+    "unsuitable": "agent-unsuitable",
+    "specExplainer": "spec-explainer"
   },
   "paths": {
     "specsDir": "docs/specs",
