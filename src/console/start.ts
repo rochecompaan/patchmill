@@ -18,7 +18,10 @@ import {
 } from "../pi/command-timeout-extension.ts";
 import { resolvePiSubagentsPackageRoot } from "../pi/pi-subagents-package.ts";
 import { createConsoleSessionHost } from "./session-host.ts";
-import { openIssueConsoleSession } from "./console-session.ts";
+import {
+  keepSessionInOwnDir,
+  openIssueConsoleSession,
+} from "./console-session.ts";
 import type { StartRun } from "./controller.ts";
 import { acquireConsoleLock, CONSOLE_SESSION_BUSY } from "./console-lock.ts";
 
@@ -182,7 +185,7 @@ async function openConsole(
       });
       const created = await createAgentSessionFromServices({
         services,
-        sessionManager: target.sessionManager,
+        sessionManager: keepSessionInOwnDir(target.sessionManager),
         ...(target.sessionStartEvent
           ? { sessionStartEvent: target.sessionStartEvent }
           : {}),

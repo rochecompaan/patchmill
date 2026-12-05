@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-11-29T15:04:16.047Z",
+  "installedAt": "2026-12-04T19:25:48.333Z",
   "sources": {
     "patchmill": "1.3.0",
     "superpowers": "7.0.2",
@@ -137,7 +137,7 @@
     },
     {
       "path": "patchmill-implementation/SKILL.md",
-      "sha256": "c6d901b21a3dc347bf0959219ddd5b3b94e4ba5b48690e415b4b8c4f7ff1786d"
+      "sha256": "67390eabbc4228a7e1f03a633c3bca1650ff9196feb9573e7120f553d0bbe516"
     },
     {
       "path": "patchmill-issue-selection/SKILL.md",
@@ -165,7 +165,7 @@
     },
     {
       "path": "patchmill-planning/SKILL.md",
-      "sha256": "1d22373fcdf184f56a975cfd54657ab6dc6750827fbe7432490f287fbc1f44a8"
+      "sha256": "94fd7c8c36eaf3340e1ad0310e66b030490b0db0174d7ed6e5b35a27b7cdf900"
     },
     {
       "path": "patchmill-retro/LICENSE",
@@ -174,6 +174,34 @@
     {
       "path": "patchmill-retro/SKILL.md",
       "sha256": "7f337a3f3492490dc1a2e9f07c6695580932f980fa5fbaada9809d0681ea4ab4"
+    },
+    {
+      "path": "patchmill-spec-explainer/assets/explainer.css",
+      "sha256": "a5ed40c0813b099122761f5d183758df6ac1ab771c4cca7ab03d57b0b63c60fb"
+    },
+    {
+      "path": "patchmill-spec-explainer/assets/skeleton.html",
+      "sha256": "defe316372221becf492f3acc8ec0109d83aa425b03ef764297a574d72db0968"
+    },
+    {
+      "path": "patchmill-spec-explainer/assets/structure-diagram.js",
+      "sha256": "84c4612ed40e805a8f263e964869fc1e8827640bd5a1eaabbf29d896caa9728c"
+    },
+    {
+      "path": "patchmill-spec-explainer/references/anatomy.md",
+      "sha256": "5ac27c135c5436b33a31b7eac622d234b4c7abf2cc1405aaa2c94af0ce9ad494"
+    },
+    {
+      "path": "patchmill-spec-explainer/scripts/assemble.mjs",
+      "sha256": "29cf08f7a7e4805a47e4c04670198f7f75ece1493ce123048615997e8f5ce287"
+    },
+    {
+      "path": "patchmill-spec-explainer/scripts/check-explainer.mjs",
+      "sha256": "56026f0c2c4234cf33f1afbe282850877efe7d3cdbc77ea28afd44a6ed477f39"
+    },
+    {
+      "path": "patchmill-spec-explainer/SKILL.md",
+      "sha256": "d480fa640123bd20cbcc12e64af37dde316e5a4f706adf821190356c90b9c137"
     },
     {
       "path": "patchmill-visual-evidence/scripts/capture-visual-evidence.cjs",
