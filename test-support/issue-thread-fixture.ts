@@ -3,7 +3,10 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { TestContext } from "node:test";
 import { DEFAULT_CONFIG } from "../src/config/config.ts";
-import { boardIssue } from "./board-fixture.ts";
+import { boardIssue, boardProgress } from "./board-fixture.ts";
+import type { RunProgress } from "../src/kernel/run-progress.ts";
+import type { PullRequest } from "../src/web/api-types.ts";
+import type { WorkflowStatus } from "../src/kernel/workflow-state.ts";
 import { readIssueObservation } from "../src/web/file-run-observations.ts";
 import { projectBoardIssue } from "../src/web/board-projection.ts";
 import { readIssueDetail } from "../src/web/file-issue-detail.ts";
@@ -62,12 +65,21 @@ export async function issueThreadFixture(t: TestContext) {
     messages?: unknown[];
     label?: "done" | "needsInfo" | "inProgress";
     summary?: string;
+    /** Overrides the status derived from `label`. */
+    status?: "completed" | "stopped" | "paused";
+    /** Written as ended `result.json` progress; facts merge over defaults. */
+    progress?: Omit<Partial<RunProgress>, "facts"> & {
+      facts?: Partial<NonNullable<RunProgress["facts"]>>;
+    };
   }) {
     const runId = options.id ?? "20261114-120000-abcd";
     const dir = join(issueDir, runId);
     await fs.mkdir(dir, { recursive: true });
     const label = options.label ?? "done";
     const phase = options.phase ?? "planning";
+    const status =
+      options.status ?? (label === "done" ? "completed" : "stopped");
+    const { facts, ...progress } = options.progress ?? {};
     await fs.writeFile(
       join(dir, "result.json"),
       JSON.stringify({
@@ -78,10 +90,31 @@ export async function issueThreadFixture(t: TestContext) {
         sessions: [{ phase }],
         outcome: {
           issue: 9,
-          status: label === "done" ? "completed" : "stopped",
+          status,
           label,
           summary: options.summary ?? "done",
         },
+        ...(options.progress
+          ? {
+              progress: boardProgress({
+                ...progress,
+                facts: {
+                  stage: "plan",
+                  branch: "agent/issue-9-x",
+                  baseBranch: "main",
+                  specPath: null,
+                  planPath: null,
+                  parentSpec: null,
+                  pullRequest: null,
+                  ...facts,
+                },
+                runId,
+                issue: 9,
+                state: "ended",
+                outcome: { status, label },
+              }),
+            }
+          : {}),
       }),
     );
     const sessionDir = join(dir, "sessions/1");
@@ -102,13 +135,18 @@ export async function issueThreadFixture(t: TestContext) {
     issueDir,
     warnings,
     attempt,
-    read: async () => {
+    read: async (
+      options: {
+        pullRequests?: readonly PullRequest[];
+        roles?: readonly WorkflowStatus[];
+      } = {},
+    ) => {
       const observation = await readIssueObservation(input);
       const summary = projectBoardIssue({
         issue,
-        roles: ["inProgress"],
+        roles: options.roles ?? ["inProgress"],
         run: observation,
-        pullRequests: [],
+        pullRequests: options.pullRequests ?? [],
         documentLinks: [],
       })!;
       return readIssueDetail({

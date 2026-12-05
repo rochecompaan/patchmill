@@ -361,7 +361,22 @@ document.addEventListener("click", (event) => {
     }
     applyTheme(next, true);
   } else if (action === "reload") void controller.retry();
-  else if (action === "earlier")
+  else if (action === "toggle-reason") {
+    // Expand or collapse a clamped stop reason in place, without a render.
+    const toggle = target.closest("[data-action]");
+    const block = toggle?.closest(".stop-reason");
+    if (toggle && block) {
+      const expanded = block.classList.toggle("is-expanded");
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.textContent = expanded ? "Show less" : "Show more";
+      // Keep the toggle in view above the sticky composer.
+      const limit =
+        document.querySelector(".composer")?.getBoundingClientRect().top ??
+        window.innerHeight;
+      const over = toggle.getBoundingClientRect().bottom + 8 - limit;
+      if (over > 0) window.scrollBy({ top: over, behavior: "instant" });
+    }
+  } else if (action === "earlier")
     showNote("These are sample steps. No earlier history is loaded.");
   else if (action === "start" || action === "resume" || action === "retry")
     void sessionInput("start");

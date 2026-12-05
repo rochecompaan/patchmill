@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      Mockup for issue #473: stopped run rail and reason (spec
+      2026-12-05-issue-473-run-page-phase-stepper-does-not-show-the-current-design.md)
+    </title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #08090b;
+        --panel: #121418;
+        --line: #262a31;
+        --line-soft: #1a1d22;
+        --text: #e4e4e4;
+        --dim: #a39e98;
+        --faint: #6f6a65;
+        --brass: #c4a882;
+        --live: #39c96b;
+        --live-soft: color-mix(in srgb, var(--live) 12%, transparent);
+        --stop: #ff4c4c;
+        --stop-soft: color-mix(in srgb, var(--stop) 10%, transparent);
+        --stop-text: #ff8a8a;
+        --neutral: #9a9590;
+        --font-ui:
+          "Atkinson Hyperlegible Next", "Noto Sans", system-ui, sans-serif;
+        --font-mono:
+          "Atkinson Hyperlegible Mono", "DejaVu Sans Mono", ui-monospace,
+          monospace;
+        --r-m: 8px;
+        --topbar-h: 56px;
+        --thread-w: 880px;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bg: #f3f0ea;
+        --panel: #fffefb;
+        --line: #dcd5ca;
+        --line-soft: #e7e1d7;
+        --text: #1c1a17;
+        --dim: #5c564f;
+        --faint: #847c73;
+        --brass: #7f6038;
+        --live: #187a41;
+        --stop: #c42b2b;
+        --stop-text: #a82020;
+        --neutral: #8a847c;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.5 var(--font-ui);
+      }
+      :focus-visible {
+        outline: 2px solid var(--brass);
+        outline-offset: 2px;
+      }
+      .mock-note {
+        max-width: calc(var(--thread-w) + 220px);
+        margin: 0 auto;
+        padding: 12px 24px;
+        font-size: 13px;
+        color: var(--dim);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        align-items: center;
+      }
+      .mock-note fieldset {
+        border: 0;
+        padding: 0;
+        margin: 0;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .mock-note legend {
+        float: left;
+        margin-right: 6px;
+      }
+      .mock-note button {
+        font: 500 13px var(--font-ui);
+        color: var(--text);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 3px 12px;
+        cursor: pointer;
+      }
+      .mock-note button[aria-pressed="true"] {
+        border-color: var(--brass);
+      }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        height: var(--topbar-h);
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 20px;
+        background: color-mix(in srgb, var(--bg) 94%, transparent);
+        border-bottom: 1px solid var(--line-soft);
+        font-size: 13px;
+      }
+      .brand-word {
+        font-family: var(--font-mono);
+        letter-spacing: 0.32em;
+        color: var(--brass);
+      }
+      .ihead {
+        position: sticky;
+        top: var(--topbar-h);
+        z-index: 5;
+        background: color-mix(in srgb, var(--bg) 93%, transparent);
+        border-bottom: 1px solid var(--line-soft);
+      }
+      .ihead-inner {
+        max-width: calc(var(--thread-w) + 220px);
+        margin: 0 auto;
+        padding: 12px 24px 14px;
+      }
+      .back {
+        font-size: 13px;
+        color: var(--dim);
+        text-decoration: none;
+      }
+      .ititle {
+        margin: 6px 0 0;
+        font-size: 22px;
+        line-height: 1.3;
+        font-weight: 700;
+      }
+      .inum {
+        font-family: var(--font-mono);
+        font-weight: 500;
+        color: var(--brass);
+        text-decoration: none;
+        margin-right: 10px;
+      }
+      .rail {
+        display: flex;
+        list-style: none;
+        margin: 14px 0 0;
+        padding: 0;
+        overflow-x: auto;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .rail li {
+        flex: 1 0 0;
+        min-width: max-content;
+        padding: 7px 10px 0 0;
+        margin-right: 4px;
+        border-top: 2px solid var(--line);
+        color: var(--faint);
+        white-space: nowrap;
+      }
+      .rail li .pr-tag {
+        margin-left: 6px;
+        color: inherit;
+        opacity: 0.7;
+        letter-spacing: 0;
+      }
+      .rail li.done {
+        border-color: color-mix(in srgb, var(--live) 55%, transparent);
+        color: var(--dim);
+      }
+      .rail li.current {
+        border-color: var(--brass);
+        color: var(--text);
+      }
+      .rail li.current.is-blocked {
+        border-color: var(--stop);
+        color: var(--stop);
+      }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 22px;
+        margin-top: 12px;
+        font-size: 13px;
+        color: var(--dim);
+      }
+      .meta b {
+        color: var(--text);
+        font-weight: 500;
+      }
+      .meta-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .mono {
+        font-family: var(--font-mono);
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+        background: var(--neutral);
+      }
+      .dot-live {
+        background: var(--live);
+        box-shadow: 0 0 0 3px var(--live-soft);
+      }
+      .dot-blocked {
+        background: var(--stop);
+        box-shadow: 0 0 0 3px var(--stop-soft);
+      }
+      /* New: the reason line. */
+      .stop-reason {
+        margin-top: 10px;
+        padding: 2px 0 2px 12px;
+        border-left: 2px solid var(--stop);
+        font-size: 13px;
+      }
+      .stop-reason-label {
+        color: var(--stop-text);
+        font-weight: 700;
+      }
+      .stop-reason-text {
+        margin: 2px 0 0;
+        font: 12.5px/1.55 var(--font-mono);
+        color: var(--dim);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .stop-reason.is-clamped .stop-reason-text {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        line-clamp: 3;
+        overflow: hidden;
+      }
+      .stop-reason.is-clamped.is-expanded .stop-reason-text {
+        display: block;
+        -webkit-line-clamp: unset;
+        line-clamp: unset;
+        max-height: 40vh;
+        overflow: auto;
+      }
+      .stop-reason button {
+        margin-top: 4px;
+        padding: 0;
+        font: 500 12.5px var(--font-ui);
+        color: var(--brass);
+        background: none;
+        border: 0;
+        border-bottom: 1px dotted currentColor;
+        cursor: pointer;
+      }
+      .artifacts {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 10px;
+      }
+      .art-label {
+        margin-right: 4px;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--faint);
+      }
+      .art-chip {
+        font: 500 13px var(--font-ui);
+        color: var(--text);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 3px 10px;
+      }
+      main {
+        max-width: var(--thread-w);
+        margin: 0 auto;
+        padding: 20px 24px 60px;
+      }
+      .divider {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        color: var(--faint);
+        font-size: 12px;
+      }
+      .divider::before,
+      .divider::after {
+        content: "";
+        flex: 1;
+        border-top: 1px solid var(--line-soft);
+      }
+      .msg {
+        margin: 16px 0;
+        color: var(--dim);
+      }
+      .error-box {
+        border: 1px solid color-mix(in srgb, var(--stop) 35%, transparent);
+        background: var(--stop-soft);
+        border-radius: var(--r-m);
+        padding: 10px 14px 12px;
+      }
+      .error-title {
+        color: var(--stop-text);
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .error-box pre {
+        margin: 6px 0 0;
+        font: 12.5px/1.55 var(--font-mono);
+        color: var(--dim);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
+      @media (max-width: 640px) {
+        .ihead-inner,
+        main,
+        .mock-note {
+          padding-left: 14px;
+          padding-right: 14px;
+        }
+        .ititle {
+          font-size: 19px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="mock-note" role="region" aria-label="Mockup controls">
+      <span>Mockup for #473. Choose a run state:</span>
+      <fieldset>
+        <legend class="visually-hidden">Run state</legend>
+        <button type="button" data-state="stopped" aria-pressed="true">
+          Stopped
+        </button>
+        <button type="button" data-state="short" aria-pressed="false">
+          Stopped, short reason
+        </button>
+        <button type="button" data-state="paused" aria-pressed="false">
+          Paused
+        </button>
+        <button type="button" data-state="running" aria-pressed="false">
+          Running (unchanged)
+        </button>
+      </fieldset>
+      <button type="button" id="theme">Light theme</button>
+    </div>
+    <header class="topbar"><span class="brand-word">PATCHMILL</span></header>
+    <header class="ihead">
+      <div class="ihead-inner">
+        <a class="back" href="#">← Board</a>
+        <h1 class="ititle">
+          <a class="inum" href="#">#350</a>CSV log entry import silently drops
+          computed field values
+        </h1>
+        <ol class="rail" aria-label="Workflow" id="rail"></ol>
+        <div class="meta" id="meta"></div>
+        <div
+          class="stop-reason"
+          id="reason"
+          role="note"
+          aria-label="Why it stopped"
+        >
+          <div class="stop-reason-label">Why it stopped</div>
+          <p class="stop-reason-text" id="reason-text"></p>
+          <button
+            type="button"
+            aria-expanded="false"
+            aria-controls="reason-text"
+          >
+            Show more
+          </button>
+        </div>
+        <div class="artifacts" role="group" aria-label="Planning artifacts">
+          <span class="art-label">Planning</span>
+          <span class="art-chip">Spec</span>
+          <span class="art-chip">Plan</span>
+          <span class="art-chip">Mockup</span>
+        </div>
+      </div>
+    </header>
+    <main aria-label="Issue thread">
+      <div class="divider">Run attempt 1</div>
+      <p class="msg">
+        Planning wrote the spec, the plan and the mockup. Implementation started
+        on the issue branch.
+      </p>
+      <div class="error-box" id="thread-error">
+        <div class="error-title">Run needs attention</div>
+        <pre id="thread-error-text"></pre>
+      </div>
+    </main>
+    <script>
+      const phases = [
+        ["Brainstorm", false],
+        ["Spec", false],
+        ["Spec review", true],
+        ["Plan", false],
+        ["Plan review", true],
+        ["Implementation", false],
+        ["Code review", true],
+      ];
+      const reason =
+        "The agent reported needs-input.\n\nThe import maps computed fields to a read-only column. The plan does not say if the importer must compute them or reject the rows.\nLog: .patchmill/runs/issue-350/20261204-101500-a1b2/session-2.log\n\nExit code: 0";
+      const states = {
+        stopped: {
+          status: ["dot dot-blocked", "Stopped"],
+          reached: 5,
+          style: "stopped",
+          reason,
+        },
+        short: {
+          status: ["dot", "Stopped"],
+          reached: 5,
+          style: "stopped",
+          reason:
+            "The phase did not advance. Expected artifact: docs/plans/2026-12-04-issue-350-csv-log-entry-import-silently-drops-computed-plan.md",
+        },
+        paused: {
+          status: ["dot", "Paused"],
+          reached: 5,
+          style: "current",
+          reason: null,
+        },
+        running: {
+          status: ["dot dot-live", "Run active"],
+          reached: 5,
+          style: "current",
+          reason: null,
+        },
+      };
+      const rail = document.getElementById("rail");
+      const meta = document.getElementById("meta");
+      const box = document.getElementById("reason");
+      const toggle = box.querySelector("button");
+      function render(name) {
+        const s = states[name];
+        rail.replaceChildren();
+        phases.forEach(([label, pr], i) => {
+          const li = document.createElement("li");
+          li.textContent = label;
+          if (i < s.reached) li.className = "done";
+          if (i === s.reached) {
+            li.className =
+              "current" + (s.style === "stopped" ? " is-blocked" : "");
+            li.setAttribute("aria-current", "step");
+          }
+          if (pr) {
+            const t = document.createElement("span");
+            t.className = "pr-tag";
+            t.textContent = "PR";
+            li.append(t);
+          }
+          if (i === s.reached && s.style === "stopped") {
+            const t = document.createElement("span");
+            t.className = "visually-hidden";
+            t.textContent = ", stopped";
+            li.append(t);
+          }
+          rail.append(li);
+        });
+        meta.innerHTML = "";
+        const status = document.createElement("span");
+        status.className = "meta-item";
+        status.innerHTML = `<i class="${s.status[0]}"></i><b>${s.status[1]}</b>`;
+        const step = document.createElement("span");
+        step.className = "meta-item mono";
+        step.textContent = "step Implementation";
+        const ended = document.createElement("span");
+        ended.className = "meta-item";
+        ended.textContent =
+          name === "running"
+            ? "started 4 Dec 2026, 10:15 UTC"
+            : "ended 4 Dec 2026, 11:02 UTC";
+        meta.append(status, step, ended);
+        box.hidden = !s.reason;
+        box.classList.remove("is-expanded");
+        const text = s.reason ?? "";
+        const long = text.split("\n").length > 3 || text.length > 240;
+        box.classList.toggle("is-clamped", long);
+        toggle.hidden = !long;
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.textContent = "Show more";
+        document.getElementById("reason-text").textContent = s.reason ?? "";
+        document.getElementById("thread-error").hidden = !s.reason;
+        document.getElementById("thread-error-text").textContent =
+          s.reason ?? "";
+        document
+          .querySelectorAll("[data-state]")
+          .forEach((b) =>
+            b.setAttribute("aria-pressed", String(b.dataset.state === name)),
+          );
+        rail
+          .querySelector("[aria-current=step]")
+          ?.scrollIntoView({ block: "nearest", inline: "center" });
+      }
+      toggle.addEventListener("click", () => {
+        const open = box.classList.toggle("is-expanded");
+        toggle.setAttribute("aria-expanded", String(open));
+        toggle.textContent = open ? "Show less" : "Show more";
+      });
+      document
+        .querySelectorAll("[data-state]")
+        .forEach((b) =>
+          b.addEventListener("click", () => render(b.dataset.state)),
+        );
+      document.getElementById("theme").addEventListener("click", (e) => {
+        const light = document.documentElement.dataset.theme !== "light";
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+        e.target.textContent = light ? "Dark theme" : "Light theme";
+      });
+      render(new URLSearchParams(location.search).get("state") ?? "stopped");
+      // The issue page scrolls the aria-current step into view after a render.
+      rail
+        .querySelector("[aria-current=step]")
+        ?.scrollIntoView({ block: "nearest", inline: "center" });
+    </script>
+  </body>
+</html>

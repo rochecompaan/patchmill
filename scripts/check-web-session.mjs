@@ -34,6 +34,7 @@ let detail = {
     activeSince: null,
     finishedAt: null,
     outcome: "active",
+    reason: null,
   },
   thread: [],
   session: { ...header(), entries: [] },
@@ -408,6 +409,129 @@ try {
     )) === "Resume",
     "a paused session offers Resume",
   );
+
+  // A long stop reason is clamped with a toggle; a short one shows in full.
+  const showReason = async (reason) => {
+    detail = { ...detail, run: { ...detail.run, outcome: "stopped", reason } };
+    for (const listener of listeners)
+      listener({
+        id: `0000000a-${++sequence}`,
+        kind: "reset",
+        issue: response(),
+      });
+    await until(
+      `document.querySelector(".stop-reason-text")?.textContent === ${JSON.stringify(reason)}`,
+    );
+  };
+  await showReason("Line 1\nLine 2\nLine 3\nLine 4");
+  const clamped = await evaluate(`(() => {
+    const b = document.querySelector(".stop-reason.is-clamped button");
+    return b && { text: b.textContent, expanded: b.getAttribute("aria-expanded") };
+  })()`);
+  check(
+    clamped?.text === "Show more" && clamped.expanded === "false",
+    "a long stop reason is clamped with Show more",
+  );
+  await evaluate(`document.querySelector(".stop-reason button").focus()`);
+  await enter();
+  await until(
+    `document.querySelector(".stop-reason button")?.getAttribute("aria-expanded") === "true"`,
+  );
+  check(
+    await evaluate(`(() => {
+      const b = document.querySelector(".stop-reason button");
+      return b.textContent === "Show less" && document.activeElement === b &&
+        b.closest(".stop-reason").classList.contains("is-expanded");
+    })()`),
+    "Show more expands the stop reason and keeps focus",
+  );
+  await showReason("Short reason.");
+  check(
+    await evaluate(`(() => {
+      const r = document.querySelector(".stop-reason");
+      return !!r && !r.classList.contains("is-clamped") && !r.querySelector("button");
+    })()`),
+    "a short stop reason shows in full with no toggle",
+  );
+
+  // On a short phone screen the header with a reason must not cover the
+  // composer, and the expanded reason must stay reachable.
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 664,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  // A long title and artifact chips make the header as tall as a real one.
+  const { summary: plain, artifacts } = detail;
+  detail = {
+    ...detail,
+    artifacts: sample.details["247"].artifacts,
+    summary: {
+      ...detail.summary,
+      title:
+        "Implementation orchestrator can exhaust its spawn budget before an oracle-authorized repair",
+    },
+  };
+  const long = Array.from({ length: 30 }, (_, i) => `Reason line ${i + 1}`);
+  await showReason(long.join("\n"));
+  // Hit tests run where the user is, with no scroll first.
+  const visible = (selector) => `(() => {
+    const node = document.querySelector(${JSON.stringify(selector)});
+    const r = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return hit === node || node.contains(hit);
+  })()`;
+  await evaluate(`window.scrollTo(0, 0)`);
+  // The header passes under the composer: its top edge stays on top.
+  const composerOnTop = `(() => {
+    const box = document.querySelector(".composer-box");
+    const r = box.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 3);
+    return hit === box || box.contains(hit);
+  })()`;
+  check(
+    await evaluate(composerOnTop),
+    "a header with a stop reason stays under the composer on a short screen",
+  );
+  check(
+    await evaluate(
+      `document.querySelector(".ihead").getBoundingClientRect().top === document.querySelector(".topbar").getBoundingClientRect().bottom`,
+    ),
+    "a header with a stop reason starts right below the top bar on a short screen",
+  );
+  check(
+    await evaluate(`(() => {
+      const next = document.querySelector(".ihead").nextElementSibling;
+      const r = next.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 4);
+      return !document.querySelector(".ihead").contains(hit);
+    })()`),
+    "a header with a stop reason does not cover the thread on a short screen",
+  );
+  check(
+    await evaluate(visible("#composer-input")),
+    "a long stop reason does not cover the composer on a short screen",
+  );
+  await evaluate(`document.querySelector(".stop-reason button").focus()`);
+  await enter();
+  await until(
+    `document.querySelector(".stop-reason button")?.getAttribute("aria-expanded") === "true"`,
+  );
+  check(
+    await evaluate(visible(".stop-reason button")),
+    "Show less is in view right after Show more on a short screen",
+  );
+  check(
+    await evaluate(visible("#composer-input")),
+    "an expanded stop reason does not cover the composer on a short screen",
+  );
+  check(
+    await evaluate(composerOnTop),
+    "an expanded header stays under the composer on a short screen",
+  );
+  await send("Emulation.clearDeviceMetricsOverride");
+  detail = { ...detail, summary: plain, artifacts };
 
   // A refused start says why, and focus stays on the header control.
   detail = {

@@ -12,9 +12,43 @@ export const PHASES = [
   { id: "spec-review", label: "Spec review", pr: true },
   { id: "plan", label: "Plan", pr: false },
   { id: "plan-review", label: "Plan review", pr: true },
-  { id: "implement", label: "Implement", pr: false },
+  { id: "implement", label: "Implementation", pr: false },
   { id: "code-review", label: "Code review", pr: true },
 ];
+
+/** @typedef {{id:import('../src/web/api-types.ts').PhaseId,label:string,pr:boolean,state:'done'|'current'|'stopped'|'todo'}} RailStep */
+
+/**
+ * Segment states of the workflow rail. A stopped or incomplete run marks its
+ * reached phase stopped, except on a review segment, which waits for a human.
+ * A blocked issue stays stopped everywhere.
+ * @param {Pick<import('../src/web/api-types.ts').IssueDetail,'summary'|'run'>} detail
+ * @returns {readonly RailStep[]}
+ */
+export function railSteps(detail) {
+  const { summary, run } = detail;
+  const reached = PHASES.findIndex((phase) => phase.id === summary.phase);
+  const halted = run?.outcome === "stopped" || run?.outcome === "incomplete";
+  return PHASES.map((phase, index) => ({
+    ...phase,
+    state:
+      index < reached
+        ? "done"
+        : index > reached || reached === -1
+          ? "todo"
+          : summary.status === "blocked" || (halted && !phase.pr)
+            ? "stopped"
+            : "current",
+  }));
+}
+
+/**
+ * A stop reason is long above three lines or 240 characters.
+ * @param {string} text
+ */
+export function reasonIsLong(text) {
+  return text.split("\n").length > 3 || text.length > 240;
+}
 
 /** @type {Record<IssueSummary['status'],StatusPresentation>} */
 const statuses = {

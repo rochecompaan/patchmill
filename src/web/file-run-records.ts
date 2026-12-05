@@ -2,7 +2,9 @@ import { join, resolve } from "node:path";
 import type { PatchmillConfig } from "../config/config.ts";
 import { parseRunProgress, type RunProgress } from "../kernel/run-progress.ts";
 import type { Phase } from "../kernel/phase.ts";
+import type { WorkflowStage } from "../kernel/planning-workspace.ts";
 import { object, runFiles, timestamp } from "./run-files.ts";
+import type { PhaseId } from "./api-types.ts";
 
 export const runName = /^\d{8}-\d{6}-[a-f0-9]{4}$/;
 export type IssueRunRecord = {
@@ -72,11 +74,40 @@ function result(
   };
 }
 
+/** One record position gives both the step label and the rail phase. */
+function runPosition(input: {
+  phase: Phase | null;
+  stage: WorkflowStage | null;
+  specPath: string | null;
+}): { step: string | null; phaseId: PhaseId | null } {
+  const { phase, stage, specPath } = input;
+  if (phase === "implementation")
+    return { step: "Implementation", phaseId: "implement" };
+  if (stage === "spec") return { step: "Spec", phaseId: "spec" };
+  if (stage === "plan") return { step: "Plan", phaseId: "plan" };
+  if (phase === "planning")
+    return {
+      step: "Planning",
+      phaseId:
+        stage === "implementation"
+          ? specPath === null
+            ? "spec"
+            : "plan"
+          : null,
+    };
+  return { step: null, phaseId: null };
+}
+
 export function runRecordMetadata(records: readonly IssueRunRecord[]) {
   const latest = records.at(-1);
   const phase =
     latest?.progress?.phase ?? latest?.sessions.at(-1)?.phase ?? null;
   const stage = latest?.progress?.facts?.stage ?? null;
+  const position = runPosition({
+    phase,
+    stage,
+    specPath: latest?.progress?.facts?.specPath ?? null,
+  });
   return {
     startedAt: records[0]?.startedAt ?? null,
     finishedAt: latest?.finishedAt ?? null,
@@ -91,16 +122,8 @@ export function runRecordMetadata(records: readonly IssueRunRecord[]) {
         : null,
     phase,
     stage,
-    step:
-      phase === "implementation"
-        ? "Implementation"
-        : stage === "spec"
-          ? "Spec"
-          : stage === "plan"
-            ? "Plan"
-            : phase === "planning"
-              ? "Planning"
-              : null,
+    step: position.step,
+    phaseId: position.phaseId,
     historicalPullRequests: records.flatMap((r) =>
       r.progress?.facts?.pullRequest ? [r.progress.facts.pullRequest] : [],
     ),

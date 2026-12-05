@@ -15,6 +15,7 @@ async function fixture() {
       summary: { ...data.details["298"]!.summary, elapsedSeconds: 120 },
       run: {
         outcome: "active",
+        reason: null,
         startedAt: "2026-11-14T12:00:00Z",
         activeSince: "2026-11-14T12:00:00Z",
         finishedAt: null,
