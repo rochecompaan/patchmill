@@ -29,6 +29,7 @@ export function mountArtifactViewer(dialog) {
           plan: "Plan",
           mockup: "Mockup",
           diagram: "Show-me diagram",
+          explainer: "Spec explainer",
           shots: "Visual evidence",
         }[a.kind],
       ),

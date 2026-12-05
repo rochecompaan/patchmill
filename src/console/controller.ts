@@ -249,6 +249,11 @@ export class ConsoleController implements HumanChannel {
       : undefined;
   }
 
+  /** The issue of the current Planning launch, or undefined outside one. */
+  planningIssue(): number | undefined {
+    return this.planning.launch?.planningReview?.issue.number;
+  }
+
   planningGate() {
     return this.planning.gate;
   }

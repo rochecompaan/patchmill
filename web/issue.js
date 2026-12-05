@@ -155,7 +155,7 @@ function renderMeta(doc, detail, name, p, live) {
 function renderArtifactChips(doc, entries) {
   const artifacts = el(doc, "div", "artifacts");
   for (const [group, kinds] of [
-    ["Planning", ["spec", "plan", "mockup", "diagram"]],
+    ["Planning", ["spec", "plan", "mockup", "diagram", "explainer"]],
     ["Code review", ["shots"]],
   ]) {
     const items = entries.filter((a) => kinds?.includes(a.kind));
@@ -180,6 +180,7 @@ function renderArtifactChips(doc, entries) {
         plan: "Plan",
         mockup: "Mockup",
         diagram: "Diagram",
+        explainer: "Explainer",
         shots: "Screenshots",
       }[artifact.kind];
       chip.append(

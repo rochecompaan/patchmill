@@ -240,6 +240,12 @@ test("a thrown run with a Retro option closes at once", async () => {
   assert.equal(api.shutdowns, 1);
 });
 
+// A Web session must offer the spec explainer question as a dialog too.
+test("the Web session has the spec explainer question", () => {
+  const { api } = setup(async () => ({ status: "no-work" }));
+  assert.equal(api.tools.has("patchmill_ask_spec_explainer"), true);
+});
+
 test("the terminal console has no patchmill_end_session", () => {
   const api = fakeExtensionApi();
   createPatchmillExtension({ startRun: async () => ({ status: "no-work" }) })(

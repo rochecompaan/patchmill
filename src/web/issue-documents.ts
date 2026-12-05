@@ -38,7 +38,14 @@ export type DocumentRepositoryInput = {
   runner: CommandRunner;
 };
 
-export const fileIdPattern = /^(mockup|diagram)-[0-9a-f]{12}$/;
+/** The artifact kind of a linked HTML file, from its name. */
+function htmlKind(path: string): "explainer" | "diagram" | "mockup" {
+  if (path.endsWith("-explainer.html")) return "explainer";
+  if (path.endsWith("-show-me.html")) return "diagram";
+  return "mockup";
+}
+
+export const fileIdPattern = /^(mockup|diagram|explainer)-[0-9a-f]{12}$/;
 const MARKDOWN_LIMIT = 1024 * 1024;
 const HTML_LIMIT = 5 * 1024 * 1024;
 const HTML_ENTRIES = 20;
@@ -291,7 +298,7 @@ export function createIssueDocumentReader(
           skip(found.blob, path);
           continue;
         }
-        const kind = path.endsWith("-show-me.html") ? "diagram" : "mockup";
+        const kind = htmlKind(path);
         const id = `${kind}-${createHash("sha256").update(path).digest("hex").slice(0, 12)}`;
         files.set(id, found.blob);
         artifacts.push({

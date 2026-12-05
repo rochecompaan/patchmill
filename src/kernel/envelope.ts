@@ -14,6 +14,7 @@ import { draftHandoffApplies } from "./draft-handoff.ts";
 import type { Facts } from "./facts.ts";
 import { parsePlanningBranch } from "./names.ts";
 import type { Phase } from "./phase.ts";
+import { specExplainerFact, specExplainerRequest } from "./spec-explainer.ts";
 import { previousStallsFact } from "./stall-text.ts";
 import type { Stall } from "./stall-watch.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
@@ -41,6 +42,8 @@ export type RunEnvelopeInput = {
   conflictResolution?: boolean;
   /** `draftPullRequests` of the configuration; absent means both false. */
   draftPullRequests?: { planning: boolean; implementation: boolean };
+  /** `labels.specExplainer`; absent means no Spec explainer fact. */
+  specExplainerLabel?: string;
 };
 export type TriageEnvelopeInput = {
   repository: Repository;
@@ -189,6 +192,7 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
             : "required; submit for approval only, no PR option: a planning PR would carry the earlier unmerged document. Write later documents on this implementation branch"
           : `required; publish the ${facts.stage} PR${input.draftPullRequests?.planning ? " as a draft" : ""} and stop until it is merged`,
     handoff: handoffFact(input),
+    specExplainer: specExplainerLine(input),
     timeLimit: timeLimitFact(input.timeoutMinutes),
     commandTimeout:
       (input.phase === "implementation" || !input.interactive
@@ -200,6 +204,18 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
         : ""),
     issue: renderIssue(input.issue, input.trusted),
   });
+}
+
+/** The Spec explainer fact of a Planning session, or "" without one. */
+function specExplainerLine(input: RunEnvelopeInput): string {
+  const label = input.specExplainerLabel;
+  const request = specExplainerRequest({
+    phase: input.phase,
+    interactive: !!input.interactive,
+    issueLabels: input.issue.labels,
+    label,
+  });
+  return label === undefined ? "" : specExplainerFact(request, label);
 }
 
 /** The Session cap line. A cap above the Cap warning lead also names it. */
