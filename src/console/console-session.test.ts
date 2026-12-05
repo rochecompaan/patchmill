@@ -34,7 +34,7 @@ test("issue sessions use only that issue's newest file, or a fresh path in its d
     );
     assert.equal(fresh.getBranch().length, 1);
     assert.equal(fresh.getBranch()[0]?.type, "message");
-    // The genuine start request persists the path before replacement/forking.
+    // The genuine start request persists the path before replacement.
     // Pi reopens a switched session in the previous session's directory.
     const reopened = keepSessionInOwnDir(
       SessionManager.open(
@@ -47,48 +47,4 @@ test("issue sessions use only that issue's newest file, or a fresh path in its d
     assert.equal(reopened.getCwd(), root);
     await openIssueConsoleSession(root, "runs", issue); // reopening keeps the conversation
   }
-});
-
-test("a fresh issue entering implementation can fork before any provider response", async (t) => {
-  const { pathToFileURL } = await import("node:url");
-  const { resolvePiSubagentsPackageRoot } =
-    await import("../pi/pi-subagents-package.ts");
-  const { createForkContextResolver } = await import(
-    pathToFileURL(
-      join(resolvePiSubagentsPackageRoot(), "src/shared/fork-context.js"),
-    ).href
-  );
-  const root = await mkdtemp(join(tmpdir(), "issue-fork-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const session = await openIssueConsoleSession(root, "runs", 9);
-  // Implementation startup emits notifications, not an assistant response.
-  session.appendCustomMessageEntry(
-    "patchmill",
-    "Implementation starting",
-    true,
-  );
-  const fork = createForkContextResolver(session, "fork", {
-    runDirName: () => "worker",
-  });
-  await fork.prepareSessionForIndex(0);
-  const child = SessionManager.open(fork.sessionFileForIndex(0));
-  assert.ok(
-    child
-      .getBranch()
-      .some(
-        (entry) =>
-          entry.type === "message" &&
-          entry.message.role === "user" &&
-          entry.message.content === "Start Issue run #9.",
-      ),
-  );
-  assert.equal(
-    child
-      .getBranch()
-      .some(
-        (entry) =>
-          entry.type === "message" && entry.message.role === "assistant",
-      ),
-    false,
-  );
 });

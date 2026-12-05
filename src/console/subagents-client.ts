@@ -81,7 +81,9 @@ export class SubagentsClient {
     const data = await this.request<AsyncId>("spawn", {
       agent: WORKER_AGENT,
       task: input.task,
-      context: "fork",
+      // The envelope is all the worker needs. Explicit, so agent or user
+      // defaults cannot choose another context.
+      context: "fresh",
       cwd: input.cwd,
       output: input.output,
       maxRuntimeMs: input.timeoutMs ?? MAX_SUBAGENT_TIMEOUT_MS,

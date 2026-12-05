@@ -44,7 +44,7 @@ tools: read, grep, find, ls, bash, edit, write, subagent, bg_wait, subagent_supe
 ---
 
 Follow the Patchmill envelope in your task. It defines the work, the rules, and
-the final JSON result. The conversation before it is context only.
+the final JSON result.
 `;
 
 /** Adds the subagent deadline of the Session cap after the `tools:` line. */
