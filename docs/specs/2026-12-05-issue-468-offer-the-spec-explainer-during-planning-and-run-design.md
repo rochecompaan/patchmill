@@ -28,6 +28,14 @@ maintainer. The maintainer accepted each recommendation:
   issue but does not create it.
 - **Label in an interactive run.** If the issue has the label, Planning does not
   ask. It makes the page.
+- **Question form.** Planning asks with a Patchmill tool,
+  `patchmill_ask_spec_explainer`, that shows a Yes/No dialog: pi's dialog in the
+  Console, and the existing question card in the Web UI. Esc, or closing the
+  dialog, counts as No. The maintainer chose this form over a chat question
+  after seeing the
+  [question mockup](../mockups/2026-12-05-issue-468-spec-explainer-question.html).
+- **show-me stays.** Replacing show-me with the spec explainer is parked. This
+  issue does not change show-me.
 - **Stages.** Planning makes the page in any session that writes or materially
   revises a spec. That is stage `spec`, or stages `plan` and `implementation`
   when they write a missing spec. When Planning materially revises a spec that
@@ -87,6 +95,11 @@ maintainer. The maintainer accepted each recommendation:
   `src/kernel/interactive-loop.ts`, for Console, Web session, and unattended
   runs. `interactive` is true when a human channel is present. Web sessions
   start through `prepareInteractiveRun`, so they get the interactive envelope.
+- `patchmill_offer_retro` in `src/console/tools.ts` asks the maintainer a
+  question with `ctx.ui.select`. The Console registers its tools for Console and
+  Web sessions alike. In a Web session, `src/web/session/web-session.ts` shows a
+  `select` or `confirm` dialog as a question card with one button per answer,
+  and a `confirm` dialog's message under its title.
 - `src/web/issue-documents.ts` gives each HTML file linked from a spec or plan
   the kind `diagram` when its path ends in `-show-me.html`, and `mockup`
   otherwise. `fileIdPattern` accepts only these two kinds. `web/links.js` copies
@@ -110,8 +123,12 @@ maintainer. The maintainer accepted each recommendation:
   one if maintainers need it.
 - Explainers in the implementation phase, or for implemented specs. A person can
   still ask an agent for one at any time.
-- A kernel dialog for the question. The planning agent asks in the chat, as it
-  asks other planning questions.
+- A kernel dialog before Planning starts. The planning agent asks through a tool
+  after it drafts the spec.
+- A free-text chat question. The tool's dialog gives the maintainer buttons and
+  gives the agent a clear answer.
+- Replacing show-me with the spec explainer. The maintainer parked it for a
+  later issue.
 - A size or time budget of its own.
 - A change to how a running Patchmill process reads `run-envelope.md`. See
   Ripples.
@@ -193,9 +210,10 @@ or `""` for `none`:
 - `label`: "- Spec explainer: the issue has the `spec-explainer` label. Make an
   explainer for each spec that you write or materially revise, as the skill's
   Spec explainer section says. Do not ask."
-- `ask`: "- Spec explainer: ask the maintainer whether they want an explainer
-  for each spec that you write or materially revise, as the skill's Spec
-  explainer section says."
+- `ask`: "- Spec explainer: ask the maintainer with the
+  `patchmill_ask_spec_explainer` tool whether they want an explainer for each
+  spec that you write or materially revise, as the skill's Spec explainer
+  section says."
 
 The texts use the configured label name. The module hides the label match and
 the text. The envelope needs only the fact string.
@@ -212,6 +230,37 @@ fact, so callers and tests that do not pass it keep today's envelope.
 The fact is one line in the Facts list. An unattended run without the label has
 no line, so its envelope is the same as today.
 
+### Question tool
+
+`registerConsoleTools` in `src/console/tools.ts` adds one tool, so Console and
+Web sessions both get it:
+
+- name `patchmill_ask_spec_explainer`, label "Ask about a spec explainer", no
+  parameters;
+- description: "Ask the maintainer whether Planning should make a spec explainer
+  for the spec. Call it only when the envelope's Spec explainer fact says to
+  ask.";
+- `ConsoleController` gets `planningIssue(): number | undefined`, the issue
+  number of the current Planning launch (`planning.launch.planningReview`).
+  Without a Planning launch, the tool shows no dialog and returns "Patchmill is
+  not running Planning. Do not make a spec explainer.";
+- otherwise it calls
+  `ctx.ui.confirm(title, message, { blockedKind: "question" })`:
+  - title: "Make a spec explainer for issue #N?";
+  - message: "One HTML page next to the spec. It shows the types and functions
+    the spec changes, before and after. It is committed with the spec and linked
+    from Companion artifacts.";
+- on Yes it returns "The maintainer wants a spec explainer. Make it as the
+  planning skill's Spec explainer section says.";
+- on No, Esc, or a closed dialog (`confirm` returns `false` for each) it returns
+  "The maintainer does not want a spec explainer. Do not make one, and say so in
+  the summary."
+
+`confirm` is used instead of `select` because both pi and the Web question card
+show its message as normal text under a short title. The tool does not read
+labels or the envelope. The envelope fact and the skill decide when it is
+called.
+
 ### Planning skill
 
 `skills/patchmill-planning/SKILL.md` gets a `## Spec explainer` section after
@@ -223,10 +272,9 @@ no line, so its envelope is the same as today.
   change, and never for a plan.
 - **Decision.** Follow the envelope's `Spec explainer` fact:
   - with the `label` text, make the page without asking;
-  - with the `ask` text, ask the maintainer in the chat: "Do you want a spec
-    explainer page for this spec? It is one HTML page next to the spec, with a
-    diagram of the change." Make the page only on yes. Record the answer in the
-    summary;
+    - with the `ask` text, call `patchmill_ask_spec_explainer` once per spec.
+      Make the page only when it returns the Yes text. Record the answer in the
+      summary;
   - without the fact, do not make a new page.
 - **Refresh.** When you materially revise a spec whose `## Companion artifacts`
   section links an explainer, refresh the page, also without the fact. The link
@@ -270,7 +318,8 @@ section asks for other HTML.
 `skills/patchmill-plan/SKILL.md` has no envelope. It gets one sentence: apply
 the sibling's Spec explainer section, make the page without asking when the
 issue has the configured `labels.specExplainer` label, and otherwise ask the
-maintainer.
+maintainer, with `patchmill_ask_spec_explainer` when the session has it and in
+the chat when it does not.
 
 The `patchmill-spec-explainer` skill does not change. Its own text says that it
 does not edit approved documents. A spec that Planning writes is not approved
@@ -327,16 +376,20 @@ a mockup does.
 - `src/kernel/label-workflow.ts` owns status changes. They touch only status
   labels.
 - `src/web/issue-documents.ts` owns the artifact kind rule.
-- The planning skill owns the question, the order of work, and the failure rule.
+- `src/console/tools.ts` owns the question dialog and its answer texts.
+- The planning skill owns when to ask, the order of work, and the failure rule.
 
 There is no new seam. The request rule is a pure function, so tests call it
 directly and through `renderRunEnvelope`.
 
 ### Frontend design
 
-Frontend design does not apply. The Web change adds one kind to the existing
-artifact chips and viewer, with one icon in the existing style. It adds no
-layout, styling, or new component.
+The change adds no layout, styling, or new component. The question uses pi's
+existing confirm dialog in the Console and the existing question card in the Web
+UI. The Web viewer change adds one kind to the existing artifact chips and
+viewer, with one icon in the existing style. The
+[question mockup](../mockups/2026-12-05-issue-468-spec-explainer-question.html)
+shows both surfaces, rendered from the real Web UI code with sample data.
 
 ### Domain and architecture
 
@@ -380,23 +433,28 @@ Spec explainer".
    cannot know the configured label name.
 3. **Kernel dialog.** The kernel asks a select question before Planning. This
    asks before the spec exists, so the maintainer cannot judge whether the page
-   helps. It also needs Console and Web dialog work.
+   helps.
+
+For the question itself, a tool dialog (chosen) won over a chat question. A chat
+question needs a typed answer, has no buttons in the Web UI, and leaves the
+agent to read a free-text reply.
 
 ## Acceptance criteria and verification
 
-| Criterion                                                                                                  | Verification                                                                    |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Interactive planning without the label gets the `ask` fact.                                                | `spec-explainer.test.ts` and `envelope.test.ts`.                                |
-| Planning with the label gets the `label` fact, interactive or not, with any letter case.                   | `spec-explainer.test.ts` and `envelope.test.ts`.                                |
-| Unattended planning without the label, and every implementation session, get no fact and today's envelope. | `envelope.test.ts`.                                                             |
-| `labels.specExplainer` parses, defaults to `spec-explainer`, and must differ from the other labels.        | `config.test.ts`.                                                               |
-| `preparePhasePrompt` passes the configured label name to the envelope.                                     | `phase-prompt.test.ts`.                                                         |
-| The approval dialog does not show an explainer or show-me page as the mockup.                              | `planning-dialog-facts.test.ts`.                                                |
-| A status change keeps `spec-explainer` on the issue.                                                       | `label-workflow.test.ts`.                                                       |
-| `ensureLabels` creates the label when it is missing.                                                       | `labels.test.ts`.                                                               |
-| A linked `-explainer.html` file becomes an `explainer` artifact that the file route serves.                | `issue-documents.test.ts`, `issue-file-route.test.ts`, `browser-links.test.ts`. |
-| A made page is committed next to the spec, linked from `## Companion artifacts`, and passes the check.     | Skill text, and this issue's own explainer: `check-explainer.mjs` passes on it. |
-| The docs describe the question, the label, and the key.                                                    | Inspection and `npm run lint:md`.                                               |
+| Criterion                                                                                                                      | Verification                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Interactive planning without the label gets the `ask` fact.                                                                    | `spec-explainer.test.ts` and `envelope.test.ts`.                                |
+| Planning with the label gets the `label` fact, interactive or not, with any letter case.                                       | `spec-explainer.test.ts` and `envelope.test.ts`.                                |
+| Unattended planning without the label, and every implementation session, get no fact and today's envelope.                     | `envelope.test.ts`.                                                             |
+| `labels.specExplainer` parses, defaults to `spec-explainer`, and must differ from the other labels.                            | `config.test.ts`.                                                               |
+| The question tool asks with the issue number, maps Yes, No, and Esc to its answer texts, and shows no dialog outside Planning. | `planning-approval.test.ts`.                                                    |
+| `preparePhasePrompt` passes the configured label name to the envelope.                                                         | `phase-prompt.test.ts`.                                                         |
+| The approval dialog does not show an explainer or show-me page as the mockup.                                                  | `planning-dialog-facts.test.ts`.                                                |
+| A status change keeps `spec-explainer` on the issue.                                                                           | `label-workflow.test.ts`.                                                       |
+| `ensureLabels` creates the label when it is missing.                                                                           | `labels.test.ts`.                                                               |
+| A linked `-explainer.html` file becomes an `explainer` artifact that the file route serves.                                    | `issue-documents.test.ts`, `issue-file-route.test.ts`, `browser-links.test.ts`. |
+| A made page is committed next to the spec, linked from `## Companion artifacts`, and passes the check.                         | Skill text, and this issue's own explainer: `check-explainer.mjs` passes on it. |
+| The docs describe the question, the label, and the key.                                                                        | Inspection and `npm run lint:md`.                                               |
 
 The skill text and docs get no tests that assert their wording. The full
 `npm test`, `npm run lint`, and `npm run test:web` run before the pull request.
@@ -408,6 +466,9 @@ asks. It is linked below.
 
 - `docs/specs/2026-12-05-issue-468-offer-the-spec-explainer-during-planning-and-run-design-explainer.html`:
   [Spec explainer](2026-12-05-issue-468-offer-the-spec-explainer-during-planning-and-run-design-explainer.html)
+- `docs/mockups/2026-12-05-issue-468-spec-explainer-question.html`:
+  [Question mockup](../mockups/2026-12-05-issue-468-spec-explainer-question.html),
+  the question in the Console and the Web UI.
 - `GLOSSARY.md`: [Glossary](../../GLOSSARY.md), new term **Spec explainer** and
   the changed **Issue document** entry.
 
@@ -421,7 +482,7 @@ flowchart LR
   labels["issue labels"] --> rule
   mode["phase + interactive"] --> rule
   rule{"specExplainerRequest"} -->|label| make["fact: make it,<br/>do not ask"]
-  rule -->|ask| ask["fact: ask the<br/>maintainer"]
+  rule -->|ask| ask["fact: ask with<br/>patchmill_ask_spec_explainer"]
   rule -->|none| none["no fact:<br/>today's Planning"]
   ask -->|yes| skill
   make --> skill["Planning applies<br/>patchmill-spec-explainer"]

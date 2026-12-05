@@ -10,7 +10,9 @@ the maintainer. Unattended runs make the page only when the issue has the
 **Architecture:** A new pure module `src/kernel/spec-explainer.ts` turns the
 phase, the interactive mode, the issue labels, and `labels.specExplainer` into a
 request (`label`, `ask`, or `none`) and one envelope fact. The planning skill
-acts on the fact. The label joins the label catalog. The Web viewer gets an
+acts on the fact. For `ask`, it calls a new Console tool,
+`patchmill_ask_spec_explainer`, which shows a Yes/No dialog in the Console and
+the Web UI. The label joins the label catalog. The Web viewer gets an
 `explainer` artifact kind.
 
 **Tech Stack:** TypeScript on Node (`node --test`), plain browser JavaScript in
@@ -24,7 +26,10 @@ acts on the fact. The label joins the label catalog. The Web viewer gets an
 - The spec above, including its `## Visual explanation`.
 - The spec explainer page linked from the spec's `## Companion artifacts`.
 - `GLOSSARY.md` (**Spec explainer**, **Issue document**).
-- No mockups: frontend design does not apply.
+- The question mockup:
+  [`docs/mockups/2026-12-05-issue-468-spec-explainer-question.html`](../mockups/2026-12-05-issue-468-spec-explainer-question.html).
+  It shows the dialog in the Console and the Web UI. The Web UI needs no change
+  for it: the existing question card shows a `confirm` dialog.
 
 ## Exact texts
 
@@ -34,10 +39,18 @@ Tests and code use these strings verbatim. `<label>` is the configured
 - **F-LABEL:**
   `\n- Spec explainer: the issue has the <label> label. Make an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says. Do not ask.`
 - **F-ASK:**
-  `\n- Spec explainer: ask the maintainer whether they want an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says.`
+  ``\n- Spec explainer: ask the maintainer with the `patchmill_ask_spec_explainer` tool whether they want an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says.``
 - **L-DESC:** `Planning makes a spec explainer page for this issue`
-- **Q-ASK** (skill text, not code):
-  `Do you want a spec explainer page for this spec? It is one HTML page next to the spec, with a diagram of the change.`
+- **Q-TITLE:** `Make a spec explainer for issue #<N>?`
+- **Q-MESSAGE:**
+  `One HTML page next to the spec. It shows the types and functions the spec changes, before and after. It is committed with the spec and linked from Companion artifacts.`
+- **Q-YES:**
+  `The maintainer wants a spec explainer. Make it as the planning skill's Spec explainer section says.`
+- **Q-NO:**
+  `The maintainer does not want a spec explainer. Do not make one, and say so in the summary.`
+- **Q-NONE:** `Patchmill is not running Planning. Do not make a spec explainer.`
+- **Q-DESC** (tool description):
+  `Ask the maintainer whether Planning should make a spec explainer for the spec. Call it only when the envelope's Spec explainer fact says to ask.`
 
 ## Global Constraints
 
@@ -57,6 +70,8 @@ Tests and code use these strings verbatim. `<label>` is the configured
 3. An implementation session never gets the fact, even with the label (Task 2).
 4. `labels.specExplainer` equal to a status label fails `parseConfig` (Task 1).
 5. The file route serves an `explainer` id and refuses other kinds (Task 3).
+6. The question tool treats Esc and a closed dialog as No, and shows no dialog
+   outside Planning (Task 4).
 
 ---
 
@@ -182,7 +197,39 @@ Tests and code use these strings verbatim. `<label>` is the configured
       and `npm run test:web`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(web): show spec explainers as their own kind`.
 
-### Task 4: Skills, docs, and the installed pack
+### Task 4: Question tool
+
+**Files:**
+
+- Modify: `src/console/tools.ts`, `src/console/controller.ts`
+- Create: `src/console/spec-explainer-question.test.ts`
+
+- [ ] **Step 1: Write failing tests.** In the new file, use the
+      `planning-approval.test.ts` setup: `fakeExtensionApi`, a
+      `ConsoleController`, `registerConsoleTools`, and a stub `ctx.ui` whose
+      `select` throws. With `controller.runPlanning(launch)` pending for issue
+      6, `patchmill_ask_spec_explainer` calls `confirm` once with Q-TITLE for
+      `#6`, Q-MESSAGE, and `{ blockedKind: "question" }`. A `true` answer
+      returns Q-YES; a `false` answer (No, Esc, or a closed dialog) returns
+      Q-NO. Without a Planning launch, the tool returns Q-NONE and does not call
+      `confirm`. `src/console/web-session-extension.test.ts`: the Web session
+      registers `patchmill_ask_spec_explainer`, next to its
+      `patchmill_offer_retro` assertion.
+- [ ] **Step 2: Run**
+      `node --test src/console/spec-explainer-question.test.ts src/console/web-session-extension.test.ts`.
+      Expected: FAIL.
+- [ ] **Step 3: Implement.** Add `planningIssue(): number | undefined` to
+      `ConsoleController`, from
+      `this.planning.launch?.planningReview?.issue.number`. Register the tool in
+      `registerConsoleTools`, after `patchmill_offer_retro`: label "Ask about a
+      spec explainer", description Q-DESC, `Type.Object({})` parameters, and the
+      behaviour above. Export the texts as constants for the tests.
+- [ ] **Step 4: Run** the two files, `node --test src/console/*.test.ts`, and
+      `npm run check:types`. Expected: PASS.
+- [ ] **Step 5: Commit**
+      `feat(console): ask the maintainer about a spec explainer`.
+
+### Task 5: Skills, docs, and the installed pack
 
 **Files:**
 
@@ -197,8 +244,9 @@ Tests and code use these strings verbatim. `<label>` is the configured
   `site/src/content/docs/reference/configuration-example.md`
 
 - [ ] **Step 1: Planning skill.** Add `## Spec explainer` after
-      `## Conceptual visualizations`, with the spec's When, Decision (Q-ASK),
-      Refresh, How, Failure, Time, Review, and Report rules. Name
+      `## Conceptual visualizations`, with the spec's When, Decision (call
+      `patchmill_ask_spec_explainer` on the `ask` fact), Refresh, How, Failure,
+      Time, Review, and Report rules. Name
       `../patchmill-spec-explainer/SKILL.md` in `## Required siblings` as an
       optional sibling that is not a missing prerequisite. In `## Final result`,
       add the explainer page path, or the reason there is none, to the summary.
@@ -228,7 +276,7 @@ Tests and code use these strings verbatim. `<label>` is the configured
 - [ ] **Step 7: Commit**
       `feat(skills): offer the spec explainer during Planning`.
 
-### Task 5: Full verification
+### Task 6: Full verification
 
 - [ ] **Step 1: Run** `npm run lint`, `npm test`, and `npm run test:web`.
       Expected: PASS.
@@ -249,12 +297,14 @@ Task order and what each task owns:
 ```mermaid
 flowchart LR
   T1["Task 1<br/>label key, catalog,<br/>status changes"] --> T2["Task 2<br/>request + envelope fact<br/>(kernel)"]
-  T2 --> T4["Task 4<br/>skills, docs,<br/>installed pack"]
-  T3["Task 3<br/>Web explainer kind,<br/>approval dialog"] --> T5["Task 5<br/>full verification"]
-  T4 --> T5
+  T2 --> T5["Task 5<br/>skills, docs,<br/>installed pack"]
+  T4["Task 4<br/>question tool<br/>(console)"] --> T5
+  T3["Task 3<br/>Web explainer kind,<br/>approval dialog"] --> T6["Task 6<br/>full verification"]
+  T5 --> T6
 ```
 
-Task 3 does not depend on Tasks 1 and 2. Task 4 names the fact texts of Task 2.
+Tasks 3 and 4 do not depend on Tasks 1 and 2. Task 5 names the fact texts of
+Task 2 and the tool of Task 4.
 
 ## Planning review
 

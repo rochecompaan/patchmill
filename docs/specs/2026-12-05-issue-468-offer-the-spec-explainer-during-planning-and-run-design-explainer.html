@@ -434,6 +434,7 @@
         <span class="chip chg">changed · envelope, config, labels</span>
         <span class="chip chg">changed · planning skill</span>
         <span class="chip chg">changed · Web artifact kinds</span>
+        <span class="chip new">new · Console question tool</span>
         <span class="chip">patchmill-spec-explainer skill: untouched</span>
         <span class="chip">not built · base 79268ff</span>
       </div>
@@ -587,7 +588,10 @@
             </ul>
           </div>
           <div>
-            <h3>Web and Console (Web viewer, Console approval dialog)</h3>
+            <h3>
+              Web and Console (Web viewer, Question tool, Console approval
+              dialog)
+            </h3>
             <ul>
               <li class="chg">
                 src/web/issue-documents.ts: <code>explainer</code> kind, id
@@ -596,6 +600,10 @@
               <li class="chg">
                 src/web/api-types.ts, web/links.js, web/issue.js,
                 web/artifacts.js, web/index.html
+              </li>
+              <li class="add">
+                src/console/tools.ts: <code>patchmill_ask_spec_explainer</code>;
+                controller.ts: <code>planningIssue()</code>
               </li>
               <li class="chg">
                 src/console/planning-dialog-facts.ts: the approval dialog's
@@ -607,8 +615,9 @@
             <h3>Tests (planned)</h3>
             <ul>
               <li class="add">
-                spec-explainer.test.ts and planning-dialog-facts.test.ts, and
-                changes to 9 existing test files
+                spec-explainer.test.ts, planning-dialog-facts.test.ts, and
+                spec-explainer-question.test.ts, and changes to 10 existing test
+                files
               </li>
             </ul>
           </div>
@@ -712,6 +721,15 @@
               <code>preparePhasePrompt</code> passes the configured label name
             </td>
             <td><code>src/kernel/phase-prompt.test.ts</code> (planned)</td>
+          </tr>
+          <tr>
+            <td>
+              The question tool maps Yes, No, and Esc, and asks only during
+              Planning
+            </td>
+            <td>
+              <code>src/console/spec-explainer-question.test.ts</code> (planned)
+            </td>
           </tr>
           <tr>
             <td>
@@ -1155,7 +1173,7 @@ svg.sd-canvas{display:block;width:100%;min-width:900px;height:auto}
           { x: 10, w: 330, label: "CONFIG AND LABELS" },
           { x: 360, w: 340, label: "KERNEL" },
           { x: 720, w: 340, label: "AGENT SKILLS" },
-          { x: 1080, w: 310, label: "WEB" },
+          { x: 1080, w: 310, label: "WEB AND CONSOLE" },
         ],
         nodes: [
           {
@@ -1368,6 +1386,20 @@ svg.sd-canvas{display:block;width:100%;min-width:900px;height:auto}
             note: "Shows each artifact as a chip and opens it in the viewer.",
             members: [{ t: "Explainer / Spec explainer", s: "new" }],
           },
+          {
+            id: "tool",
+            kind: "fn",
+            name: "patchmill_ask_spec_explainer",
+            file: "src/console/tools.ts",
+            x: 1094,
+            y: 330,
+            s: "new",
+            note: "The question. A Yes/No confirm dialog: pi's dialog in the Console, the existing question card in the Web UI. Esc counts as No.",
+            members: [
+              { t: "ui.confirm: Yes / No", s: "new" },
+              { t: "no dialog outside Planning", s: "new" },
+            ],
+          },
         ],
         edges: [
           { from: "cfg", to: "parse", kind: "data", label: "validates" },
@@ -1390,6 +1422,15 @@ svg.sd-canvas{display:block;width:100%;min-width:900px;height:auto}
             kind: "call",
             s: "new",
             label: "applies",
+          },
+          {
+            from: "plan",
+            to: "tool",
+            kind: "call",
+            s: "new",
+            label: "ask fact",
+            lx: 0,
+            ly: 70,
           },
           {
             from: "skill",
@@ -1481,13 +1522,13 @@ svg.sd-canvas{display:block;width:100%;min-width:900px;height:auto}
             "` label. Make an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says. Do not ask."
           );
         if (request === "ask")
-          return "- Spec explainer: ask the maintainer whether they want an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says.";
+          return "- Spec explainer: ask the maintainer with the `patchmill_ask_spec_explainer` tool whether they want an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says.";
         return "";
       }
       const then = {
         label:
           "Planning makes the page without asking, checks it, links it, and commits it with the spec.",
-        ask: "Planning asks in the chat after the show-me visual. It makes the page only on yes.",
+        ask: "Planning calls patchmill_ask_spec_explainer after the show-me visual: a Yes/No dialog in the Console or the Web UI. It makes the page only on Yes. Esc counts as No.",
         none: "No fact line. Planning makes no new page. It still refreshes a page that a revised spec already links.",
       };
       function runSim() {
