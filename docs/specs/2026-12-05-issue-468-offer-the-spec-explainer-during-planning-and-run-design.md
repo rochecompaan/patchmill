@@ -447,7 +447,7 @@ agent to read a free-text reply.
 | Planning with the label gets the `label` fact, interactive or not, with any letter case.                                       | `spec-explainer.test.ts` and `envelope.test.ts`.                                |
 | Unattended planning without the label, and every implementation session, get no fact and today's envelope.                     | `envelope.test.ts`.                                                             |
 | `labels.specExplainer` parses, defaults to `spec-explainer`, and must differ from the other labels.                            | `config.test.ts`.                                                               |
-| The question tool asks with the issue number, maps Yes, No, and Esc to its answer texts, and shows no dialog outside Planning. | `planning-approval.test.ts`.                                                    |
+| The question tool asks with the issue number, maps Yes, No, and Esc to its answer texts, and shows no dialog outside Planning. | `spec-explainer-question.test.ts`.                                              |
 | `preparePhasePrompt` passes the configured label name to the envelope.                                                         | `phase-prompt.test.ts`.                                                         |
 | The approval dialog does not show an explainer or show-me page as the mockup.                                                  | `planning-dialog-facts.test.ts`.                                                |
 | A status change keeps `spec-explainer` on the issue.                                                                           | `label-workflow.test.ts`.                                                       |
