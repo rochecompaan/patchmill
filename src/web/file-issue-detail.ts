@@ -5,8 +5,10 @@ import type {
   Artifact,
   IssueDetail,
   IssueSummary,
+  PhaseId,
   ThreadEvent,
 } from "./api-types.ts";
+import { parsePlanningBranch } from "../kernel/names.ts";
 import type { RunObservation } from "./file-run-observations.ts";
 import {
   readIssueRunRecords,
@@ -85,8 +87,24 @@ export async function readIssueDetail(input: {
   const metadata = runRecordMetadata(records);
   const active = records.find((r) => r.runId === input.observation.activeRunId);
   const ended = records.filter((r) => r !== active);
+  const outcome: NonNullable<IssueDetail["run"]>["outcome"] = input.observation
+    .live
+    ? "active"
+    : (latest?.outcome?.status ?? "incomplete");
   const summary = {
     ...input.summary,
+    phase:
+      !input.observation.live &&
+      latest &&
+      input.summary.phase === null &&
+      ["stopped", "incomplete", "paused"].includes(outcome)
+        ? reachedPhase(
+            input.issue.number,
+            latest,
+            metadata.phaseId,
+            input.summary,
+          )
+        : input.summary.phase,
     step: input.observation.live ? input.summary.step : metadata.step,
     elapsedSeconds: input.observation.live
       ? ended.length
@@ -110,9 +128,8 @@ export async function readIssueDetail(input: {
     startedAt: records[0]?.startedAt ?? "",
     activeSince: active?.startedAt ?? null,
     finishedAt: input.observation.live ? null : (latest?.finishedAt ?? null),
-    outcome: input.observation.live
-      ? "active"
-      : (latest?.outcome?.status ?? "incomplete"),
+    outcome,
+    reason: stopReason(outcome, latest),
   };
   const thread: ThreadEvent[] = [];
   const seen = new Set<string>();
@@ -143,4 +160,40 @@ export async function readIssueDetail(input: {
       ? null
       : await issueFinalUsage(files, dir, records),
   };
+}
+
+/**
+ * The record phase of a run that is not live. A spec or plan phase whose
+ * recorded planning pull request is no longer open counts as past review.
+ */
+function reachedPhase(
+  issue: number,
+  latest: IssueRunRecord,
+  phaseId: PhaseId | null,
+  summary: IssueSummary,
+): PhaseId | null {
+  if (phaseId !== "spec" && phaseId !== "plan") return phaseId;
+  const recorded = latest.progress?.facts?.pullRequest ?? null;
+  if (
+    recorded &&
+    recorded.state !== "closed" &&
+    parsePlanningBranch(issue, recorded.headBranch)?.stage === phaseId &&
+    !summary.pullRequests.some(
+      (pr) => pr.state === "open" && pr.number === recorded.number,
+    )
+  )
+    return phaseId === "spec" ? "spec-review" : "plan-review";
+  return phaseId;
+}
+
+/** The thread error precedence: outcome summary, then progress summary. */
+function stopReason(
+  outcome: NonNullable<IssueDetail["run"]>["outcome"],
+  latest: IssueRunRecord | undefined,
+): string | null {
+  const recorded = latest?.outcome?.summary ?? latest?.progress?.summary;
+  if (outcome === "stopped") return recorded ?? null;
+  if (outcome === "incomplete")
+    return recorded ?? "Run ended before recording a result.";
+  return null;
 }

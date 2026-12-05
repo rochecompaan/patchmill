@@ -163,6 +163,7 @@ test("session updates do not trigger a reload", async () => {
   const r = await fixture({
     run: {
       outcome: "active",
+      reason: null,
       startedAt: "2026-11-19T10:00:00Z",
       activeSince: "2026-11-19T10:00:00Z",
       finishedAt: null,
@@ -202,6 +203,7 @@ test("sessionPresentation follows the issue-state table", async () => {
   };
   const run = {
     outcome: "active" as const,
+    reason: null,
     startedAt: "2026-11-19T10:00:00Z",
     activeSince: null,
     finishedAt: null,

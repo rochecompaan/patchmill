@@ -104,6 +104,8 @@ export interface IssueDetail {
       | "paused"
       | "incomplete"
       | "active";
+    /** Recorded reason of a stopped or incomplete run, else null. */
+    readonly reason: string | null;
   } | null;
   readonly summary: IssueSummary;
   readonly participants: readonly string[];

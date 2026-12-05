@@ -7,9 +7,10 @@ import {
   piEntry,
 } from "../../test-support/issue-thread-fixture.ts";
 import { acquireLock } from "../kernel/lock.ts";
-import { writeRunProgress } from "../kernel/run-progress.ts";
+import { writeRunProgress, type RunProgress } from "../kernel/run-progress.ts";
 import { boardProgress } from "../../test-support/board-fixture.ts";
 import type { IssueDetail } from "./api-types.ts";
+import { runRecordMetadata, type IssueRunRecord } from "./file-run-records.ts";
 const texts = (d: IssueDetail) => JSON.stringify(d.thread);
 
 test("finished snapshots join tools and retain attempts without counting the idle gap", async (t) => {
@@ -409,12 +410,17 @@ test("active attempts show history without cost, unlocked progress becomes incom
     now: () => new Date("2026-11-14T13:00:00Z"),
   });
   t.after(() => lock.release());
-  assert.equal((await f.read()).run?.outcome, "active");
+  const live = await f.read();
+  assert.equal(live.run?.outcome, "active");
+  assert.equal(live.summary.phase, "implement");
+  assert.equal(live.run?.reason, null);
   assert.match(texts(await f.read()), /old-history/);
   assert.equal((await f.read()).finalUsage, null);
   await lock.release();
   const ended = await f.read();
   assert.equal(ended.run?.outcome, "incomplete");
+  assert.equal(ended.run?.reason, "Run ended before recording a result.");
+  assert.equal(ended.summary.phase, "implement");
   assert.equal(ended.summary.elapsedSeconds, null);
   assert.match(texts(ended), /Run ended before recording a result/);
 });
@@ -459,4 +465,194 @@ test("unpriced usage is not shown as a zero dollar cost", async (t) => {
     await read([entry("missing", undefined), entry("unpriced", { total: 0 })]),
     { tokens: 220, cost: null, unpriced: false },
   );
+});
+
+test("runRecordMetadata gives one step label and rail phase per record position", () => {
+  const rows: [
+    "planning" | "implementation" | null,
+    "spec" | "plan" | "implementation" | null,
+    string | null,
+    string | null,
+    string | null,
+  ][] = [
+    ["implementation", "plan", null, "Implementation", "implement"],
+    ["planning", "spec", null, "Spec", "spec"],
+    [null, "plan", null, "Plan", "plan"],
+    ["planning", "implementation", null, "Planning", "spec"],
+    ["planning", "implementation", "docs/s.md", "Planning", "plan"],
+    ["planning", null, null, "Planning", null],
+    [null, null, null, null, null],
+    [null, "implementation", null, null, null],
+  ];
+  for (const [phase, stage, specPath, step, phaseId] of rows) {
+    const record: IssueRunRecord = {
+      resultRecorded: true,
+      runId: "20261114-120000-abcd",
+      startedAt: "2026-11-14T12:00:00Z",
+      finishedAt: "2026-11-14T12:00:30Z",
+      outcome: { status: "stopped", label: "inProgress", summary: null },
+      sessions: phase ? [{ phase }] : [],
+      progress:
+        stage === null
+          ? null
+          : boardProgress({
+              state: "ended",
+              phase,
+              facts: {
+                stage,
+                branch: "agent/issue-9-x",
+                baseBranch: "main",
+                specPath,
+                planPath: null,
+                parentSpec: null,
+                pullRequest: null,
+              },
+              outcome: { status: "stopped", label: "inProgress" },
+            }),
+    };
+    const m = runRecordMetadata([record]);
+    assert.deepEqual(
+      { step: m.step, phaseId: m.phaseId },
+      { step, phaseId },
+      `${phase} ${stage} ${specPath}`,
+    );
+  }
+});
+
+test("a stopped run shows its reached phase and its recorded reason", async (t) => {
+  const f = await issueThreadFixture(t);
+  await f.attempt({
+    phase: "implementation",
+    label: "inProgress",
+    summary: "Tests fail.\nLog: x",
+  });
+  const stopped = await f.read();
+  assert.equal(stopped.summary.phase, "implement");
+  assert.equal(stopped.summary.step, "Implementation");
+  assert.equal(stopped.run?.outcome, "stopped");
+  assert.equal(stopped.run?.reason, "Tests fail.\nLog: x");
+
+  await f.attempt({
+    id: "20261114-130000-bbbb",
+    start: "2026-11-14T13:00:00Z",
+    finish: "2026-11-14T13:01:00Z",
+    label: "needsInfo",
+    summary: "Which branch?",
+    progress: {
+      phase: "planning",
+      facts: { stage: "implementation", specPath: "docs/s.md" },
+    },
+  });
+  const blocked = await f.read();
+  assert.equal(blocked.summary.phase, "plan");
+  assert.equal(blocked.summary.step, "Planning");
+  assert.equal(blocked.summary.status, "blocked");
+  assert.equal(blocked.run?.reason, "Which branch?");
+});
+
+const recordedSpecPull = {
+  number: 12,
+  url: "https://example.invalid/pr/12",
+  body: "Refs #9",
+  headBranch: "agent/issue-9-x--spec",
+  baseBranch: "main",
+  headRepository: null,
+  draft: false,
+  state: "open" as const,
+};
+const openSpecPull = {
+  number: 12,
+  label: "#12",
+  url: "https://example.invalid/pr/12",
+  state: "open" as const,
+  kind: "spec" as const,
+};
+
+test("review pull requests, paused, completed and live runs keep their rail phase", async (t) => {
+  const planReview = await issueThreadFixture(t);
+  await planReview.attempt({
+    label: "inProgress",
+    summary: "Waiting for review.",
+    progress: { phase: "planning", facts: { stage: "plan" } },
+  });
+  const withPlanPull = await planReview.read({
+    pullRequests: [{ ...openSpecPull, number: 13, kind: "plan" }],
+  });
+  assert.equal(withPlanPull.summary.phase, "plan-review");
+  assert.equal(withPlanPull.run?.reason, "Waiting for review.");
+
+  const cases: {
+    pullRequest: NonNullable<
+      NonNullable<RunProgress["facts"]>["pullRequest"]
+    > | null;
+    label?: "inProgress" | "needsInfo";
+    open?: boolean;
+    phase: string;
+  }[] = [
+    { pullRequest: recordedSpecPull, phase: "spec-review" },
+    { pullRequest: recordedSpecPull, open: true, phase: "spec-review" },
+    { pullRequest: null, phase: "spec" },
+    { pullRequest: { ...recordedSpecPull, state: "closed" }, phase: "spec" },
+    {
+      pullRequest: { ...recordedSpecPull, headBranch: "agent/issue-9-x" },
+      phase: "spec",
+    },
+    {
+      pullRequest: { ...recordedSpecPull, headBranch: "agent/issue-9-x--plan" },
+      phase: "spec",
+    },
+    { pullRequest: recordedSpecPull, label: "needsInfo", phase: "spec-review" },
+  ];
+  for (const c of cases) {
+    const f = await issueThreadFixture(t);
+    await f.attempt({
+      label: c.label ?? "inProgress",
+      summary: "Stopped.",
+      progress: {
+        phase: "planning",
+        facts: { stage: "spec", pullRequest: c.pullRequest },
+      },
+    });
+    const detail = await f.read({
+      pullRequests: c.open ? [openSpecPull] : [],
+    });
+    assert.equal(detail.summary.phase, c.phase, JSON.stringify(c));
+    if (c.label === "needsInfo") assert.equal(detail.summary.status, "blocked");
+  }
+
+  const paused = await issueThreadFixture(t);
+  await paused.attempt({
+    phase: "implementation",
+    status: "paused",
+    label: "inProgress",
+    summary: "Console shut down.",
+  });
+  const pausedDetail = await paused.read();
+  assert.equal(pausedDetail.summary.phase, "implement");
+  assert.equal(pausedDetail.run?.outcome, "paused");
+  assert.equal(pausedDetail.run?.reason, null);
+
+  const completed = await issueThreadFixture(t);
+  await completed.attempt({ phase: "implementation", label: "done" });
+  const completedDetail = await completed.read();
+  assert.equal(completedDetail.summary.phase, null);
+  assert.equal(completedDetail.run?.reason, null);
+});
+
+test("an incomplete record falls back to its progress summary", async (t) => {
+  const f = await issueThreadFixture(t);
+  await writeRunProgress(
+    f.issueDir,
+    boardProgress({
+      runId: "20261114-130000-bbbb",
+      startedAt: "2026-11-14T13:00:00Z",
+      state: "implementation",
+      phase: "implementation",
+      summary: "Waiting for tests",
+    }),
+  );
+  const detail = await f.read();
+  assert.equal(detail.run?.outcome, "incomplete");
+  assert.equal(detail.run?.reason, "Waiting for tests");
+  assert.equal(detail.summary.phase, "implement");
 });

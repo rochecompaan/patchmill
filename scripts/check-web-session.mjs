@@ -34,6 +34,7 @@ let detail = {
     activeSince: null,
     finishedAt: null,
     outcome: "active",
+    reason: null,
   },
   thread: [],
   session: { ...header(), entries: [] },
