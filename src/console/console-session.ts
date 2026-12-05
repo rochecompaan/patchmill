@@ -30,7 +30,8 @@ export async function openIssueConsoleSession(
     ? SessionManager.open(sessions[0].path, dir, cwd)
     : SessionManager.create(cwd, dir);
   // Record the actual CLI/slash-command request, without starting a model turn.
-  // Custom notifications alone do not persist a parent transcript for forks.
+  // A conversation message also makes Pi write the session file, which
+  // reopening and newest-session selection need.
   session.appendMessage({
     role: "user",
     content: `Start Issue run #${issue}.`,

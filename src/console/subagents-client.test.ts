@@ -14,7 +14,7 @@ const input = {
   output: "/r/output.md",
 };
 
-test("spawn sends a forked worker and returns the async id", async (t) => {
+test("spawn sends a fresh-context worker and returns the async id", async (t) => {
   const bus = fakeSubagents();
   const client = new SubagentsClient(bus);
   t.after(() => client.dispose());
@@ -26,7 +26,7 @@ test("spawn sends a forked worker and returns the async id", async (t) => {
   assert.deepEqual(bus.requests.at(-1)?.params, {
     agent: WORKER_AGENT,
     task: "envelope",
-    context: "fork",
+    context: "fresh",
     cwd: "/w",
     output: "/r/output.md",
     maxRuntimeMs: 60_000,
