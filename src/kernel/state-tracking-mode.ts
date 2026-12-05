@@ -1,6 +1,9 @@
 import type { PatchmillConfig } from "../config/config.ts";
+import { connectControlPlane } from "../control-plane/client.ts";
 import type { Host } from "../host/types.ts";
+import { runCommand, type CommandRunner } from "../process/command.ts";
 import { STATE_DIR, stateDir, StateStore } from "../state/store.ts";
+import { ControlPlaneWorkflowState } from "./control-plane-workflow.ts";
 import { LabelWorkflowState } from "./label-workflow.ts";
 import { LocalWorkflowState } from "./local-workflow.ts";
 import {
@@ -20,7 +23,14 @@ export type WorkflowStateInput = {
   repoRoot: string;
   now: () => Date;
   warn: (message: string) => void;
+  /** Runs git to read the repository key in control-plane mode. */
+  runner?: CommandRunner;
+  /** Environment with the control-plane URL and token. */
+  env?: NodeJS.ProcessEnv;
 };
+
+export type Gate = { allowed: true } | { allowed: false; reason: string };
+const ALLOWED: Gate = { allowed: true };
 
 /** Every mode-dependent answer that commands need, one object per mode. */
 export type StateTrackingMode = {
@@ -28,8 +38,20 @@ export type StateTrackingMode = {
   createWorkflowState(input: WorkflowStateInput): WorkflowState;
   /** The names to print for each workflow status. */
   statusTitles(config: PatchmillConfig): Record<WorkflowStatus, string>;
-  readonly labelsSetup: { allowed: true } | { allowed: false; reason: string };
-  readonly doctorWorkflowCheck: "labels" | "state";
+  readonly labelsSetup: Gate;
+  readonly doctorWorkflowCheck: "labels" | "state" | "control-plane";
+  readonly release: Gate;
+  /** Plain `run-once`, without `--interactive`. */
+  readonly runOnce: Gate;
+  readonly interactiveRunOnce: Gate;
+  readonly triage: Gate;
+  /** Where `patchmill status` reads from. */
+  readonly status:
+    | { kind: "local" }
+    | { kind: "control-plane" }
+    | { kind: "refused"; reason: string };
+  /** The board data source that `patchmill serve` builds. */
+  readonly serve: "file" | "control-plane";
   /** Extra paths that must be ignored by Git in this mode. */
   readonly ignoredStatePaths: readonly string[];
   /** Whether `patchmill run` may start, and the work source it uses. */
@@ -50,6 +72,16 @@ const LABELS_MODE: StateTrackingMode = {
   doctorWorkflowCheck: "labels",
   ignoredStatePaths: [],
   run: { allowed: true, createWorkSource: localWorkSource },
+  release: ALLOWED,
+  runOnce: ALLOWED,
+  interactiveRunOnce: ALLOWED,
+  triage: ALLOWED,
+  status: {
+    kind: "refused",
+    reason:
+      'patchmill status requires workflow.stateTracking "local" or "control-plane".',
+  },
+  serve: "file",
 };
 
 const LOCAL_MODE: StateTrackingMode = {
@@ -69,6 +101,62 @@ const LOCAL_MODE: StateTrackingMode = {
   doctorWorkflowCheck: "state",
   ignoredStatePaths: [`${STATE_DIR}/`],
   run: { allowed: true, createWorkSource: localWorkSource },
+  release: ALLOWED,
+  runOnce: ALLOWED,
+  interactiveRunOnce: ALLOWED,
+  triage: ALLOWED,
+  status: { kind: "local" },
+  serve: "file",
+};
+
+const CONTROL_PLANE_MODE: StateTrackingMode = {
+  name: "control-plane",
+  // Commands that use this backend fail at once on an outage. Run attempts
+  // that wait come with patchmill run (#360).
+  createWorkflowState: ({ config, host, repoRoot, runner, env }) =>
+    new ControlPlaneWorkflowState({
+      client: connectControlPlane({
+        config,
+        env: env ?? process.env,
+        host,
+        runner: runner ?? runCommand,
+        repoRoot,
+      }),
+      host,
+      outages: { kind: "fail" },
+    }),
+  statusTitles: () => WORKFLOW_STATUS_TITLES,
+  labelsSetup: {
+    allowed: false,
+    reason: "Control-plane mode does not use labels.",
+  },
+  doctorWorkflowCheck: "control-plane",
+  ignoredStatePaths: [],
+  run: {
+    allowed: false,
+    reason: "patchmill run does not support control-plane mode yet (#360).",
+  },
+  release: {
+    allowed: false,
+    reason:
+      "patchmill release does not work in control-plane mode. Use patchmill control-plane abandon (#360).",
+  },
+  runOnce: {
+    allowed: false,
+    reason:
+      "patchmill run-once without --interactive does not work in control-plane mode. Use patchmill run (#360).",
+  },
+  interactiveRunOnce: {
+    allowed: false,
+    reason:
+      "patchmill run-once --interactive does not support control-plane mode yet (#362).",
+  },
+  triage: {
+    allowed: false,
+    reason: "patchmill triage does not support control-plane mode yet (#359).",
+  },
+  status: { kind: "control-plane" },
+  serve: "control-plane",
 };
 
 export function stateTrackingMode(config: PatchmillConfig): StateTrackingMode {
@@ -78,6 +166,8 @@ export function stateTrackingMode(config: PatchmillConfig): StateTrackingMode {
       return LABELS_MODE;
     case "local":
       return LOCAL_MODE;
+    case "control-plane":
+      return CONTROL_PLANE_MODE;
     default: {
       const unknown: never = name;
       throw new Error(`Unknown state-tracking mode: ${String(unknown)}`);

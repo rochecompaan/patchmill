@@ -605,3 +605,14 @@ test("a phase that ends with a Provider failure names it", async (t) => {
       ),
   );
 });
+
+test("an unattended draft that closes the issue is done with draft implementation", async (t) => {
+  const c = await setupRun(t, [
+    { ...implement, pullRequest: { draft: true, body: "Closes #9" } },
+  ]);
+  c.config.draftPullRequests.implementation = true;
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  assert.equal((await c.run({ issue: 9 })).status, "completed");
+  assert.ok(c.host.state().issues[0]!.labels.includes("agent-done"));
+  assert.equal(c.host.state().pullRequests[0]!.draft, true);
+});

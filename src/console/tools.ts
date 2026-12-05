@@ -1,10 +1,22 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { renderPlanningDialog } from "./planning-dialog.ts";
+import {
+  DRAFT_PLANNING_PR,
+  PLANNING_PR,
+  renderPlanningDialog,
+} from "./planning-dialog.ts";
 import { Type } from "typebox";
 import type { ConsoleController } from "./controller.ts";
 
 export const RUN_RETRO = "Run retro";
 export const SKIP_RETRO = "Skip";
+export const SPEC_EXPLAINER_MESSAGE =
+  "One HTML page next to the spec. It shows the types and functions the spec changes, before and after. It is committed with the spec and linked from Companion artifacts.";
+export const SPEC_EXPLAINER_YES =
+  "The maintainer wants a spec explainer. Make it as the planning skill's Spec explainer section says.";
+export const SPEC_EXPLAINER_NO =
+  "The maintainer does not want a spec explainer. Do not make one, and say so in the summary.";
+export const SPEC_EXPLAINER_NOT_PLANNING =
+  "Patchmill is not running Planning. Do not make a spec explainer.";
 
 export function registerConsoleTools(
   pi: ExtensionAPI,
@@ -54,10 +66,13 @@ export function registerConsoleTools(
       )
         return text("Not submitted. Ask the maintainer what to change.");
       // An ungated review is a chat approval too: Patchmill then pushes.
-      const approval =
-        gate?.required && choice === "Approve and open a planning PR"
+      const approval = !gate?.required
+        ? "no-pr"
+        : choice === PLANNING_PR
           ? "pr"
-          : "no-pr";
+          : choice === DRAFT_PLANNING_PR
+            ? "pr-draft"
+            : "no-pr";
       return text(await current.submitPlanning(params, approval));
     },
   });
@@ -68,7 +83,8 @@ export function registerConsoleTools(
     promptGuidelines: [
       "In a review wait, the maintainer reviews and merges the pull request. Patchmill does not detect the merge by itself. Call `patchmill_continue_issue_run` when the maintainer says that the pull request is merged or asks you to check again.",
       "When the maintainer asks for pull request changes during a review wait, make them yourself. Never tell the maintainer to edit the code. Get the worktree, branch and pull request from `patchmill_run_status` (`snapshot.facts`). Work only in that worktree.",
-      "For those changes, follow the rules of the patchmill-implementation skill for a revision of a ready pull request. Run the repository checks, commit, and push to the issue branch. Never force-push. Keep the pull request ready, and keep its closing reference. Never merge the pull request.",
+      "For those changes, follow the rules of the patchmill-implementation skill for a revision of a ready pull request. Run the repository checks, commit, and push to the issue branch. Never force-push. Keep the pull request's current state, ready or draft, and keep its closing reference. Never merge the pull request.",
+      "A draft pull request stays a draft until the maintainer asks you to mark it ready. Then run `gh pr ready <number>` on GitHub, or remove the `WIP:` title prefix with `tea pulls edit <number> --title <title>` on Forgejo. Never mark a draft ready on your own.",
       "After you push, tell the maintainer what changed. Then tell them to merge the pull request and tell you to continue.",
       "After the run ends, use `ended` from `patchmill_run_status` to say what to do next. Do not call `patchmill_continue_issue_run` for a run that has ended.",
       "When an end-of-run message says that you explain the problem, do it at once. Read the summary and the messages before it. Say in plain words what went wrong and how you can resolve it, and offer to do it. Do not only tell the maintainer to read the summary.",
@@ -114,6 +130,24 @@ export function registerConsoleTools(
       if (choice === RUN_RETRO) return text(await current.startRetro());
       if (choice === SKIP_RETRO) return text(await current.skipRetro());
       return text("No choice was made. No Retro was started.");
+    },
+  });
+  pi.registerTool({
+    name: "patchmill_ask_spec_explainer",
+    label: "Ask about a spec explainer",
+    description:
+      "Ask the maintainer whether Planning should make a spec explainer for the spec. Call it only when the envelope's Spec explainer fact says to ask.",
+    parameters: Type.Object({}),
+    async execute(_id, _params, _signal, _update, ctx) {
+      const issue = controller().planningIssue();
+      if (issue === undefined) return text(SPEC_EXPLAINER_NOT_PLANNING);
+      // No, Esc, and a closed dialog all return false.
+      const yes = await ctx.ui.confirm(
+        `Make a spec explainer for issue #${issue}?`,
+        SPEC_EXPLAINER_MESSAGE,
+        { blockedKind: "question" },
+      );
+      return text(yes ? SPEC_EXPLAINER_YES : SPEC_EXPLAINER_NO);
     },
   });
   pi.registerTool({

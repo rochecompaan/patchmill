@@ -14,6 +14,10 @@ same-repository blocker numbers other than the target issue. Use a non-empty
 `blockedBy` only with the ready label. Existing native links remain intact. The
 kernel adds missing links before it applies the label.
 
+Patchmill posts `comment` unchanged as a Markdown issue comment. Write it for
+the issue author: short paragraphs or bullet lists, separated by blank lines
+(`\n\n` in a JSON string). Put questions in a numbered list at the end.
+
 ```json
 { "label": "...", "comment": "...", "blockedBy": [] }
 ```

@@ -11,6 +11,9 @@ import { main as setupTestRepoMain } from "./commands/setup-test-repo/main.ts";
 import { main as skillsMain } from "./commands/skills/main.ts";
 import { main as versionMain } from "./commands/version/main.ts";
 import { main as serveMain } from "./commands/serve/main.ts";
+import { DEFAULT_OUTPUT, type CliOutput } from "./output.ts";
+
+export type { CliOutput } from "./output.ts";
 
 export const HELP_TEXT = `Usage:
   patchmill <command> [options]
@@ -33,19 +36,9 @@ Commands:
 
 export type CommandHandler = (args: string[]) => number | Promise<number>;
 
-export type CliOutput = {
-  stdout: (line: string) => void;
-  stderr: (line: string) => void;
-};
-
 export type ResolvedCommand = {
   command: string;
   args: string[];
-};
-
-const DEFAULT_OUTPUT: CliOutput = {
-  stdout: (line) => console.log(line),
-  stderr: (line) => console.error(line),
 };
 
 export function resolveCommand(

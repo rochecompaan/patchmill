@@ -6,7 +6,7 @@ import { derivePhase } from "./phase.ts";
 import { wrongTarget } from "./pull-request.ts";
 import { closesIssue } from "./verify.ts";
 
-/** D5: an open, ready implementation PR that closes the issue. */
+/** D5: an open implementation PR that closes the issue, ready or a kept draft. */
 export function isReviewWait(
   facts: Facts,
   issue: number,
@@ -17,7 +17,6 @@ export function isReviewWait(
     facts.stage === "implementation" &&
     !!pr &&
     pr.state === "open" &&
-    !pr.draft &&
     !wrongTarget(pr, facts.baseBranch) &&
     closesIssue(pr.body, issue, repository)
   );
@@ -28,6 +27,7 @@ export function reviewWaitMessage(input: {
   url: string;
   issue: number;
   recheck: boolean;
+  draft?: boolean;
 }): string {
   const { url, issue } = input;
   if (input.recheck)
@@ -39,9 +39,16 @@ export function reviewWaitMessage(input: {
       "- To stop the wait, quit or pause the session.",
     ].join("\n");
   return [
-    `Pull request ready for review: ${url}`,
+    input.draft
+      ? `Draft pull request open for review: ${url}`
+      : `Pull request ready for review: ${url}`,
     "",
     "- You review and merge the pull request. Patchmill does not check for the merge by itself.",
+    ...(input.draft
+      ? [
+          "- The pull request is a draft. When you want it ready for review, tell me to mark it ready.",
+        ]
+      : []),
     `- After the merge, tell me to continue. Patchmill then confirms the merge and removes the worktrees and branches of issue #${issue}.`,
     "- If the pull request needs changes, tell me what to change. I make the changes on the issue branch and push them. The wait continues.",
     `- To stop the wait, quit or pause the session. The next start of issue #${issue} continues the wait.`,
@@ -77,6 +84,7 @@ export async function reviewWait(input: {
         url: facts.pullRequest!.url,
         issue,
         recheck,
+        draft: facts.pullRequest!.draft,
       }),
     })) === "continue"
   ) {

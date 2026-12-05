@@ -100,6 +100,7 @@ test("implementation with a parent spec shows the fact and one stop rule", () =>
     ),
   );
   assert.ok(!text.includes("The parent spec is the approved design"));
+  // Only the Draft handoff fact differs in an interactive run.
   assert.equal(
     text,
     renderRunEnvelope({
@@ -107,7 +108,7 @@ test("implementation with a parent spec shows the fact and one stop rule", () =>
       facts,
       phase: "implementation",
       interactive: true,
-    }),
+    }).replace(`\n${T3}`, ""),
   );
 });
 
@@ -141,7 +142,11 @@ test("interactive planning at the implementation stage commits but does not push
 
 test("interactive implementation keeps the JSON result contract", () => {
   assert.equal(
-    renderRunEnvelope({ ...input, phase: "implementation", interactive: true }),
+    renderRunEnvelope({
+      ...input,
+      phase: "implementation",
+      interactive: true,
+    }).replace(`\n${T3}`, ""),
     renderRunEnvelope({ ...input, phase: "implementation" }),
   );
 });
@@ -676,5 +681,123 @@ test("previous stalls name the stalled commands, also in an interactive run", ()
       ),
       text,
     );
+  }
+});
+
+const T3 =
+  "- Pull request handoff: after the checks pass, put the closing reference in the body but keep the pull request as a draft. Do not mark it ready. Patchmill asks the maintainer. A pull request that is already ready stays ready.";
+const T4 =
+  "- Pull request handoff: after the checks pass, put the closing reference in the body but keep the pull request as a draft. Do not mark it ready. A human marks it ready for review. A pull request that is already ready stays ready.";
+const implementation = {
+  ...input,
+  phase: "implementation" as const,
+  facts: { ...facts, stage: "implementation" as const },
+};
+const draftPullRequest = {
+  number: 4,
+  url: "https://example.invalid/pulls/4",
+  state: "open" as const,
+  draft: true,
+  body: "Closes #9",
+  headRepository: "team/project",
+  headBranch: "agent/issue-9-x",
+  baseBranch: "main",
+};
+
+test("unattended planning with draft planning asks for a draft PR", () => {
+  const text = renderRunEnvelope({
+    ...input,
+    draftPullRequests: { planning: true, implementation: false },
+  });
+  assert.ok(
+    text.includes(
+      "- Gate: required; publish the spec PR as a draft and stop until it is merged\n",
+    ),
+  );
+});
+
+test("interactive implementation states the draft handoff", () => {
+  const text = renderRunEnvelope({ ...implementation, interactive: true });
+  assert.ok(text.includes(`\n${T3}\n`));
+});
+
+test("unattended implementation with draft implementation states the human ready step", () => {
+  const text = renderRunEnvelope({
+    ...implementation,
+    draftPullRequests: { planning: false, implementation: true },
+  });
+  assert.ok(text.includes(`\n${T4}\n`));
+});
+
+test("a conflict resolution of a draft states the human ready step", () => {
+  const text = renderRunEnvelope({
+    ...implementation,
+    conflictResolution: true,
+    facts: {
+      ...implementation.facts,
+      pullRequest: draftPullRequest,
+      mergeConflict: { baseSha: "abc", headSha: "def", files: ["a.ts"] },
+    },
+    draftPullRequests: { planning: false, implementation: false },
+  });
+  assert.ok(text.includes(`\n${T4}\n`));
+});
+
+test("unattended implementation without the key has no handoff fact", () => {
+  const text = renderRunEnvelope({
+    ...implementation,
+    facts: { ...implementation.facts, pullRequest: draftPullRequest },
+    draftPullRequests: { planning: false, implementation: false },
+  });
+  assert.ok(!text.includes("Pull request handoff"));
+});
+
+test("interactive planning names the draft PR choice", () => {
+  const text = renderRunEnvelope({ ...input, interactive: true });
+  assert.ok(
+    text.includes(
+      "Open it only when feedback says the maintainer chose PR or a draft PR and the PR is missing, then submit again.",
+    ),
+  );
+});
+
+const F_LABEL =
+  "\n- Spec explainer: the issue has the `spec-explainer` label. Make an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says. Do not ask.";
+const F_ASK =
+  "\n- Spec explainer: ask the maintainer with the `patchmill_ask_spec_explainer` tool whether they want an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says.";
+const labelled = { ...issue, labels: ["intake", "spec-explainer"] };
+
+test("interactive planning asks about a spec explainer after the Gate text", () => {
+  const text = renderRunEnvelope({
+    ...input,
+    interactive: true,
+    specExplainerLabel: "spec-explainer",
+  });
+  assert.match(text, /\n- Gate: [^\n]*\n- Spec explainer: ask the maintainer/);
+  assert.ok(text.includes(`${F_ASK}\n`));
+});
+
+test("labelled planning makes a spec explainer without asking", () => {
+  const text = renderRunEnvelope({
+    ...input,
+    issue: labelled,
+    specExplainerLabel: "spec-explainer",
+  });
+  assert.ok(text.includes(`${F_LABEL}\n`));
+});
+
+// Without a yes or the label, Planning must behave as it does today.
+test("unattended planning without the label and implementation keep today's envelope", () => {
+  for (const sample of [
+    input,
+    { ...implementation, interactive: true, issue: labelled },
+    { ...implementation, issue: labelled },
+  ]) {
+    const text = renderRunEnvelope({
+      ...sample,
+      specExplainerLabel: "spec-explainer",
+    });
+    assert.doesNotMatch(text, /Spec explainer/);
+    assert.equal(text, renderRunEnvelope(sample));
   }
 });

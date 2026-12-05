@@ -19,7 +19,14 @@ export function fakeExtensionApi(events = fakeSubagents()) {
     ctx: {
       sessionManager: SessionManager;
       hasUI: boolean;
-      ui: { setStatus(key: string, text: string | undefined): void };
+      ui: {
+        setStatus(key: string, text: string | undefined): void;
+        select(
+          title: string,
+          options: string[],
+          opts?: { signal?: AbortSignal },
+        ): Promise<string | undefined>;
+      };
       shutdown(): void;
     },
   ) => Promise<void>;
@@ -60,6 +67,8 @@ export function fakeExtensionApi(events = fakeSubagents()) {
   const fake = Object.assign(api, {
     statuses,
     failStatus: false,
+    /** The answer of `ctx.ui.select` in event handlers; undefined dismisses. */
+    selectAnswer: undefined as string | undefined,
     /** Calls of `ctx.shutdown()`, from any handler or command. */
     shutdowns: 0,
     tools,
@@ -97,6 +106,10 @@ export function fakeExtensionApi(events = fakeSubagents()) {
               setStatus: (key, text) => {
                 if (fake.failStatus) throw new Error("Stale UI context");
                 statuses.set(key, text);
+              },
+              select: async (title, options) => {
+                selections.push({ title, options });
+                return fake.selectAnswer;
               },
             },
             shutdown: () => {

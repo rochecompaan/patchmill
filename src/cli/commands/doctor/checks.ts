@@ -1,3 +1,4 @@
+import { connectControlPlane } from "../../../control-plane/client.ts";
 import { checkStateWritable } from "../../../state/writable.ts";
 import { mkdir, mkdtemp, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -49,6 +50,8 @@ export async function runDoctorChecks(deps: {
   runner: CommandRunner;
   piCommand: PiCommandSpec;
   packageRoot: string;
+  env?: NodeJS.ProcessEnv;
+  connectControlPlane?: typeof connectControlPlane;
 }): Promise<DoctorCheck[]> {
   const { repoRoot, config, host, runner } = deps;
   const checks: DoctorCheck[] = [];
@@ -104,6 +107,21 @@ export async function runDoctorChecks(deps: {
         return missing.length
           ? { ok: false, message: `Missing labels: ${missing.join(", ")}` }
           : { ok: true };
+      });
+      break;
+    case "control-plane":
+      await check("control plane", "fail", async () => {
+        const client = (deps.connectControlPlane ?? connectControlPlane)({
+          config,
+          env: deps.env ?? process.env,
+          host,
+          runner,
+          repoRoot,
+        });
+        // /health needs no token; /v1/issues checks the token and the repository.
+        await client.health();
+        await client.issues();
+        return { ok: true, message: client.url };
       });
       break;
     default: {

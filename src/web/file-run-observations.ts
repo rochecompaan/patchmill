@@ -40,7 +40,8 @@ export type RunObservation = {
   step?: string | null;
   historicalPullRequests?: readonly PullRequest[];
 };
-const empty = (): RunObservation => ({
+/** A run observation with no run. */
+export const emptyObservation = (): RunObservation => ({
   live: false,
   activeRunId: null,
   incomplete: false,
@@ -88,7 +89,7 @@ export async function readIssueObservation(input: {
         Date.parse(lock.startedAt) > Date.parse(latest.startedAt)
       )
         return {
-          ...empty(),
+          ...emptyObservation(),
           ...metadata,
           phase: null,
           stage: null,
@@ -99,7 +100,7 @@ export async function readIssueObservation(input: {
     } catch {
       input.warn("Could not read optional issue ownership.");
       return {
-        ...empty(),
+        ...emptyObservation(),
         ...metadata,
         phase: null,
         stage: null,
@@ -109,7 +110,7 @@ export async function readIssueObservation(input: {
       };
     }
   }
-  if (!latest) return { ...empty(), ...metadata, live };
+  if (!latest) return { ...emptyObservation(), ...metadata, live };
   const p = latest.progress;
   return {
     ...metadata,

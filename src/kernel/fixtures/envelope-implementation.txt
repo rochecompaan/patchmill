@@ -17,6 +17,7 @@ Facts:
 
 Return only the fields `status` and `summary` in a final `json` block. Use
 `done`, `needs-input`, or `failed` for `status`. Use a string for `summary`.
+Patchmill posts `summary` unchanged as a Markdown issue comment. Write it for a maintainer: short paragraphs or bullet lists, separated by blank lines (`\n\n` in a JSON string), with file paths, branches and commit hashes in backticks.
 
 This block is the required last step. Patchmill reads the result only from
 this block. Write it after all other work and after every subagent has
@@ -61,5 +62,5 @@ Hard rules:
 - Never push the base branch.
 - Never force-push.
 - Never change labels or post issue comments.
-- Put questions in the summary.
+- Put questions at the end of the summary, under a `**Question**` line.
 - End with the JSON block. Do not put text after it.

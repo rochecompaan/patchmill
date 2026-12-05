@@ -2,9 +2,10 @@ import { prepareInteractiveRun } from "../../../kernel/interactive-start.ts";
 import { formatRunResult } from "../../../kernel/console.ts";
 import { startConsole } from "../../../console/start.ts";
 import { loadConfig } from "../../../config/config.ts";
+import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
 import { runOneIssue, type RunOnceOptions } from "../../../kernel/run-once.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
-import type { CliOutput } from "../../main.ts";
+import { DEFAULT_OUTPUT, type CliOutput } from "../../output.ts";
 import type { sweepMergedIssues } from "../../../kernel/merged-cleanup-sweep.ts";
 import { createRunOnceDeps } from "./deps.ts";
 
@@ -55,10 +56,7 @@ export async function main(
   args: string[] = process.argv.slice(2),
   options: Options = {},
 ): Promise<number> {
-  const output = options.output ?? {
-    stdout: console.log,
-    stderr: console.error,
-  };
+  const output = options.output ?? DEFAULT_OUTPUT;
   if (args.length === 1 && ["--help", "-h", "help"].includes(args[0]!)) {
     output.stdout(HELP);
     return 0;
@@ -69,6 +67,14 @@ export async function main(
     const runOptions = parseArgs(args);
     const repoRoot = options.repoRoot ?? process.cwd();
     const config = await loadConfig(repoRoot);
+    const mode = stateTrackingMode(config);
+    const gate = runOptions.interactive
+      ? mode.interactiveRunOnce
+      : mode.runOnce;
+    if (!gate.allowed) {
+      output.stderr(gate.reason);
+      return 1;
+    }
     const runner = options.runner ?? runCommand;
     const deps = createRunOnceDeps({ config, repoRoot, runner, output });
     if (runOptions.interactive) {

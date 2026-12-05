@@ -42,6 +42,12 @@ or execution order in a specification or implementation plan. It explains the
 reasoning rather than depicting the proposed user interface. _Avoid_: UI mockup,
 Implementation screenshot
 
+**Spec explainer**: One self-contained HTML page next to a spec, made by the
+`patchmill-spec-explainer` skill. It shows the types and functions that the spec
+changes, and how behavior changes. Unlike a Planning visualization, it explains
+the whole change for a reviewer, and it is optional. _Avoid_: Show-me page,
+explainer diagram
+
 **Planning pull request**: A pull request for documents that must merge before
 the next required stage. It does not complete the issue. _Avoid_: Implementation
 PR
@@ -51,9 +57,10 @@ documents and documents approved without a PR in an Interactive Issue run
 accompany its code. Required planning gates otherwise use separate branches.
 _Avoid_: One branch for every stage
 
-**Issue document**: A spec, plan, mockup, or Planning visualization of one
-issue, read from a committed Git ref of its Issue branch or of the base branch.
-The web API calls its entry an `Artifact`. _Avoid_: Issue file, attachment
+**Issue document**: A spec, plan, mockup, Planning visualization, or Spec
+explainer of one issue, read from a committed Git ref of its Issue branch or of
+the base branch. The web API calls its entry an `Artifact`. _Avoid_: Issue file,
+attachment
 
 **Planning branch**: The branch that holds a required gate's planning documents
 and is the head of its Planning pull request when one opens. Its name carries
@@ -89,6 +96,25 @@ outcome, Run-once outcome
 **Lifetime lock**: A lock that a Runner holds for its whole life, so that one
 clone and its worktrees have at most one Runner. _Avoid_: Issue lock, Console
 session lock
+
+**Control plane**: The `patchmill serve` process and its database in
+control-plane mode. It is the single authority for the Issue copy and the Status
+changes of one repository. It only reads the repository and never runs
+workflows. _Avoid_: Server, hub
+
+**Issue copy**: Patchmill's stored copy of the repository's issues and their
+comments. Local state mode keeps one per checkout. The Control plane keeps one
+for all runners, with dependency links and open pull requests, downloaded on
+each poll and on request. It can be up to one poll interval old. _Avoid_: Cache,
+mirror
+
+**Status change**: One workflow status record of an issue: status, time, and
+optional run ID, summary, cost, warnings, and question URL. Status changes are
+only ever appended. _Avoid_: Label change, state update
+
+**Issue revision**: An opaque value that changes with every Status change of an
+issue. A status write must carry the revision that the writer read, so a stale
+writer cannot overwrite a newer status. _Avoid_: Version, ETag
 
 **Event ledger**: The canonical durable ordered record of normalized Patchmill
 lifecycle, control, usage, approval, failure, quarantine, and notification
@@ -178,7 +204,15 @@ seconds without a new signal, or when the person leaves the page. _Avoid_:
 Typing event
 
 **Review wait**: The part of an Interactive Issue run after the implementation
-pull request is verified and labeled `agent-done`, and before it is merged.
+pull request is verified and labeled `agent-done`, and before it is merged. The
+pull request can be ready or, after a Draft handoff, a draft.
+
+**Draft handoff**: The end of implementation in which the worker puts the
+closing reference in the pull request body but keeps the pull request as a
+draft. Unattended runs do it when `draftPullRequests.implementation` is set.
+Interactive runs do it when the pull request is a draft, and Patchmill then asks
+the maintainer whether to mark it ready. A Conflict resolution of a draft does
+it too. A human marks a kept draft ready. _Avoid_: Draft mode, WIP PR
 
 **Result block**: The final fenced `json` block, with `status` and `summary`,
 that ends the last message of a phase session. It gives the phase result.

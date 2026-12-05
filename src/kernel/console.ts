@@ -1,8 +1,10 @@
+import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { Issue } from "../host/types.ts";
 import type { Facts } from "./facts.ts";
 import type { Derived, Phase } from "./phase.ts";
 import type { PiUsage } from "./pi-cost.ts";
-import type { StallNotice } from "./stall-supervisor.ts";
+import type { PhaseLiveness, StallNotice } from "./stall-supervisor.ts";
+import type { StallCall } from "./stall-watch.ts";
 import {
   callTool,
   callWhere,
@@ -177,6 +179,145 @@ export function formatRunResult(
 
 export function formatPhaseStart(phase: Phase, step: number): string {
   return `${String(step).padStart(2, "0")} ${phase}`;
+}
+
+/** The liveness of one phase session, as one terminal line. */
+export type LivenessLine = Omit<PhaseLiveness, "calls"> & {
+  phase: Phase;
+  session: number;
+  /** The stall-stop Quiet limit; 0 when no limit applies. */
+  quietLimitMs: number;
+  /** The tool calls currently open. */
+  calls: ReadonlyArray<
+    Pick<StallCall, "session" | "run" | "tool" | "command" | "runningMs">
+  >;
+};
+
+/** Within the last minute, Activity reads as active with its age. */
+const ACTIVE_WITHIN_MS = 60_000;
+const MAX_LIVENESS_CALLS = 2;
+
+type LivenessCall = LivenessLine["calls"][number];
+
+/** Agent-written call fields, stripped of terminal controls: the line is
+ * rewritten in place on a TTY, so a control sequence would act, not print. */
+function cleanCall(call: LivenessCall): LivenessCall {
+  return {
+    ...call,
+    session: cleanValue(call.session),
+    tool: cleanValue(call.tool),
+    ...(call.run !== undefined ? { run: cleanValue(call.run) } : {}),
+    ...(call.command !== undefined
+      ? { command: cleanValue(call.command) }
+      : {}),
+  };
+}
+
+function livenessCall(raw: LivenessCall): string {
+  const call = cleanCall(raw);
+  const where = isTopSession(call.session) ? "" : ` in ${callWhere(call)}`;
+  return `${callTool(call)} (${durationText(call.runningMs)})${where}`;
+}
+
+function countdownText(ms: number): string {
+  return ms >= 60_000
+    ? `${Math.floor(ms / 60_000)} min`
+    : `${Math.floor(ms / 1000)} s`;
+}
+
+function activityAge(ageMs: number): string {
+  return ageMs <= 1_000 ? "active now" : `active ${durationText(ageMs)} ago`;
+}
+
+/** Activity age, and the stall watchdog's countdown once it is worth
+ * reading: past a minute of Quiet time, or past half of a shorter limit. */
+function activityText(beat: LivenessLine, compact = false): string {
+  const age = activityAge(beat.activityAgeMs);
+  const limit = beat.quietLimitMs;
+  if (limit <= 0)
+    return beat.activityAgeMs > ACTIVE_WITHIN_MS
+      ? `quiet ${durationText(beat.activityAgeMs)}`
+      : age;
+  if (beat.quietMs === undefined)
+    return `${age} · ${compact ? "held" : "stall watch held by command timeout"}`;
+  if (beat.quietMs < Math.min(ACTIVE_WITHIN_MS, limit / 2)) return age;
+  // Rounded down, so the countdown never reads as the limit before it acts.
+  // A limit that is not whole minutes counts in seconds on both sides.
+  const countdown =
+    limit % 60_000 === 0
+      ? `quiet ${countdownText(beat.quietMs)} of ${durationText(limit)}`
+      : `quiet ${Math.floor(beat.quietMs / 1000)} s of ${Math.round(limit / 1000)} s`;
+  // Quiet time restarts when a command exemption ends; Activity age does not.
+  return beat.activityAgeMs - beat.quietMs < 1_000
+    ? countdown
+    : `${age} · ${countdown}`;
+}
+
+/**
+ * One liveness line: "01 planning · 8 min · active 3 s ago · bash `npm test` (40 s)",
+ * or "   8 min · active 3 s ago · …" without the phase prefix.
+ * Given a width, the line gives up detail in order until it fits: the second
+ * call (keeping a "+N more" count), then the first call's command text is
+ * shortened, then the count goes, then the command text goes, then a held
+ * watchdog is shown as "held". The first call's tool, age and place go last;
+ * the display cuts what remains.
+ */
+export function formatLiveness(
+  beat: LivenessLine,
+  options: {
+    width?: number;
+    /** False under a printed phase line: the line is indented instead of
+     * repeating the phase prefix. */
+    phase?: boolean;
+  } = {},
+): string {
+  const width = options.width ?? Number.POSITIVE_INFINITY;
+  const withPhase = options.phase ?? true;
+  const full = layout(beat, width, withPhase, false);
+  // Last resort before the display cuts the line: a compact held label.
+  return visibleWidth(full) <= width || beat.quietMs !== undefined
+    ? full
+    : layout(beat, width, withPhase, true);
+}
+
+function layout(
+  beat: LivenessLine,
+  width: number,
+  withPhase: boolean,
+  compact: boolean,
+): string {
+  const head = [
+    ...(withPhase ? [formatPhaseStart(beat.phase, beat.session)] : []),
+    durationText(beat.elapsedMs),
+    activityText(beat, compact),
+  ];
+  const indent = withPhase ? "" : "   ";
+  const line = (calls: readonly LivenessCall[], more: number) => {
+    const shown = calls.map(livenessCall);
+    if (more > 0) shown.push(`+${more} more`);
+    return `${indent}${[...head, ...(shown.length ? [shown.join("; ")] : [])].join(" · ")}`;
+  };
+  const all = beat.calls;
+  const shown = all.slice(0, MAX_LIVENESS_CALLS);
+  const full = line(shown, all.length - shown.length);
+  if (visibleWidth(full) <= width || all.length === 0) return full;
+  const first = all[0]!;
+  const fallbacks = [
+    (call: LivenessCall) => line([call], all.length - 1),
+    (call: LivenessCall) => line([call], 0),
+  ];
+  for (const fallback of fallbacks) {
+    const one = fallback(first);
+    if (visibleWidth(one) <= width) return one;
+    if (first.command === undefined) continue;
+    const room = width - visibleWidth(fallback({ ...first, command: "" }));
+    // Keep a shortened command only when a few characters of it fit.
+    if (room < 8) continue;
+    const command = cleanValue(first.command).replace(/\s+/g, " ");
+    return fallback({ ...first, command: truncateToWidth(command, room, "…") });
+  }
+  const { command: _command, ...bare } = first;
+  return line([bare], 0);
 }
 
 export function formatPhaseComplete(

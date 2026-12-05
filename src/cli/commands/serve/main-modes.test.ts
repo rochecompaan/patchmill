@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { CONFIG_FILE } from "../../../config/config.ts";
+import { createSampleRunDataSource } from "../../../web/sample-data.ts";
+import { main, type ServeMainOptions } from "./main.ts";
+
+async function repo(t: TestContext, stateTracking?: string) {
+  const root = await mkdtemp(join(tmpdir(), "patchmill-serve-mode-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  if (stateTracking)
+    await writeFile(
+      join(root, CONFIG_FILE),
+      JSON.stringify({ workflow: { stateTracking } }),
+    );
+  return root;
+}
+
+function harness(repoRoot: string) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const events: string[] = [];
+  let serverOptions: Parameters<
+    NonNullable<ServeMainOptions["startServer"]>
+  >[0];
+  const presence = { join: () => () => {}, typing: () => false };
+  const options: ServeMainOptions = {
+    repoRoot,
+    env: {},
+    output: { stdout: (s) => out.push(s), stderr: (s) => err.push(s) },
+    createSource: async () => {
+      events.push("createSource");
+      return {
+        source: createSampleRunDataSource(),
+        sessions: {} as never,
+        presence,
+      };
+    },
+    startControlPlane: async () => {
+      events.push("startControlPlane");
+      return {
+        apiUrl: "http://127.0.0.1:4281",
+        apiExposed: false,
+        source: createSampleRunDataSource(),
+        presence,
+        close: async () => {
+          events.push("control-plane closed");
+        },
+      };
+    },
+    startServer: async (input) => {
+      serverOptions = input;
+      events.push("startServer");
+      return {
+        origin: "http://127.0.0.1:4280",
+        url: "http://127.0.0.1:4280/?token=test",
+        networkExposed: false,
+        closed: Promise.resolve(),
+        close: async () => {
+          events.push("web closed");
+        },
+      };
+    },
+  };
+  return {
+    out,
+    err,
+    events,
+    options,
+    server: () => serverOptions,
+  };
+}
+
+const FLAG_REFUSAL =
+  'Use --api-host, --api-port, --db, and --poll-interval only with workflow.stateTracking "control-plane".';
+
+for (const stateTracking of ["labels", "local"])
+  test(`${stateTracking} mode keeps the Session hub and never starts the control plane`, async (t) => {
+    const h = harness(await repo(t, stateTracking));
+    assert.equal(await main([], h.options), 0);
+    assert.deepEqual(h.events, ["createSource", "startServer", "web closed"]);
+    assert.ok(h.server()?.sessions);
+    for (const flags of [
+      ["--api-host", "127.0.0.1"],
+      ["--api-port", "5000"],
+      ["--db", "/tmp/x.db"],
+      ["--poll-interval", "1m"],
+    ]) {
+      const refused = harness(await repo(t, stateTracking));
+      assert.equal(await main(flags, refused.options), 1);
+      assert.deepEqual(refused.err, [FLAG_REFUSAL]);
+      assert.deepEqual(refused.events, []);
+    }
+  });
+
+test("--sample without a config file still starts", async (t) => {
+  const h = harness(await repo(t));
+  assert.equal(await main(["--sample"], h.options), 0);
+  assert.match(h.out[0]!, /^Patchmill sample data:/);
+  assert.equal(h.events.includes("startControlPlane"), false);
+});
+
+test("--sample with a control-plane config is refused", async (t) => {
+  const h = harness(await repo(t, "control-plane"));
+  assert.equal(await main(["--sample"], h.options), 1);
+  assert.deepEqual(h.err, ["--sample does not work in control-plane mode."]);
+  assert.deepEqual(h.events, []);
+});
+
+test("control-plane mode serves its board without a Session hub", async (t) => {
+  const h = harness(await repo(t, "control-plane"));
+  assert.equal(await main([], h.options), 0);
+  assert.deepEqual(h.events, [
+    "startControlPlane",
+    "startServer",
+    "web closed",
+    "control-plane closed",
+  ]);
+  assert.equal(h.server()?.sessions, undefined);
+  assert.ok(h.server()?.presence);
+  assert.deepEqual(h.out, [
+    "Patchmill control-plane API: http://127.0.0.1:4281",
+    "Patchmill board: http://127.0.0.1:4280/?token=test",
+  ]);
+});
+
+test("control-plane mode closes the control plane when the web server cannot start", async (t) => {
+  const h = harness(await repo(t, "control-plane"));
+  h.options.startServer = async () => {
+    throw new Error("address in use");
+  };
+  assert.equal(await main([], h.options), 1);
+  assert.deepEqual(h.events, ["startControlPlane", "control-plane closed"]);
+  assert.match(h.err.join("\n"), /address in use/);
+});

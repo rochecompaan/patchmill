@@ -2,7 +2,7 @@ import { postQuestionThenRecord } from "./question.ts";
 import { errorMessage } from "./errors.ts";
 import type { LabelsConfig } from "../config/config.ts";
 import type { Host, Issue } from "../host/types.ts";
-import type { WorkflowStatus } from "./workflow-state.ts";
+import { WORKFLOW_STATUSES, type WorkflowStatus } from "./workflow-state.ts";
 import { KERNEL_COMMENT, kernelComment } from "./comments.ts";
 import { ensureLabels } from "./labels.ts";
 import type {
@@ -81,7 +81,10 @@ export class LabelWorkflowState implements WorkflowState {
         await this.host.setLabels(
           n,
           [label],
-          Object.values(this.labels).filter((other) => other !== label),
+          // Only status labels: the opt-in labels stay on the issue.
+          WORKFLOW_STATUSES.map((status) => this.labels[status]).filter(
+            (other) => other !== label,
+          ),
         );
       },
       { prefix: "Label update failed", noun: "comment" },

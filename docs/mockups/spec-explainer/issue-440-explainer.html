@@ -1,0 +1,1094 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      #440 · Merged planning PRs after Forgejo deletes the branch — change
+      explainer
+    </title>
+    <style>
+      @font-face {
+        font-family: "AHN";
+        font-weight: 200 800;
+        font-display: swap;
+        src:
+          url("/fonts/atkinson-hyperlegible-next.woff2") format("woff2"),
+          url("../../../web/fonts/atkinson-hyperlegible-next.woff2")
+            format("woff2");
+      }
+      @font-face {
+        font-family: "AHM";
+        font-weight: 200 800;
+        font-display: swap;
+        src:
+          url("/fonts/atkinson-hyperlegible-mono.woff2") format("woff2"),
+          url("../../../web/fonts/atkinson-hyperlegible-mono.woff2")
+            format("woff2");
+      }
+      :root {
+        color-scheme: dark;
+        --bg: #08090b;
+        --bg-raise: #0d0f12;
+        --panel: #121418;
+        --panel-2: #181b20;
+        --line: #262a31;
+        --line-soft: #1a1d22;
+        --text: #e4e4e4;
+        --dim: #a39e98;
+        --faint: #6f6a65;
+        --brass: #c4a882;
+        --add: #39c96b;
+        --del: #ff4c4c;
+        --del-text: #ff8a8a;
+        --same: #9a9590;
+        --font-ui: "AHN", "Noto Sans", sans-serif;
+        --font-mono: "AHM", "DejaVu Sans Mono", monospace;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          color-scheme: light;
+          --bg: #f3f0ea;
+          --bg-raise: #f9f7f3;
+          --panel: #fffefb;
+          --panel-2: #ece7df;
+          --line: #dcd5ca;
+          --line-soft: #e7e1d7;
+          --text: #1c1a17;
+          --dim: #5c564f;
+          --faint: #847c73;
+          --brass: #7f6038;
+          --add: #187a41;
+          --del: #c42b2b;
+          --del-text: #a82020;
+          --same: #8a847c;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 16px/1.55 var(--font-ui);
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 40px 20px 80px;
+      }
+      code,
+      pre,
+      .mono {
+        font-family: var(--font-mono);
+        font-size: 0.88em;
+      }
+      a {
+        color: var(--brass);
+      }
+      .eyebrow {
+        font: 600 0.78rem/1 var(--font-mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--brass);
+      }
+      h1 {
+        font-size: clamp(1.6rem, 3.4vw, 2.3rem);
+        line-height: 1.15;
+        margin: 0.5rem 0 0.8rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .lead {
+        font-size: 1.1rem;
+        color: var(--text);
+        max-width: 62ch;
+        margin: 0 0 1rem;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 0 0 2.5rem;
+      }
+      .chip {
+        font: 600 0.75rem/1 var(--font-mono);
+        padding: 6px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        color: var(--dim);
+        background: var(--panel);
+      }
+      .chip.add {
+        color: var(--add);
+        border-color: color-mix(in srgb, var(--add) 40%, var(--line));
+      }
+      .chip.chg {
+        color: var(--brass);
+        border-color: color-mix(in srgb, var(--brass) 40%, var(--line));
+      }
+      section {
+        margin: 0 0 3.2rem;
+      }
+      .sh {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        border-top: 1px solid var(--line);
+        padding-top: 18px;
+        margin-bottom: 6px;
+      }
+      .sh .n {
+        font: 700 0.8rem var(--font-mono);
+        color: var(--brass);
+      }
+      .sh h2 {
+        margin: 0;
+        font-size: 1.3rem;
+      }
+      .why {
+        color: var(--dim);
+        margin: 0 0 18px 34px;
+        max-width: 64ch;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 18px;
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        margin-bottom: 16px;
+      }
+      .seg button {
+        font: 600 0.85rem var(--font-ui);
+        background: transparent;
+        color: var(--dim);
+        border: 0;
+        padding: 8px 14px;
+        cursor: pointer;
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--brass);
+        color: #15110b;
+      }
+      .seg button:focus-visible {
+        outline: 2px solid var(--brass);
+        outline-offset: -2px;
+      }
+      /* chain */
+      .chain {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 0;
+        align-items: stretch;
+      }
+      .step {
+        position: relative;
+        padding: 12px 12px 12px 14px;
+        border: 1px solid var(--line);
+        background: var(--panel-2);
+        border-radius: 8px;
+        margin-right: 18px;
+        transition:
+          opacity 0.25s,
+          border-color 0.25s;
+      }
+      .step:not(:last-child)::after {
+        content: "→";
+        position: absolute;
+        right: -16px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--faint);
+      }
+      .step .who {
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .step .what {
+        font-size: 0.92rem;
+        margin-top: 4px;
+      }
+      .step .out {
+        font: 0.78rem var(--font-mono);
+        margin-top: 8px;
+        color: var(--dim);
+      }
+      .step.bad {
+        border-color: var(--del);
+        box-shadow: 0 0 0 1px var(--del) inset;
+      }
+      .step.bad .out {
+        color: var(--del-text);
+      }
+      .step.good.focus {
+        border-color: var(--add);
+        box-shadow: 0 0 0 1px var(--add) inset;
+      }
+      .step.good.focus .out {
+        color: var(--add);
+      }
+      .step.dead {
+        opacity: 0.28;
+      }
+      .verdict {
+        margin-top: 14px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-size: 0.95rem;
+      }
+      .verdict.bad {
+        background: color-mix(in srgb, var(--del) 10%, transparent);
+        color: var(--del-text);
+      }
+      .verdict.good {
+        background: color-mix(in srgb, var(--add) 12%, transparent);
+        color: var(--add);
+      }
+      @media (max-width: 760px) {
+        .chain {
+          grid-template-columns: 1fr;
+        }
+        .step {
+          margin: 0 0 18px;
+        }
+        .step:not(:last-child)::after {
+          content: "↓";
+          right: auto;
+          left: 16px;
+          top: auto;
+          bottom: -20px;
+          transform: none;
+        }
+      }
+      /* lab */
+      .lab {
+        display: grid;
+        grid-template-columns: 250px minmax(0, 1fr);
+        gap: 16px;
+      }
+      .lab pre {
+        font-size: 0.78rem;
+      }
+      @media (max-width: 760px) {
+        .lab {
+          grid-template-columns: 1fr;
+        }
+      }
+      .cases {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .case {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        cursor: pointer;
+        background: var(--panel-2);
+      }
+      .case:has(input:checked) {
+        border-color: var(--brass);
+      }
+      .case input {
+        accent-color: var(--brass);
+        margin-top: 4px;
+      }
+      .case small {
+        display: block;
+        color: var(--faint);
+        font-size: 0.8rem;
+      }
+      pre {
+        margin: 0;
+        background: var(--bg-raise);
+        border: 1px solid var(--line-soft);
+        border-radius: 8px;
+        padding: 12px 0;
+        overflow: auto;
+        line-height: 1.6;
+      }
+      pre .l {
+        display: block;
+        padding: 0 14px;
+        white-space: pre;
+      }
+      pre .l.hl {
+        background: color-mix(in srgb, var(--brass) 16%, transparent);
+        box-shadow: 3px 0 0 var(--brass) inset;
+      }
+      pre .l.add {
+        background: color-mix(in srgb, var(--add) 10%, transparent);
+        color: color-mix(in srgb, var(--add) 70%, var(--text));
+      }
+      pre .l.del {
+        background: color-mix(in srgb, var(--del) 9%, transparent);
+        color: var(--del-text);
+      }
+      pre .l.meta {
+        color: var(--faint);
+      }
+      .k {
+        color: var(--brass);
+      }
+      .s {
+        color: color-mix(in srgb, var(--add) 65%, var(--text));
+      }
+      .c {
+        color: var(--faint);
+      }
+      .label {
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin: 14px 0 6px;
+      }
+      .cmp {
+        display: grid;
+        grid-template-columns: auto 1fr 1fr;
+        gap: 1px;
+        background: var(--line);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        font-size: 0.88rem;
+      }
+      .cmp > div {
+        background: var(--panel);
+        padding: 8px 10px;
+      }
+      .cmp .h {
+        background: var(--panel-2);
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+      }
+      .yes {
+        color: var(--add);
+        font-weight: 700;
+      }
+      .no {
+        color: var(--del-text);
+        font-weight: 700;
+      }
+      /* ripples */
+      .rip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+      }
+      .rip .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px;
+      }
+      .rip .card h3 {
+        margin: 0 0 4px;
+        font-size: 0.95rem;
+      }
+      .rip .card p {
+        margin: 6px 0 0;
+        color: var(--dim);
+        font-size: 0.9rem;
+      }
+      .tag {
+        font: 600 0.68rem var(--font-mono);
+        padding: 3px 7px;
+        border-radius: 999px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .tag.fix {
+        background: color-mix(in srgb, var(--add) 15%, transparent);
+        color: var(--add);
+      }
+      .tag.shift {
+        background: color-mix(in srgb, var(--brass) 18%, transparent);
+        color: var(--brass);
+      }
+      .tag.none {
+        background: var(--panel-2);
+        color: var(--same);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+      }
+      td,
+      th {
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+      }
+      .foot {
+        color: var(--faint);
+        font-size: 0.85rem;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">Issue #440 · Change explainer · small fix</div>
+      <h1>
+        Merged planning PRs stay findable after Forgejo deletes their branch
+      </h1>
+      <p class="lead">
+        When Forgejo deletes the branch of a merged pull request, it stops
+        reporting the branch name in <code>head.ref</code>. Patchmill looked
+        only there, so it could no longer find the merged planning PR, and the
+        issue stayed stuck at its gate. The Forgejo adapter now reads the name
+        from <code>head.label</code> when the branch is gone.
+      </p>
+      <div class="chips">
+        <span class="chip chg">changed · src/host/forgejo-tea.ts</span>
+        <span class="chip chg">comment only · src/host/types.ts</span>
+        <span class="chip add">+1 private function</span>
+        <span class="chip">no interface change</span>
+        <span class="chip">GitHub: untouched</span>
+        <span class="chip">implemented · ff5af41</span>
+      </div>
+
+      <section>
+        <div class="sh">
+          <span class="n">01</span>
+          <h2>Where the run broke</h2>
+        </div>
+        <p class="why">
+          The same five steps, before and after the fix. Only one step changes.
+          The steps before it already handled a deleted branch.
+        </p>
+        <div class="panel">
+          <div class="seg" role="group" aria-label="Before or after">
+            <button aria-pressed="true" data-mode="before">Before</button>
+            <button aria-pressed="false" data-mode="after">After</button>
+          </div>
+          <div class="chain" id="chain"></div>
+          <div class="verdict" id="verdict"></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="sh">
+          <span class="n">02</span>
+          <h2>Shape of the change</h2>
+        </div>
+        <p class="why">
+          Only the types and functions on this path. The
+          <code>Host</code> contract keeps its shape. Inside the Forgejo
+          adapter, one function is new, and <code>listPullRequests</code> now
+          filters on the mapped <code>PullRequest</code> instead of the raw API
+          field. Switch to <b>Before</b> and <b>After</b> to compare, or click a
+          box.
+        </p>
+        <div id="structure"></div>
+      </section>
+
+      <section>
+        <div class="sh">
+          <span class="n">03</span>
+          <h2>Try the mapping</h2>
+        </div>
+        <p class="why">
+          Pick what Forgejo sends back. The new function's code highlights the
+          line that returns the name, and the table shows whether the run finds
+          the PR.
+        </p>
+        <div class="lab">
+          <div>
+            <div class="cases" id="cases"></div>
+          </div>
+          <div>
+            <div class="label">
+              Forgejo API · <span class="mono">GET pulls?state=all</span> →
+              <span class="mono">head</span>
+            </div>
+            <pre id="payload"></pre>
+            <div class="label">
+              New: <span class="mono">headBranch()</span> in forgejo-tea.ts:76
+            </div>
+            <pre id="fn"></pre>
+            <div class="label">
+              listPullRequests("agent/issue-12-add-login--spec")
+            </div>
+            <div class="cmp" id="cmp"></div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="sh">
+          <span class="n">04</span>
+          <h2>Other code that reads <code>headBranch</code></h2>
+        </div>
+        <p class="why">
+          The fix is in <code>mapPull</code>, so every caller now gets the
+          original name. One caller changes what it does.
+        </p>
+        <div class="rip">
+          <div class="card">
+            <span class="tag fix">now works</span>
+            <h3>findPullRequest · planningWorkspace</h3>
+            <p>
+              No code change. They already try every candidate branch name. They
+              failed only because the adapter returned no PRs.
+            </p>
+          </div>
+          <div class="card">
+            <span class="tag shift">behavior shift</span>
+            <h3>merge-conflicts.ts</h3>
+            <p>
+              An <em>open</em> PR whose branch was deleted used to be skipped
+              without a message. Now the check sees it and reports a failed
+              check. The spec accepts this: it is rare, and a report is better
+              than a silent skip.
+            </p>
+          </div>
+          <div class="card">
+            <span class="tag fix">more accurate</span>
+            <h3>board-projection.ts</h3>
+            <p>
+              The web board shows the real branch name, not
+              <code>refs/pull/7/head</code>.
+            </p>
+          </div>
+          <div class="card">
+            <span class="tag none">unchanged</span>
+            <h3>GitHub adapter</h3>
+            <p>
+              <code>gh pr list --head</code> keeps
+              <code>headRefName</code> after deletion. The planner checked this
+              on PR #437.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="sh">
+          <span class="n">05</span>
+          <h2>The whole change</h2>
+        </div>
+        <p class="why">
+          The change is small, so here is all of the production code. The order
+          change in <code>listPullRequests</code> matters: it must filter after
+          mapping, or it still compares against <code>refs/pull/N/head</code>.
+        </p>
+        <pre id="diff"></pre>
+      </section>
+
+      <section>
+        <div class="sh">
+          <span class="n">06</span>
+          <h2>How we know it works</h2>
+        </div>
+        <p class="why">
+          Each acceptance criterion and the test that checks it.
+        </p>
+        <div class="panel" style="padding: 0 6px">
+          <table>
+            <tr>
+              <th>Criterion</th>
+              <th>Proof</th>
+            </tr>
+            <tr>
+              <td>
+                Deleted branch → <code>headBranch</code> is the label name
+              </td>
+              <td>New test · <code>forgejo-tea.test.ts</code></td>
+            </tr>
+            <tr>
+              <td>A PR labelled for another branch does not match</td>
+              <td>Same test (case “Another issue's PR” above)</td>
+            </tr>
+            <tr>
+              <td>Branch still exists → unchanged behavior</td>
+              <td>Existing tests, unchanged</td>
+            </tr>
+            <tr>
+              <td>
+                <code>listOpenPullRequests</code> also uses the label name
+              </td>
+              <td>New test · <code>forgejo-tea.test.ts</code></td>
+            </tr>
+            <tr>
+              <td>The merged PR passes its gate end-to-end</td>
+              <td>
+                Real <code>ForgejoHost</code> + recording runner →
+                <code>planningWorkspace</code>
+              </td>
+            </tr>
+          </table>
+        </div>
+      </section>
+
+      <p class="foot">
+        Not in scope: a lookup by document path, stale local worktrees, and a
+        stray remote branch pushed by the manual workaround (to recover, delete
+        that branch). Spec:
+        <a
+          href="../../specs/2026-11-28-issue-440-run-does-not-advance-after-a-merged-planning-pr-design.md"
+          >2026-11-28-issue-440-…-design.md</a
+        >
+      </p>
+    </main>
+    <script src="../../../skills/patchmill-spec-explainer/assets/structure-diagram.js"></script>
+    <script>
+      StructureDiagram.mount(document.getElementById("structure"), {
+        width: 1240,
+        height: 440,
+        label: "Types and functions changed by issue 440",
+        lanes: [
+          { x: 10, w: 330, label: "Callers · kernel, web" },
+          { x: 350, w: 280, label: "Host contract · types.ts" },
+          { x: 640, w: 590, label: "Adapters · forgejo-tea.ts, github-gh.ts" },
+        ],
+        nodes: [
+          {
+            id: "pw",
+            kind: "fn",
+            name: "planningWorkspace",
+            file: "kernel/planning-workspace.ts",
+            x: 22,
+            y: 48,
+            note: "No code change. When the remote branch is gone, it already tries every candidate branch name. It failed only because the adapter returned no pull requests.",
+          },
+          {
+            id: "fpr",
+            kind: "fn",
+            name: "findPullRequest",
+            file: "kernel/pull-request.ts",
+            x: 22,
+            y: 140,
+            note: "No code change. Asks the host for the pull requests of one branch.",
+          },
+          {
+            id: "fcp",
+            kind: "fn",
+            name: "findConflictingPullRequests",
+            file: "kernel/merge-conflicts.ts",
+            x: 22,
+            y: 250,
+            note: "No code change, but a behavior shift: an open pull request whose branch was deleted is now seen, and the check reports it as failed instead of skipping it.",
+          },
+          {
+            id: "app",
+            kind: "fn",
+            name: "associatePullRequests",
+            file: "web/board-projection.ts",
+            x: 22,
+            y: 350,
+            note: "No code change. The board now shows the real branch name, not refs/pull/N/head.",
+          },
+          {
+            id: "host",
+            kind: "interface",
+            name: "Host",
+            file: "host/types.ts",
+            x: 362,
+            y: 48,
+            s: "changed",
+            note: "The method signatures stay the same. Only the doc comment changes: it now promises a branch name even after the branch is deleted.",
+            members: [
+              {
+                t: "listPullRequests(branch)",
+                s: "changed",
+                note: "Doc comment only: the branch can be deleted; headBranch is then still its name.",
+              },
+              { t: "listOpenPullRequests()" },
+              { t: "… 15 more methods", k: "more" },
+            ],
+          },
+          {
+            id: "pr",
+            kind: "type",
+            name: "PullRequest",
+            file: "host/types.ts",
+            x: 362,
+            y: 250,
+            s: "changed",
+            note: "Same fields. One field changes its meaning on Forgejo.",
+            members: [
+              { t: "number · url · draft · body", k: "misc" },
+              { t: "state: open | merged | closed" },
+              { t: "headRepository: string | null" },
+              {
+                t: "headBranch: string",
+                s: "changed",
+                note: "Forgejo: now the branch name even after deletion. Before, it was refs/pull/N/head once the branch was gone.",
+              },
+              { t: "baseBranch: string" },
+            ],
+          },
+          {
+            id: "fj",
+            kind: "class",
+            name: "ForgejoHost",
+            file: "host/forgejo-tea.ts",
+            x: 656,
+            y: 48,
+            s: "changed",
+            members: [
+              {
+                t: "listPullRequests(branch)",
+                s: "changed",
+                note: "Maps first, then filters on pr.headBranch. Filtering first would still compare against refs/pull/N/head.",
+              },
+              {
+                t: "listOpenPullRequests()",
+                note: "No code change. It gets the fix through mapPull.",
+              },
+            ],
+          },
+          {
+            id: "gh",
+            kind: "class",
+            name: "GitHubHost",
+            file: "host/github-gh.ts",
+            x: 656,
+            y: 320,
+            note: "Untouched. gh pr list --head keeps headRefName after the branch is deleted. The planner checked this on PR #437.",
+            members: [
+              { t: "listPullRequests(branch)" },
+              { t: "listOpenPullRequests()" },
+            ],
+          },
+          {
+            id: "map",
+            kind: "fn",
+            name: "mapPull",
+            file: "host/forgejo-tea.ts · private",
+            x: 940,
+            y: 48,
+            s: "changed",
+            members: [
+              {
+                t: "headBranch: headBranch(raw.head)",
+                k: "hb",
+                s: "changed",
+                b: "headBranch: raw.head.ref",
+                note: "The only line that changes. Every caller of the adapter gets the new value.",
+              },
+            ],
+          },
+          {
+            id: "hb",
+            kind: "fn",
+            name: "headBranch",
+            file: "host/forgejo-tea.ts · private",
+            x: 940,
+            y: 165,
+            s: "new",
+            note: "New. Keeps head.ref unless it is a refs/pull/* placeholder. Then it takes the label after its last colon, or falls back to head.ref.",
+            members: [
+              { t: "ref not refs/pull/* → ref", s: "new" },
+              { t: 'else label after last ":"', s: "new" },
+              { t: "else ref", s: "new" },
+            ],
+          },
+          {
+            id: "raw",
+            kind: "type",
+            name: "RawPull",
+            file: "host/forgejo-tea.ts · private",
+            x: 940,
+            y: 305,
+            s: "changed",
+            note: "The Forgejo API shape. It gains the label field, which Forgejo always sent.",
+            members: [
+              { t: "head.ref: string", k: "ref" },
+              {
+                t: "head.label?: string",
+                k: "label",
+                s: "new",
+                note: "Forgejo keeps the branch name here after it deletes the branch.",
+              },
+              { t: "head.repo · base.ref · state", k: "misc" },
+            ],
+          },
+        ],
+        edges: [
+          { from: "pw", to: "fpr", kind: "call", label: "candidate names" },
+          { from: "fpr", to: "host", tm: "listPullRequests", kind: "call" },
+          { from: "fcp", to: "host", tm: "listOpenPullRequests", kind: "call" },
+          {
+            from: "app",
+            to: "pr",
+            tm: "headBranch",
+            kind: "data",
+            label: "reads",
+          },
+          { from: "fj", fm: "@head", to: "host", tm: "@head", kind: "impl" },
+          { from: "gh", fm: "@head", to: "host", tm: "more", kind: "impl" },
+          {
+            from: "fj",
+            fm: "listPullRequests",
+            to: "map",
+            kind: "call",
+            label: "map each",
+          },
+          { from: "fj", fm: "listOpenPullRequests", to: "map", kind: "call" },
+          {
+            from: "fj",
+            fm: "listPullRequests",
+            to: "raw",
+            tm: "ref",
+            kind: "data",
+            s: "removed",
+            label: "was: filter on head.ref",
+            b: "filter on head.ref",
+            lx: -95,
+            ly: 55,
+          },
+          {
+            from: "fj",
+            fm: "listPullRequests",
+            to: "pr",
+            tm: "headBranch",
+            kind: "data",
+            s: "new",
+            label: "filter on headBranch",
+          },
+          { from: "map", to: "hb", kind: "call", s: "new", label: "calls" },
+          {
+            from: "hb",
+            to: "raw",
+            kind: "data",
+            s: "new",
+            label: "reads ref, label",
+          },
+          { from: "map", to: "pr", tm: "misc", kind: "data", label: "returns" },
+        ],
+      });
+    </script>
+    <script>
+      const BR = "agent/issue-12-add-login--spec";
+      const steps = [
+        {
+          who: "Human",
+          what: "Merges the spec PR in Forgejo",
+          out: "Forgejo deletes the branch",
+        },
+        {
+          who: "planningWorkspace",
+          what: "No remote branch, so it tries candidate names",
+          out: BR,
+        },
+        {
+          who: "findPullRequest",
+          what: "Asks the host for PRs of that branch",
+          out: "listPullRequests(branch)",
+        },
+        {
+          who: "ForgejoHost",
+          what: "Lists all PRs and filters by branch",
+          before: "filters on head.ref = refs/pull/7/head → 0 PRs",
+          after: "filters on head.label name → PR #7, merged",
+          key: true,
+        },
+        {
+          who: "Gate",
+          what: "Spec stage passes?",
+          before: "stays at the gate",
+          after: "merged → next stage",
+        },
+      ];
+      const chain = document.getElementById("chain"),
+        verdict = document.getElementById("verdict");
+      function renderChain(mode) {
+        chain.innerHTML = steps
+          .map((s, i) => {
+            const broken = mode === "before" && i > 3,
+              bad = mode === "before" && s.key;
+            const out = s.before
+              ? mode === "before"
+                ? s.before
+                : s.after
+              : s.out;
+            const cls = [
+              "step",
+              bad ? "bad" : "",
+              broken ? "dead" : "",
+              mode === "after" && s.key ? "good focus" : "",
+            ].join(" ");
+            return `<div class="${cls}"><div class="who">${s.who}</div><div class="what">${s.what}</div><div class="out">${out}</div></div>`;
+          })
+          .join("");
+        verdict.className = "verdict " + (mode === "before" ? "bad" : "good");
+        verdict.innerHTML =
+          mode === "before"
+            ? "verify.ts reports “No planning pull request exists for the branch” and labels the issue <b>needs-info</b>."
+            : "The merged spec PR counts as gate approval. The next run-once starts the next stage from the base branch.";
+      }
+      document.querySelectorAll(".seg button").forEach(
+        (b) =>
+          (b.onclick = () => {
+            document
+              .querySelectorAll(".seg button")
+              .forEach((x) => x.setAttribute("aria-pressed", x === b));
+            renderChain(b.dataset.mode);
+          }),
+      );
+      renderChain("before");
+
+      const cases = [
+        {
+          id: "open",
+          name: "Branch still exists",
+          note: "An open PR, or merged before deletion",
+          ref: BR,
+          label: BR,
+          state: "open",
+        },
+        {
+          id: "deleted",
+          name: "Merged, branch deleted",
+          note: "The case from the issue",
+          ref: "refs/pull/7/head",
+          label: BR,
+          state: "merged",
+        },
+        {
+          id: "owner",
+          name: "Deleted, label has owner: prefix",
+          note: "In case a host version adds one",
+          ref: "refs/pull/7/head",
+          label: "acme:" + BR,
+          state: "merged",
+        },
+        {
+          id: "nolabel",
+          name: "Deleted, no label",
+          note: "Falls back safely",
+          ref: "refs/pull/7/head",
+          label: "",
+          state: "merged",
+        },
+        {
+          id: "other",
+          name: "Another issue's PR, deleted",
+          note: "Must not match",
+          ref: "refs/pull/9/head",
+          label: "agent/issue-9-search--spec",
+          state: "merged",
+        },
+      ];
+      const fnLines = [
+        '<span class="k">function</span> headBranch(head) {',
+        '  <span class="k">if</span> (!head.ref.startsWith(<span class="s">"refs/pull/"</span>)) <span class="k">return</span> head.ref;',
+        '  <span class="k">const</span> label = head.label?.slice(head.label.lastIndexOf(<span class="s">":"</span>) + 1);',
+        '  <span class="k">return</span> label ? label : head.ref;',
+        "}",
+      ];
+      function headBranch(h) {
+        if (!h.ref.startsWith("refs/pull/")) return { v: h.ref, line: 1 };
+        const l = h.label ? h.label.slice(h.label.lastIndexOf(":") + 1) : "";
+        return { v: l || h.ref, line: 3, viaLabel: !!l };
+      }
+      const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      document.getElementById("cases").innerHTML = cases
+        .map(
+          (c, i) =>
+            `<label class="case"><input type="radio" name="case" value="${c.id}" ${i === 1 ? "checked" : ""}><span>${c.name}<small>${c.note}</small></span></label>`,
+        )
+        .join("");
+      function renderCase(id) {
+        const c = cases.find((x) => x.id === id);
+        document.getElementById("payload").innerHTML = [
+          `"state": <span class="s">"${c.state}"</span>,`,
+          `"head": {`,
+          `  "ref":   <span class="s">"${esc(c.ref)}"</span>,`,
+          `  "label": <span class="s">"${esc(c.label)}"</span>,`,
+          `  "repo":  { "full_name": <span class="s">"acme/app"</span> }`,
+          `}`,
+        ]
+          .map((l) => `<span class="l">${l}</span>`)
+          .join("");
+        const r = headBranch(c);
+        document.getElementById("fn").innerHTML = fnLines
+          .map(
+            (l, i) => `<span class="l ${i === r.line ? "hl" : ""}">${l}</span>`,
+          )
+          .join("");
+        const oldMatch = c.ref === BR,
+          newMatch = r.v === BR;
+        document.getElementById("cmp").innerHTML = `
+    <div class="h"></div><div class="h">Before</div><div class="h">After</div>
+    <div class="h">headBranch</div><div class="mono">${esc(c.ref)}</div><div class="mono">${esc(r.v)}</div>
+    <div class="h">Returns PR?</div><div class="${oldMatch ? "yes" : "no"}">${oldMatch ? "yes" : "no"}</div><div class="${newMatch ? "yes" : "no"}">${newMatch ? "yes" : "no"}</div>
+    <div class="h">Gate</div><div>${c.id === "other" ? "n/a: not this issue's PR" : oldMatch ? "passes" : "stuck → needs-info"}</div><div>${c.id === "other" ? "n/a: correctly ignored" : newMatch ? (c.state === "merged" ? "passes" : "open: waits for review") : "no name known: matches nothing (same as before)"}</div>`;
+      }
+      document
+        .getElementById("cases")
+        .addEventListener("change", (e) => renderCase(e.target.value));
+      renderCase("deleted");
+
+      const diff = [
+        ["meta", "src/host/forgejo-tea.ts"],
+        ["", "type RawPull = {"],
+        ["del", "  head: { ref: string; repo: { full_name: string } | null };"],
+        ["add", "  head: {"],
+        ["add", "    ref: string;"],
+        [
+          "add",
+          "    /** The branch name; Forgejo keeps it here after it deletes the branch. */",
+        ],
+        ["add", "    label?: string;"],
+        ["add", "    repo: { full_name: string } | null;"],
+        ["add", "  };"],
+        ["meta", "…"],
+        ["add", 'function headBranch(head: RawPull["head"]): string {'],
+        ["add", '  if (!head.ref.startsWith("refs/pull/")) return head.ref;'],
+        [
+          "add",
+          '  const label = head.label?.slice(head.label.lastIndexOf(":") + 1);',
+        ],
+        ["add", "  return label ? label : head.ref;"],
+        ["add", "}"],
+        ["", "function mapPull(raw: RawPull): PullRequest {"],
+        ["del", "    headBranch: raw.head.ref,"],
+        ["add", "    headBranch: headBranch(raw.head),"],
+        ["meta", "…"],
+        [
+          "",
+          "  async listPullRequests(branch: string): Promise<PullRequest[]> {",
+        ],
+        [
+          "",
+          '    return (await this.pages<RawPull>("/repos/{owner}/{repo}/pulls?state=all"))',
+        ],
+        ["del", "      .filter((raw) => raw.head.ref === branch)"],
+        ["del", "      .map(mapPull);"],
+        ["add", "      .map(mapPull)"],
+        ["add", "      .filter((pr) => pr.headBranch === branch);"],
+      ];
+      document.getElementById("diff").innerHTML = diff
+        .map(
+          ([k, t]) =>
+            `<span class="l ${k}">${k === "add" ? "+ " : k === "del" ? "− " : k === "meta" ? "" : "  "}${esc(t)}</span>`,
+        )
+        .join("");
+    </script>
+  </body>
+</html>

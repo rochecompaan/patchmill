@@ -18,6 +18,8 @@ const publicFiles = new Set([
   "live-issue.js",
   "thread.js",
   "artifacts.js",
+  "mermaid.js",
+  "mermaid-zoom.js",
   "preferences.js",
   "typing.js",
   "presence-view.js",

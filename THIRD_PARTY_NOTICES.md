@@ -158,6 +158,19 @@ The local copy retains the upstream version and includes the security patch.
 `vendor/http-cache-semantics/README.md` records the exact source, patch, tests,
 and removal conditions.
 
+## Mermaid
+
+- Source: `mermaid@12.4.1` from the npm registry
+- Repository: <https://github.com/mermaid-js/mermaid>
+- License: MIT (`vendor/mermaid/LICENSE`)
+- Bundled dependency licenses: `vendor/mermaid/DEPENDENCY-LICENSES.md`
+- Purpose: Diagram rendering in the `patchmill serve` document viewer.
+
+`vendor/mermaid/mermaid.min.js` is the unchanged `dist/mermaid.min.js` file from
+the npm tarball. `vendor/mermaid/source.json` records the tarball, its
+integrity, and the file checksum. `scripts/update-mermaid.mjs` updates these
+files.
+
 ## Atkinson Hyperlegible fonts
 
 The bundled WOFF2 files preserve the upstream versions recorded in the serve

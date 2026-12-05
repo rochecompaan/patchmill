@@ -17,6 +17,10 @@ import {
 import { DEFAULT_CONFIG } from "../../../config/config.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
 import { provisionReviewerAgent } from "../init/agent-dir.ts";
+import {
+  ControlPlaneError,
+  type connectControlPlane,
+} from "../../../control-plane/client.ts";
 import { runDoctorChecks } from "./checks.ts";
 import { main } from "./main.ts";
 
@@ -367,3 +371,99 @@ test("skills check reports a missing selection skill", async (t) => {
   assert.equal(skills.status, "fail");
   assert.ok(skills.message.includes(join("missing/skill", "SKILL.md")));
 });
+
+function fakeControlPlane(failure?: ControlPlaneError) {
+  const calls: string[] = [];
+  let connected = 0;
+  const connect = (() => {
+    connected++;
+    return {
+      url: "http://127.0.0.1:4281",
+      health: async () => {
+        calls.push("health");
+        // /health needs no token, so only an outage fails it.
+        if (failure?.kind === "transport" || failure?.kind === "unavailable")
+          throw failure;
+      },
+      issues: async () => {
+        calls.push("issues");
+        if (failure) throw failure;
+        return { issues: [], syncedAt: null };
+      },
+    } as unknown as ReturnType<typeof connectControlPlane>;
+  }) as typeof connectControlPlane;
+  return { connect, calls, connected: () => connected };
+}
+
+test("doctor checks the control plane instead of labels or state", async (t) => {
+  const f = await fixture(t);
+  f.config.workflow.stateTracking = "control-plane";
+  const cp = fakeControlPlane();
+  const checks = await runDoctorChecks({
+    ...f.deps,
+    connectControlPlane: cp.connect,
+  });
+  const names = checks.map((c) => c.name);
+  assert.equal(names.includes("labels"), false);
+  assert.equal(names.includes("state"), false);
+  assert.deepEqual(
+    checks.find((c) => c.name === "control plane"),
+    { name: "control plane", status: "pass", message: "http://127.0.0.1:4281" },
+  );
+  assert.deepEqual(cp.calls, ["health", "issues"]);
+  assert.deepEqual(f.host.state().calls, ["checkCli"]);
+  assert.deepEqual(f.probes, [".worktrees", "custom/runs", "custom/agent"]);
+});
+
+for (const failure of [
+  new ControlPlaneError(
+    "transport",
+    "Cannot reach the control plane at http://127.0.0.1:4281: fetch failed",
+  ),
+  new ControlPlaneError(
+    "unavailable",
+    "Control plane: The database cannot serve requests.",
+  ),
+  new ControlPlaneError(
+    "unauthorized",
+    "Control plane: Unauthorized.",
+    "unauthorized",
+  ),
+  new ControlPlaneError(
+    "conflict",
+    "Control plane: This control plane serves another repository.",
+    "repository-conflict",
+  ),
+])
+  test(`doctor fails the control-plane check on ${failure.kind}`, async (t) => {
+    const f = await fixture(t);
+    f.config.workflow.stateTracking = "control-plane";
+    const checks = await runDoctorChecks({
+      ...f.deps,
+      connectControlPlane: fakeControlPlane(failure).connect,
+    });
+    assert.deepEqual(
+      checks.find((c) => c.name === "control plane"),
+      {
+        name: "control plane",
+        status: "fail",
+        message: failure.message,
+      },
+    );
+  });
+
+for (const stateTracking of ["labels", "local"] as const)
+  test(`doctor in ${stateTracking} mode never connects to a control plane`, async (t) => {
+    const f = await fixture(t);
+    f.config.workflow.stateTracking = stateTracking;
+    const cp = fakeControlPlane();
+    const checks = await runDoctorChecks({
+      ...f.deps,
+      connectControlPlane: cp.connect,
+    });
+    assert.equal(cp.connected(), 0);
+    assert.equal(
+      checks.some((c) => c.name === "control plane"),
+      false,
+    );
+  });

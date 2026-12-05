@@ -19,6 +19,13 @@ export type HumanChannel = {
   awaitContinue(wait: Wait): Promise<"continue" | "quit">;
   /** Slice 2. */
   awaitGuidance(summary: string): Promise<BlockAnswer>;
+  /** Asks whether a verified draft pull request goes to review. Any
+   * missing answer, including a shutdown, is `"draft"`. */
+  choosePullRequestReadiness(input: {
+    issue: number;
+    pullRequest: { number: number; url: string };
+    draftFirst: boolean;
+  }): Promise<"ready" | "draft">;
   /** A progress or stop line for the chat. */
   notify(text: string): void;
 };

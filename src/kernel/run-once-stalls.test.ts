@@ -194,3 +194,72 @@ test("the next planning attempt names the stalled command", async (t) => {
     code: "ENOENT",
   });
 });
+
+test("a hanging session shows a liveness line before the stall notice", async (t) => {
+  const { c } = await setup(t, [{ hang: true, recovery: implement }]);
+  const outcome = await c.run();
+  assert.equal(outcome.status, "completed");
+  const text = c.output.join("\n");
+  const line = text.match(
+    /^\d\d (planning|implementation) · \d+ s · (active|quiet)[^\n]*$/m,
+  );
+  assert.ok(line, text);
+  assert.ok(
+    text.indexOf(line[0]!) < text.indexOf("Stall 1 of 3"),
+    "the liveness line comes before the stall notice",
+  );
+});
+
+/** The rows a terminal shows after these writes: "\r" returns to column 0,
+ * "\x1b[K" erases to the end of the row, "\n" starts a new row. */
+function screen(writes: readonly string[]): string[] {
+  const rows = [""];
+  let column = 0;
+  for (const token of writes.join("").split(/(\r|\n|\x1b\[K)/u)) {
+    const row = rows.length - 1;
+    if (token === "\r") column = 0;
+    else if (token === "\n") {
+      rows.push("");
+      column = 0;
+    } else if (token === "\x1b[K") rows[row] = rows[row]!.slice(0, column);
+    else if (token) {
+      const text = rows[row]!;
+      rows[row] =
+        text.slice(0, column) + token + text.slice(column + token.length);
+      column += token.length;
+    }
+  }
+  return rows.filter((row, index) => row || index < rows.length - 1);
+}
+
+test("on a TTY the liveness row stays under its phase line and goes away", async (t) => {
+  const { c } = await setup(t, [{ hang: true, recovery: implement }]);
+  // Lines and raw rewrites share one terminal, as stderr does.
+  const writes: string[] = [];
+  const outcome = await c.run(
+    {},
+    {
+      output: {
+        stdout: (line) => writes.push(`${line}\n`),
+        stderr: (line) => writes.push(`${line}\n`),
+        stderrRaw: (text) => writes.push(text),
+        stderrColumns: () => 120,
+      },
+    },
+  );
+  assert.equal(outcome.status, "completed");
+  // A beat was drawn in place, without the phase prefix the line above has.
+  assert.ok(
+    writes.some((text) => /^\r {3}0 s · active now\x1b\[K$/u.test(text)),
+    JSON.stringify(writes),
+  );
+  const rows = screen(writes);
+  const phase = rows.findIndex((row) => /^\d\d implementation$/u.test(row));
+  const stall = rows.findIndex((row) => row.includes("Stall 1 of 3"));
+  assert.ok(phase >= 0 && stall > phase, rows.join("\n"));
+  // The row is transient: no beat stays behind on screen.
+  assert.ok(
+    rows.every((row) => !row.includes(" · active ")),
+    rows.join("\n"),
+  );
+});

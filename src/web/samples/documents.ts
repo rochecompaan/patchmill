@@ -237,6 +237,11 @@ export const sampleDocuments: Readonly<Record<string, readonly TextBlock[]>> = {
         ],
       ],
     },
+    {
+      kind: "code",
+      lang: "mermaid",
+      text: 'flowchart LR\n  P[Planning] --> M[Mockup]\n  M --> I[Implementation]\n  I --> C[Code review]\n  C --> D[Design review]\n  D -- "findings" --> I\n  D --> R[Ready]',
+    },
   ],
   "210-plan": [
     {

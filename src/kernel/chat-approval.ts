@@ -20,13 +20,17 @@ export async function verifyPlanningApproval(
   const verified = verifyOutcome({ ...input, chatApproval });
   if (
     human &&
-    run.planningApproval === "pr" &&
+    (run.planningApproval === "pr" || run.planningApproval === "pr-draft") &&
     verified.kind === "stop" &&
     verified.label === "needsInfo"
   )
     return {
       ...verified,
-      comment: `The maintainer chose PR. ${verified.comment}`,
+      comment: `${
+        run.planningApproval === "pr-draft"
+          ? "The maintainer chose a draft PR. Open the planning pull request as a draft."
+          : "The maintainer chose PR."
+      } ${verified.comment}`,
     };
   if (!chatApproval || verified.kind !== "advance") return verified;
   const stage = input.facts.stage;

@@ -11,7 +11,7 @@ import { runRunnerShell } from "../../../kernel/runner/shell.ts";
 import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
 import { runTriage } from "../../../kernel/triage.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
-import type { CliOutput } from "../../main.ts";
+import { DEFAULT_OUTPUT, type CliOutput } from "../../output.ts";
 import { createRunOnceDeps } from "../run-once/deps.ts";
 import { createTriageProgressReporter } from "../triage/progress-output.ts";
 
@@ -50,10 +50,7 @@ export async function main(
   args: string[] = process.argv.slice(2),
   options: Options = {},
 ): Promise<number> {
-  const output = options.output ?? {
-    stdout: console.log,
-    stderr: console.error,
-  };
+  const output = options.output ?? DEFAULT_OUTPUT;
   if (args.length === 1 && ["--help", "-h", "help"].includes(args[0]!)) {
     output.stdout(HELP);
     return 0;

@@ -12,6 +12,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { resolvePiSubagentsPackageRoot } from "../pi/pi-subagents-package.ts";
 import { SubagentsClient, SubagentsRpcError } from "./subagents-client.ts";
+import { keepSessionInOwnDir } from "./console-session.ts";
 import { createConsoleSessionHost } from "./session-host.ts";
 import { runConsoleRuntime } from "./start.ts";
 
@@ -94,7 +95,7 @@ test(
         assert.deepEqual(services.resourceLoader.getExtensions().errors, []);
         const created = await createAgentSessionFromServices({
           services,
-          sessionManager: target.sessionManager,
+          sessionManager: keepSessionInOwnDir(target.sessionManager),
           ...(target.sessionStartEvent
             ? { sessionStartEvent: target.sessionStartEvent }
             : {}),

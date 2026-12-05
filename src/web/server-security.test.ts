@@ -118,3 +118,13 @@ test("authenticated paths remain confined and HEAD is bodyless", async (t) => {
     /sandbox allow-same-origin/,
   );
 });
+test("the Mermaid renderer frame needs the serve cookie", async (t) => {
+  const f = await startWebFixture(t);
+  for (const method of ["GET", "HEAD"]) {
+    assert.equal((await f.request("/mermaid-frame", { method })).status, 401);
+    assert.notEqual(
+      (await f.request("/mermaid-frame", { method, cookie: f.cookie })).status,
+      401,
+    );
+  }
+});

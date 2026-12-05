@@ -77,7 +77,8 @@ export function cleanValue(value: string): string {
   return sanitizeTerminalValue(value).trim();
 }
 
-function normalizeWidth(width: number): number {
+/** A usable terminal width: 80 when the stream reports none (0, NaN). */
+export function normalizeWidth(width: number): number {
   return Number.isFinite(width) && width > 0
     ? Math.max(1, Math.floor(width))
     : 80;

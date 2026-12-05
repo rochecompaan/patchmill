@@ -14,7 +14,9 @@ export function planningGateComment(facts: Facts): string {
         ? `The ${facts.stage} pull request is closed, not merged. Reopen or replace it before continuing.`
         : pr?.state === "merged"
           ? `The ${facts.stage} pull request is merged. Run Patchmill again to continue.`
-          : `The ${facts.stage} pull request is ready. Waiting for it to be merged before continuing. Review approval alone does not advance this gate.`;
+          : pr?.draft
+            ? `The ${facts.stage} pull request is a draft. Mark it ready and merge it before continuing.`
+            : `The ${facts.stage} pull request is ready. Waiting for it to be merged before continuing. Review approval alone does not advance this gate.`;
   return [reason, facts.specPath, facts.planPath, pr?.url]
     .filter(Boolean)
     .join("\n\n");

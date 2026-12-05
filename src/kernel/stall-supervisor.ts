@@ -10,6 +10,7 @@ import type { Phase } from "./phase.ts";
 import type { PiSession } from "./pi-supervisor.ts";
 import {
   createStallWatch,
+  type Liveness,
   type Stall,
   type StallDecision,
   type StallLimits,
@@ -18,6 +19,11 @@ import {
 export type StallNotice = {
   stall: Stall;
   action: "recorded" | "recovering" | "restarted" | "blocked";
+};
+/** The liveness of a phase session: its age, Quiet time and open calls. */
+export type PhaseLiveness = Liveness & {
+  /** Monotonic milliseconds since the phase session started. */
+  elapsedMs: number;
 };
 export type StallClock = {
   /** Monotonic milliseconds. */
@@ -59,6 +65,8 @@ export async function superviseStalls(options: {
   clock?: StallClock;
   start?: (options: PiRpcOptions) => PiRpcSession;
   onStall: (notice: StallNotice) => Promise<void>;
+  /** Receives the liveness of the session on each poll tick. */
+  onLiveness?: (beat: PhaseLiveness) => void | Promise<void>;
 }): Promise<{
   session: PiSession;
   stalls: Stall[];
@@ -78,6 +86,34 @@ export async function superviseStalls(options: {
     rpc.timeoutMs !== undefined ? clock.now() + rpc.timeoutMs : undefined;
   const lead = rpc.warnBeforeMs ?? CAP_WARNING_MS;
   const onRecord = (record: { type?: unknown }) => watch.record(record);
+  // The liveness line spends the poll tick it already has; its failures are
+  // display failures and never affect the run. A beat is never awaited: a
+  // slow or stuck display must not hold back polling, recovery or shutdown.
+  // While one beat is still being drawn, later beats are dropped.
+  const startedAt = clock.now();
+  let drawing = false;
+  const emitLiveness = () => {
+    const onLiveness = options.onLiveness;
+    if (!onLiveness || drawing) return;
+    let drawn: void | Promise<void>;
+    try {
+      drawn = onLiveness({
+        elapsedMs: clock.now() - startedAt,
+        ...watch.liveness(),
+      });
+    } catch {
+      return; /* Display only. */
+    }
+    if (!drawn) return;
+    drawing = true;
+    drawn
+      .catch(() => {
+        /* Display only. */
+      })
+      .finally(() => {
+        drawing = false;
+      });
+  };
   let session = start({ ...rpc, onRecord });
   let block: { reason: string } | undefined;
   let restarting: Promise<void> | undefined;
@@ -145,6 +181,7 @@ export async function superviseStalls(options: {
           await handle(decision);
           if (block) return;
         }
+        emitLiveness();
       } catch (error) {
         failure ??= error;
         await session.stop();
@@ -158,6 +195,9 @@ export async function superviseStalls(options: {
     options.pollMs ?? defaultPollMs(limits.stopAfterMs),
     tick,
   );
+  // The first beat lands after the poll interval is live, so the run shows
+  // its liveness line long before the first tick.
+  emitLiveness();
   let result: PiSession;
   try {
     for (;;) {

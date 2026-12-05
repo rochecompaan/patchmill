@@ -74,6 +74,29 @@ for (const mode of ["local", "labels"] as const) {
   }
 }
 
+test("labels.specExplainer defaults to spec-explainer and keeps a custom name", () => {
+  assert.equal(parseConfig({}).labels.specExplainer, "spec-explainer");
+  assert.equal(
+    parseConfig({ labels: { specExplainer: "explain-me" } }).labels
+      .specExplainer,
+    "explain-me",
+  );
+  assert.throws(
+    () => parseConfig({ labels: { specExplainer: 3 } }),
+    new ConfigError("Invalid type for labels.specExplainer"),
+  );
+});
+
+// A shared name would opt every issue of a status in, or strip the opt-in.
+test("labels.specExplainer must differ from the status labels", () => {
+  assert.throws(
+    () => parseConfig({ labels: { specExplainer: "Agent-Ready" } }),
+    new ConfigError(
+      'Workflow labels must be distinct: labels.ready and labels.specExplainer are both "agent-ready".',
+    ),
+  );
+});
+
 test("cleanupHook accepts a script path or omission without allowing unknown keys", () => {
   assert.equal(
     parseConfig({ cleanupHook: "./scripts/cleanup.sh" }).cleanupHook,
@@ -133,6 +156,7 @@ for (const [path, raw] of [
     { workflow: { specApproval: { required: "yes" } } },
   ],
   ["labels.ready", { labels: { ready: false } }],
+  ["labels.specExplainer", { labels: { specExplainer: 3 } }],
   ["pi", { pi: null }],
   ["workflow.specApproval", { workflow: { specApproval: [] } }],
   ["toString", { toString: "unknown" }],
@@ -496,5 +520,77 @@ test("skills.selection rejects a number", () => {
     (error: unknown) =>
       error instanceof ConfigError &&
       /Invalid type for skills.selection/.test(error.message),
+  );
+});
+
+test("accepts control-plane state tracking", () => {
+  const config = parseConfig({ workflow: { stateTracking: "control-plane" } });
+  assert.equal(config.workflow.stateTracking, "control-plane");
+  assert.equal(config.controlPlane.url, null);
+  assert.deepEqual(DEFAULT_CONFIG.controlPlane, { url: null });
+});
+
+test("accepts controlPlane.url in control-plane mode", () => {
+  const config = parseConfig({
+    workflow: { stateTracking: "control-plane" },
+    controlPlane: { url: "https://cp.example.org:4281/" },
+  });
+  assert.equal(config.controlPlane.url, "https://cp.example.org:4281/");
+});
+
+test("rejects controlPlane.url in labels and local modes", () => {
+  for (const stateTracking of ["labels", "local"] as const)
+    assert.throws(
+      () =>
+        parseConfig({
+          workflow: { stateTracking },
+          controlPlane: { url: "http://127.0.0.1:4281" },
+        }),
+      (error: unknown) =>
+        error instanceof ConfigError &&
+        error.message.includes("controlPlane.url"),
+    );
+});
+
+test("rejects a controlPlane.url with credentials, query, fragment, or a non-http scheme", () => {
+  for (const url of [
+    "http://user:pass@127.0.0.1:4281",
+    "http://127.0.0.1:4281/?a=1",
+    "http://127.0.0.1:4281/#x",
+    "ftp://127.0.0.1:4281",
+    "not a url",
+  ])
+    assert.throws(
+      () =>
+        parseConfig({
+          workflow: { stateTracking: "control-plane" },
+          controlPlane: { url },
+        }),
+      /controlPlane\.url/,
+      url,
+    );
+});
+
+test("pull request draft keys default to false", () => {
+  assert.deepEqual(parseConfig({}).draftPullRequests, {
+    planning: false,
+    implementation: false,
+  });
+});
+
+test("pull request draft keys load booleans", () => {
+  const config = parseConfig({
+    draftPullRequests: { implementation: true },
+  });
+  assert.equal(config.draftPullRequests.implementation, true);
+  assert.equal(config.draftPullRequests.planning, false);
+});
+
+test("pull request draft keys reject a string", () => {
+  assert.throws(
+    () => parseConfig({ draftPullRequests: { planning: "yes" } }),
+    (error) =>
+      error instanceof ConfigError &&
+      error.message.includes("draftPullRequests.planning"),
   );
 });

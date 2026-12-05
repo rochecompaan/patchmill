@@ -10,9 +10,11 @@ import type {
   IssueDependency,
   Repository,
 } from "../host/types.ts";
+import { draftHandoffApplies } from "./draft-handoff.ts";
 import type { Facts } from "./facts.ts";
 import { parsePlanningBranch } from "./names.ts";
 import type { Phase } from "./phase.ts";
+import { specExplainerFact, specExplainerRequest } from "./spec-explainer.ts";
 import { previousStallsFact } from "./stall-text.ts";
 import type { Stall } from "./stall-watch.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
@@ -38,6 +40,10 @@ export type RunEnvelopeInput = {
   interactive?: boolean;
   /** The session resolves only `facts.mergeConflict`; see merge-conflicts.ts. */
   conflictResolution?: boolean;
+  /** `draftPullRequests` of the configuration; absent means both false. */
+  draftPullRequests?: { planning: boolean; implementation: boolean };
+  /** `labels.specExplainer`; absent means no Spec explainer fact. */
+  specExplainerLabel?: string;
 };
 export type TriageEnvelopeInput = {
   repository: Repository;
@@ -119,6 +125,10 @@ function stallFact(stall: RunEnvelopeInput["stallStop"]): string {
   return `\n- Stalls: a command that times out is a stall. ${count} second timeout of the same command${stall.maxStalls > 0 ? "," : ""} ${stall.maxStalls > 0 ? "the run stops" : "stops the run"} as blocked.`;
 }
 
+// Patchmill posts the summary unchanged, so ask for readable Markdown.
+const SUMMARY_FORMAT =
+  "Patchmill posts `summary` unchanged as a Markdown issue comment. Write it for a maintainer: short paragraphs or bullet lists, separated by blank lines (`\\n\\n` in a JSON string), with file paths, branches and commit hashes in backticks.";
+
 export function renderRunEnvelope(input: RunEnvelopeInput): string {
   const { facts } = input;
   const interactivePlanning = input.interactive && input.phase === "planning";
@@ -141,12 +151,14 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
       : "\n- Do not end your turn while a subagent run that you started or resumed is still running. Wait for it in the same turn with `bg_wait({ id, stopOnAttention: false })`, then read its result.",
     humanRules: interactivePlanning
       ? "A maintainer is present in this chat. Ask them your questions here and wait for their answers. Do not return `needs-input` for questions."
-      : "Put questions in the summary.\n- End with the JSON block. Do not put text after it.",
+      : "Put questions at the end of the summary, under a `**Question**` line.\n- End with the JSON block. Do not put text after it.",
     resultRules: interactivePlanning
-      ? `When the document is ready and committed${laterGate || reviewed ? " but not pushed" : " and pushed"}, call \`patchmill_submit_planning_result\` with \`status\`, \`summary\` and \`highlights\` (2–5 single lines of at most 72 characters each about the document’s main decisions; no file paths, branch, commit or check results). Its dialog asks the maintainer to approve, so do not ask for approval or review in the chat first. Do not end with a JSON block.`
-      : 'Return only the fields `status` and `summary` in a final `json` block. Use\n`done`, `needs-input`, or `failed` for `status`. Use a string for `summary`.\n\nThis block is the required last step. Patchmill reads the result only from\nthis block. Write it after all other work and after every subagent has\nfinished. If the runtime asks you to write your findings to a file, still end\nyour last message with this block.\n\n```json\n{ "status": "done", "summary": "Describe the result." }\n```',
+      ? `When the document is ready and committed${laterGate || reviewed ? " but not pushed" : " and pushed"}, call \`patchmill_submit_planning_result\` with \`status\`, \`summary\` and \`highlights\` (2–5 single lines of at most 72 characters each about the document’s main decisions; no file paths, branch, commit or check results). Its dialog asks the maintainer to approve, so do not ask for approval or review in the chat first. Do not end with a JSON block. ${SUMMARY_FORMAT}`
+      : "Return only the fields `status` and `summary` in a final `json` block. Use\n`done`, `needs-input`, or `failed` for `status`. Use a string for `summary`.\n" +
+        SUMMARY_FORMAT +
+        '\n\nThis block is the required last step. Patchmill reads the result only from\nthis block. Write it after all other work and after every subagent has\nfinished. If the runtime asks you to write your findings to a file, still end\nyour last message with this block.\n\n```json\n{ "status": "done", "summary": "Describe the result." }\n```',
     planningRules: interactivePlanning
-      ? "\n\nInteractive planning overrides the skill's PR-before-submit and merge-only rules. The submit tool's single select dialog is the only approval question: it records approval and the PR choice. Supply single-line highlights of decisions (at most 72 characters each), not file paths, branch, commit or check results; keep the full result in summary, which is not displayed in the dialog. If the maintainer declines, ask what to change. Do not open a planning PR before submitting. Open it only when feedback says the maintainer chose PR and the PR is missing, then submit again."
+      ? "\n\nInteractive planning overrides the skill's PR-before-submit and merge-only rules. The submit tool's single select dialog is the only approval question: it records approval and the PR choice. Supply single-line highlights of decisions (at most 72 characters each), not file paths, branch, commit or check results; keep the full result in summary, which is not displayed in the dialog. If the maintainer declines, ask what to change. Do not open a planning PR before submitting. Open it only when feedback says the maintainer chose PR or a draft PR and the PR is missing, then submit again."
       : "",
     repository: `${input.repository.owner}/${input.repository.repo}`,
     phase: input.phase,
@@ -178,7 +190,9 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
             facts.stage
             ? "required; submit for approval and the PR choice"
             : "required; submit for approval only, no PR option: a planning PR would carry the earlier unmerged document. Write later documents on this implementation branch"
-          : `required; publish the ${facts.stage} PR and stop until it is merged`,
+          : `required; publish the ${facts.stage} PR${input.draftPullRequests?.planning ? " as a draft" : ""} and stop until it is merged`,
+    handoff: handoffFact(input),
+    specExplainer: specExplainerLine(input),
     timeLimit: timeLimitFact(input.timeoutMinutes),
     commandTimeout:
       (input.phase === "implementation" || !input.interactive
@@ -192,12 +206,43 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
   });
 }
 
+/** The Spec explainer fact of a Planning session, or "" without one. */
+function specExplainerLine(input: RunEnvelopeInput): string {
+  const label = input.specExplainerLabel;
+  const request = specExplainerRequest({
+    phase: input.phase,
+    interactive: !!input.interactive,
+    issueLabels: input.issue.labels,
+    label,
+  });
+  return label === undefined ? "" : specExplainerFact(request, label);
+}
+
 /** The Session cap line. A cap above the Cap warning lead also names it. */
 function timeLimitFact(minutes: number | null): string {
   if (minutes === null) return "";
   return minutes > 5
     ? `\n- Time limit: ${minutes} minutes. About 5 minutes before the end, Patchmill asks you to stop new work and hand off.`
     : `\n- Time limit: ${minutes} minutes`;
+}
+
+const HANDOFF =
+  "\n- Pull request handoff: after the checks pass, put the closing reference in the body but keep the pull request as a draft. Do not mark it ready.";
+const ALREADY_READY = "A pull request that is already ready stays ready.";
+
+/** The Draft handoff fact of an implementation session, or "" without one. */
+function handoffFact(input: RunEnvelopeInput): string {
+  const applies = draftHandoffApplies({
+    phase: input.phase,
+    interactive: !!input.interactive,
+    implementationDraft: !!input.draftPullRequests?.implementation,
+    conflictResolution: !!input.conflictResolution,
+    pullRequest: input.facts.pullRequest,
+  });
+  if (!applies) return "";
+  return input.interactive
+    ? `${HANDOFF} Patchmill asks the maintainer. ${ALREADY_READY}`
+    : `${HANDOFF} A human marks it ready for review. ${ALREADY_READY}`;
 }
 
 function mergeConflictFact(input: RunEnvelopeInput): string {

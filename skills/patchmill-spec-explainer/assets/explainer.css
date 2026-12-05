@@ -1,0 +1,315 @@
+/*
+ * Shared styles for change explainers. assemble.mjs inlines this file.
+ * System fonts only: a page must not load font files.
+ */
+:root {
+  color-scheme: dark;
+  --bg: #08090b;
+  --bg-raise: #0d0f12;
+  --panel: #121418;
+  --panel-2: #181b20;
+  --line: #262a31;
+  --line-soft: #1a1d22;
+  --text: #e4e4e4;
+  --dim: #a39e98;
+  --faint: #6f6a65;
+  --brass: #c4a882;
+  --add: #39c96b;
+  --del: #ff4c4c;
+  --del-text: #ff8a8a;
+  --same: #9a9590;
+  --font-ui:
+    "Atkinson Hyperlegible Next", system-ui, "Noto Sans", "Segoe UI", sans-serif;
+  --font-mono:
+    "Atkinson Hyperlegible Mono", ui-monospace, "DejaVu Sans Mono", Menlo,
+    Consolas, monospace;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f3f0ea;
+    --bg-raise: #f9f7f3;
+    --panel: #fffefb;
+    --panel-2: #ece7df;
+    --line: #dcd5ca;
+    --line-soft: #e7e1d7;
+    --text: #1c1a17;
+    --dim: #5c564f;
+    --faint: #847c73;
+    --brass: #7f6038;
+    --add: #187a41;
+    --del: #c42b2b;
+    --del-text: #a82020;
+    --same: #8a847c;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.55 var(--font-ui);
+}
+main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 40px 20px 80px;
+}
+code,
+pre,
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+a {
+  color: var(--brass);
+}
+.eyebrow {
+  font: 600 0.78rem/1 var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+h1 {
+  font-size: clamp(1.6rem, 3.4vw, 2.3rem);
+  line-height: 1.15;
+  margin: 0.5rem 0 0.8rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.lead {
+  font-size: 1.1rem;
+  color: var(--text);
+  max-width: 62ch;
+  margin: 0 0 1rem;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 2.5rem;
+}
+.chip {
+  font: 600 0.75rem/1 var(--font-mono);
+  padding: 6px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--dim);
+  background: var(--panel);
+}
+.chip.add {
+  color: var(--add);
+  border-color: color-mix(in srgb, var(--add) 40%, var(--line));
+}
+.chip.chg {
+  color: var(--brass);
+  border-color: color-mix(in srgb, var(--brass) 40%, var(--line));
+}
+section {
+  margin: 0 0 3.2rem;
+}
+.sh {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin-bottom: 6px;
+}
+.sh .n {
+  font: 700 0.8rem var(--font-mono);
+  color: var(--brass);
+}
+.sh h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.why {
+  color: var(--dim);
+  margin: 0 0 18px 34px;
+  max-width: 64ch;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+}
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.seg button {
+  font: 600 0.85rem var(--font-ui);
+  background: transparent;
+  color: var(--dim);
+  border: 0;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.seg button[aria-pressed="true"] {
+  background: var(--brass);
+  color: #15110b;
+}
+.seg button:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: -2px;
+}
+/* code listings: <pre><span class="l">…</span> with .hl .add .del .meta */
+pre {
+  margin: 0;
+  background: var(--bg-raise);
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  padding: 12px 0;
+  overflow: auto;
+  line-height: 1.6;
+}
+pre .l {
+  display: block;
+  padding: 0 14px;
+  white-space: pre;
+}
+pre .l.hl {
+  background: color-mix(in srgb, var(--brass) 16%, transparent);
+  box-shadow: 3px 0 0 var(--brass) inset;
+}
+pre .l.add {
+  background: color-mix(in srgb, var(--add) 10%, transparent);
+  color: color-mix(in srgb, var(--add) 70%, var(--text));
+}
+pre .l.del {
+  background: color-mix(in srgb, var(--del) 9%, transparent);
+  color: var(--del-text);
+}
+pre .l.meta {
+  color: var(--faint);
+}
+.k {
+  color: var(--brass);
+}
+.s {
+  color: color-mix(in srgb, var(--add) 65%, var(--text));
+}
+.c {
+  color: var(--faint);
+}
+.label {
+  font: 600 0.72rem var(--font-mono);
+  color: var(--faint);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 14px 0 6px;
+}
+/* before / after comparison grid */
+.cmp {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.88rem;
+}
+.cmp > div {
+  background: var(--panel);
+  padding: 8px 10px;
+}
+.cmp .h {
+  background: var(--panel-2);
+  font: 600 0.72rem var(--font-mono);
+  color: var(--faint);
+  text-transform: uppercase;
+}
+/* ripple cards and tags */
+.rip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.rip .card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+}
+.rip .card h3 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+.rip .card p {
+  margin: 6px 0 0;
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+.tag {
+  font: 600 0.68rem var(--font-mono);
+  padding: 3px 7px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.tag.fix {
+  background: color-mix(in srgb, var(--add) 15%, transparent);
+  color: var(--add);
+}
+.tag.shift {
+  background: color-mix(in srgb, var(--brass) 18%, transparent);
+  color: var(--brass);
+}
+.tag.none {
+  background: var(--panel-2);
+  color: var(--same);
+}
+/* tables, verdicts, footer */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+td,
+th {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  font: 600 0.72rem var(--font-mono);
+  color: var(--faint);
+  text-transform: uppercase;
+}
+.verdict {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 0.95rem;
+}
+.verdict.bad {
+  background: color-mix(in srgb, var(--del) 10%, transparent);
+  color: var(--del-text);
+}
+.verdict.good {
+  background: color-mix(in srgb, var(--add) 12%, transparent);
+  color: var(--add);
+}
+.foot {
+  color: var(--faint);
+  font-size: 0.85rem;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+@media (max-width: 760px) {
+  main {
+    padding: 28px 14px 60px;
+  }
+  .why {
+    margin-left: 0;
+  }
+}

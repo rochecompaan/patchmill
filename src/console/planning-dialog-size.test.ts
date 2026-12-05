@@ -49,7 +49,7 @@ test("removes bottom highlights before the mockup when reserving space", () => {
   assert.match(dialog.title, /Mockup/);
   const compact = renderPlanningDialog(facts, gate, ["First", "Second"], {
     columns: 80,
-    rows: 19,
+    rows: 20,
   });
   assert.doesNotMatch(compact.title, /Key points|Mockup/);
   assert.match(compact.title, /Spec {5}docs\/specs\/polls-design.md/);
@@ -68,7 +68,7 @@ test("keeps absurdly long paths whole in a details notification rather than hidi
   assert.ok(dialog.notification?.includes(specPath));
   assert.ok(dialog.notification?.includes("docs/mockups/polls.html"));
   assert.ok(dialog.notification?.includes("• Second decision"));
-  assert.equal(dialog.options.length, 3);
+  assert.equal(dialog.options.length, 4);
 });
 
 test("bounds a long branch without losing the short commit", () => {

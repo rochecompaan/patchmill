@@ -177,6 +177,8 @@ export async function preparePhasePrompt(
     facts,
     skill,
     interactive: !!deps.human,
+    draftPullRequests: config.draftPullRequests,
+    specExplainerLabel: config.labels.specExplainer,
     ...(conflictResolution ? { conflictResolution } : {}),
     timeoutMinutes: config.pi.timeoutMinutes,
     commandLimits: limits,
@@ -236,6 +238,7 @@ export async function preparePhasePrompt(
               facts.stage !== "implementation" &&
               parsePlanningBranch(issue.number, facts.branch)?.stage ===
                 facts.stage,
+            ...(config.draftPullRequests.planning ? { draftFirst: true } : {}),
           },
         }
       : {}),

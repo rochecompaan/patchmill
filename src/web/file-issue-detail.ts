@@ -28,7 +28,20 @@ export async function readIssueDetail(input: {
   /** The Issue documents, already read by the caller. */
   artifacts: readonly Artifact[];
   warn: (message: string) => void;
+  /** False when the board has no run files to read, as in control-plane mode. */
+  readsRunFiles?: boolean;
 }): Promise<IssueDetail> {
+  if (input.readsRunFiles === false)
+    return {
+      summary: input.summary,
+      body: input.issue.body,
+      run: null,
+      participants: [],
+      thread: [],
+      session: null,
+      artifacts: input.artifacts,
+      finalUsage: null,
+    };
   const root = resolve(input.repoRoot, input.config.paths.runsDir);
   const dir = join(root, `issue-${input.issue.number}`);
   const files = runFiles(root, input.warn);

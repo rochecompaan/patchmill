@@ -1,0 +1,162 @@
+name: Mermaid bundle upgrade
+
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+    inputs:
+      mermaid-version:
+        description: "Explicit stable Mermaid version"
+        required: false
+        type: string
+      validate-only:
+        description: "Validate the selected version without opening a PR"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mermaid-upgrade
+  cancel-in-progress: false
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Update vendored Mermaid bundle
+        id: update
+        env:
+          MERMAID_VERSION: ${{ inputs.mermaid-version }}
+          VALIDATE_ONLY: ${{ inputs.validate-only || false }}
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp
+          args=(--summary-json .tmp/mermaid-summary.json)
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            args+=(--mode manual)
+            [[ -n "${MERMAID_VERSION:-}" ]] && args+=(--mermaid-version "$MERMAID_VERSION")
+            [[ "$VALIDATE_ONLY" == "true" ]] && args+=(--validate-only)
+          else
+            args+=(--mode scheduled)
+          fi
+          node scripts/update-mermaid.mjs "${args[@]}"
+          node <<'NODE' >> "$GITHUB_OUTPUT"
+          const fs = require("node:fs");
+          const summary = JSON.parse(fs.readFileSync(".tmp/mermaid-summary.json", "utf8"));
+          console.log(`no_update=${summary.noUpdate ? "true" : "false"}`);
+          console.log(`validate_only=${summary.validateOnly ? "true" : "false"}`);
+          console.log(`should_validate=${!summary.noUpdate || summary.validateOnly ? "true" : "false"}`);
+          console.log(`target_version=${summary.targetVersion}`);
+          NODE
+
+      - name: Run Node tests
+        if: steps.update.outputs.should_validate == 'true'
+        run: npm test
+
+      - name: Run lint
+        if: steps.update.outputs.should_validate == 'true'
+        run: npm run lint
+
+      - name: Test serve browser regressions
+        if: steps.update.outputs.should_validate == 'true'
+        run: |
+          browser="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$browser" ]; then
+            echo "::error::Chrome or Chromium is required for the serve browser regressions."
+            exit 1
+          fi
+          CHROMIUM="$browser" npm run test:web
+
+      - name: Run packed artifact smoke test
+        if: steps.update.outputs.should_validate == 'true'
+        run: node scripts/smoke-packed-artifact.mjs
+
+      - name: Build Nix package
+        if: steps.update.outputs.should_validate == 'true'
+        run: nix build .#patchmill --print-build-logs
+
+      - name: Smoke test serve from the Nix package
+        if: steps.update.outputs.should_validate == 'true'
+        run: node scripts/smoke-serve.mjs -- ./result/bin/patchmill
+
+      - name: Render pull request body
+        if: >-
+          steps.update.outputs.no_update != 'true' &&
+          steps.update.outputs.validate_only != 'true'
+        run: |
+          node -e 'import("./scripts/mermaid-upgrade-lib.mjs").then(({renderMermaidPullRequestBody}) => { const fs = require("node:fs"); const summary = JSON.parse(fs.readFileSync(".tmp/mermaid-summary.json", "utf8")); fs.writeFileSync(".tmp/mermaid-pr-body.md", renderMermaidPullRequestBody(summary)); })'
+
+      - name: Create automation bot token
+        id: app-token
+        if: >-
+          steps.update.outputs.no_update != 'true' &&
+          steps.update.outputs.validate_only != 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.RELEASE_PLEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_BOT_PRIVATE_KEY }}
+
+      - name: Reuse open Mermaid upgrade PR branch
+        id: pr-branch
+        if: >-
+          steps.update.outputs.no_update != 'true' &&
+          steps.update.outputs.validate_only != 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          branch="$(
+            gh pr list \
+              --repo "$GITHUB_REPOSITORY" \
+              --base main \
+              --state open \
+              --limit 100 \
+              --json headRefName \
+              --jq '[.[] | select(.headRefName | startswith("automation/mermaid-"))][0].headRefName // ""'
+          )"
+          echo "branch=${branch:-automation/mermaid-upgrade}" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update Mermaid upgrade PR
+        if: >-
+          steps.update.outputs.no_update != 'true' &&
+          steps.update.outputs.validate_only != 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          add-paths: |
+            vendor/mermaid/**
+            THIRD_PARTY_NOTICES.md
+          branch: ${{ steps.pr-branch.outputs.branch }}
+          delete-branch: true
+          title: >-
+            chore(deps): update Mermaid to ${{
+            steps.update.outputs.target_version }}
+          body-path: .tmp/mermaid-pr-body.md
+          commit-message: >-
+            chore(deps): update Mermaid to ${{
+            steps.update.outputs.target_version }}
+          labels: dependencies, automated-pr
