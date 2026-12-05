@@ -101,7 +101,10 @@ In `src/console/console-session.test.ts`, delete the test
 That test imports its helpers dynamically, so no top-level import goes away. In
 the first test, change the comment
 `// The genuine start request persists the path before replacement/forking.` to
-`// The genuine start request persists the path before replacement.`
+`// The genuine start request persists the path before replacement.` On current
+main, the next lines are a `// Pi reopens a switched session…` comment and a
+`keepSessionInOwnDir(...)` call. If the branch contains them, or a merge with
+main conflicts here, keep them next to the shortened comment.
 
 In `src/console/console-session.ts`, replace the two comment lines above
 `appendMessage` with this comment, and keep the `appendMessage` call:
@@ -125,7 +128,9 @@ the final JSON result.
 
 Run: `rg -n -i "fork" src/console`
 
-Expected: no output.
+Expected: no output, except the doc comment of `keepSessionInOwnDir` in
+`src/console/console-session.ts` when the branch contains it. That comment names
+Pi's `/fork` slash command, not the worker. Keep it.
 
 Run: `rg -n "context only" src/cli/commands/init/agent-dir.ts`
 
@@ -214,4 +219,33 @@ Task 1
   S3, and both minor corrections, with no remaining blockers.
 - Final body SHA-256:
   `2c1f7f5d9d98a327bebb9cadab184205e815708ba21e7db4d7859fd4d796d65d`.
+- Outcome: `ready`.
+
+### Review 2: plan against current main
+
+- Scope: the plan only. The spec is an unchanged input with a current, ready
+  record.
+- Reviewer: `reviewer`, model `claude-bridge/claude-opus-5-5`, thinking `high`.
+  Base revision `af4d311126c96e2888c36e22e0cbc1cd16438aed` (`origin/main`), also
+  compared with the branch base `016031c`.
+- Reviewed body SHA-256:
+  `288b96de610b02dbe267ada4746e0984454ced20e81ea21f6bc64ca54a2757c8`.
+- Specification body SHA-256 compared with the plan:
+  `1d978695f6dbf6a108c78c91f9d72a0508bed1eec594cbc13adbc316d306d704`.
+- Survey: main added `keepSessionInOwnDir` to the Console session module, whose
+  doc comment names Pi's `/fork` slash command, and added Draft handoff and Spec
+  explainer facts to the envelope. The reviewer confirmed that every path,
+  symbol, quoted line, test name, and command in the plan exists on main, that
+  the envelope is still sufficient for a fresh worker, and that the spawn test
+  fails before and passes after the change.
+- Findings:
+  - S1, suggestion: Step 5 edits a test line next to lines that main changed, so
+    a merge can conflict. Accepted: Step 5 says to keep main's
+    `keepSessionInOwnDir` lines next to the shortened comment.
+- Inspection limits: no live pi-subagents spawn or resume; `npm test` and
+  `npm run lint` were not run because the worktree has no `node_modules`; the
+  targeted spawn test, Prettier, and markdownlint ran.
+- Confirmation: not required, because the pass found no blocker.
+- Final body SHA-256:
+  `9adb16ec6216d2e1322f02fa2fd2cd90414d334571abfa9299d06dd7543e63de`.
 - Outcome: `ready`.
