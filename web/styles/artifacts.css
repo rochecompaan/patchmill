@@ -248,7 +248,6 @@ dialog.viewer h2 svg {
 }
 
 .md-body {
-  max-width: 72ch;
   font-size: 15px;
 }
 .md-body h1 {
@@ -322,7 +321,32 @@ dialog.viewer .md-body p {
 /* Mermaid diagrams: a white panel in both themes, as the neutral Mermaid
    theme reads well on white. A wide diagram scrolls inside the panel. */
 .md-mermaid {
+  position: relative;
   margin: 4px 0 14px;
+}
+/* Overlay button on the diagram panel that opens the full-screen view. */
+.md-mermaid-expand {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #d6d1c8;
+  border-radius: var(--r-m);
+  background: rgba(255, 255, 255, 0.92);
+  color: #3a352f;
+  cursor: pointer;
+}
+.md-mermaid-expand:hover {
+  border-color: #a59d91;
+  background: #fff;
+  color: #1c1a17;
+}
+.md-mermaid-expand:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
 }
 .md-mermaid-scroll {
   color-scheme: light;
@@ -355,6 +379,70 @@ dialog.viewer .md-body .md-mermaid-error {
   background: var(--stop-soft);
   color: var(--stop-text);
   font-size: 14px;
+}
+/* Full-screen view of one diagram, above the document viewer. */
+dialog.mermaid-zoom {
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg-raise);
+  color: var(--text);
+}
+dialog.mermaid-zoom[open] {
+  display: flex;
+  flex-direction: column;
+}
+.mz-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.mz-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mz-head .mz-close {
+  position: static;
+}
+.mz-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 24px;
+  color-scheme: light;
+  background: #fff;
+}
+/* Fit: the SVG scales to the free area and keeps its aspect ratio. */
+.mz-body img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.mermaid-zoom.is-actual .mz-body {
+  display: block;
+}
+.mermaid-zoom.is-actual .mz-body img {
+  width: auto;
+  max-width: none;
+  height: auto;
+  margin: auto;
 }
 /* The hidden renderer frame needs a real layout so that Mermaid can measure
    text. Chromium throttles cross-origin frames that are off-screen or

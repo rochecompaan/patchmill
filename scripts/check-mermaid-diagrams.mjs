@@ -303,7 +303,12 @@ try {
   const layout = `(() => {
     const wide = ${figures}[3].querySelector('.md-mermaid-scroll');
     const body = document.querySelector('#viewer .vw-body');
+    const article = body.querySelector('.md-body');
+    const pad = getComputedStyle(body);
+    const content =
+      body.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
     return {
+      fullWidth: Math.abs(article.getBoundingClientRect().width - content) <= 1,
       wideScrolls: wide.scrollWidth > wide.clientWidth,
       bodyFits: body.scrollWidth <= body.clientWidth,
       pageFits: document.scrollingElement.scrollWidth <= innerWidth,
@@ -311,7 +316,7 @@ try {
   })()`;
   assert.deepEqual(
     await evaluate(page, layout),
-    { wideScrolls: true, bodyFits: true, pageFits: true },
+    { fullWidth: true, wideScrolls: true, bodyFits: true, pageFits: true },
     "desktop layout",
   );
   await resize(page, 390, 844);
@@ -321,7 +326,7 @@ try {
   );
   assert.deepEqual(
     await evaluate(page, layout),
-    { wideScrolls: true, bodyFits: true, pageFits: true },
+    { fullWidth: true, wideScrolls: true, bodyFits: true, pageFits: true },
     "mobile layout",
   );
 
@@ -329,7 +334,7 @@ try {
     page,
     `(() => {
       const f = ${figures}[0];
-      const button = f.querySelector('button');
+      const button = f.querySelector('.md-mermaid-bar button');
       const before = [button.textContent, button.getAttribute('aria-expanded')];
       button.click();
       const pre = f.querySelector('pre');
@@ -347,6 +352,117 @@ try {
     controls: true,
     visible: true,
   });
+
+  // Full-screen view of a rendered diagram.
+  await resize(page, 1280, 900);
+  assert.deepEqual(
+    await evaluate(
+      page,
+      `${figures}.map((f) => Boolean(f.querySelector('.md-mermaid-expand')))`,
+    ),
+    [true, true, true, true, false, true],
+    "an expand button on each rendered diagram only",
+  );
+  // A real click: Chrome groups modal dialogs opened without user activation,
+  // and Escape then closes the whole group.
+  const point = await evaluate(
+    page,
+    `(() => {
+      const button = ${figures}[3].querySelector('.md-mermaid-expand');
+      button.scrollIntoView({ block: 'center' });
+      const r = button.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`,
+  );
+  for (const type of ["mousePressed", "mouseReleased"])
+    await command(
+      "Input.dispatchMouseEvent",
+      { type, ...point, button: "left", clickCount: 1 },
+      page,
+    );
+  const zoom = await evaluate(
+    page,
+    `(async () => {
+      const f = ${figures}[3];
+      const label = f.querySelector('.md-mermaid-expand').getAttribute('aria-label');
+      const dialog = document.querySelector('dialog.mermaid-zoom');
+      const img = dialog?.querySelector('img');
+      await img?.decode();
+      const body = dialog.querySelector('.mz-body');
+      const box = img.getBoundingClientRect();
+      const fit = {
+        open: dialog.open,
+        modal: dialog.matches(':modal'),
+        same: img.getAttribute('src') === f.querySelector('.md-mermaid-scroll img').getAttribute('src'),
+        title: dialog.querySelector('h2').textContent,
+        fills: box.width >= innerWidth * 0.9 && box.right <= innerWidth && box.bottom <= innerHeight,
+        noScroll: body.scrollWidth <= body.clientWidth,
+      };
+      const size = dialog.querySelector('[data-mz="size"]');
+      size.click();
+      const actual = {
+        label: size.textContent,
+        pressed: size.getAttribute('aria-pressed'),
+        scrolls: body.scrollWidth > body.clientWidth,
+      };
+      return { label, fit, actual };
+    })()`,
+  );
+  assert.deepEqual(zoom, {
+    label: "Show diagram full screen",
+    fit: {
+      open: true,
+      modal: true,
+      same: true,
+      title: zoom.fit.title,
+      fills: true,
+      noScroll: true,
+    },
+    actual: { label: "Fit to screen", pressed: "true", scrolls: true },
+  });
+  assert.ok(zoom.fit.title.length > 0, "the full-screen view has a title");
+  await command(
+    "Input.dispatchKeyEvent",
+    {
+      type: "keyDown",
+      key: "Escape",
+      code: "Escape",
+      windowsVirtualKeyCode: 27,
+    },
+    page,
+  );
+  await command(
+    "Input.dispatchKeyEvent",
+    { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
+    page,
+  );
+  assert.deepEqual(
+    await evaluate(
+      page,
+      `new Promise((r) => requestAnimationFrame(() => r({
+        zoomOpen: document.querySelector('dialog.mermaid-zoom').open,
+        viewerOpen: document.querySelector('#viewer').open,
+        focus: document.activeElement === ${figures}[3].querySelector('.md-mermaid-expand'),
+      })))`,
+    ),
+    { zoomOpen: false, viewerOpen: true, focus: true },
+    "Escape closes only the full-screen view and returns focus",
+  );
+  assert.equal(
+    await evaluate(
+      page,
+      `(() => {
+        ${figures}[0].querySelector('.md-mermaid-expand').click();
+        const dialog = document.querySelector('dialog.mermaid-zoom');
+        const reopened = dialog.open && dialog.querySelector('[data-mz="size"]').textContent === 'Actual size';
+        dialog.querySelector('[data-mz="close"]').click();
+        return reopened && !dialog.open;
+      })()`,
+    ),
+    true,
+    "the view reopens fitted, and the close button closes it",
+  );
+
   assert.deepEqual(
     await evaluate(page, "window.__csp"),
     [],
@@ -412,7 +528,7 @@ try {
     "the renderer frame loaded from serve",
   );
   console.log(
-    "Mermaid diagram check passed: diagrams render as blob images, invalid source falls back with a note, hostile source runs no script, wide diagrams scroll inside the panel, the source toggle works, no CSP violation or foreign request, and a closed view creates no blob URL.",
+    "Mermaid diagram check passed: diagrams render as blob images, invalid source falls back with a note, hostile source runs no script, wide diagrams scroll inside the panel, the source toggle works, the full-screen view fits and closes, no CSP violation or foreign request, and a closed view creates no blob URL.",
   );
 } finally {
   socket?.close();

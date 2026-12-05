@@ -327,6 +327,13 @@ export function hydrateMermaid(root, renderer);
   nothing and creates no URL. `hydrateMermaid` checks the flag again after
   `img.decode()` settles. Closing the dialog does not detach the article, so a
   connected-node check alone is not enough.
+- Full-screen view (added in pull request review): each rendered diagram has an
+  overlay button in the top-right corner of its panel ("Show diagram full
+  screen"). It opens a modal dialog above the viewer (`web/mermaid-zoom.js`).
+  The dialog shows a copy of the image fitted to the screen, with an "Actual
+  size" toggle and a close button. Escape closes only this dialog, and focus
+  returns to the overlay button. `release()` closes the dialog when it shows an
+  image from the released view.
 - If the viewer re-renders the same document (for example after a live update),
   the source cache gives the result with no new frame request. The source can
   show briefly while the image decodes.
@@ -347,6 +354,8 @@ In `web/styles/artifacts.css`:
   when the theme changes.
 - `.md-mermaid-scroll`: `overflow-x: auto`, so a wide diagram scrolls inside the
   panel. The image keeps its intrinsic width (`max-width: none`).
+- `.md-body` uses the full width of the viewer pane, with no `72ch` limit, so
+  diagrams get as much room as the pane allows (changed in pull request review).
 - `.md-body pre`: a styled code block for all fenced code in documents
   (monospace, `--panel-2` background, `overflow-x: auto`). Today document
   `<pre>` has no rule and long lines overflow.

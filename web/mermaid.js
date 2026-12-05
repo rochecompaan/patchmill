@@ -2,6 +2,9 @@
 // renderer frame (/mermaid-frame). This module sends Mermaid source to the
 // frame, checks its replies, and shows each result as an image.
 
+import { icon } from "./dom.js";
+import { closeMermaidZoom, openMermaidZoom } from "./mermaid-zoom.js";
+
 const DEFAULT_TIMEOUT_MS = 10_000;
 const CACHE_LIMIT = 50;
 const NOT_STARTED = "The diagram renderer did not start.";
@@ -234,6 +237,14 @@ function showDiagram(figure, pre, img) {
   scroll.tabIndex = 0;
   scroll.setAttribute("role", "group");
   scroll.setAttribute("aria-label", `Diagram: ${img.alt}`);
+  const expand = doc.createElement("button");
+  expand.type = "button";
+  expand.className = "md-mermaid-expand";
+  expand.title = "Full screen";
+  expand.setAttribute("aria-label", "Show diagram full screen");
+  expand.append(icon(doc, "icon-expand"));
+  expand.addEventListener("click", () => openMermaidZoom(img, expand));
+  scroll.after(expand);
   sourceIds += 1;
   pre.id = `md-mermaid-source-${sourceIds}`;
   pre.classList.add("md-mermaid-source");
@@ -269,6 +280,7 @@ export function hydrateMermaid(root, renderer) {
   let released = false;
   /** @type {Set<string>} */
   const urls = new Set();
+  const doc = root.ownerDocument ?? /** @type {Document} */ (root);
   const figures = root.querySelectorAll(
     'figure.md-mermaid[data-state="pending"]',
   );
@@ -311,6 +323,7 @@ export function hydrateMermaid(root, renderer) {
   return {
     release() {
       released = true;
+      closeMermaidZoom(doc, urls);
       for (const url of urls) URL.revokeObjectURL(url);
       urls.clear();
     },
