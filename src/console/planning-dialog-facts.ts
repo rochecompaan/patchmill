@@ -51,6 +51,8 @@ async function linkedMockup(
   for (const match of content.matchAll(/\]\(([^\s)]+\.html?)\)/g)) {
     const target = match[1]!;
     if (isAbsolute(target) || /^[a-z]+:/i.test(target)) continue;
+    // Explainer and show-me pages explain the spec; they are not mockups.
+    if (/-(?:explainer|show-me)\.html$/.test(target)) continue;
     try {
       const path = await fs.realpath(resolve(worktree, dirname(spec), target));
       const delta = relative(root, path);

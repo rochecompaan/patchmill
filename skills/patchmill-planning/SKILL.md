@@ -34,6 +34,10 @@ missing prerequisite. In interactive runs, ask the maintainer and wait for
 guidance. Do not install a substitute or replace fresh review with self-review.
 Do not recreate upstream workflows.
 
+`../patchmill-spec-explainer/SKILL.md` is an optional sibling. Read it only when
+the Spec explainer section below asks for a page or a refresh. A missing
+explainer skill is not a missing prerequisite.
+
 Do not dispatch the upstream brainstorming builder check. Planning review asks
 the builder's question instead. Its piles map to dispositions: the document
 records answers that already exist, you decide minor questions, and questions
@@ -163,6 +167,11 @@ planning commit messages. Never add a closing reference to a planning pull
 request, even after approval or merge. The later implementation pull request
 owns the closing reference.
 
+Write the title in Conventional Commits form, `<type>(<scope>): <summary>`, with
+a lowercase type and a required lowercase scope, for example
+`docs(web): plan Mermaid rendering for specs`. Pull requests are squash merged,
+so the title becomes the commit subject on the base branch.
+
 For GitHub, use
 `gh pr create --head <branch> --base <base> --title <title> --body <body>`. For
 Forgejo, use
@@ -245,6 +254,50 @@ If commit, push, or required PR publication fails, preserve the document and
 companion and report the existing execution failure. Never claim publication or
 fall back to an issue upload. Include HTML paths in the final summary when
 present, without changing its result schema.
+
+## Spec explainer
+
+A spec explainer is one optional HTML page next to a spec. The
+`patchmill-spec-explainer` skill makes it. It is not the show-me visual, and it
+does not replace it.
+
+- **When.** Act after you draft a new or materially revised spec and apply
+  show-me to it, and before self-review. Act only for a spec that this session
+  writes or materially revises. Never act for an approved spec that the session
+  does not change, and never for a plan.
+- **Decision.** Follow the envelope's `Spec explainer` fact:
+  - With the `label` text, make the page. Do not ask.
+  - With the `ask` text, call `patchmill_ask_spec_explainer` once for each spec.
+    Make the page only when the tool returns the Yes text. Record the answer in
+    the summary.
+  - Without the fact, do not make a new page.
+- **Refresh.** When you materially revise a spec whose `## Companion artifacts`
+  section links an explainer, refresh the page, also without the fact. The link
+  shows that someone opted in earlier. This is the only case where Planning
+  changes a page without a yes or the label in this session. Refresh the page
+  again if an accepted Planning review finding or maintainer feedback changes
+  something that the page shows.
+- **How.** Read `../patchmill-spec-explainer/SKILL.md` and follow it. These
+  Planning rules override it:
+  - Use its path for specs that are not built: the views `Today` and `Proposed`,
+    the chip "not built", and the tests that the spec asks for in Proof.
+  - Name the base commit that the page reflects, not the spec's own commit.
+  - Do not open a browser for the person, and do not start a server. In an
+    interactive run, opening the file stays optional. You must run
+    `check-explainer.mjs`. It uses headless Chromium.
+  - Link the page yourself. Do not offer to link it. Add its path and a relative
+    link to the spec's single `## Companion artifacts` section.
+  - Commit the page with its spec.
+- **Failure.** The page is optional. It must never stop Planning. If the skill
+  is missing, or its assemble or check script still fails after you try to fix
+  the page, delete the page and its link. Say so in the summary, and in the
+  planning pull request body if there is one. Then continue Planning. If
+  Chromium is missing, keep the page and say that the browser checks did not
+  run.
+- **Time.** If the Time limit warning comes before the page is ready, stop work
+  on the page. Treat this as a failure, and say why.
+- **Review.** Give the page to Planning review as a linked visualization.
+- **Report.** In the summary, name the page path, or say why there is no page.
 
 ## Frontend design
 
@@ -442,8 +495,9 @@ open assumption does not return `needs-input`. In interactive runs, follow the
 envelope's question, approval, and result protocol instead. Use `failed` for
 execution failures. Use `done` after the required artifact commits, push, and
 planning pull request publication succeed. At stage `implementation`, only the
-artifact commits and push are required. End with a fenced `json` block
-containing exactly these fields, and no text after it:
+artifact commits and push are required. In the summary, name the spec explainer
+path, or say why there is none. End with a fenced `json` block containing
+exactly these fields, and no text after it:
 
 ```json
 {

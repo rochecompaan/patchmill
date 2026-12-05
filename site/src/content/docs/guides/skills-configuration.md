@@ -50,11 +50,27 @@ The fourteen bundled Patchmill skills are `patchmill-issue-triage`,
 `frontend-design` from Anthropic and the frontend review rules from Vercel at
 pinned commits. See `THIRD_PARTY_NOTICES.md` for their sources and licenses.
 
-No stage runs `patchmill-spec-explainer` on its own. Ask an agent to explain a
-spec, and the skill writes one HTML page next to it, for example
+`patchmill-spec-explainer` writes one HTML page next to a spec, for example
 `docs/specs/…-design-explainer.html`. The page shows the types and functions the
 spec changes in a Before / After / Changes diagram, and adds simulators,
-timelines, and a change map when the change needs them.
+timelines, and a change map when the change needs them. You can also ask an
+agent to explain a spec at any time.
+
+Planning makes the page only on request:
+
+- In an interactive or Web run, after Planning drafts or materially revises a
+  spec, the `patchmill_ask_spec_explainer` tool shows a Yes/No dialog. Planning
+  makes the page only on Yes. Esc counts as No.
+- In an unattended run, Planning never asks. It makes the page only when the
+  issue has the `spec-explainer` label (`labels.specExplainer`). With the label,
+  an interactive run also makes the page without asking.
+- When Planning materially revises a spec that already links an explainer, it
+  refreshes the page.
+- Planning commits the page with the spec, links it from the spec's
+  `## Companion artifacts` section, and checks it with `check-explainer.mjs`.
+- The page is optional. If the skill or its check fails, Planning deletes the
+  page and its link, says so in its summary, and continues. Without a yes or the
+  label, Planning works as before.
 
 The thirteen selected Superpowers skills are `brainstorming`, `writing-plans`,
 `executing-plans`, `subagent-driven-development`, `test-driven-development`,

@@ -74,6 +74,29 @@ for (const mode of ["local", "labels"] as const) {
   }
 }
 
+test("labels.specExplainer defaults to spec-explainer and keeps a custom name", () => {
+  assert.equal(parseConfig({}).labels.specExplainer, "spec-explainer");
+  assert.equal(
+    parseConfig({ labels: { specExplainer: "explain-me" } }).labels
+      .specExplainer,
+    "explain-me",
+  );
+  assert.throws(
+    () => parseConfig({ labels: { specExplainer: 3 } }),
+    new ConfigError("Invalid type for labels.specExplainer"),
+  );
+});
+
+// A shared name would opt every issue of a status in, or strip the opt-in.
+test("labels.specExplainer must differ from the status labels", () => {
+  assert.throws(
+    () => parseConfig({ labels: { specExplainer: "Agent-Ready" } }),
+    new ConfigError(
+      'Workflow labels must be distinct: labels.ready and labels.specExplainer are both "agent-ready".',
+    ),
+  );
+});
+
 test("cleanupHook accepts a script path or omission without allowing unknown keys", () => {
   assert.equal(
     parseConfig({ cleanupHook: "./scripts/cleanup.sh" }).cleanupHook,
@@ -133,6 +156,7 @@ for (const [path, raw] of [
     { workflow: { specApproval: { required: "yes" } } },
   ],
   ["labels.ready", { labels: { ready: false } }],
+  ["labels.specExplainer", { labels: { specExplainer: 3 } }],
   ["pi", { pi: null }],
   ["workflow.specApproval", { workflow: { specApproval: [] } }],
   ["toString", { toString: "unknown" }],

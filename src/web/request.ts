@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { setResponseHeaders } from "./response-headers.ts";
 import { readWebAsset, publicPath } from "./assets.ts";
+import { serveMermaidFrame } from "./mermaid-frame.ts";
+import { dirname } from "node:path";
 import { apiResponse } from "./api.ts";
 import { issueEventsPath, serveIssueEvents } from "./event-stream.ts";
 import type { RunDataSource } from "./run-data.ts";
@@ -128,6 +130,16 @@ export function createRequestHandler({
         res.setHeader("Allow", "GET, HEAD");
         return send(res, method, 405, "Method not allowed.");
       }
+      if (
+        await serveMermaidFrame({
+          path,
+          method,
+          headers: req.headers,
+          res,
+          root: dirname(webRoot),
+        })
+      )
+        return;
       const api = await apiResponse(path, source);
       if (api)
         return send(

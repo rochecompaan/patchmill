@@ -74,8 +74,13 @@ function inline(doc, content) {
   }
   return fragment;
 }
-/** @param {Document} doc @param {readonly TextBlock[]} blocks */
-export function renderBlocks(doc, blocks) {
+/**
+ * With `mermaid`, a `mermaid` code block becomes a pending diagram figure that
+ * `hydrateMermaid` (web/mermaid.js) fills in. Its source stays visible until then.
+ * @param {Document} doc @param {readonly TextBlock[]} blocks
+ * @param {{ mermaid?: boolean }} [options]
+ */
+export function renderBlocks(doc, blocks, options = {}) {
   const fragment = doc.createDocumentFragment();
   for (const block of blocks) {
     if (block.kind === "paragraph" || block.kind === "heading") {
@@ -90,6 +95,18 @@ export function renderBlocks(doc, blocks) {
         list.append(li);
       }
       fragment.append(list);
+    } else if (
+      block.kind === "code" &&
+      options.mermaid &&
+      block.lang === "mermaid"
+    ) {
+      const figure = el(doc, "figure", "md-mermaid");
+      figure.dataset.state = "pending";
+      figure.append(
+        el(doc, "div", "md-mermaid-scroll"),
+        el(doc, "pre", "", block.text),
+      );
+      fragment.append(figure);
     } else if (block.kind === "code")
       fragment.append(el(doc, "pre", "", block.text));
     else if (block.kind === "table") {

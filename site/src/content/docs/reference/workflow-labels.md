@@ -15,6 +15,22 @@ leaves existing labels unchanged.
 | `agent-done`       | A ready pull request that closes the issue exists.    | Kernel after verification | Human                   |
 | `agent-unsuitable` | The issue is not suitable for unattended agent work.  | Triage                    | Human                   |
 
+## Opt-in labels
+
+Opt-in labels are not states. They ask for extra work.
+
+| Label            | Meaning                                                       | Set by | Removed by |
+| ---------------- | ------------------------------------------------------------- | ------ | ---------- |
+| `spec-explainer` | Planning makes a spec explainer page for each spec it writes. | Human  | Human      |
+
+The kernel reads `spec-explainer` (`labels.specExplainer`) when it starts
+Planning. An unattended run makes the page only when the issue has the label. An
+interactive or Web run makes the page without asking when the issue has the
+label. Otherwise, it asks the maintainer. Patchmill never removes the label.
+`patchmill labels setup` creates it, and so does the kernel in the `labels`
+mode. In the `local` and `control-plane` modes, create it by hand on the host.
+It must differ from every status label.
+
 ## Review and resume
 
 Spec and plan gates default off. Each required gate uses a separate planning

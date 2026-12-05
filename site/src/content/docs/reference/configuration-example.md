@@ -14,7 +14,8 @@ Unknown keys fail by name. Copy only the values that your repository needs.
     "inProgress": "in-progress",
     "needsInfo": "needs-info",
     "done": "agent-done",
-    "unsuitable": "agent-unsuitable"
+    "unsuitable": "agent-unsuitable",
+    "specExplainer": "spec-explainer"
   },
   "paths": {
     "specsDir": "docs/specs",
