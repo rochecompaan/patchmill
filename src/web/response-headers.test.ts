@@ -43,6 +43,10 @@ test("responses carry restrictive CSP, no cache, no referrer, and nosniff", asyn
       assert.match(csp, /script-src 'none'/);
       assert.match(csp, /connect-src 'none'/);
       assert.match(csp, /sandbox allow-same-origin/);
-    } else assert.match(csp, /script-src 'self'/);
+      assert.match(csp, /img-src 'self';/);
+    } else {
+      assert.match(csp, /script-src 'self'/);
+      assert.match(csp, /img-src 'self' blob:;/);
+    }
   }
 });

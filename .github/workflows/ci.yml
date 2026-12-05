@@ -110,3 +110,13 @@ jobs:
             XDG_CONFIG_HOME="$smoke_dir/config" \
             "$GITHUB_WORKSPACE/result/bin/patchmill" init >/dev/null
           test -f .patchmill/skills/patchmill-issue-triage/SKILL.md
+
+      # The Nix checkPhase runs in the build tree, so it cannot see a file
+      # that postInstall forgot to copy. Serve from the installed result.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Smoke test serve from the Nix package
+        run: node scripts/smoke-serve.mjs -- ./result/bin/patchmill

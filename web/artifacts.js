@@ -1,5 +1,10 @@
 import { el, icon, externalLink, renderBlocks } from "./dom.js";
 import { previewSandbox, safePreviewUrl } from "./links.js";
+import {
+  createMermaidRenderer,
+  hydrateMermaid,
+  mermaidFramePort,
+} from "./mermaid.js";
 /** @typedef {import('../src/web/api-types.ts').Artifact} Artifact */
 /** @param {HTMLDialogElement} dialog @returns {{open:(artifact:Artifact,origin:HTMLElement)=>void,close:()=>void}} */
 export function mountArtifactViewer(dialog) {
@@ -8,6 +13,12 @@ export function mountArtifactViewer(dialog) {
   /** @type {Artifact|null} */ let active = null;
   /** @type {HTMLElement|null} */ let trigger = null;
   let index = 0;
+  /** @type {import('./mermaid.js').MermaidRenderer|null} */ let mermaid = null;
+  /** @type {{ release(): void }|null} */ let diagrams = null;
+  function releaseDiagrams() {
+    diagrams?.release();
+    diagrams = null;
+  }
   /** @param {string} action @param {string} text @param {string} [className] */
   function button(action, text, className = "btn btn-sm") {
     const b = el(doc, "button", className, text);
@@ -16,6 +27,7 @@ export function mountArtifactViewer(dialog) {
     return b;
   }
   function render() {
+    releaseDiagrams();
     const a = active;
     if (!a) return;
     const head = el(doc, "div", "vw-head");
@@ -71,8 +83,16 @@ export function mountArtifactViewer(dialog) {
     const body = el(doc, "div", "vw-body");
     if (a.preview.kind === "document") {
       const article = el(doc, "article", "md-body");
-      article.append(renderBlocks(doc, a.preview.blocks));
+      article.append(renderBlocks(doc, a.preview.blocks, { mermaid: true }));
       body.append(article);
+      // The renderer frame loads only when a document has a Mermaid block.
+      if (article.querySelector("figure.md-mermaid")) {
+        // After a timeout the old renderer has stopped and removed its frame;
+        // a later document tries again with a new one.
+        if (!mermaid || mermaid.stopped)
+          mermaid = createMermaidRenderer(mermaidFramePort(doc));
+        diagrams = hydrateMermaid(article, mermaid);
+      }
     } else if (a.preview.kind === "page" && local) {
       body.classList.add("is-frame");
       const frame = el(doc, "iframe", "art-frame");
@@ -167,6 +187,7 @@ export function mountArtifactViewer(dialog) {
   }
   dialog.addEventListener("close", () => {
     if (dialog.open) return;
+    releaseDiagrams();
     active = null;
     // A live update can replace the chip while the viewer is open; return
     // focus to the chip that now stands for the same artifact.
