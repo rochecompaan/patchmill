@@ -51,19 +51,23 @@ Tests and code use these strings verbatim. `<label>` is the configured
 
 ## Review Focus
 
-1. Label match ignores case (Task 2 tests).
-2. An implementation session never gets the fact, even with the label (Task 2).
-3. `labels.specExplainer` equal to a status label fails `parseConfig` (Task 1).
-4. The file route serves an `explainer` id and refuses other kinds (Task 3).
+1. A status change keeps the `spec-explainer` label (Task 1 test). Without this,
+   the claim removes the label before the envelope is built.
+2. Label match ignores case (Task 2 tests).
+3. An implementation session never gets the fact, even with the label (Task 2).
+4. `labels.specExplainer` equal to a status label fails `parseConfig` (Task 1).
+5. The file route serves an `explainer` id and refuses other kinds (Task 3).
 
 ---
 
-### Task 1: Label key and catalog
+### Task 1: Label key, catalog, and status changes
 
 **Files:**
 
 - Modify: `src/config/config.ts`, `src/config/config.test.ts`
 - Modify: `src/kernel/labels.ts`, `src/kernel/labels.test.ts`
+- Modify: `src/kernel/label-workflow.ts`, `src/kernel/label-workflow.test.ts`
+- Modify: `src/cli/commands/labels/main.test.ts`
 
 - [ ] **Step 1: Write failing tests.** `config.test.ts`: `parseConfig({})` gives
       `labels.specExplainer === "spec-explainer"`; a custom string is kept; a
@@ -73,18 +77,29 @@ Tests and code use these strings verbatim. `<label>` is the configured
       (the first key's value is quoted, as the current message does).
       `labels.test.ts`: `ensureLabels` with a host that lacks `spec-explainer`
       creates it with colour `#1d76db` and L-DESC, and returns its name.
+      `label-workflow.test.ts`: an issue labelled `spec-explainer` and
+      `agent-ready` keeps `spec-explainer` after a `setStatus` call to
+      `inProgress`; `agent-ready` is removed.
 - [ ] **Step 2: Run**
-      `node --test src/config/config.test.ts src/kernel/labels.test.ts`.
+      `node --test src/config/config.test.ts src/kernel/labels.test.ts src/kernel/label-workflow.test.ts`.
       Expected: FAIL.
 - [ ] **Step 3: Implement.** Add `specExplainer: string` to `LabelsConfig`, the
       default, and the schema path. In `parseConfig`, run the distinct check
       over `Object.keys(DEFAULT_CONFIG.labels)` (status keys first, in their
       current order, then `specExplainer`), with the same message. Add the
-      catalog entry in `labelCatalog`.
-- [ ] **Step 4: Run** the two files, then `npm run check:types`. Fix every full
-      `LabelsConfig` literal in tests and samples that the type check reports.
-      Expected: PASS.
-- [ ] **Step 5: Commit** `feat(config): add the spec-explainer label`.
+      catalog entry in `labelCatalog`. In `LabelWorkflowState.setStatus`, build
+      the remove list from
+      `WORKFLOW_STATUSES.map((status) => this.labels[status])` without the new
+      label, instead of `Object.values(this.labels)`.
+- [ ] **Step 4: Update existing catalog assertions.** `labels.test.ts` asserts
+      five catalog entries ("all five roles"), and
+      `src/cli/commands/labels/main.test.ts` asserts the exact list of created
+      labels. Add `spec-explainer` to both expectations.
+- [ ] **Step 5: Run** the three files and
+      `src/cli/commands/labels/main.test.ts`, then `npm run check:types`. Fix
+      every full `LabelsConfig` literal in tests and samples that the type check
+      reports. Expected: PASS.
+- [ ] **Step 6: Commit** `feat(config): add the spec-explainer label`.
 
 ### Task 2: Spec explainer request and envelope fact
 
@@ -119,7 +134,7 @@ Tests and code use these strings verbatim. `<label>` is the configured
 - [ ] **Step 4: Run** the two files, `node --test src/kernel/*.test.ts`, and
       `npm run check:types`. Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(kernel): state the spec explainer request in the     planning envelope`.
+      `feat(kernel): state the spec explainer request in the planning envelope`.
 
 ### Task 3: Web `explainer` artifact kind
 
@@ -177,9 +192,9 @@ Tests and code use these strings verbatim. `<label>` is the configured
 - [ ] **Step 4: Docs.** Update the four site pages as the spec's Documentation
       section says. In `configuration-example.md`, add
       `"specExplainer": "spec-explainer"` to the `labels` object.
-- [ ] **Step 5: Installed pack.** Run
-      `node -e 'import("./src/cli/commands/init/skill-installer.ts").then(m => m.installSkills({ repoRoot: ".", skillDir: ".patchmill/skills", packageRoot: "." }))'`.
-      Check with `git status` that only `.patchmill/skills/` changed, that
+- [ ] **Step 5: Installed pack.** If the worktree has no `node_modules`, run
+      `npm ci` first. Then run `node bin/patchmill.ts skills update`. Check with
+      `git status` that only `.patchmill/skills/` changed, that
       `.patchmill/skills/patchmill-spec-explainer/SKILL.md` exists, and that
       `diff -r skills/patchmill-planning .patchmill/skills/patchmill-planning`
       and the same for `patchmill-plan` print nothing. Keep the manifest source
@@ -187,7 +202,7 @@ Tests and code use these strings verbatim. `<label>` is the configured
 - [ ] **Step 6: Run** `npm run lint:md` and `npm run format:check`. Expected:
       PASS.
 - [ ] **Step 7: Commit**
-      `feat(skills): offer the spec explainer during     Planning`.
+      `feat(skills): offer the spec explainer during Planning`.
 
 ### Task 5: Full verification
 
@@ -209,7 +224,7 @@ Task order and what each task owns:
 
 ```mermaid
 flowchart LR
-  T1["Task 1<br/>label key + catalog<br/>(config, labels)"] --> T2["Task 2<br/>request + envelope fact<br/>(kernel)"]
+  T1["Task 1<br/>label key, catalog,<br/>status changes"] --> T2["Task 2<br/>request + envelope fact<br/>(kernel)"]
   T2 --> T4["Task 4<br/>skills, docs,<br/>installed pack"]
   T3["Task 3<br/>Web explainer kind<br/>(web)"] --> T5["Task 5<br/>full verification"]
   T4 --> T5

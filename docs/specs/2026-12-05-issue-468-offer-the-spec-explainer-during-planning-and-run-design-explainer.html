@@ -537,13 +537,19 @@
         </p>
         <div class="map">
           <div>
-            <h3>Config and labels (Configuration, Label catalog)</h3>
+            <h3>
+              Config and labels (Configuration, Label catalog, Status changes)
+            </h3>
             <ul>
               <li class="chg">
                 src/config/config.ts: <code>labels.specExplainer</code>,
                 distinct check over all labels
               </li>
               <li class="chg">src/kernel/labels.ts: catalog entry</li>
+              <li class="chg">
+                src/kernel/label-workflow.ts: status changes remove only status
+                labels
+              </li>
               <li class="same">
                 src/cli/commands/doctor/checks.ts: unchanged; already checks
                 every label value
@@ -597,7 +603,7 @@
             <h3>Tests (planned)</h3>
             <ul>
               <li class="add">
-                spec-explainer.test.ts, and changes to 6 existing test files
+                spec-explainer.test.ts, and changes to 8 existing test files
               </li>
             </ul>
           </div>
@@ -695,6 +701,12 @@
               distinct
             </td>
             <td><code>src/config/config.test.ts</code> (planned)</td>
+          </tr>
+          <tr>
+            <td>
+              A status change keeps <code>spec-explainer</code> on the issue
+            </td>
+            <td><code>src/kernel/label-workflow.test.ts</code> (planned)</td>
           </tr>
           <tr>
             <td><code>ensureLabels</code> creates the label</td>
@@ -1117,7 +1129,7 @@ svg.sd-canvas{display:block;width:100%;min-width:900px;height:auto}
     <script>
       StructureDiagram.mount(document.getElementById("structure"), {
         width: 1400,
-        height: 540,
+        height: 620,
         label: "Types and functions that the spec explainer change touches",
         views: { before: "Today", after: "Proposed" },
         lanes: [
@@ -1177,6 +1189,23 @@ svg.sd-canvas{display:block;width:100%;min-width:900px;height:auto}
             s: "changed",
             note: "The labels that Patchmill creates when they are missing.",
             members: [{ t: "spec-explainer #1d76db", s: "new" }],
+          },
+          {
+            id: "status",
+            kind: "fn",
+            name: "LabelWorkflowState.setStatus",
+            file: "src/kernel/label-workflow.ts",
+            x: 24,
+            y: 510,
+            s: "changed",
+            note: "Swaps the status label at triage, claim, and release. Today it would also strip the opt-in label at the claim, before the envelope is built.",
+            members: [
+              {
+                t: "removes: status labels only",
+                s: "changed",
+                b: "removes: every config label",
+              },
+            ],
           },
           {
             id: "ensure",
@@ -1325,6 +1354,7 @@ svg.sd-canvas{display:block;width:100%;min-width:900px;height:auto}
           { from: "cfg", to: "parse", kind: "data", label: "validates" },
           { from: "cfg", to: "cat", kind: "data" },
           { from: "ensure", to: "cat", kind: "call" },
+          { from: "status", to: "ensure", kind: "call" },
           {
             from: "cfg",
             to: "prompt",

@@ -73,10 +73,14 @@ maintainer. The maintainer accepted each recommendation:
 - `LabelsConfig` in `src/config/config.ts` has five workflow labels.
   `parseConfig` rejects two status labels with the same name,
   case-insensitively. `labelCatalog` in `src/kernel/labels.ts` lists the labels
-  that `ensureLabels` creates. `LabelWorkflow` calls `ensureLabels` once per
-  process in the `labels` mode, and `patchmill labels setup` calls it on
+  that `ensureLabels` creates. `LabelWorkflowState` calls `ensureLabels` once
+  per instance in the `labels` mode, and `patchmill labels setup` calls it on
   request. The doctor `labels` check reports every value of `config.labels` that
   the host lacks.
+- `LabelWorkflowState.setStatus` in `src/kernel/label-workflow.ts` adds the new
+  status label and removes every other value of `config.labels`. Triage, the
+  claim at the start of `run-once`, and `patchmill release` call it. The claim
+  runs before `run-once` reads the issue for the envelope.
 - `renderRunEnvelope` in `src/kernel/envelope.ts` fills
   `src/kernel/run-envelope.md`. Its only caller is `preparePhasePrompt` in
   `src/kernel/interactive-loop.ts`, for Console, Web session, and unattended
@@ -142,13 +146,22 @@ message: "Workflow labels must be distinct: labels.X and labels.Y are both "N"."
 `ensureLabels` then creates it in the `labels` mode and from
 `patchmill labels setup`, as it creates the other labels. The doctor `labels`
 check already reads every value of `config.labels`, so it reports a missing
-explainer label too. The `local` and `control-plane` modes do not create labels
-and need no change.
+explainer label too. The `local` and `control-plane` modes do not create labels.
+In those modes a human creates the label on the host by hand.
+
+### Status changes keep the opt-in label
+
+`LabelWorkflowState.setStatus` removes only the other status labels:
+`WORKFLOW_STATUSES.map((status) => this.labels[status])`, without the new one.
+Today it removes every value of `config.labels`. With the new key, it would
+remove `spec-explainer` at the claim, before `run-once` reads the issue, so a
+labelled run would never see the label. Patchmill never removes the opt-in
+label.
 
 ### Spec explainer request
 
 A new module, `src/kernel/spec-explainer.ts`, owns the rule and the fact text.
-It has one exported function:
+It exports two functions. The first is the rule:
 
 ```ts
 export type SpecExplainerRequest = "label" | "ask" | "none";
@@ -215,16 +228,19 @@ no line, so its envelope is the same as today.
     summary;
   - without the fact, do not make a new page.
 - **Refresh.** When you materially revise a spec whose `## Companion artifacts`
-  section links an explainer, refresh the page, also without the fact. Refresh
-  it again if an accepted Planning review finding or maintainer feedback changes
+  section links an explainer, refresh the page, also without the fact. The link
+  exists only because someone opted in earlier, so this is the one case where
+  Planning touches a page without a yes or the label in this session. Refresh it
+  again if an accepted Planning review finding or maintainer feedback changes
   something that the page shows.
 - **How.** Read `../patchmill-spec-explainer/SKILL.md` and follow it, with these
   Planning rules, which override it:
   - use its path for specs that are not built: views `Today` and `Proposed`, the
     chip "not built", and the tests that the spec asks for in Proof;
   - name the base commit that the page reflects, not the spec's own commit;
-  - do not open a browser or start a server; opening the file stays optional in
-    an interactive run;
+  - do not open a browser for the person or start a server; opening the file
+    stays optional in an interactive run. Running `check-explainer.mjs`, which
+    uses headless Chromium, is required;
   - link the page yourself, instead of offering to. Add its path and a relative
     link to the spec's single `## Companion artifacts` section;
   - commit the page with its spec.
@@ -279,7 +295,8 @@ a mockup does.
   the refresh rule, and the optional failure.
 - `site/src/content/docs/reference/workflow-labels.md`: add an "Opt-in labels"
   section with `spec-explainer`: set by a human, read by the kernel at Planning,
-  never removed by Patchmill.
+  never removed by Patchmill, created by hand in the `local` and `control-plane`
+  modes.
 - `site/src/content/docs/getting-started/configuration.md` and
   `site/src/content/docs/reference/configuration-example.md`: add
   `labels.specExplainer`.
@@ -293,6 +310,8 @@ a mockup does.
   labels.
 - `src/config/config.ts` owns the key, the default, and the distinct-name rule.
 - `src/kernel/labels.ts` owns the label definition.
+- `src/kernel/label-workflow.ts` owns status changes. They touch only status
+  labels.
 - `src/web/issue-documents.ts` owns the artifact kind rule.
 - The planning skill owns the question, the order of work, and the failure rule.
 
@@ -357,6 +376,7 @@ Spec explainer".
 | Planning with the label gets the `label` fact, interactive or not, with any letter case.                   | `spec-explainer.test.ts` and `envelope.test.ts`.                                |
 | Unattended planning without the label, and every implementation session, get no fact and today's envelope. | `envelope.test.ts`.                                                             |
 | `labels.specExplainer` parses, defaults to `spec-explainer`, and must differ from the other labels.        | `config.test.ts`.                                                               |
+| A status change keeps `spec-explainer` on the issue.                                                       | `label-workflow.test.ts`.                                                       |
 | `ensureLabels` creates the label when it is missing.                                                       | `labels.test.ts`.                                                               |
 | A linked `-explainer.html` file becomes an `explainer` artifact that the file route serves.                | `issue-documents.test.ts`, `issue-file-route.test.ts`, `browser-links.test.ts`. |
 | A made page is committed next to the spec, linked from `## Companion artifacts`, and passes the check.     | Skill text, and this issue's own explainer: `check-explainer.mjs` passes on it. |
