@@ -140,7 +140,7 @@ export type TextBlock =
       readonly ordered: boolean;
       readonly items: readonly (readonly Inline[])[];
     }
-  | { readonly kind: "code"; readonly text: string }
+  | { readonly kind: "code"; readonly text: string; readonly lang?: string }
   | {
       readonly kind: "table";
       readonly headers: readonly string[];

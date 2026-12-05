@@ -155,6 +155,7 @@ function scan(source: string, text: (raw: string) => void): Scanned[] {
     if (f) {
       const indent = f[1]!.length;
       const marker = f[2]!;
+      const lang = f[3]!.trim().split(/\s+/)[0]?.toLowerCase();
       const body: string[] = [];
       i++;
       while (i < lines.length) {
@@ -170,7 +171,10 @@ function scan(source: string, text: (raw: string) => void): Scanned[] {
         i++;
       }
       i++;
-      out.push({ block: { kind: "code", text: body.join("\n") } });
+      const text = body.join("\n");
+      out.push({
+        block: lang ? { kind: "code", text, lang } : { kind: "code", text },
+      });
       continue;
     }
     const h = heading.exec(line);
