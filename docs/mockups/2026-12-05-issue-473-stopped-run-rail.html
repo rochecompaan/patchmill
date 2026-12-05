@@ -164,16 +164,11 @@
         color: var(--faint);
         white-space: nowrap;
       }
-      .rail li .pr-tag,
-      .rail li .stop-tag {
+      .rail li .pr-tag {
         margin-left: 6px;
         color: inherit;
         opacity: 0.7;
         letter-spacing: 0;
-      }
-      .rail li .stop-tag {
-        opacity: 1;
-        font-weight: 700;
       }
       .rail li.done {
         border-color: color-mix(in srgb, var(--live) 55%, transparent);
@@ -426,7 +421,7 @@
         ["Spec review", true],
         ["Plan", false],
         ["Plan review", true],
-        ["Implement", false],
+        ["Implementation", false],
         ["Code review", true],
       ];
       const reason =
@@ -482,8 +477,8 @@
           }
           if (i === s.reached && s.style === "stopped") {
             const t = document.createElement("span");
-            t.className = "stop-tag";
-            t.textContent = "Stopped";
+            t.className = "visually-hidden";
+            t.textContent = ", stopped";
             li.append(t);
           }
           rail.append(li);

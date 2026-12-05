@@ -29,6 +29,9 @@ JSDoc types, plain CSS.
 
 - Live and completed runs keep their current rail. The board, its columns and
   `summary.blockedReason` do not change.
+- The `implement` rail label is `Implementation`. A stopped segment shows only
+  its phase name in red, with no visible `Stopped` tag, and a visually hidden
+  `, stopped` for screen readers.
 - The step labels stay `Implementation`, `Spec`, `Plan`, `Planning` or `null`.
 - Red stopped style only for run outcome `stopped` or `incomplete`, or for
   `summary.status === "blocked"`. Never on a pull-request review segment
@@ -45,7 +48,7 @@ JSDoc types, plain CSS.
   Only long text is clamped and gets the toggle. Short text always shows in
   full.
 - No new colors, fonts or motion. Use `--stop`, `--stop-text`, `--dim` and the
-  `PR` tag style.
+  existing `.visually-hidden` class.
 - No kernel or run-record format change.
 
 ## Review Focus
@@ -270,7 +273,7 @@ in `src/web/browser-live.test.ts`, `src/web/browser-session.test.ts` and
 from the sample snapshot and these cases (states listed in `PHASES` order):
 
 - `phase: "implement"`, `run.outcome: "stopped"`, `status: "none"`: five `done`,
-  `stopped`, `todo`.
+  `stopped`, `todo`, and `railSteps(...)[5].label === "Implementation"`.
 - Same with `run.outcome: "incomplete"`: index 5 `stopped`.
 - Same with `run.outcome: "paused"`: index 5 `current`.
 - Same with `run.outcome: "active"`: index 5 `current`.
@@ -290,6 +293,9 @@ Run: `node --test src/web/browser-presentation.test.ts` Expected: FAIL, the
 functions are not exported.
 
 - [ ] **Step 3: Implement both functions in `web/state.js`**
+
+Also change the `implement` entry of `PHASES` to `label: "Implementation"`. The
+`railSteps` test checks that index 5 has this label.
 
 - [ ] **Step 4: Run the tests and see them pass**
 
@@ -319,8 +325,9 @@ Run: `node --test src/web/browser-presentation.test.ts` Expected: PASS.
 
 `renderRail(doc, detail)` maps `done` to class `done`, `current` to `current`,
 `stopped` to `current is-blocked`, and `todo` to no class. `current` and
-`stopped` get `aria-current="step"`. A `stopped` entry gets `span.stop-tag` with
-text `Stopped` after the `PR` tag. `renderHeader` passes `detail`.
+`stopped` get `aria-current="step"`. A `stopped` entry shows no visible tag. It
+ends with `span.visually-hidden` with the text `, stopped`, after the `PR` tag.
+`renderHeader` passes `detail`.
 
 - [ ] **Step 2: Render the reason block**
 
@@ -336,17 +343,18 @@ with `data-action="toggle-reason"`, `data-key="stop-reason"`,
 
 - [ ] **Step 3: Add the CSS**
 
-Copy the `.rail li .stop-tag`, `.stop-reason`, `.stop-reason-label`,
-`.stop-reason-text`, `.stop-reason.is-clamped .stop-reason-text`,
+Copy the `.stop-reason`, `.stop-reason-label`, `.stop-reason-text`,
+`.stop-reason.is-clamped .stop-reason-text`,
 `.stop-reason.is-clamped.is-expanded .stop-reason-text` and
 `.stop-reason button` rules from the mockup into `web/styles/issue.css`.
 
 - [ ] **Step 4: Add a sample rail check**
 
 In `scripts/check-serve-layout.mjs`, next to the rail row check, add this check
-for sample #247 (status `blocked`, phase `implement`):
-`.rail li.is-blocked .stop-tag` has the text `Stopped`, and five `.rail li.done`
-precede it.
+for sample #247 (status `blocked`, phase `implement`): `.rail li.is-blocked`
+exists, it has `aria-current="step"`, its first text node is `Implementation`,
+its `.visually-hidden` text is `, stopped`, and five `.rail li.done` precede it.
+Do not compare the whole `innerText`, because it includes the clipped span.
 
 - [ ] **Step 5: Add a reason toggle check**
 
@@ -375,11 +383,11 @@ worktree code against the main checkout's records:
 `cd /home/roche/projects/patchmill && node <worktree>/bin/patchmill.ts serve`.
 Open `#/issue/350` (stopped, `needsInfo`, sessions planning then implementation,
 no progress) and an issue with a short one-line stop reason, at 1280 px and 390
-px. Check: earlier segments green, the reached segment red with `Stopped`, the
-reason under the meta row, #350's short reason in full with no toggle, and the
-narrow rail shows the stopped segment. For the toggle, also open an issue with a
-long recorded reason, such as #304 if its run records are still there. Open a
-completed issue and check that its rail did not change.
+px. Check: earlier segments green, the reached segment named `Implementation` in
+red with no tag, the reason under the meta row, #350's short reason in full with
+no toggle, and the narrow rail shows the stopped segment. For the toggle, also
+open an issue with a long recorded reason, such as #304 if its run records are
+still there. Open a completed issue and check that its rail did not change.
 
 - [ ] **Step 7: Commit**
 
@@ -458,10 +466,25 @@ and plan together (no gate), with the mockup as input.
   (no dependencies).
 - Confirmation: not needed, no accepted correction.
 
+### Review 4
+
+- Reason: after review 3 the maintainer asked for the full phase name
+  **Implementation** in red, with no `Stopped` tag in the rail segment.
+- Initial pass: not ready. S-1 (blocker): the spec called the status "red
+  Stopped", but only the dot is red, and only for a blocked run. Corrected in
+  the spec; the maintainer confirmed that no tag stays as decided. S-2 (old tag
+  wording), P-1 (#247 check compared the whole `innerText`), P-2 (no label
+  assertion): accepted and corrected.
+- Scoped confirmation: ready. All corrections confirmed against
+  `web/styles/issue.css`, `web/state.js`, `web/issue.js`,
+  `scripts/check-serve-layout.mjs` and sample #247. No new contradiction.
+- Inspection limits: no browser rendering by the reviewer; no type check or lint
+  (worktree has no dependencies).
+
 ### Outcome
 
 - Plan reviewed body SHA-256:
-  `b080acccfeab5009406b86ffd92610fe18a66ec15072a77f8d046b19fee382b7`
+  `4e3a5017ca6eec553a3753d04e5c027bd5de2ad811020876c7bb2a13f5ea49c6`
 - Spec reviewed body SHA-256 (compared spec, in scope):
-  `0fc37246af552735b6138ac0679fb9a54cc4069bc5ac73c0fab427fc427ecd24`
+  `f0aa41bb5e973941c697d84ecddcfaafe224e1fed237a443e545a72998b3d52b`
 - Outcome: `ready`

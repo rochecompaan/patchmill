@@ -37,6 +37,11 @@ maintainer:
   a merge shows the same way. That case is rare, and the reason line still shows
   the recorded text. A review segment keeps the normal `current` style, except
   for a blocked (`needsInfo` or incomplete) run, which stays red.
+- The rail shows the full phase name **Implementation**, not **Implement**. The
+  stopped segment shows only its phase name, in red. It has no extra `Stopped`
+  tag, because the **Stopped** or **Incomplete** status text under the rail
+  already says that the run stopped. That status word is not red. The dot next
+  to it is red only for a blocked run.
 - The reason line shows the full recorded text with its line breaks. Long text
   is clamped to three lines, with a **Show more** toggle. Short text is never
   clamped.
@@ -75,14 +80,15 @@ step, but the rail shows no done, current or stopped segment.
 ## Goals
 
 - A stopped or incomplete run marks its reached phase in the rail with a
-  distinct stopped style, in color and in text.
+  distinct stopped style: the red segment, the status text, and a screen-reader
+  label.
 - The phases before the reached phase show as done.
 - A paused run marks its reached phase with the normal current style.
 - The step label and the rail phase come from one mapping in the run-record
   module.
 - The header shows the recorded stop reason of a stopped or incomplete run.
-- Live and completed runs keep their current rail. The `--sample` rail changes
-  only by the new `Stopped` tag on the blocked samples (for example #247).
+- Live and completed runs keep their current rail, except that the `implement`
+  segment label becomes **Implementation** on every page.
 
 ## Non-goals
 
@@ -93,9 +99,9 @@ step, but the rail shows no done, current or stopped segment.
   planning session at stage `implementation` still shows no rail phase. That is
   current running behavior, and the issue keeps it.
 - No change to the kernel, the run records, or what the kernel writes to them.
-- No record of the skipped gates. When the run reaches **Implement**, the rail
-  marks **Spec review** and **Plan review** as done, even when no gate applied.
-  This is the current rail behavior for a live run too.
+- No record of the skipped gates. When the run reaches **Implementation**, the
+  rail marks **Spec review** and **Plan review** as done, even when no gate
+  applied. This is the current rail behavior for a live run too.
 
 ## Design
 
@@ -194,11 +200,18 @@ can check it without a browser.
 - Otherwise the reached entry is `current`.
 
 A `stopped` entry renders as `li.current.is-blocked`, the existing red style. It
-keeps `aria-current="step"`. It also gets a visible `Stopped` tag, styled like
-the existing `PR` tag, so that the state does not depend on color alone. On a
-narrow screen the rail scrolls. `restore` in `web/view-state.js` already scrolls
-the `aria-current` segment into view after a render, so the stopped segment is
-visible without a change there.
+keeps `aria-current="step"`. Its label is the phase name only, in the red
+`--stop` color. It gets no visible tag. The meta row under the rail shows the
+**Stopped** or **Incomplete** status text (with a red dot when the run is
+blocked), so the state does not depend on the segment color alone. For screen
+readers, the segment ends with a `span.visually-hidden` with the text
+`, stopped`.
+
+The `implement` entry in `PHASES` (`web/state.js`) changes its label from
+`Implement` to `Implementation`, the proper phase name that the step label also
+uses. On narrow screen the rail scrolls. `restore` in `web/view-state.js`
+already scrolls the `aria-current` segment into view after a render, so the
+stopped segment is visible without a change there.
 
 ### Status label
 
@@ -252,10 +265,10 @@ fixture of `file-issue-detail.test.ts` and the pure `web/state.js` functions.
 
 Frontend design applies, because the rail styling and the header content change.
 The change uses the existing design system: the `--stop`, `--stop-text` and
-`--brass` tokens, the mono rail labels, and the `PR` tag style. The repository
-design system takes priority over generic frontend-design guidance, so the
-change adds no new colors, fonts or motion. The mockup shows the stopped, paused
-and running issue pages at desktop and mobile widths.
+`--brass` tokens, the mono rail labels, and the existing `.visually-hidden`
+class. The repository design system takes priority over generic frontend-design
+guidance, so the change adds no new colors, fonts or motion. The mockup shows
+the stopped, paused and running issue pages at desktop and mobile widths.
 
 ### Domain and architecture
 
@@ -278,13 +291,13 @@ term, so no glossary change is necessary. No ADR applies.
 
 ## Acceptance criteria and verification
 
-| Criterion                                                    | Verification                                                                                                                                                          |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A stopped or blocked run marks its last active phase stopped | `file-issue-detail.test.ts`: phase from records and past-review rule; `browser-presentation.test.ts`: `railSteps`; `check-serve-layout.mjs` sample #247 `Stopped` tag |
-| Earlier phases show as complete                              | `railSteps` test                                                                                                                                                      |
-| The page shows the recorded stop reason                      | `file-issue-detail.test.ts`: `run.reason`; `reasonIsLong` test; `check-web-session.mjs` long and short reason, toggle; manual check on `patchmill serve`              |
-| Running and completed runs keep their rail                   | `file-issue-detail.test.ts` live and completed cases; existing `check-serve-layout.mjs` rail row                                                                      |
-| Step label and rail phase cannot disagree                    | `runRecordMetadata` table test in `file-issue-detail.test.ts`                                                                                                         |
+| Criterion                                                    | Verification                                                                                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A stopped or blocked run marks its last active phase stopped | `file-issue-detail.test.ts`: phase from records and past-review rule; `browser-presentation.test.ts`: `railSteps`; `check-serve-layout.mjs` sample #247 red segment |
+| Earlier phases show as complete                              | `railSteps` test                                                                                                                                                    |
+| The page shows the recorded stop reason                      | `file-issue-detail.test.ts`: `run.reason`; `reasonIsLong` test; `check-web-session.mjs` long and short reason, toggle; manual check on `patchmill serve`            |
+| Running and completed runs keep their rail                   | `file-issue-detail.test.ts` live and completed cases; existing `check-serve-layout.mjs` rail row                                                                    |
+| Step label and rail phase cannot disagree                    | `runRecordMetadata` table test in `file-issue-detail.test.ts`                                                                                                       |
 
 ## Companion artifacts
 
@@ -315,8 +328,8 @@ flowchart LR
 The rail state for the run of #350 (stopped, `step Implementation`):
 
 ```diff
--Brainstorm  Spec  Spec review  Plan  Plan review  Implement  Code review   (all neutral)
-+Brainstorm✓ Spec✓ Spec review✓ Plan✓ Plan review✓ [Implement · Stopped] Code review
+-Brainstorm  Spec  Spec review  Plan  Plan review  Implement       Code review   (all neutral)
++Brainstorm✓ Spec✓ Spec review✓ Plan✓ Plan review✓ [Implementation] Code review   (red)
 +Why it stopped
 +no result Log: …/issue-350/20261114-141948-bde1/session-2.log
 +
@@ -373,10 +386,25 @@ and plan together (no gate), with the mockup as input.
   (no dependencies).
 - Confirmation: not needed, no accepted correction.
 
+### Review 4
+
+- Reason: after review 3 the maintainer asked for the full phase name
+  **Implementation** in red, with no `Stopped` tag in the rail segment.
+- Initial pass: not ready. S-1 (blocker): the spec called the status "red
+  Stopped", but only the dot is red, and only for a blocked run. Corrected in
+  the spec; the maintainer confirmed that no tag stays as decided. S-2 (old tag
+  wording), P-1 (#247 check compared the whole `innerText`), P-2 (no label
+  assertion): accepted and corrected.
+- Scoped confirmation: ready. All corrections confirmed against
+  `web/styles/issue.css`, `web/state.js`, `web/issue.js`,
+  `scripts/check-serve-layout.mjs` and sample #247. No new contradiction.
+- Inspection limits: no browser rendering by the reviewer; no type check or lint
+  (worktree has no dependencies).
+
 ### Outcome
 
 - Spec reviewed body SHA-256:
-  `0fc37246af552735b6138ac0679fb9a54cc4069bc5ac73c0fab427fc427ecd24`
+  `f0aa41bb5e973941c697d84ecddcfaafe224e1fed237a443e545a72998b3d52b`
 - Plan reviewed body SHA-256 (other document in scope):
-  `b080acccfeab5009406b86ffd92610fe18a66ec15072a77f8d046b19fee382b7`
+  `4e3a5017ca6eec553a3753d04e5c027bd5de2ad811020876c7bb2a13f5ea49c6`
 - Outcome: `ready`
