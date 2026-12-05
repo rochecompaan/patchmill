@@ -1,0 +1,35 @@
+name: PR title
+
+# Pull requests are squash merged, so the PR title becomes the commit subject
+# on main that release-please reads. Enforce the Conventional Commits format.
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+
+permissions: {}
+
+jobs:
+  conventional-title:
+    name: Conventional PR title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PR title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)\([a-z0-9._/-]+\)!?: [^[:space:]].*$'
+          if [[ "$TITLE" =~ $pattern ]]; then
+            echo "PR title is valid: $TITLE"
+            exit 0
+          fi
+          {
+            echo "::error title=Invalid PR title::The PR title must follow Conventional Commits: <type>(<scope>): <summary>"
+            echo "Title: $TITLE"
+            echo "Allowed types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert"
+            echo "The scope is required and must be lowercase, for example feat(web): render Mermaid diagrams"
+          } >&2
+          exit 1
