@@ -75,6 +75,9 @@ export function createViewState(mount, drafts) {
           // Answer buttons share one action; the choice tells them apart.
           choice: control.getAttribute("data-choice"),
           id: control.id,
+          // A focused scroll box (a wide code block, table or tool result)
+          // has no other stable key.
+          box: scrollBoxes().find(([, node]) => node === control)?.[0] ?? null,
         }
       : null;
     return {
@@ -135,7 +138,10 @@ export function createViewState(mount, drafts) {
               ? (composer ?? header)
               : (header ?? composer)
             : null;
-        const target = control ?? fallback;
+        const box = f.box
+          ? scrollBoxes().find(([key]) => key === f.box)?.[1]
+          : null;
+        const target = box ?? control ?? fallback;
         if (target instanceof HTMLElement)
           target.focus({ preventScroll: true });
       }

@@ -571,6 +571,15 @@ try {
     ) === "[200,200]",
     "a live update keeps the scroll inside a wide code block and table",
   );
+  // A keyboard reader scrolls a wide block with the arrow keys. A live update
+  // keeps focus on that block.
+  await evaluate(`${wideBoxes}[1].focus()`);
+  push({ kind: "session", session: header({ state: "idle" }) });
+  await sleep(400);
+  check(
+    await evaluate(`document.activeElement === ${wideBoxes}[1]`),
+    "a live update keeps focus on a wide table in a message",
+  );
   check(exceptions.length === 0, `no page exceptions (${exceptions.length})`);
 } finally {
   socket?.close();
