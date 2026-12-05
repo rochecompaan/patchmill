@@ -45,7 +45,7 @@ export interface PullRequest {
 
 export interface ArtifactLink {
   readonly id: string;
-  readonly kind: "spec" | "plan" | "mockup" | "diagram" | "shots";
+  readonly kind: "spec" | "plan" | "mockup" | "diagram" | "explainer" | "shots";
   readonly title: string;
 }
 
@@ -201,7 +201,7 @@ export type Artifact = ArtifactLink & {
         };
       }
     | {
-        readonly kind: "mockup" | "diagram";
+        readonly kind: "mockup" | "diagram" | "explainer";
         readonly preview: { readonly kind: "page"; readonly url: string };
       }
     | {
