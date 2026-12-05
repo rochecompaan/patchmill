@@ -365,10 +365,20 @@ try {
     await evaluate(
       'document.querySelectorAll(".ev").forEach(n=>n.style.contentVisibility="visible");new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))',
     );
-    const image = await send("Page.captureScreenshot", {
-      format: "png",
-      captureBeyondViewport: true,
+    // Sticky header and notices cover thread content in a capture beyond the
+    // viewport. A viewport as tall as the page shows each one once, in place.
+    const width = await evaluate("innerWidth");
+    const height = await evaluate("innerHeight");
+    const metrics = { width, deviceScaleFactor: 1, mobile: width === 390 };
+    await send("Emulation.setDeviceMetricsOverride", {
+      ...metrics,
+      height: await evaluate("document.documentElement.scrollHeight"),
     });
+    await evaluate(
+      "scrollTo(0,0);new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))",
+    );
+    const image = await send("Page.captureScreenshot", { format: "png" });
+    await send("Emulation.setDeviceMetricsOverride", { ...metrics, height });
     await fs.writeFile(
       resolve(`docs/screenshots/${name}.png`),
       Buffer.from(image.data, "base64"),
