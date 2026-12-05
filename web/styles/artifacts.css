@@ -325,6 +325,7 @@ dialog.viewer .md-body p {
   margin: 4px 0 14px;
 }
 .md-mermaid-scroll {
+  color-scheme: light;
   overflow-x: auto;
   padding: 14px;
   border: 1px solid var(--line);
@@ -347,7 +348,7 @@ dialog.viewer .md-body p {
 .md-mermaid-source {
   margin-top: 8px;
 }
-.md-mermaid-error {
+dialog.viewer .md-body .md-mermaid-error {
   margin: 0 0 8px;
   padding: 8px 12px;
   border-radius: var(--r-m);
