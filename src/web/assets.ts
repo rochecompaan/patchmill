@@ -21,6 +21,7 @@ const publicFiles = new Set([
   "mermaid.js",
   "mermaid-zoom.js",
   "preferences.js",
+  "project-identity.js",
   "typing.js",
   "presence-view.js",
   "theme-init.js",

@@ -44,9 +44,11 @@ test("responses carry restrictive CSP, no cache, no referrer, and nosniff", asyn
       assert.match(csp, /connect-src 'none'/);
       assert.match(csp, /sandbox allow-same-origin/);
       assert.match(csp, /img-src 'self';/);
+      assert.doesNotMatch(csp, /img-src[^;]*data:/);
     } else {
       assert.match(csp, /script-src 'self'/);
-      assert.match(csp, /img-src 'self' blob:;/);
+      // data: carries the recolored project favicon.
+      assert.match(csp, /img-src 'self' blob: data:;/);
     }
   }
 });

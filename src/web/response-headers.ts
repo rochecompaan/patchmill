@@ -13,7 +13,7 @@ function policy(profile: ResponseProfile): string {
   if (profile === "document") return DOCUMENT_CSP;
   const preview = profile === "sample";
   const script = preview ? "'none'" : "'self'";
-  return `default-src 'none'; script-src ${script}; style-src 'self'; font-src 'self'; img-src 'self'${preview ? "" : " blob:"}; connect-src ${script}; frame-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'self'${preview ? "; sandbox allow-same-origin" : ""}`;
+  return `default-src 'none'; script-src ${script}; style-src 'self'; font-src 'self'; img-src 'self'${preview ? "" : " blob: data:"}; connect-src ${script}; frame-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'self'${preview ? "; sandbox allow-same-origin" : ""}`;
 }
 
 export function setResponseHeaders(

@@ -10,6 +10,7 @@ import { liveElapsedSeconds } from "./live-issue.js";
 import { elapsed } from "./dom.js";
 import { createTypingSignal } from "./typing.js";
 import { paintPresence, presenceChanges } from "./presence-view.js";
+import { createProjectIdentity } from "./project-identity.js";
 const mount = /** @type {HTMLElement} */ (document.getElementById("app"));
 const notice = /** @type {HTMLElement} */ (document.getElementById("notice"));
 const nameDialog = /** @type {HTMLDialogElement} */ (
@@ -53,6 +54,19 @@ const presenceStatus = document.createElement("p");
 presenceStatus.className = "visually-hidden";
 presenceStatus.setAttribute("role", "status");
 announcement.after(presenceStatus);
+// The tab title and favicon name the repository once its data has loaded.
+const identity = createProjectIdentity({
+  setTitle: (title) => {
+    document.title = title;
+  },
+  setIcon: (href) =>
+    document.querySelector('link[rel="icon"]')?.setAttribute("href", href),
+  loadMark: async () => {
+    const response = await fetch("/images/mark.svg");
+    if (!response.ok) throw Error(`mark.svg: ${response.status}`);
+    return response.text();
+  },
+});
 let linkedArtifact = "";
 /** The one name for the stream, the own avatar and typing signals. */
 let savedName = readName(storage);
@@ -110,6 +124,7 @@ function render() {
   document
     .getElementById("repository-name")
     ?.replaceChildren(document.createTextNode(repository?.name ?? ""));
+  identity.show(repository?.name);
   (mount.querySelector(".composer") ?? mount).prepend(notice);
   viewState.restore(saved, { keepScroll: sameIssue });
   if (sameIssue)
