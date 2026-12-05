@@ -10,8 +10,9 @@ const labels: LabelsConfig = {
   needsInfo: "question",
   done: "finished",
   unsuitable: "manual",
+  specExplainer: "explain",
 };
-const names = ["queue", "working", "question", "finished", "manual"];
+const names = ["queue", "working", "question", "finished", "manual", "explain"];
 
 function fakeHost(existing: LabelDefinition[]) {
   const stored = structuredClone(existing);
@@ -43,14 +44,14 @@ function fakeHost(existing: LabelDefinition[]) {
   return { host, stored, lists: () => lists };
 }
 
-test("catalog maps all five roles to configured names and keeps role metadata", () => {
+test("catalog maps all six roles to configured names and keeps role metadata", () => {
   const custom = labelCatalog(labels);
   assert.deepEqual(
     custom.map((label) => label.name),
     names,
   );
   const defaults = labelCatalog(DEFAULT_CONFIG.labels);
-  assert.equal(defaults.length, 5);
+  assert.equal(defaults.length, 6);
   assert.deepEqual(
     custom.map(({ color, description }) => ({ color, description })),
     defaults.map(({ color, description }) => ({ color, description })),
@@ -59,7 +60,7 @@ test("catalog maps all five roles to configured names and keeps role metadata", 
   assert.equal(labelCatalog(labels)[0]!.name, "queue");
 });
 
-test("ensureLabels lists once, creates only three missing names, and preserves existing metadata and unrelated labels", async () => {
+test("ensureLabels lists once, creates only four missing names, and preserves existing metadata and unrelated labels", async () => {
   const existing = ["queue", "approved", "finished", "unrelated"].map(
     (name) => ({ name, color: "123456", description: "Keep me" }),
   );
@@ -68,6 +69,7 @@ test("ensureLabels lists once, creates only three missing names, and preserves e
     "working",
     "question",
     "manual",
+    "explain",
   ]);
   assert.equal(h.lists(), 1);
   assert.deepEqual(h.stored.slice(0, 4), existing);
@@ -78,7 +80,7 @@ test("ensureLabels lists once, creates only three missing names, and preserves e
     ),
   );
   assert.deepEqual(await ensureLabels(h.host, labels), []);
-  assert.equal(h.stored.length, 7);
+  assert.equal(h.stored.length, 8);
 });
 
 test("ensureLabels propagates list and create errors without continuing", async () => {
@@ -114,4 +116,20 @@ test("two roles sharing a missing label create and return that name once", async
   );
   assert.deepEqual(await ensureLabels(h.host, shared), ["shared"]);
   assert.equal(h.stored.filter((label) => label.name === "shared").length, 1);
+});
+
+test("ensureLabels creates the missing spec explainer label", async () => {
+  const h = fakeHost(
+    labelCatalog(DEFAULT_CONFIG.labels).filter(
+      (label) => label.name !== "spec-explainer",
+    ),
+  );
+  assert.deepEqual(await ensureLabels(h.host, DEFAULT_CONFIG.labels), [
+    "spec-explainer",
+  ]);
+  assert.deepEqual(h.stored.at(-1), {
+    name: "spec-explainer",
+    color: "#1d76db",
+    description: "Planning makes a spec explainer page for this issue",
+  });
 });

@@ -1,4 +1,3 @@
-import { WORKFLOW_STATUSES } from "../kernel/workflow-state.ts";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,6 +10,8 @@ export type LabelsConfig = {
   needsInfo: string;
   done: string;
   unsuitable: string;
+  /** The opt-in label for a spec explainer at Planning. Not a status. */
+  specExplainer: string;
 };
 export type PatchmillConfig = {
   cleanupHook?: string;
@@ -79,6 +80,7 @@ export const DEFAULT_CONFIG: PatchmillConfig = {
     needsInfo: "needs-info",
     done: "agent-done",
     unsuitable: "agent-unsuitable",
+    specExplainer: "spec-explainer",
   },
   paths: {
     specsDir: "docs/specs",
@@ -136,6 +138,7 @@ const schema: { path: string; kind: Kind }[] = [
   { path: "labels.needsInfo", kind: "string" },
   { path: "labels.done", kind: "string" },
   { path: "labels.unsuitable", kind: "string" },
+  { path: "labels.specExplainer", kind: "string" },
   { path: "paths.specsDir", kind: "string" },
   { path: "paths.plansDir", kind: "string" },
   { path: "paths.worktreeDir", kind: "string" },
@@ -354,11 +357,9 @@ export function parseConfig(raw: unknown): PatchmillConfig {
   checkRun(config.run);
   checkControlPlane(config);
   checkPi(config.pi);
-  // Preserve diagnostic priority independently of status display order.
-  const labelKeys = Object.keys(DEFAULT_CONFIG.labels);
-  const keys = [...WORKFLOW_STATUSES].sort(
-    (a, b) => labelKeys.indexOf(a) - labelKeys.indexOf(b),
-  );
+  // Every label key, not only statuses: a status must never share the opt-in
+  // label. The key order sets which pair the message names.
+  const keys = Object.keys(DEFAULT_CONFIG.labels) as (keyof LabelsConfig)[];
   for (const [index, first] of keys.entries()) {
     for (const second of keys.slice(index + 1)) {
       if (

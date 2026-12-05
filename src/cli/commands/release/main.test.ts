@@ -49,6 +49,7 @@ async function harness(t: TestContext) {
             "needs-info",
             "agent-done",
             "agent-unsuitable",
+            "spec-explainer",
           ].map((name) => ({ name })),
         ),
       );
