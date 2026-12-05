@@ -202,6 +202,8 @@ Tests and code use these strings verbatim. `<label>` is the configured
 **Files:**
 
 - Modify: `src/console/tools.ts`, `src/console/controller.ts`
+- Modify: `src/console/extension.test.ts`,
+  `src/console/web-session-extension.test.ts`
 - Create: `src/console/spec-explainer-question.test.ts`
 
 - [ ] **Step 1: Write failing tests.** In the new file, use the
@@ -212,9 +214,10 @@ Tests and code use these strings verbatim. `<label>` is the configured
       `#6`, Q-MESSAGE, and `{ blockedKind: "question" }`. A `true` answer
       returns Q-YES; a `false` answer (No, Esc, or a closed dialog) returns
       Q-NO. Without a Planning launch, the tool returns Q-NONE and does not call
-      `confirm`. `src/console/web-session-extension.test.ts`: the Web session
-      registers `patchmill_ask_spec_explainer`, next to its
-      `patchmill_offer_retro` assertion.
+      `confirm`. `src/console/web-session-extension.test.ts`: a new case builds
+      the Web session through the file's `setup()` (which uses
+      `createWebSessionExtension`) and asserts that
+      `api.tools.has("patchmill_ask_spec_explainer")`.
 - [ ] **Step 2: Run**
       `node --test src/console/spec-explainer-question.test.ts src/console/web-session-extension.test.ts`.
       Expected: FAIL.
@@ -224,9 +227,12 @@ Tests and code use these strings verbatim. `<label>` is the configured
       `registerConsoleTools`, after `patchmill_offer_retro`: label "Ask about a
       spec explainer", description Q-DESC, `Type.Object({})` parameters, and the
       behaviour above. Export the texts as constants for the tests.
-- [ ] **Step 4: Run** the two files, `node --test src/console/*.test.ts`, and
+- [ ] **Step 4: Update the tool count.** `src/console/extension.test.ts` asserts
+      `api.tools.size === 6`; change it to 7, because `registerConsoleTools` now
+      registers one more tool.
+- [ ] **Step 5: Run** the two files, `node --test src/console/*.test.ts`, and
       `npm run check:types`. Expected: PASS.
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
       `feat(console): ask the maintainer about a spec explainer`.
 
 ### Task 5: Skills, docs, and the installed pack
@@ -377,4 +383,43 @@ Task 2 and the tool of Task 4.
   `cd1f09461998f30fb1b42f5f0424393eeae4be165b932879246cf95cd5a085e2`, plan
   `03e88cf427974df780f7828bf7428230c7e13aca6af290f25f78f9be35cba438`; spec
   compared: `cd1f09461998f30fb1b42f5f0424393eeae4be165b932879246cf95cd5a085e2`.
+- Outcome: `ready`.
+
+### Review 3
+
+- Scope: combined, spec and plan; this document with the spec. Requested by the
+  maintainer after two design decisions: Planning asks through the
+  `patchmill_ask_spec_explainer` Yes/No dialog tool, not in the chat; replacing
+  show-me is parked.
+- Reviewer: `reviewer` agent, `claude-bridge/claude-opus-5-5`, thinking `high`;
+  base revision `79268ff`, documents at `5b64cea`.
+- Reviewed body: spec
+  `fb67e3f9b3d99acd4673ca8395108f42753dee82357b8b2f6a330f8220462900`, plan
+  `28eec7db5bd7931a45bdc41a7f82a873400accd8610027c64a9b38367f4e2cf4`; spec
+  compared: `fb67e3f9b3d99acd4673ca8395108f42753dee82357b8b2f6a330f8220462900`.
+- Survey: `registerConsoleTools` serves Console and Web sessions; unattended
+  runs load no Console tools; `planningReview` is set under the same condition
+  as the `ask` fact; the Web question card already shows a `confirm` message;
+  the explainer page, mockup, and Mermaid diagram agree with the spec.
+- Findings:
+  - Blockers: none.
+  - S1 (should-fix): `src/console/extension.test.ts` asserts 6 tools, so the new
+    tool breaks it. Accepted: plan Task 4 lists the file and updates the count
+    to 7.
+  - S2 (suggestion): the `patchmill-plan` sentence pointed to the tool, which
+    refuses outside a kernel Planning launch. Accepted: `patchmill-plan` asks in
+    the chat.
+  - S3 (suggestion): the `ask` bullet of the skill's Decision rule was nested
+    under the `label` bullet. Accepted: re-indented.
+  - S4 (suggestion): the Web registration test pointed at a Console-only test.
+    Accepted: a new case uses the file's `setup()` with
+    `createWebSessionExtension`.
+- Inspection limits: no tests run; the reviewer did not open the HTML pages in a
+  browser. The planner re-ran `check-explainer.mjs` with Chromium after the
+  corrections: OK.
+- Confirmation: not required, because no blocker was accepted.
+- Final body: spec
+  `af3a1860f03ff925dd452ab705e2b4ac9d01f0952c456a91a6246a36bf41115c`, plan
+  `728653a297dbaf13100c25ebd3a77137d46e3039dbd36ca24f4795d3e4c58a42`; spec
+  compared: `af3a1860f03ff925dd452ab705e2b4ac9d01f0952c456a91a6246a36bf41115c`.
 - Outcome: `ready`.

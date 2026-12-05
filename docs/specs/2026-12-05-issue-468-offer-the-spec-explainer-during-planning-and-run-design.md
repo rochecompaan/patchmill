@@ -318,8 +318,9 @@ section asks for other HTML.
 `skills/patchmill-plan/SKILL.md` has no envelope. It gets one sentence: apply
 the sibling's Spec explainer section, make the page without asking when the
 issue has the configured `labels.specExplainer` label, and otherwise ask the
-maintainer, with `patchmill_ask_spec_explainer` when the session has it and in
-the chat when it does not.
+maintainer in the chat. It does not use `patchmill_ask_spec_explainer`: that
+tool works only during a kernel Planning launch, and `patchmill-plan` runs
+outside one.
 
 The `patchmill-spec-explainer` skill does not change. Its own text says that it
 does not edit approved documents. A spec that Planning writes is not approved
@@ -560,4 +561,41 @@ flowchart LR
 - Final body: spec
   `cd1f09461998f30fb1b42f5f0424393eeae4be165b932879246cf95cd5a085e2`, plan
   `03e88cf427974df780f7828bf7428230c7e13aca6af290f25f78f9be35cba438`.
+- Outcome: `ready`.
+
+### Review 3
+
+- Scope: combined, spec and plan; this document with the plan. Requested by the
+  maintainer after two design decisions: Planning asks through the
+  `patchmill_ask_spec_explainer` Yes/No dialog tool, not in the chat; replacing
+  show-me is parked.
+- Reviewer: `reviewer` agent, `claude-bridge/claude-opus-5-5`, thinking `high`;
+  base revision `79268ff`, documents at `5b64cea`.
+- Reviewed body: spec
+  `fb67e3f9b3d99acd4673ca8395108f42753dee82357b8b2f6a330f8220462900`, plan
+  `28eec7db5bd7931a45bdc41a7f82a873400accd8610027c64a9b38367f4e2cf4`.
+- Survey: `registerConsoleTools` serves Console and Web sessions; unattended
+  runs load no Console tools; `planningReview` is set under the same condition
+  as the `ask` fact; the Web question card already shows a `confirm` message;
+  the explainer page, mockup, and Mermaid diagram agree with the spec.
+- Findings:
+  - Blockers: none.
+  - S1 (should-fix): `src/console/extension.test.ts` asserts 6 tools, so the new
+    tool breaks it. Accepted: plan Task 4 lists the file and updates the count
+    to 7.
+  - S2 (suggestion): the `patchmill-plan` sentence pointed to the tool, which
+    refuses outside a kernel Planning launch. Accepted: `patchmill-plan` asks in
+    the chat.
+  - S3 (suggestion): the `ask` bullet of the skill's Decision rule was nested
+    under the `label` bullet. Accepted: re-indented.
+  - S4 (suggestion): the Web registration test pointed at a Console-only test.
+    Accepted: a new case uses the file's `setup()` with
+    `createWebSessionExtension`.
+- Inspection limits: no tests run; the reviewer did not open the HTML pages in a
+  browser. The planner re-ran `check-explainer.mjs` with Chromium after the
+  corrections: OK.
+- Confirmation: not required, because no blocker was accepted.
+- Final body: spec
+  `af3a1860f03ff925dd452ab705e2b4ac9d01f0952c456a91a6246a36bf41115c`, plan
+  `728653a297dbaf13100c25ebd3a77137d46e3039dbd36ca24f4795d3e4c58a42`.
 - Outcome: `ready`.
