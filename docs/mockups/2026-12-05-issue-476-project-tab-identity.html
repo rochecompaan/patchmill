@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Issue #476 mockup: per-project tab title and favicon</title>
+    <style>
+      :root {
+        --bg: #0b0c0e;
+        --panel: #121418;
+        --line: #262a31;
+        --text: #e4e4e4;
+        --dim: #a39e98;
+        --brass: #c4a882;
+        --font:
+          "Atkinson Hyperlegible Next", "Noto Sans", system-ui, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.5 var(--font);
+      }
+      main {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 24px 16px 48px;
+      }
+      h1 {
+        font-size: 1.4rem;
+        margin: 0 0 4px;
+      }
+      h2 {
+        font-size: 1.05rem;
+        margin: 32px 0 8px;
+      }
+      p {
+        color: var(--dim);
+        max-width: 72ch;
+        margin: 0 0 12px;
+      }
+      .window {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: hidden;
+        margin-top: 12px;
+      }
+      .strip {
+        display: flex;
+        gap: 2px;
+        padding: 8px 8px 0;
+        overflow-x: auto;
+      }
+      .strip.light {
+        background: #dee1e6;
+        color: #1f1f1f;
+      }
+      .strip.dark {
+        background: #202124;
+        color: #e8eaed;
+      }
+      .tab {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        width: 220px;
+        flex: 0 1 220px;
+        padding: 8px 12px;
+        border-radius: 8px 8px 0 0;
+        font-size: 12.5px;
+        white-space: nowrap;
+        cursor: pointer;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font-family: inherit;
+        text-align: left;
+      }
+      .strip.light .tab[aria-selected="true"] {
+        background: #ffffff;
+      }
+      .strip.dark .tab[aria-selected="true"] {
+        background: #35363a;
+      }
+      .tab:focus-visible {
+        outline: 2px solid #3b82f6;
+        outline-offset: -2px;
+      }
+      .tab svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+      }
+      .tab span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .page {
+        background: var(--panel);
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 56px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      .topbar svg {
+        width: 28px;
+        height: 28px;
+        color: var(--brass);
+      }
+      .word {
+        letter-spacing: 0.12em;
+        font-weight: 700;
+        font-size: 13px;
+      }
+      .repo {
+        color: var(--dim);
+        font-size: 13px;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        padding: 16px;
+      }
+      .col {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        min-height: 120px;
+        padding: 10px;
+        font-size: 12px;
+        color: var(--dim);
+      }
+      .card {
+        margin-top: 8px;
+        height: 34px;
+        border-radius: 6px;
+        background: #181b20;
+      }
+      .swatches {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 8px;
+        padding: 0;
+        list-style: none;
+      }
+      .swatches li {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px;
+        font-size: 13px;
+      }
+      .swatches svg {
+        width: 32px;
+        height: 32px;
+      }
+      code {
+        font-family: "Atkinson Hyperlegible Mono", monospace;
+        font-size: 12.5px;
+      }
+      @media (max-width: 640px) {
+        .tab {
+          width: 120px;
+          flex-basis: 120px;
+        }
+        .cols {
+          grid-template-columns: 1fr;
+        }
+        .word {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Each project tab shows its repository and its own mark color</h1>
+      <p>
+        Issue #476. The Patchmill mark keeps its shape. Only the tan wheel and
+        head change color. The title becomes
+        <code>&lt;repo&gt; · Patchmill</code>. The first tab shows the page
+        before the repository data loads. Select a tab to see its page.
+      </p>
+
+      <h2>Dark browser theme</h2>
+      <div class="window">
+        <div
+          class="strip dark"
+          role="tablist"
+          aria-label="Dark tab strip"
+        ></div>
+        <div class="page"></div>
+      </div>
+
+      <h2>Light browser theme</h2>
+      <div class="window">
+        <div
+          class="strip light"
+          role="tablist"
+          aria-label="Light tab strip"
+        ></div>
+        <div class="page"></div>
+      </div>
+
+      <h2>The palette, in hash order</h2>
+      <p>
+        A hash of the full repository name selects one of the seven colors. The
+        same name always gets the same color.
+      </p>
+      <ul class="swatches" id="swatches"></ul>
+      <p>
+        Mockup for the spec
+        <code
+          >docs/specs/2026-12-05-issue-476-web-ui-per-project-favicon-color-and-page-title-design.md</code
+        >.
+      </p>
+    </main>
+
+    <script>
+      const TAN = "#c4a882";
+      const PALETTE = [
+        ["blue", "#3b82f6"],
+        ["red", "#e5484d"],
+        ["orange", "#d9660a"],
+        ["green", "#2b9a40"],
+        ["violet", "#8b5cf6"],
+        ["teal", "#0d9488"],
+        ["magenta", "#d6409f"],
+      ];
+      function fmix(h) {
+        h ^= h >>> 16;
+        h = Math.imul(h, 0x85ebca6b) >>> 0;
+        h ^= h >>> 13;
+        h = Math.imul(h, 0xc2b2ae35) >>> 0;
+        h ^= h >>> 16;
+        return h >>> 0;
+      }
+      function colorFor(name) {
+        const s = name.toLowerCase();
+        let h = 0x811c9dc5;
+        for (let i = 0; i < s.length; i++) {
+          h ^= s.charCodeAt(i);
+          h = Math.imul(h, 0x01000193) >>> 0;
+        }
+        return PALETTE[fmix(h) % PALETTE.length][1];
+      }
+      function mark(color) {
+        const spokes = [
+          [0, -160, 0, -96],
+          [0, 96, 0, 160],
+          [-160, 0, -96, 0],
+          [96, 0, 160, 0],
+          [-113, -113, -72, -72],
+          [113, -113, 72, -72],
+          [-113, 113, -72, 72],
+          [113, 113, 72, 72],
+        ]
+          .map(
+            ([a, b, c, d]) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`,
+          )
+          .join("");
+        const dots = [
+          [0, -196, "#39c96b"],
+          [139, -139, "#9a9590"],
+          [196, 0, "#ff4c4c"],
+          [139, 139, "#9a9590"],
+          [0, 196, "#39c96b"],
+          [-139, 139, "#ff4c4c"],
+          [-196, 0, "#39c96b"],
+          [-139, -139, "#ff4c4c"],
+        ]
+          .map(
+            ([x, y, f]) => `<circle cx="${x}" cy="${y}" r="18" fill="${f}"/>`,
+          )
+          .join("");
+        return `<svg viewBox="-250 -250 500 500" aria-hidden="true">
+          <circle r="232" fill="none" stroke="${color}" stroke-width="20"/>
+          <g stroke="${color}" stroke-width="20" stroke-linecap="round">${spokes}</g>${dots}
+          <g transform="scale(1.35)">
+            <rect x="-43" y="-30" width="86" height="60" rx="12" fill="${color}"/>
+            <rect x="-54" y="-13" width="5" height="26" rx="2" fill="${color}"/>
+            <rect x="49" y="-13" width="5" height="26" rx="2" fill="${color}"/>
+            <rect x="-5" y="-38" width="10" height="9" rx="2" fill="${color}"/>
+            <circle cx="-21" cy="0" r="11" fill="#08090b"/>
+            <circle cx="21" cy="0" r="11" fill="#08090b"/>
+          </g></svg>`;
+      }
+      const TABS = [
+        { repo: null },
+        { repo: "rochecompaan/patchmill" },
+        { repo: "rochecompaan/patchmill-test" },
+        { repo: "example/sample" },
+      ];
+      const title = (repo) =>
+        repo ? `${repo.split("/").pop()} · Patchmill` : "Patchmill";
+      function pageFor(repo) {
+        return `<div class="topbar">${mark(TAN).replace("<svg", '<svg style="color:var(--brass)"')}
+          <span class="word">PATCHMILL</span><span class="repo">${repo ?? ""}</span></div>
+          <div class="cols">${["Ready", "Planning", "Implementing", "Review"]
+            .map(
+              (c, i) =>
+                `<div class="col">${repo ? c : ""}${repo ? '<div class="card"></div>'.repeat(3 - (i % 3)) : ""}</div>`,
+            )
+            .join("")}</div>`;
+      }
+      document.querySelectorAll(".window").forEach((win) => {
+        const strip = win.querySelector(".strip");
+        const page = win.querySelector(".page");
+        const buttons = TABS.map((t, i) => {
+          const b = document.createElement("button");
+          b.className = "tab";
+          b.setAttribute("role", "tab");
+          b.innerHTML =
+            mark(t.repo ? colorFor(t.repo) : TAN) +
+            `<span>${title(t.repo)}</span>`;
+          b.addEventListener("click", () => select(i));
+          b.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight") select((i + 1) % TABS.length, true);
+            if (e.key === "ArrowLeft")
+              select((i + TABS.length - 1) % TABS.length, true);
+          });
+          strip.append(b);
+          return b;
+        });
+        function select(i, focus) {
+          buttons.forEach((b, j) => {
+            b.setAttribute("aria-selected", String(i === j));
+            b.tabIndex = i === j ? 0 : -1;
+          });
+          if (focus) buttons[i].focus();
+          page.innerHTML = pageFor(TABS[i].repo);
+        }
+        select(1);
+      });
+      document.getElementById("swatches").innerHTML = PALETTE.map(
+        ([n, c], i) =>
+          `<li>${mark(c)}<span>${i} ${n}<br><code>${c}</code></span></li>`,
+      ).join("");
+    </script>
+  </body>
+</html>
