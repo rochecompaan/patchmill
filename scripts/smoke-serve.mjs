@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { request } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 async function freePort() {
@@ -137,12 +137,22 @@ export async function smokeServe(command, args, options) {
             /script-src 'none'.*sandbox allow-same-origin/,
           );
       }
+      const frame = await get(origin + "/mermaid-frame", cookie);
+      assert.equal(frame.status, 200, "/mermaid-frame");
+      assert.ok(
+        frame.body.length > 1_000_000,
+        "/mermaid-frame inlines Mermaid",
+      );
+      assert.match(
+        frame.headers["content-security-policy"],
+        /script-src 'sha256-[^']+' 'sha256-[^']+';.*sandbox allow-scripts$/,
+      );
       child.kill("SIGTERM");
       const ended = await exit;
       assert.equal(ended.code, 0);
       assert.equal(ended.signal, null);
       console.log(
-        "Installed serve smoke passed: auth, API, local assets, preview policy, HEAD, and shutdown.",
+        "Installed serve smoke passed: auth, API, local assets, preview policy, Mermaid renderer frame, HEAD, and shutdown.",
       );
       return;
     } catch (error) {
@@ -163,7 +173,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     if (!args[0])
       throw Error("Usage: node scripts/smoke-serve.mjs -- COMMAND [ARGS...]");
-    await smokeServe(args[0], args.slice(1), { cwd });
+    // The command runs in a temporary directory, so a relative path such as
+    // ./result/bin/patchmill must be resolved here.
+    const command = args[0].includes("/") ? resolve(args[0]) : args[0];
+    await smokeServe(command, args.slice(1), { cwd });
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
