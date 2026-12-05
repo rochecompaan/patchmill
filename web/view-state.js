@@ -26,6 +26,16 @@ export function createViewState(mount, drafts) {
         .forEach((node, index) =>
           boxes.push([`${entry.getAttribute("data-key")}:${index}`, node]),
         );
+    // Wide code blocks and tables in thread messages scroll on their own.
+    for (const row of mount.querySelectorAll("[data-event-id]"))
+      row
+        .querySelectorAll(".prose pre, .prose table")
+        .forEach((node, index) =>
+          boxes.push([
+            `msg:${row.getAttribute("data-event-id")}:${index}`,
+            node,
+          ]),
+        );
     const input = mount.querySelector("textarea");
     if (input) boxes.push(["composer", input]);
     return boxes;
