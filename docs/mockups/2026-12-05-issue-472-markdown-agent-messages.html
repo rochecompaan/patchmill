@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      Mockup for issue #472: Markdown agent messages in the issue thread (spec
+      2026-12-05-issue-472-web-render-agent-responses-as-markdown-in-the-is-design.md)
+    </title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #08090b;
+        --bg-raise: #0d0f12;
+        --panel: #121418;
+        --panel-2: #181b20;
+        --line: #262a31;
+        --line-soft: #1a1d22;
+        --text: #e4e4e4;
+        --dim: #a39e98;
+        --faint: #6f6a65;
+        --brass: #c4a882;
+        --live: #39c96b;
+        --who-2: #8fb8a4;
+        --font-ui:
+          "Atkinson Hyperlegible Next", "Noto Sans", system-ui, sans-serif;
+        --font-mono:
+          "Atkinson Hyperlegible Mono", "DejaVu Sans Mono", ui-monospace,
+          monospace;
+        --r-s: 4px;
+        --r-m: 8px;
+        --topbar-h: 56px;
+        --thread-w: 880px;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bg: #f3f0ea;
+        --bg-raise: #f9f7f3;
+        --panel: #fffefb;
+        --panel-2: #ece7df;
+        --line: #dcd5ca;
+        --line-soft: #e7e1d7;
+        --text: #1c1a17;
+        --dim: #5c564f;
+        --faint: #847c73;
+        --brass: #7f6038;
+        --live: #187a41;
+        --who-2: #2f6f55;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.55 var(--font-ui);
+      }
+      :focus-visible {
+        outline: 2px solid var(--brass);
+        outline-offset: 2px;
+      }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: var(--topbar-h);
+        padding: 0 24px;
+        border-bottom: 1px solid var(--line);
+        background: var(--bg-raise);
+      }
+      .brand {
+        font-weight: 700;
+        color: var(--brass);
+      }
+      .tb-repo {
+        color: var(--dim);
+        font-family: var(--font-mono);
+        font-size: 13px;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .topbar button {
+        padding: 6px 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-m);
+        background: var(--panel);
+        color: var(--text);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .issue-head {
+        max-width: var(--thread-w);
+        margin: 0 auto;
+        padding: 22px 24px 0;
+      }
+      .issue-head h1 {
+        margin: 0;
+        font-size: 22px;
+        line-height: 1.3;
+      }
+      .issue-head p {
+        margin: 4px 0 0;
+        color: var(--dim);
+        font-size: 13px;
+      }
+      .note {
+        max-width: var(--thread-w);
+        margin: 14px auto 0;
+        padding: 0 24px;
+        color: var(--faint);
+        font-size: 12.5px;
+      }
+      .thread {
+        max-width: var(--thread-w);
+        margin: 0 auto;
+        padding: 22px 24px 8px;
+      }
+      .ev {
+        display: grid;
+        grid-template-columns: 36px minmax(0, 1fr);
+        column-gap: 14px;
+      }
+      .gutter {
+        position: relative;
+        display: flex;
+        justify-content: center;
+      }
+      .ev-machine .gutter::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 50%;
+        width: 1px;
+        background: var(--line);
+      }
+      .ev-machine {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        color: var(--dim);
+        line-height: 1.5;
+      }
+      .ev-machine > :last-child {
+        padding: 2px 0;
+        min-width: 0;
+      }
+      .node {
+        position: relative;
+        z-index: 1;
+        margin-top: 8px;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--bg);
+        border: 2px solid var(--brass);
+      }
+      .ev-msg {
+        margin: 14px 0 6px;
+      }
+      .av {
+        display: inline-grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .av-agent {
+        border: 2px solid var(--brass);
+        color: var(--brass);
+      }
+      .av-person {
+        background: color-mix(in srgb, var(--who-2) 20%, transparent);
+        color: var(--who-2);
+      }
+      .msg-head {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
+      .msg-name {
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .person .msg-name {
+        color: var(--who-2);
+      }
+      .msg-tag,
+      .msg-head time {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--faint);
+      }
+      .prose {
+        margin-top: 3px;
+        overflow-wrap: anywhere;
+      }
+      .prose p {
+        margin: 0 0 8px;
+      }
+      .prose p:last-child {
+        margin-bottom: 0;
+      }
+      .prose ol,
+      .prose ul {
+        margin: 0 0 8px;
+        padding-left: 22px;
+      }
+      .prose li {
+        margin: 2px 0;
+      }
+      .prose li::marker {
+        color: var(--faint);
+      }
+      .prose a {
+        color: var(--brass);
+      }
+      /* Mirrors .is-recorded .prose p for the maintainer message. Agent
+         paragraphs from markdownBlocks have no line breaks, so the mockup
+         applies the rule only where it has a visible effect. */
+      .ev-msg.person .prose p {
+        white-space: pre-wrap;
+      }
+
+      /* Mirrors the existing global code rule in web/styles/base.css. */
+      code {
+        font-family: var(--font-mono);
+        font-size: 0.86em;
+        background: var(--panel-2);
+        border: 1px solid var(--line-soft);
+        border-radius: var(--r-s);
+        padding: 0.05em 0.35em;
+      }
+
+      /* ---- New in issue #472: Markdown block kinds in thread messages ---- */
+      .ev-msg .prose h2 {
+        margin: 12px 0 4px;
+        font-size: 15px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .ev-msg .prose h2:first-child {
+        margin-top: 0;
+      }
+      .ev-msg .prose pre {
+        margin: 0 0 8px;
+        padding: 8px 10px;
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: var(--r-m);
+        background: var(--bg-raise);
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        white-space: pre;
+        overflow-wrap: normal;
+      }
+      .ev-msg .prose table {
+        display: block;
+        max-width: 100%;
+        margin: 0 0 8px;
+        overflow-x: auto;
+        border-collapse: collapse;
+        font-size: 13.5px;
+        overflow-wrap: normal;
+      }
+      .ev-msg .prose th,
+      .ev-msg .prose td {
+        padding: 4px 10px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+      }
+      .ev-msg .prose th {
+        color: var(--dim);
+        font-weight: 500;
+      }
+      /* ---- end of new rules ---- */
+
+      .composer {
+        position: sticky;
+        bottom: 0;
+        max-width: var(--thread-w);
+        margin: 0 auto;
+        padding: 12px 24px 18px;
+        background: linear-gradient(transparent, var(--bg) 30%);
+      }
+      .composer textarea {
+        width: 100%;
+        min-height: 64px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-m);
+        background: var(--panel);
+        color: var(--text);
+        font: inherit;
+        resize: vertical;
+      }
+      @media (max-width: 520px) {
+        .topbar {
+          padding: 0 14px;
+        }
+        .tb-repo {
+          display: none;
+        }
+        .issue-head,
+        .thread,
+        .composer,
+        .note {
+          padding-left: 14px;
+          padding-right: 14px;
+        }
+        .ev {
+          grid-template-columns: 28px minmax(0, 1fr);
+          column-gap: 10px;
+        }
+        .av {
+          width: 26px;
+          height: 26px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <span class="brand">patchmill</span>
+      <span class="tb-repo">rochecompaan/patchmill</span>
+      <span class="spacer"></span>
+      <button type="button" id="theme" aria-pressed="false">Light theme</button>
+    </header>
+    <main>
+      <div class="issue-head">
+        <h1>Make the device proof steps keep the phone online</h1>
+        <p>#512 · planning · recorded run</p>
+      </div>
+      <p class="note">
+        Mockup for issue #472. The agent reply below shows the new thread styles
+        for headings, inline code, code blocks and tables. The maintainer reply
+        stays plain text with its line breaks.
+      </p>
+      <section class="thread" aria-label="Issue thread">
+        <div class="ev ev-machine">
+          <div class="gutter"><span class="node"></span></div>
+          <div>01 planning · started 10:02</div>
+        </div>
+
+        <div class="ev ev-msg agent">
+          <div class="gutter">
+            <span class="av av-agent" aria-hidden="true">◎</span>
+          </div>
+          <div>
+            <header class="msg-head">
+              <span class="msg-name">agent</span>
+              <span class="msg-tag">planning</span>
+              <time>10:14</time>
+            </header>
+            <div class="prose">
+              <h2>
+                1. P-B1: the proof steps would cut off the phone's own
+                connection
+              </h2>
+              <p>
+                <strong>What the plan says:</strong> Task 1 shows the bug on a
+                test phone, then turns the proxy off.
+              </p>
+              <p><strong>Problems:</strong></p>
+              <ul>
+                <li>
+                  The plan turns the proxy off <strong>before</strong> the app
+                  uploads its diagnostics log.
+                </li>
+                <li>
+                  One setup script uses the special address
+                  <code>10.0.2.2</code>, which only works in the emulator.
+                </li>
+                <li>
+                  See the
+                  <a href="https://example.com/proxy-docs">proxy guide</a> for
+                  the order of steps.
+                </li>
+              </ul>
+              <h2>2. Suggested order</h2>
+              <pre>
+adb shell settings put global http_proxy :0
+./scripts/upload-diagnostics.sh --device "$SERIAL" --wait-for-network --timeout 120</pre
+              >
+              <table>
+                <thead>
+                  <tr>
+                    <th>Step</th>
+                    <th>Network</th>
+                    <th>Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Upload log</td>
+                    <td>Proxy on</td>
+                    <td>Log reaches the server</td>
+                  </tr>
+                  <tr>
+                    <td>Turn proxy off</td>
+                    <td>Direct</td>
+                    <td>Phone stays online</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p>Raw HTML stays text: &lt;img src=x onerror=alert(1)&gt;</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="ev ev-msg person">
+          <div class="gutter">
+            <span class="av av-person" aria-hidden="true">Ad</span>
+          </div>
+          <div>
+            <header class="msg-head">
+              <span class="msg-name">Ada</span>
+              <time>10:16</time>
+            </header>
+            <div class="prose">
+              <p id="maintainer-text"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="ev ev-machine">
+          <div class="gutter"><span class="node"></span></div>
+          <div>read docs/plans/2026-12-05-issue-512-plan.md · completed</div>
+        </div>
+      </section>
+      <form class="composer" onsubmit="return false;">
+        <label
+          for="composer-input"
+          class="note"
+          style="padding: 0; margin: 0 0 6px; display: block"
+        >
+          Message the agent
+        </label>
+        <textarea id="composer-input" placeholder="Write a message"></textarea>
+      </form>
+    </main>
+    <script>
+      // The maintainer message is a text node, as renderBlocks writes it.
+      document.getElementById("maintainer-text").textContent =
+        "Agreed on P-B1.\n**Keep** the emulator address for now; I'll fix the script later.";
+      const button = document.getElementById("theme");
+      button.addEventListener("click", () => {
+        const root = document.documentElement;
+        const light = root.dataset.theme !== "light";
+        root.dataset.theme = light ? "light" : "dark";
+        button.textContent = light ? "Dark theme" : "Light theme";
+        button.setAttribute("aria-pressed", String(light));
+      });
+    </script>
+  </body>
+</html>

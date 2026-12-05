@@ -2,7 +2,7 @@
 
 /** Same shape as `fileIdPattern` on the server; IDs are issued, never paths. */
 const issueFile =
-  /^\/files\/issues\/[1-9]\d*\/(?:mockup|diagram)-[0-9a-f]{12}$/;
+  /^\/files\/issues\/[1-9]\d*\/(?:mockup|diagram|explainer)-[0-9a-f]{12}$/;
 
 /** Root-relative previews only; the server owns the concrete asset allowlist.
  * @param {string} value @returns {string|null} */

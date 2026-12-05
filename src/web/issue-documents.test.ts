@@ -106,6 +106,31 @@ test("local-only documents are drafts", async (t) => {
   assert.equal(diagram.title, "2026-11-20-issue-9-docs-design-show-me.html");
 });
 
+// A linked explainer must open as its own kind, from an issued id.
+test("a linked spec explainer is an explainer artifact", async (t) => {
+  const r = await repo(t);
+  r.git("checkout", "-q", "-b", BRANCH);
+  const explainer = "docs/specs/2026-11-20-issue-9-docs-design-explainer.html";
+  await r.commit({
+    [SPEC]:
+      "# Docs\n\n[Spec explainer](2026-11-20-issue-9-docs-design-explainer.html)\n",
+    [explainer]: "<p>e</p>",
+  });
+  const docs = await createIssueDocumentReader(r.input)(9, [BRANCH]);
+  const pages = docs.artifacts.filter((a) => a.kind !== "spec");
+  assert.equal(pages.length, 1);
+  const page = pages[0]!;
+  assert.equal(page.kind, "explainer");
+  assert.equal(page.id, id("explainer", explainer));
+  assert.match(page.id, /^explainer-[0-9a-f]{12}$/);
+  assert.deepEqual(page.preview, {
+    kind: "page",
+    url: `/files/issues/9/${page.id}`,
+  });
+  const file = await docs.file(page.id);
+  assert.equal(file?.body.toString("utf8"), "<p>e</p>");
+});
+
 test("pushed blobs are not drafts", async (t) => {
   const r = await repo(t);
   r.git("checkout", "-q", "-b", BRANCH);

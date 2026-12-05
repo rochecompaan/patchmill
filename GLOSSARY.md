@@ -42,6 +42,12 @@ or execution order in a specification or implementation plan. It explains the
 reasoning rather than depicting the proposed user interface. _Avoid_: UI mockup,
 Implementation screenshot
 
+**Spec explainer**: One self-contained HTML page next to a spec, made by the
+`patchmill-spec-explainer` skill. It shows the types and functions that the spec
+changes, and how behavior changes. Unlike a Planning visualization, it explains
+the whole change for a reviewer, and it is optional. _Avoid_: Show-me page,
+explainer diagram
+
 **Planning pull request**: A pull request for documents that must merge before
 the next required stage. It does not complete the issue. _Avoid_: Implementation
 PR
@@ -51,9 +57,10 @@ documents and documents approved without a PR in an Interactive Issue run
 accompany its code. Required planning gates otherwise use separate branches.
 _Avoid_: One branch for every stage
 
-**Issue document**: A spec, plan, mockup, or Planning visualization of one
-issue, read from a committed Git ref of its Issue branch or of the base branch.
-The web API calls its entry an `Artifact`. _Avoid_: Issue file, attachment
+**Issue document**: A spec, plan, mockup, Planning visualization, or Spec
+explainer of one issue, read from a committed Git ref of its Issue branch or of
+the base branch. The web API calls its entry an `Artifact`. _Avoid_: Issue file,
+attachment
 
 **Planning branch**: The branch that holds a required gate's planning documents
 and is the head of its Planning pull request when one opens. Its name carries

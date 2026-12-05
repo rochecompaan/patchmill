@@ -393,6 +393,11 @@ measurements, set `LAYOUT_EVIDENCE` to a local JSON path.
 `agent-done` means that the pull request exists. It does not mean that the pull
 request merged.
 
+The opt-in label `spec-explainer` is not a state. A human sets it. Then Planning
+makes a spec explainer page for each spec that it writes, also in an unattended
+run. Without the label, an interactive or Web run asks the maintainer first.
+Patchmill never removes it.
+
 Native issue links control when work can start: **Blocked by** on GitHub and
 **Depends on** on Forgejo and Gitea. Triage adds missing links. Patchmill skips
 an issue while a dependency is open or unreadable. When the last dependency
@@ -419,7 +424,8 @@ Each key is optional. Patchmill rejects unknown keys by name.
     "inProgress": "in-progress",
     "needsInfo": "needs-info",
     "done": "agent-done",
-    "unsuitable": "agent-unsuitable"
+    "unsuitable": "agent-unsuitable",
+    "specExplainer": "spec-explainer"
   },
   "paths": {
     "specsDir": "docs/specs",

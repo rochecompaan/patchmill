@@ -531,6 +531,55 @@ try {
     )) === 300,
     "a live update keeps the scroll inside an open tool result",
   );
+  // A live update keeps the scroll inside a wide code block or table in an
+  // agent message.
+  const wide = "x".repeat(400);
+  push({
+    kind: "session-entries",
+    entries: [
+      {
+        id: "web:s1:wide",
+        at: "2026-11-19T10:09:00Z",
+        kind: "message",
+        role: "agent",
+        author: null,
+        note: null,
+        blocks: [
+          { kind: "code", text: wide },
+          {
+            kind: "table",
+            headers: ["Wide"],
+            rows: [[wide]],
+          },
+        ],
+      },
+    ],
+  });
+  const wideBoxes = `document.querySelector('[data-event-id="web:s1:wide"]').querySelectorAll(".prose pre, .prose table")`;
+  await until(
+    `document.querySelector('[data-event-id="web:s1:wide"]')?.querySelectorAll(".prose pre, .prose table").length === 2`,
+  );
+  await evaluate(`${wideBoxes}.forEach((node) => { node.scrollLeft = 200; })`);
+  await sleep(200);
+  push({ kind: "session", session: header({ state: "replying" }) });
+  await sleep(400);
+  check(
+    JSON.stringify(
+      await evaluate(
+        `[...${wideBoxes}].map((node) => Math.round(node.scrollLeft))`,
+      ),
+    ) === "[200,200]",
+    "a live update keeps the scroll inside a wide code block and table",
+  );
+  // A keyboard reader scrolls a wide block with the arrow keys. A live update
+  // keeps focus on that block.
+  await evaluate(`${wideBoxes}[1].focus()`);
+  push({ kind: "session", session: header({ state: "idle" }) });
+  await sleep(400);
+  check(
+    await evaluate(`document.activeElement === ${wideBoxes}[1]`),
+    "a live update keeps focus on a wide table in a message",
+  );
   check(exceptions.length === 0, `no page exceptions (${exceptions.length})`);
 } finally {
   socket?.close();
@@ -540,5 +589,5 @@ try {
 }
 assert.deepEqual(failures, []);
 console.log(
-  "Web session browser regressions passed: controls, one message per send, cleared composer, question card, focus, ended and refused sessions, stable scroll on long threads and inside tool results.",
+  "Web session browser regressions passed: controls, one message per send, cleared composer, question card, focus, ended and refused sessions, stable scroll on long threads, inside tool results and inside wide message blocks.",
 );

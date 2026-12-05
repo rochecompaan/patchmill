@@ -760,3 +760,44 @@ test("interactive planning names the draft PR choice", () => {
     ),
   );
 });
+
+const F_LABEL =
+  "\n- Spec explainer: the issue has the `spec-explainer` label. Make an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says. Do not ask.";
+const F_ASK =
+  "\n- Spec explainer: ask the maintainer with the `patchmill_ask_spec_explainer` tool whether they want an explainer for each spec that you write or materially revise, as the skill's Spec explainer section says.";
+const labelled = { ...issue, labels: ["intake", "spec-explainer"] };
+
+test("interactive planning asks about a spec explainer after the Gate text", () => {
+  const text = renderRunEnvelope({
+    ...input,
+    interactive: true,
+    specExplainerLabel: "spec-explainer",
+  });
+  assert.match(text, /\n- Gate: [^\n]*\n- Spec explainer: ask the maintainer/);
+  assert.ok(text.includes(`${F_ASK}\n`));
+});
+
+test("labelled planning makes a spec explainer without asking", () => {
+  const text = renderRunEnvelope({
+    ...input,
+    issue: labelled,
+    specExplainerLabel: "spec-explainer",
+  });
+  assert.ok(text.includes(`${F_LABEL}\n`));
+});
+
+// Without a yes or the label, Planning must behave as it does today.
+test("unattended planning without the label and implementation keep today's envelope", () => {
+  for (const sample of [
+    input,
+    { ...implementation, interactive: true, issue: labelled },
+    { ...implementation, issue: labelled },
+  ]) {
+    const text = renderRunEnvelope({
+      ...sample,
+      specExplainerLabel: "spec-explainer",
+    });
+    assert.doesNotMatch(text, /Spec explainer/);
+    assert.equal(text, renderRunEnvelope(sample));
+  }
+});

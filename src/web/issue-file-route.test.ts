@@ -69,6 +69,19 @@ test("file route refuses unknown ids and methods", async (t) => {
   assert.equal(post.headers.allow, "GET, HEAD");
 });
 
+// The explainer kind must reach the source; other kinds must not.
+test("file route accepts explainer ids and refuses other kinds", async (t) => {
+  const f = await fixture(t);
+  for (const id of ["explainer-ffffffffffff", "other-ffffffffffff"]) {
+    const r = await f.request(`/files/issues/9/${id}`, { cookie: f.cookie });
+    assert.equal(r.status, 404, id);
+  }
+  assert.deepEqual(
+    f.calls.map((c) => c[1]),
+    ["explainer-ffffffffffff"],
+  );
+});
+
 test("file route refuses path-like ids", async (t) => {
   const f = await fixture(t);
   for (const path of [

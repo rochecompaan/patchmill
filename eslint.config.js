@@ -27,7 +27,10 @@ export default tseslint.config(
       ],
     },
   },
-  { files: ["web/theme-init.js"], languageOptions: { sourceType: "script" } },
+  {
+    files: ["web/theme-init.js", "web/mermaid-frame.js"],
+    languageOptions: { sourceType: "script" },
+  },
   {
     files: ["**/*.ts"],
     languageOptions: {

@@ -18,11 +18,52 @@ import { replayIssueRun } from "./issue-run-replay.mjs";
 const cleanups = [];
 const f = await issueThreadFixture({ after: (fn) => cleanups.push(fn) });
 const attack = '<img src=x onerror="window.issueHtmlExecuted=true">';
+// Agent text renders as Markdown. The first message is a realistic review
+// for the reference screenshots. The second holds the edge cases: wide
+// blocks must scroll, and raw HTML must stay text.
+const markdown = [
+  "## Review of the proxy plan",
+  "",
+  "The plan is close, but **two steps** need changes before implementation. " +
+    "See the [proxy notes](https://example.com/proxy-notes) for background.",
+  "",
+  "### Problems",
+  "",
+  "1. The proxy turns off *before* the app uploads its diagnostics log.",
+  "2. The setup script uses `10.0.2.2`, which only an emulator can reach.",
+  "",
+  "### Suggested order",
+  "",
+  "| Step | Network | Result |",
+  "|---|---|---|",
+  "| Upload log | Proxy on | Log reaches the server |",
+  "| Turn proxy off | Direct | Phone stays connected |",
+  "",
+  "```sh",
+  "adb reverse tcp:8080 tcp:8080",
+  "npm run proxy -- --port 8080",
+  "```",
+  "",
+  "- Keep the proxy on until the upload finishes.",
+  "- Replace `10.0.2.2` with `localhost` and `adb reverse`.",
+].join("\n");
+const edgeCases = [
+  "```sh",
+  "echo " + "long-argument-".repeat(20),
+  "```",
+  "",
+  "| Step | Network | Result |",
+  "|---|---|---|",
+  "| Upload log | Proxy on | " + "x".repeat(120) + " |",
+  "",
+  "I inspected the run files. " + attack,
+].join("\n");
 const first = await f.attempt({
   messages: [
     piEntry("prompt", "user", "Patchmill prompt " + attack),
     piEntry("a", "assistant", [
-      { type: "text", text: "I inspected the run files. " + attack },
+      { type: "text", text: markdown },
+      { type: "text", text: edgeCases },
       {
         type: "toolCall",
         id: "call",
@@ -349,10 +390,20 @@ try {
     await evaluate(
       'document.querySelectorAll(".ev").forEach(n=>n.style.contentVisibility="visible");new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))',
     );
-    const image = await send("Page.captureScreenshot", {
-      format: "png",
-      captureBeyondViewport: true,
+    // Sticky header and notices cover thread content in a capture beyond the
+    // viewport. A viewport as tall as the page shows each one once, in place.
+    const width = await evaluate("innerWidth");
+    const height = await evaluate("innerHeight");
+    const metrics = { width, deviceScaleFactor: 1, mobile: width === 390 };
+    await send("Emulation.setDeviceMetricsOverride", {
+      ...metrics,
+      height: await evaluate("document.documentElement.scrollHeight"),
     });
+    await evaluate(
+      "scrollTo(0,0);new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))",
+    );
+    const image = await send("Page.captureScreenshot", { format: "png" });
+    await send("Emulation.setDeviceMetricsOverride", { ...metrics, height });
     await fs.writeFile(
       resolve(`docs/screenshots/${name}.png`),
       Buffer.from(image.data, "base64"),
@@ -387,6 +438,46 @@ try {
           false,
         );
         if (number === 9) {
+          const m = ".ev-msg.agent .prose";
+          const text = (selector) =>
+            evaluate(
+              `document.querySelector(${JSON.stringify(selector)})?.textContent`,
+            );
+          const style = (selector, property) =>
+            evaluate(
+              `getComputedStyle(document.querySelector(${JSON.stringify(selector)})).${property}`,
+            );
+          assert.equal(await text(`${m} h2`), "Review of the proxy plan");
+          assert.equal(await text(`${m} strong`), "two steps");
+          assert.equal(await text(`${m} em`), "before");
+          assert.equal(await text(`${m} a`), "proxy notes");
+          assert.equal(await text(`${m} ol li code`), "10.0.2.2");
+          assert.equal(await text(`${m} ul li code`), "10.0.2.2");
+          assert.equal(
+            await evaluate(
+              `Boolean(document.querySelector("${m} pre") && document.querySelector("${m} table"))`,
+            ),
+            true,
+          );
+          assert.equal(
+            await evaluate(
+              'document.querySelectorAll(".ev-msg.agent .prose pre, .ev-msg.agent .prose table").length',
+            ),
+            4,
+          );
+          assert.equal(
+            await evaluate('document.querySelector(".thread img")'),
+            null,
+          );
+          assert.ok(
+            (
+              await evaluate(
+                `[...document.querySelectorAll("${m} p")].at(-1).textContent`,
+              )
+            ).endsWith(attack),
+          );
+          assert.equal(await style(`${m} h2`, "fontSize"), "15px");
+          assert.equal(await style(`${m} pre`, "overflowX"), "auto");
           await evaluate('document.querySelector(".tool").open=true');
           assert.match(
             await evaluate('document.querySelector(".thread").textContent'),

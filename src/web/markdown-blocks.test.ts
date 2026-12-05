@@ -21,10 +21,30 @@ test("fenced code keeps raw text", () => {
       "```mermaid\nflowchart LR\n  a --> b\n```\n\n~~~\n<script>x()</script>\n  **raw**\n~~~",
     ),
     [
-      { kind: "code", text: "flowchart LR\n  a --> b" },
+      { kind: "code", text: "flowchart LR\n  a --> b", lang: "mermaid" },
       { kind: "code", text: "<script>x()</script>\n  **raw**" },
     ],
   );
+});
+
+test("fence language is the first info word in lowercase", () => {
+  assert.deepEqual(
+    markdownBlocks(
+      '```Mermaid title="x"\na\n```\n\n~~~mermaid\nb\n~~~\n\n```mermaidx\nc\n```',
+    ),
+    [
+      { kind: "code", text: "a", lang: "mermaid" },
+      { kind: "code", text: "b", lang: "mermaid" },
+      { kind: "code", text: "c", lang: "mermaidx" },
+    ],
+  );
+});
+
+test("an indented fence in a list keeps its language", () => {
+  assert.deepEqual(markdownBlocks("- item\n\n  ```mermaid\n  a\n  ```"), [
+    { kind: "list", ordered: false, items: [[text("item")]] },
+    { kind: "code", text: "a", lang: "mermaid" },
+  ]);
 });
 
 test("lists flatten nesting and join continuation lines", () => {
@@ -121,7 +141,7 @@ test("fences nested in list items stay code blocks", () => {
     ),
     [
       { kind: "list", ordered: true, items: [[text("Run:")]] },
-      { kind: "code", text: "npm test\n  --watch" },
+      { kind: "code", text: "npm test\n  --watch", lang: "bash" },
       {
         kind: "list",
         ordered: true,

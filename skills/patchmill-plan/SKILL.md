@@ -57,7 +57,12 @@ new or materially revised document before review. Explicitly read the installed
 `show-me/SKILL.md` and require its `LICENSE`. Use inline explanations or linked
 HTML in the actual spec directory. Keep conceptual visuals separate from UI
 mockups. Preserve the shared naming, relative-link, portability, fallback, and
-stage rules. This adds local documents, not publication authority.
+stage rules. This adds local documents, not publication authority. Apply the
+sibling planning skill's Spec explainer section too. If the issue has the
+configured `labels.specExplainer` label, make the page without asking.
+Otherwise, ask the maintainer in the chat. Do not use
+`patchmill_ask_spec_explainer`: that tool works only during a kernel Planning
+launch, and this skill runs outside one.
 
 ## Domain analysis and Planning review
 

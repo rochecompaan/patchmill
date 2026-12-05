@@ -12,6 +12,7 @@ import { parseConfig } from "../config/config.ts";
 import type { Issue, PullRequest } from "../host/types.ts";
 import { createTriagePi } from "../../test-support/triage-fixture.ts";
 import { LabelWorkflowState } from "./label-workflow.ts";
+import { WORKFLOW_STATUSES } from "./workflow-state.ts";
 import {
   hasReply,
   runTriage,
@@ -42,8 +43,10 @@ test("selects open unclassified issues and needs-info with the latest trusted re
   const labels = parseConfig({}).labels;
   const issues = [
     issue(1),
-    ...Object.values(labels).map((label, n) => issue(n + 2, [label])),
+    ...WORKFLOW_STATUSES.map((status, n) => issue(n + 2, [labels[status]])),
   ];
+  // The opt-in label is not a status, so its issue is still untriaged.
+  issues.push(issue(24, [labels.specExplainer]));
   issues.push({ ...issue(20), state: "closed" });
   const trusted = issue(21, [labels.needsInfo]);
   trusted.comments = [
@@ -65,7 +68,7 @@ test("selects open unclassified issues and needs-info with the latest trusted re
     selectTriageCandidates(await workflow.openIssues(), ["owner"]).map(
       (i) => i.number,
     ),
-    [1, 21, 23],
+    [1, 24, 21, 23],
   );
   writeFakeHostState(state, {
     issues: [issue(1, ["queue"]), issue(2, ["agent-ready"])],
@@ -407,6 +410,7 @@ test("creates missing configured workflow labels once before applying triage res
       "in-progress",
       "agent-done",
       "agent-unsuitable",
+      "spec-explainer",
     ]),
   );
   assert.equal(
@@ -416,7 +420,7 @@ test("creates missing configured workflow labels once before applying triage res
   assert.equal(
     f.host.state().calls.filter((call) => call.startsWith("createLabel:"))
       .length,
-    4,
+    5,
   );
   assert.deepEqual(f.stderr, []);
 });
