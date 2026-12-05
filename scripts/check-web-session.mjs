@@ -464,23 +464,42 @@ try {
   });
   const long = Array.from({ length: 30 }, (_, i) => `Reason line ${i + 1}`);
   await showReason(long.join("\n"));
+  // Hit tests run where the user is, with no scroll first.
   const visible = (selector) => `(() => {
     const node = document.querySelector(${JSON.stringify(selector)});
-    node.scrollIntoView({ block: "center" });
     const r = node.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return hit === node || node.contains(hit);
   })()`;
+  await evaluate(`window.scrollTo(0, 0)`);
+  check(
+    await evaluate(
+      `document.querySelector(".ihead").getBoundingClientRect().top === document.querySelector(".topbar").getBoundingClientRect().bottom`,
+    ),
+    "a header with a stop reason starts right below the top bar on a short screen",
+  );
+  check(
+    await evaluate(`(() => {
+      const next = document.querySelector(".ihead").nextElementSibling;
+      const r = next.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 4);
+      return !document.querySelector(".ihead").contains(hit);
+    })()`),
+    "a header with a stop reason does not cover the thread on a short screen",
+  );
   check(
     await evaluate(visible("#composer-input")),
     "a long stop reason does not cover the composer on a short screen",
   );
-  await evaluate(`document.querySelector(".stop-reason button").click()`);
+  await evaluate(`document.querySelector(".stop-reason button").focus()`);
+  await enter();
+  await until(
+    `document.querySelector(".stop-reason button")?.getAttribute("aria-expanded") === "true"`,
+  );
   check(
     await evaluate(visible(".stop-reason button")),
-    "Show less stays reachable on a short screen",
+    "Show less is in view right after Show more on a short screen",
   );
-  await evaluate(`window.scrollTo(0, document.body.scrollHeight)`);
   check(
     await evaluate(visible("#composer-input")),
     "an expanded stop reason does not cover the composer on a short screen",

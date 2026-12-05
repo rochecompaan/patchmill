@@ -156,10 +156,14 @@
   color: var(--text);
 }
 /* A reason makes the header tall. On a short screen the header scrolls with
-   the page, so it never covers the composer or hides Show less. */
+   the page, so it never covers the composer or hides Show less. It stays in
+   its place below the top bar and passes under the sticky composer, as the
+   thread does. */
 @media (max-height: 900px) {
   .ihead:has(.stop-reason) {
     position: relative;
+    top: auto;
+    z-index: 3;
   }
 }
 
