@@ -410,6 +410,50 @@ try {
     "a paused session offers Resume",
   );
 
+  // A long stop reason is clamped with a toggle; a short one shows in full.
+  const showReason = async (reason) => {
+    detail = { ...detail, run: { ...detail.run, outcome: "stopped", reason } };
+    for (const listener of listeners)
+      listener({
+        id: `0000000a-${++sequence}`,
+        kind: "reset",
+        issue: response(),
+      });
+    await until(
+      `document.querySelector(".stop-reason-text")?.textContent === ${JSON.stringify(reason)}`,
+    );
+  };
+  await showReason("Line 1\nLine 2\nLine 3\nLine 4");
+  const clamped = await evaluate(`(() => {
+    const b = document.querySelector(".stop-reason.is-clamped button");
+    return b && { text: b.textContent, expanded: b.getAttribute("aria-expanded") };
+  })()`);
+  check(
+    clamped?.text === "Show more" && clamped.expanded === "false",
+    "a long stop reason is clamped with Show more",
+  );
+  await evaluate(`document.querySelector(".stop-reason button").focus()`);
+  await enter();
+  await until(
+    `document.querySelector(".stop-reason button")?.getAttribute("aria-expanded") === "true"`,
+  );
+  check(
+    await evaluate(`(() => {
+      const b = document.querySelector(".stop-reason button");
+      return b.textContent === "Show less" && document.activeElement === b &&
+        b.closest(".stop-reason").classList.contains("is-expanded");
+    })()`),
+    "Show more expands the stop reason and keeps focus",
+  );
+  await showReason("Short reason.");
+  check(
+    await evaluate(`(() => {
+      const r = document.querySelector(".stop-reason");
+      return !!r && !r.classList.contains("is-clamped") && !r.querySelector("button");
+    })()`),
+    "a short stop reason shows in full with no toggle",
+  );
+
   // A refused start says why, and focus stays on the header control.
   detail = {
     ...detail,

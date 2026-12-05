@@ -346,7 +346,16 @@ document.addEventListener("click", (event) => {
     }
     applyTheme(next, true);
   } else if (action === "reload") void controller.retry();
-  else if (action === "earlier")
+  else if (action === "toggle-reason") {
+    // Expand or collapse a clamped stop reason in place, without a render.
+    const toggle = target.closest("[data-action]");
+    const block = toggle?.closest(".stop-reason");
+    if (toggle && block) {
+      const expanded = block.classList.toggle("is-expanded");
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.textContent = expanded ? "Show less" : "Show more";
+    }
+  } else if (action === "earlier")
     showNote("These are sample steps. No earlier history is loaded.");
   else if (action === "start" || action === "resume" || action === "retry")
     void sessionInput("start");

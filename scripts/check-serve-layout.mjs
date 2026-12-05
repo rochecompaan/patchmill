@@ -385,6 +385,28 @@ try {
           view.steps === 7,
         `${theme} #${number}: header, composer, and workflow rail must match the issue state`,
       );
+      if (number === 247) {
+        // A blocked sample marks its reached phase stopped, after five done.
+        const stopped = await evaluate(`(() => {
+          const li = document.querySelector('.rail li.is-blocked');
+          const items = [...document.querySelectorAll('.rail li')];
+          return li && {
+            current: li.getAttribute('aria-current'),
+            label: li.firstChild?.textContent,
+            hidden: li.querySelector('.visually-hidden')?.textContent,
+            done: items.slice(0, items.indexOf(li)).filter((x) => x.classList.contains('done')).length,
+            index: items.indexOf(li),
+          };
+        })()`);
+        check(
+          stopped?.current === "step" &&
+            stopped.label === "Implementation" &&
+            stopped.hidden === ", stopped" &&
+            stopped.index === 5 &&
+            stopped.done === 5,
+          `${theme} #247: the stopped rail segment must be Implementation after five done segments`,
+        );
+      }
       if (
         await evaluate("Boolean(document.querySelector('.control button'))")
       ) {

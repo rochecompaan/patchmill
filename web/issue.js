@@ -1,6 +1,11 @@
 import { el, icon, externalLink, person, elapsed } from "./dom.js";
 import { renderThread } from "./thread.js";
-import { presentationFor, sessionPresentation, PHASES } from "./state.js";
+import {
+  presentationFor,
+  sessionPresentation,
+  railSteps,
+  reasonIsLong,
+} from "./state.js";
 import { liveElapsedSeconds } from "./live-issue.js";
 import { remainingDocumentLinks } from "./links.js";
 /** @typedef {import('../src/web/api-types.ts').IssueDetail} IssueDetail */
@@ -23,24 +28,47 @@ function button(doc, action, text, className = "btn") {
   return b;
 }
 
-/** @param {Document} doc @param {IssueSummary} issue */
-function renderRail(doc, issue) {
+/** @param {Document} doc @param {Pick<IssueDetail,'summary'|'run'>} detail */
+function renderRail(doc, detail) {
   const rail = el(doc, "ol", "rail");
   rail.setAttribute("aria-label", "Workflow");
-  const current = PHASES.findIndex((phase) => phase.id === issue.phase);
-  PHASES.forEach((phase, index) => {
-    const className =
-      index < current
-        ? "done"
-        : index === current
-          ? "current" + (issue.status === "blocked" ? " is-blocked" : "")
-          : "";
-    const step = el(doc, "li", className, phase.label);
-    if (index === current) step.setAttribute("aria-current", "step");
-    if (phase.pr) step.append(el(doc, "span", "pr-tag", "PR"));
-    rail.append(step);
-  });
+  for (const step of railSteps(detail)) {
+    const className = {
+      done: "done",
+      current: "current",
+      stopped: "current is-blocked",
+      todo: "",
+    }[step.state];
+    const item = el(doc, "li", className, step.label);
+    if (step.state === "current" || step.state === "stopped")
+      item.setAttribute("aria-current", "step");
+    if (step.pr) item.append(el(doc, "span", "pr-tag", "PR"));
+    if (step.state === "stopped")
+      item.append(el(doc, "span", "visually-hidden", ", stopped"));
+    rail.append(item);
+  }
   return rail;
+}
+
+/** The recorded reason of a stopped run. Long text is clamped with a toggle. @param {Document} doc @param {string} reason */
+function renderStopReason(doc, reason) {
+  const long = reasonIsLong(reason);
+  const block = el(doc, "div", "stop-reason" + (long ? " is-clamped" : ""));
+  block.setAttribute("role", "note");
+  block.setAttribute("aria-label", "Why it stopped");
+  const text = el(doc, "p", "stop-reason-text", reason);
+  text.id = "stop-reason-text";
+  block.append(el(doc, "div", "stop-reason-label", "Why it stopped"), text);
+  if (long) {
+    const toggle = el(doc, "button", "", "Show more");
+    toggle.type = "button";
+    toggle.dataset.action = "toggle-reason";
+    toggle.dataset.key = "stop-reason";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-controls", text.id);
+    block.append(toggle);
+  }
+  return block;
 }
 
 /** @param {Document} doc @param {IssueDetail} detail @param {string} name @param {Presentation} p @param {boolean} live */
@@ -222,10 +250,13 @@ function renderHeader(doc, detail, name, p, live = false) {
   top.append(title, control);
   inner.append(
     top,
-    renderRail(doc, issue),
+    renderRail(doc, detail),
     renderMeta(doc, detail, name, p, live),
-    renderArtifactChips(doc, detail.artifacts),
   );
+  const reason = detail.run?.reason;
+  if (typeof reason === "string" && reason.trim())
+    inner.append(renderStopReason(doc, reason));
+  inner.append(renderArtifactChips(doc, detail.artifacts));
   const hostLinks = remainingDocumentLinks(
     issue.documentLinks,
     detail.artifacts,

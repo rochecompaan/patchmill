@@ -110,6 +110,49 @@
   color: var(--stop);
 }
 
+/* The recorded reason of a stopped run. Only long text is clamped. */
+.stop-reason {
+  margin-top: 10px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--stop);
+  font-size: 13px;
+}
+.stop-reason-label {
+  color: var(--stop-text);
+  font-weight: 700;
+}
+.stop-reason-text {
+  margin: 2px 0 0;
+  font: 12.5px/1.55 var(--font-mono);
+  color: var(--dim);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.stop-reason.is-clamped .stop-reason-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.stop-reason.is-clamped.is-expanded .stop-reason-text {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  max-height: 40vh;
+  overflow: auto;
+}
+.stop-reason button {
+  margin-top: 4px;
+  padding: 0;
+  font: 500 12.5px var(--font-ui);
+  color: var(--brass);
+  background: none;
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  cursor: pointer;
+}
+
 .meta {
   display: flex;
   flex-wrap: wrap;
