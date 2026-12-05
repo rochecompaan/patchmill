@@ -55,10 +55,12 @@ function renderStopReason(doc, reason) {
   const long = reasonIsLong(reason);
   const block = el(doc, "div", "stop-reason" + (long ? " is-clamped" : ""));
   block.setAttribute("role", "note");
-  block.setAttribute("aria-label", "Why it stopped");
+  block.setAttribute("aria-labelledby", "stop-reason-label");
+  const label = el(doc, "div", "stop-reason-label", "Why it stopped");
+  label.id = "stop-reason-label";
   const text = el(doc, "p", "stop-reason-text", reason);
   text.id = "stop-reason-text";
-  block.append(el(doc, "div", "stop-reason-label", "Why it stopped"), text);
+  block.append(label, text);
   if (long) {
     const toggle = el(doc, "button", "", "Show more");
     toggle.type = "button";

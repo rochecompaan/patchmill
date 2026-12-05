@@ -152,6 +152,16 @@
   border-bottom: 1px dotted currentColor;
   cursor: pointer;
 }
+.stop-reason button:hover {
+  color: var(--text);
+}
+/* A reason makes the header tall. On a short screen the header scrolls with
+   the page, so it never covers the composer or hides Show less. */
+@media (max-height: 900px) {
+  .ihead:has(.stop-reason) {
+    position: relative;
+  }
+}
 
 .meta {
   display: flex;

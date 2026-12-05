@@ -454,6 +454,39 @@ try {
     "a short stop reason shows in full with no toggle",
   );
 
+  // On a short phone screen the header with a reason must not cover the
+  // composer, and the expanded reason must stay reachable.
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 664,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  const long = Array.from({ length: 30 }, (_, i) => `Reason line ${i + 1}`);
+  await showReason(long.join("\n"));
+  const visible = (selector) => `(() => {
+    const node = document.querySelector(${JSON.stringify(selector)});
+    node.scrollIntoView({ block: "center" });
+    const r = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return hit === node || node.contains(hit);
+  })()`;
+  check(
+    await evaluate(visible("#composer-input")),
+    "a long stop reason does not cover the composer on a short screen",
+  );
+  await evaluate(`document.querySelector(".stop-reason button").click()`);
+  check(
+    await evaluate(visible(".stop-reason button")),
+    "Show less stays reachable on a short screen",
+  );
+  await evaluate(`window.scrollTo(0, document.body.scrollHeight)`);
+  check(
+    await evaluate(visible("#composer-input")),
+    "an expanded stop reason does not cover the composer on a short screen",
+  );
+  await send("Emulation.clearDeviceMetricsOverride");
+
   // A refused start says why, and focus stays on the header control.
   detail = {
     ...detail,
