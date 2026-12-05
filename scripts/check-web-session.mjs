@@ -462,6 +462,17 @@ try {
     deviceScaleFactor: 1,
     mobile: true,
   });
+  // A long title and artifact chips make the header as tall as a real one.
+  const { summary: plain, artifacts } = detail;
+  detail = {
+    ...detail,
+    artifacts: sample.details["247"].artifacts,
+    summary: {
+      ...detail.summary,
+      title:
+        "Implementation orchestrator can exhaust its spawn budget before an oracle-authorized repair",
+    },
+  };
   const long = Array.from({ length: 30 }, (_, i) => `Reason line ${i + 1}`);
   await showReason(long.join("\n"));
   // Hit tests run where the user is, with no scroll first.
@@ -472,6 +483,17 @@ try {
     return hit === node || node.contains(hit);
   })()`;
   await evaluate(`window.scrollTo(0, 0)`);
+  // The header passes under the composer: its top edge stays on top.
+  const composerOnTop = `(() => {
+    const box = document.querySelector(".composer-box");
+    const r = box.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 3);
+    return hit === box || box.contains(hit);
+  })()`;
+  check(
+    await evaluate(composerOnTop),
+    "a header with a stop reason stays under the composer on a short screen",
+  );
   check(
     await evaluate(
       `document.querySelector(".ihead").getBoundingClientRect().top === document.querySelector(".topbar").getBoundingClientRect().bottom`,
@@ -504,7 +526,12 @@ try {
     await evaluate(visible("#composer-input")),
     "an expanded stop reason does not cover the composer on a short screen",
   );
+  check(
+    await evaluate(composerOnTop),
+    "an expanded header stays under the composer on a short screen",
+  );
   await send("Emulation.clearDeviceMetricsOverride");
+  detail = { ...detail, summary: plain, artifacts };
 
   // A refused start says why, and focus stays on the header control.
   detail = {
