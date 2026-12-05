@@ -2,58 +2,74 @@
 // document shows a copy of the diagram image, fitted to the screen or at its
 // actual size. It opens above the document viewer, and Escape closes only it.
 
-/** @type {WeakMap<Document, HTMLDialogElement>} */
-const views = new WeakMap();
-/** @type {WeakMap<HTMLDialogElement, HTMLElement>} */
-const openers = new WeakMap();
+/**
+ * @typedef {{ dialog: HTMLDialogElement, title: HTMLHeadingElement,
+ *             size: HTMLButtonElement, close: HTMLButtonElement,
+ *             body: HTMLDivElement, opener: HTMLElement | null }} ZoomView
+ */
 
-/** @param {HTMLDialogElement} dialog @param {boolean} actual */
-function setActual(dialog, actual) {
-  dialog.classList.toggle("is-actual", actual);
-  const size = dialog.querySelector('[data-mz="size"]');
-  if (!size) return;
-  size.textContent = actual ? "Fit to screen" : "Actual size";
-  size.setAttribute("aria-pressed", String(actual));
+/** @type {WeakMap<Document, ZoomView>} */
+const views = new WeakMap();
+
+/** @param {ZoomView} zoom @param {boolean} actual */
+function setActual(zoom, actual) {
+  zoom.dialog.classList.toggle("is-actual", actual);
+  zoom.size.setAttribute("aria-pressed", String(actual));
 }
 
-/** @param {Document} doc */
+/**
+ * @template {keyof HTMLElementTagNameMap} K
+ * @param {Document} doc @param {K} tag @param {string} className
+ * @returns {HTMLElementTagNameMap[K]}
+ */
+function make(doc, tag, className) {
+  const node = doc.createElement(tag);
+  if (className) node.className = className;
+  return node;
+}
+
+/** @param {Document} doc @returns {ZoomView} */
 function view(doc) {
   const existing = views.get(doc);
   if (existing) return existing;
-  const dialog = doc.createElement("dialog");
-  dialog.className = "mermaid-zoom";
+  const dialog = make(doc, "dialog", "mermaid-zoom");
   dialog.setAttribute("aria-labelledby", "mz-title");
-  const head = doc.createElement("div");
-  head.className = "mz-head";
-  const title = doc.createElement("h2");
+  const head = make(doc, "div", "mz-head");
+  const title = make(doc, "h2", "");
   title.id = "mz-title";
-  const size = doc.createElement("button");
+  const size = make(doc, "button", "btn btn-sm");
   size.type = "button";
-  size.className = "btn btn-sm";
   size.dataset.mz = "size";
-  const close = doc.createElement("button");
+  size.textContent = "Actual size";
+  const close = make(doc, "button", "vw-close mz-close");
   close.type = "button";
-  close.className = "vw-close mz-close";
   close.dataset.mz = "close";
   close.setAttribute("aria-label", "Close full-screen view");
   close.textContent = "×";
   head.append(title, size, close);
-  const body = doc.createElement("div");
-  body.className = "mz-body";
+  // The body scrolls at actual size, so keyboard users can focus it to pan.
+  const body = make(doc, "div", "mz-body");
+  body.tabIndex = 0;
+  body.setAttribute("role", "group");
   dialog.append(head, body);
+  /** @type {ZoomView} */
+  const zoom = { dialog, title, size, close, body, opener: null };
   size.addEventListener("click", () =>
-    setActual(dialog, !dialog.classList.contains("is-actual")),
+    setActual(zoom, !dialog.classList.contains("is-actual")),
   );
   close.addEventListener("click", () => dialog.close());
+  // The close event fires in a later task. If another diagram opened in the
+  // meantime, it owns the view now.
   dialog.addEventListener("close", () => {
+    if (dialog.open) return;
     body.replaceChildren();
-    const opener = openers.get(dialog);
-    openers.delete(dialog);
+    const opener = zoom.opener;
+    zoom.opener = null;
     if (opener?.isConnected) opener.focus({ preventScroll: true });
   });
   doc.body.append(dialog);
-  views.set(doc, dialog);
-  return dialog;
+  views.set(doc, zoom);
+  return zoom;
 }
 
 /**
@@ -63,24 +79,21 @@ function view(doc) {
  * @param {HTMLElement} opener
  */
 export function openMermaidZoom(img, opener) {
-  const doc = img.ownerDocument;
-  const dialog = view(doc);
-  const copy = doc.createElement("img");
+  const zoom = view(img.ownerDocument);
+  const copy = make(img.ownerDocument, "img", "");
   copy.alt = img.alt;
   if (img.width && img.height) {
     copy.width = img.width;
     copy.height = img.height;
   }
   copy.src = img.src;
-  const title = dialog.querySelector("#mz-title");
-  if (title) title.textContent = img.alt;
-  dialog.querySelector(".mz-body")?.replaceChildren(copy);
-  setActual(dialog, false);
-  openers.set(dialog, opener);
-  if (!dialog.open) dialog.showModal();
-  /** @type {HTMLElement|null} */ (
-    dialog.querySelector('[data-mz="close"]')
-  )?.focus();
+  zoom.title.textContent = img.alt;
+  zoom.body.setAttribute("aria-label", `Diagram: ${img.alt}`);
+  zoom.body.replaceChildren(copy);
+  setActual(zoom, false);
+  zoom.opener = opener;
+  if (!zoom.dialog.open) zoom.dialog.showModal();
+  zoom.close.focus();
 }
 
 /**
@@ -89,8 +102,8 @@ export function openMermaidZoom(img, opener) {
  * @param {Document} doc @param {Iterable<string>} sources
  */
 export function closeMermaidZoom(doc, sources) {
-  const dialog = views.get(doc);
-  if (!dialog?.open) return;
-  const shown = dialog.querySelector(".mz-body img")?.getAttribute("src");
-  if (shown && new Set(sources).has(shown)) dialog.close();
+  const zoom = views.get(doc);
+  if (!zoom?.dialog.open) return;
+  const shown = zoom.body.querySelector("img")?.getAttribute("src");
+  if (shown && new Set(sources).has(shown)) zoom.dialog.close();
 }

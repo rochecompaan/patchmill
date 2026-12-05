@@ -330,10 +330,12 @@ export function hydrateMermaid(root, renderer);
 - Full-screen view (added in pull request review): each rendered diagram has an
   overlay button in the top-right corner of its panel ("Show diagram full
   screen"). It opens a modal dialog above the viewer (`web/mermaid-zoom.js`).
-  The dialog shows a copy of the image fitted to the screen, with an "Actual
-  size" toggle and a close button. Escape closes only this dialog, and focus
-  returns to the overlay button. `release()` closes the dialog when it shows an
-  image from the released view.
+  The dialog shows a copy of the image fitted to the screen, wide or tall, with
+  an "Actual size" toggle button (`aria-pressed`) and a close button. Its body
+  is a focusable, labelled scroll area, so keyboard users can pan a large
+  diagram at actual size. Escape closes only this dialog, and focus returns to
+  the overlay button. `release()` closes the dialog when it shows an image from
+  the released view.
 - If the viewer re-renders the same document (for example after a live update),
   the source cache gives the result with no new frame request. The source can
   show briefly while the image decodes.

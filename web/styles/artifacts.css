@@ -344,8 +344,10 @@ dialog.viewer .md-body p {
   background: #fff;
   color: #1c1a17;
 }
+/* These controls sit on a white surface in both themes, so their focus ring
+   uses the light-theme brass, which contrasts with white. */
 .md-mermaid-expand:focus-visible {
-  outline: 2px solid var(--brass);
+  outline: 2px solid #7f6038;
   outline-offset: 2px;
 }
 .md-mermaid-scroll {
@@ -422,11 +424,17 @@ dialog.mermaid-zoom[open] {
   flex: 1;
   min-height: 0;
   display: grid;
+  /* Fixed tracks so that the image's 100% height resolves in fit mode. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   overflow: auto;
   padding: 24px;
   color-scheme: light;
   background: #fff;
+}
+.mz-body:focus-visible {
+  outline: 2px solid #7f6038;
+  outline-offset: -4px;
 }
 /* Fit: the SVG scales to the free area and keeps its aspect ratio. */
 .mz-body img {

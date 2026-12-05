@@ -396,7 +396,8 @@ try {
         same: img.getAttribute('src') === f.querySelector('.md-mermaid-scroll img').getAttribute('src'),
         title: dialog.querySelector('h2').textContent,
         fills: box.width >= innerWidth * 0.9 && box.right <= innerWidth && box.bottom <= innerHeight,
-        noScroll: body.scrollWidth <= body.clientWidth,
+        noScroll: body.scrollWidth <= body.clientWidth && body.scrollHeight <= body.clientHeight,
+        scrollArea: [body.tabIndex, body.getAttribute('role'), body.getAttribute('aria-label')],
       };
       const size = dialog.querySelector('[data-mz="size"]');
       size.click();
@@ -417,8 +418,9 @@ try {
       title: zoom.fit.title,
       fills: true,
       noScroll: true,
+      scrollArea: [0, "group", `Diagram: ${zoom.fit.title}`],
     },
-    actual: { label: "Fit to screen", pressed: "true", scrolls: true },
+    actual: { label: "Actual size", pressed: "true", scrolls: true },
   });
   assert.ok(zoom.fit.title.length > 0, "the full-screen view has a title");
   await command(
@@ -448,19 +450,44 @@ try {
     { zoomOpen: false, viewerOpen: true, focus: true },
     "Escape closes only the full-screen view and returns focus",
   );
-  assert.equal(
+  // A tall diagram (the state diagram is portrait) must also fit on screen.
+  assert.deepEqual(
     await evaluate(
       page,
-      `(() => {
+      `(async () => {
+        // Close one diagram and open another in the same task: the late
+        // close event must not clear the new image.
         ${figures}[0].querySelector('.md-mermaid-expand').click();
+        document.querySelector('dialog.mermaid-zoom [data-mz="close"]').click();
+        const source = ${figures}[2].querySelector('.md-mermaid-scroll img');
+        const expand = source.closest('figure').querySelector('.md-mermaid-expand');
+        expand.click();
+        await new Promise((r) => setTimeout(r, 50));
         const dialog = document.querySelector('dialog.mermaid-zoom');
-        const reopened = dialog.open && dialog.querySelector('[data-mz="size"]').textContent === 'Actual size';
+        const img = dialog.querySelector('.mz-body img');
+        await img.decode();
+        const body = dialog.querySelector('.mz-body');
+        const box = img.getBoundingClientRect();
+        const result = {
+          portrait: source.naturalHeight > source.naturalWidth,
+          pressed: dialog.querySelector('[data-mz="size"]').getAttribute('aria-pressed'),
+          inside: box.bottom <= innerHeight && box.right <= innerWidth,
+          noScroll: body.scrollHeight <= body.clientHeight && body.scrollWidth <= body.clientWidth,
+        };
         dialog.querySelector('[data-mz="close"]').click();
-        return reopened && !dialog.open;
+        await new Promise((r) => setTimeout(r, 50));
+        return { ...result, closed: !dialog.open, focus: document.activeElement === expand };
       })()`,
     ),
-    true,
-    "the view reopens fitted, and the close button closes it",
+    {
+      portrait: true,
+      pressed: "false",
+      inside: true,
+      noScroll: true,
+      closed: true,
+      focus: true,
+    },
+    "a tall diagram fits, the view reopens fitted, and the close button closes it",
   );
 
   assert.deepEqual(
