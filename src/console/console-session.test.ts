@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { openIssueConsoleSession } from "./console-session.ts";
+import {
+  keepSessionInOwnDir,
+  openIssueConsoleSession,
+} from "./console-session.ts";
 
 test("issue sessions use only that issue's newest file, or a fresh path in its directory", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "issue-console-"));
@@ -32,10 +35,13 @@ test("issue sessions use only that issue's newest file, or a fresh path in its d
     assert.equal(fresh.getBranch().length, 1);
     assert.equal(fresh.getBranch()[0]?.type, "message");
     // The genuine start request persists the path before replacement/forking.
-    const reopened = SessionManager.open(
-      fresh.getSessionFile()!,
-      undefined,
-      root,
+    // Pi reopens a switched session in the previous session's directory.
+    const reopened = keepSessionInOwnDir(
+      SessionManager.open(
+        fresh.getSessionFile()!,
+        join(root, "runs/issue-1/console"),
+        root,
+      ),
     );
     assert.equal(reopened.getSessionDir(), fresh.getSessionDir());
     assert.equal(reopened.getCwd(), root);

@@ -1,5 +1,5 @@
 import { readdir, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
 /** Choose by issue and file age only; conversation contents are not inputs. */
@@ -37,4 +37,17 @@ export async function openIssueConsoleSession(
     timestamp: Date.now(),
   });
   return session;
+}
+
+/**
+ * Pi reopens a switched-to session in the previous session's directory, or in
+ * Pi's default directory. Keep it in the directory its file lives in, so
+ * `/new`, `/fork` and `/clone` stay with that Issue's console sessions.
+ */
+export function keepSessionInOwnDir(session: SessionManager): SessionManager {
+  const file = session.getSessionFile();
+  if (!file || !session.isPersisted()) return session;
+  const dir = dirname(resolve(file));
+  if (resolve(session.getSessionDir()) === dir) return session;
+  return SessionManager.open(file, dir, session.getCwd());
 }
