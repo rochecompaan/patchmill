@@ -160,7 +160,7 @@ Never push the base branch or force-push. Reuse the current pull request. If no
 pull request exists, create a draft for the provided branch and Base whose body
 says `Refs #N`. Keep a new or draft pull request in draft until its checks pass.
 Write the title in Conventional Commits form, `<type>(<scope>): <summary>`, with
-a lowercase type and optional lowercase scope, for example
+a lowercase type and a required lowercase scope, for example
 `feat(web): render Mermaid diagrams in specs and plans`. Pull requests are
 squash merged, so the title becomes the commit subject on the base branch. On
 Forgejo, the `WIP:` draft prefix goes before that title. Use

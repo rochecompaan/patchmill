@@ -164,7 +164,7 @@ request, even after approval or merge. The later implementation pull request
 owns the closing reference.
 
 Write the title in Conventional Commits form, `<type>(<scope>): <summary>`, with
-a lowercase type and optional lowercase scope, for example
+a lowercase type and a required lowercase scope, for example
 `docs(web): plan Mermaid rendering for specs`. Pull requests are squash merged,
 so the title becomes the commit subject on the base branch.
 
