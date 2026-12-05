@@ -305,6 +305,69 @@ dialog.viewer .md-body p {
   color: var(--dim);
   font-size: 14px;
 }
+.md-body pre {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--panel-2);
+  color: var(--text);
+  font: 13px/1.5 var(--font-mono);
+  white-space: pre;
+}
+.md-body pre[hidden] {
+  display: none;
+}
+/* Mermaid diagrams: a white panel in both themes, as the neutral Mermaid
+   theme reads well on white. A wide diagram scrolls inside the panel. */
+.md-mermaid {
+  margin: 4px 0 14px;
+}
+.md-mermaid-scroll {
+  overflow-x: auto;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: #fff;
+}
+.md-mermaid[data-state="pending"] .md-mermaid-scroll {
+  display: none;
+}
+.md-mermaid-scroll img {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+.md-mermaid-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.md-mermaid-source {
+  margin-top: 8px;
+}
+.md-mermaid-error {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-m);
+  background: var(--stop-soft);
+  color: var(--stop-text);
+  font-size: 14px;
+}
+/* The hidden renderer frame needs a real layout so that Mermaid can measure
+   text. Chromium throttles cross-origin frames that are off-screen or
+   visibility: hidden, so it stays in the viewport, transparent and inert. */
+.md-mermaid-renderer {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: -1;
+  width: 1200px;
+  height: 800px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
 
 .gallery {
   margin: 0;

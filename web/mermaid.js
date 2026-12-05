@@ -196,3 +196,122 @@ export function mermaidFramePort(doc) {
     },
   };
 }
+
+const IMAGE_FAILED = "The diagram image could not be shown";
+let sourceIds = 0;
+
+/** @param {string} svg @param {string} name */
+function svgSize(svg, name) {
+  const root = /^<svg\b[^>]*>/.exec(svg)?.[0] ?? "";
+  const match = new RegExp(`\\s${name}="(\\d+(?:\\.\\d+)?)"`).exec(root);
+  return match ? Math.ceil(Number(match[1])) : 0;
+}
+
+/** @param {HTMLElement} figure @param {HTMLPreElement} pre @param {string} message */
+function showFailure(figure, pre, message) {
+  const doc = figure.ownerDocument;
+  const note = doc.createElement("p");
+  note.className = "md-mermaid-error";
+  note.setAttribute("role", "note");
+  note.textContent = `This diagram could not be rendered: ${message.replace(/\.+$/, "")}. The source is shown below.`;
+  figure.querySelector(".md-mermaid-scroll")?.remove();
+  pre.hidden = false;
+  figure.insertBefore(note, pre);
+  figure.dataset.state = "failed";
+}
+
+/**
+ * @param {HTMLElement} figure @param {HTMLPreElement} pre
+ * @param {HTMLImageElement} img
+ */
+function showDiagram(figure, pre, img) {
+  const doc = figure.ownerDocument;
+  const scroll = /** @type {HTMLElement} */ (
+    figure.querySelector(".md-mermaid-scroll")
+  );
+  scroll.replaceChildren(img);
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "group");
+  scroll.setAttribute("aria-label", `Diagram: ${img.alt}`);
+  sourceIds += 1;
+  pre.id = `md-mermaid-source-${sourceIds}`;
+  pre.classList.add("md-mermaid-source");
+  pre.hidden = true;
+  const bar = doc.createElement("div");
+  bar.className = "md-mermaid-bar";
+  const toggle = doc.createElement("button");
+  toggle.type = "button";
+  toggle.className = "btn btn-sm";
+  toggle.textContent = "Show source";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-controls", pre.id);
+  toggle.addEventListener("click", () => {
+    const show = pre.hidden;
+    pre.hidden = !show;
+    toggle.textContent = show ? "Hide source" : "Show source";
+    toggle.setAttribute("aria-expanded", String(show));
+  });
+  bar.append(toggle);
+  figure.insertBefore(bar, pre);
+  figure.dataset.state = "rendered";
+}
+
+/**
+ * Replaces each pending diagram figure under `root` with its result: an image
+ * of the SVG, or the source with an error note. After `release()`, results
+ * change nothing, and every `blob:` URL this call created is revoked.
+ * @param {ParentNode} root
+ * @param {Pick<MermaidRenderer, "render">} renderer
+ * @returns {{ release(): void }}
+ */
+export function hydrateMermaid(root, renderer) {
+  let released = false;
+  /** @type {Set<string>} */
+  const urls = new Set();
+  const figures = root.querySelectorAll(
+    'figure.md-mermaid[data-state="pending"]',
+  );
+  for (const node of figures) {
+    const figure = /** @type {HTMLElement} */ (node);
+    const pre = figure.querySelector(":scope > pre");
+    if (!(pre instanceof HTMLPreElement)) continue;
+    void renderer.render(pre.textContent ?? "").then((result) => {
+      if (released) return;
+      if ("error" in result) {
+        showFailure(figure, pre, result.error);
+        return;
+      }
+      const url = URL.createObjectURL(
+        new Blob([result.svg], { type: "image/svg+xml" }),
+      );
+      urls.add(url);
+      const img = figure.ownerDocument.createElement("img");
+      img.alt = result.title || "Mermaid diagram";
+      const width = svgSize(result.svg, "width");
+      const height = svgSize(result.svg, "height");
+      if (width && height) {
+        img.width = width;
+        img.height = height;
+      }
+      img.src = url;
+      img.decode().then(
+        () => {
+          if (!released) showDiagram(figure, pre, img);
+        },
+        () => {
+          if (released) return;
+          urls.delete(url);
+          URL.revokeObjectURL(url);
+          showFailure(figure, pre, IMAGE_FAILED);
+        },
+      );
+    });
+  }
+  return {
+    release() {
+      released = true;
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    },
+  };
+}

@@ -39,8 +39,14 @@
       error && typeof error === "object" && "message" in error
         ? String(error.message)
         : String(error);
-    const line = raw.trim().split("\n")[0] ?? "";
-    return (line || "Unknown error").slice(0, 200);
+    const lines = raw
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    let text = lines[0] ?? "Unknown error";
+    // A parse error says "Parse error on line N:" first and the detail last.
+    if (text.endsWith(":") && lines.length > 1) text += ` ${lines.at(-1)}`;
+    return text.slice(0, 200);
   };
 
   /** @param {string} markup */
