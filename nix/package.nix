@@ -11,7 +11,7 @@ let
 in
 buildNpmPackageNode24 rec {
   pname = "patchmill";
-  version = "1.3.0"; # x-release-please-version
+  version = "1.4.0"; # x-release-please-version
 
   src = lib.cleanSourceWith {
     src = lib.cleanSource ../.;
@@ -26,7 +26,7 @@ buildNpmPackageNode24 rec {
         || baseName == "result");
   };
 
-  npmDepsHash = "sha256-NlEWEW2+rFSNex+zIwq8i68WU/ugTnf+GCbhGzB7Boc=";
+  npmDepsHash = "sha256-vE57DAGh23/bD/eP0wEan/+pubVFPeZu5FZ5ak7GsGY=";
   npmDepsFetcherVersion = 2;
 
   dontNpmBuild = true;
