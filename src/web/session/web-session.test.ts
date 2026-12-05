@@ -514,3 +514,92 @@ test("an aborted reply adds no error entry", () => {
   s.fake.emit(failedEnd("Request was aborted", [], "aborted"));
   assert.equal(errors(s).length, 0);
 });
+
+test("streamed and final agent text render as Markdown", () => {
+  const s = setup();
+  const delta = (contentIndex: number, text: string) =>
+    s.fake.emit({
+      type: "message_update",
+      assistantMessageEvent: { type: "text_delta", contentIndex, delta: text },
+    });
+  const heading = {
+    kind: "heading",
+    content: [{ kind: "text", text: "Head" }],
+  };
+  s.fake.emit({ type: "agent_start" });
+  delta(0, "## Head");
+  assert.deepEqual(s.last().blocks, [heading]);
+  delta(0, "\n**bo");
+  // Between flushes the snapshot keeps the last parse.
+  assert.deepEqual(s.last().blocks, [heading]);
+  s.flush();
+  const streamed = [
+    heading,
+    { kind: "paragraph", content: [{ kind: "text", text: "**bo" }] },
+  ];
+  const change = s.changes.at(-1);
+  assert.equal(change?.kind, "session-entries");
+  if (change?.kind === "session-entries")
+    assert.deepEqual(
+      (change.entries[0] as Record<string, unknown>).blocks,
+      streamed,
+    );
+  assert.deepEqual(s.last().blocks, streamed);
+  s.fake.emit({
+    type: "message_end",
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text: "## Head\n**bold** done" }],
+    },
+  });
+  assert.equal(s.entries().length, 1);
+  assert.deepEqual(s.last().blocks, [
+    heading,
+    {
+      kind: "paragraph",
+      content: [
+        { kind: "strong", text: "bold" },
+        { kind: "text", text: " done" },
+      ],
+    },
+  ]);
+});
+
+test("a stream the final message omits keeps its text and stops flushing", () => {
+  const s = setup();
+  const delta = (contentIndex: number, text: string) =>
+    s.fake.emit({
+      type: "message_update",
+      assistantMessageEvent: { type: "text_delta", contentIndex, delta: text },
+    });
+  delta(0, "First");
+  delta(0, " reply");
+  s.fake.emit({
+    type: "message_end",
+    message: { role: "assistant", content: [], stopReason: "aborted" },
+  });
+  assert.equal(s.timers.length, 0);
+  const first = s.last();
+  assert.deepEqual(first.blocks, [
+    { kind: "paragraph", content: [{ kind: "text", text: "First reply" }] },
+  ]);
+  delta(0, "Second");
+  delta(0, " message");
+  s.flush();
+  const entries = s.entries() as (ThreadEvent & Record<string, unknown>)[];
+  assert.deepEqual(entries.find((e) => e.id === first.id)?.blocks, [
+    { kind: "paragraph", content: [{ kind: "text", text: "First reply" }] },
+  ]);
+  assert.deepEqual(entries.at(-1)?.blocks, [
+    { kind: "paragraph", content: [{ kind: "text", text: "Second message" }] },
+  ]);
+});
+
+test("a sent maintainer message stays plain text", async () => {
+  const s = setup();
+  s.session.send({ ...ann, text: "a\n**b**" });
+  await tick();
+  assert.deepEqual(s.last().blocks, [
+    { kind: "paragraph", content: [{ kind: "text", text: "a\n**b**" }] },
+  ]);
+});

@@ -14,6 +14,7 @@ import type {
   ThreadEvent,
 } from "../api-types.ts";
 import { providerFailureEntry } from "../../kernel/provider-failure.ts";
+import { markdownBlocks } from "../markdown-blocks.ts";
 import { shortened, text as contentText } from "../pi-thread.ts";
 import type {
   HubResult,
@@ -138,12 +139,14 @@ export function createWebSession(input: {
     entries[index] = { ...entries[index], ...patch } as Entry;
     if (emit) emitEntries([entries[index]]);
   };
-  const flushLater = (entryId: string) => {
+  /** Sends the entry later. `refresh` runs first and reads the latest state. */
+  const flushLater = (entryId: string, refresh?: () => Partial<Entry>) => {
     if (flushes.has(entryId)) return;
     flushes.set(
       entryId,
       after(STREAM_MS, () => {
         flushes.delete(entryId);
+        if (refresh) replace(entryId, refresh(), false);
         const entry = entries.find((e) => e.id === entryId);
         if (entry) emitEntries([entry]);
       }),
@@ -207,12 +210,19 @@ export function createWebSession(input: {
     end({ reason: "crashed", message });
   };
 
+  // Agent text is parsed when the entry is created, when a flush sends it,
+  // and at message_end. Never per delta: that cost grows with the square of
+  // the reply length.
+  const agentBlocks = (value: string) =>
+    ({ blocks: markdownBlocks(value) }) as Partial<Entry>;
   const assistantEntry = (index: number, value: string, final: boolean) => {
     const existing = streams.get(index);
     if (existing) {
-      replace(existing, { blocks: paragraph(value) } as Partial<Entry>, final);
-      if (final) cancelFlush(existing);
-      else flushLater(existing);
+      if (final) {
+        replace(existing, agentBlocks(value), true);
+        cancelFlush(existing);
+      } else
+        flushLater(existing, () => agentBlocks(streamText.get(index) ?? value));
       return;
     }
     streams.set(
@@ -221,7 +231,7 @@ export function createWebSession(input: {
         kind: "message",
         author: "agent",
         role: "agent",
-        blocks: paragraph(value),
+        blocks: markdownBlocks(value),
         note: null,
       }),
     );
@@ -251,6 +261,13 @@ export function createWebSession(input: {
       )
         if (block.text || streams.has(index))
           assistantEntry(index, block.text, true);
+    // A stream that the final message omits keeps its last text. Its pending
+    // flush must not read a later message that reuses the content index.
+    for (const [index, entryId] of streams)
+      if (flushes.has(entryId)) {
+        replace(entryId, agentBlocks(streamText.get(index) ?? ""), true);
+        cancelFlush(entryId);
+      }
     const failure = providerFailureEntry(message);
     if (failure) error(failure.title, failure.text);
     streams.clear();
