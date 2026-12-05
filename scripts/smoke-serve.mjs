@@ -120,6 +120,7 @@ export async function smokeServe(command, args, options) {
       assert.equal(detail.issue.summary.number, 227);
       for (const [path, type] of [
         ["/app.js", "text/javascript"],
+        ["/mermaid.js", "text/javascript"],
         ["/styles/base.css", "text/css"],
         ["/fonts/atkinson-hyperlegible-next.woff2", "font/woff2"],
         ["/samples/board-columns.png", "image/png"],
