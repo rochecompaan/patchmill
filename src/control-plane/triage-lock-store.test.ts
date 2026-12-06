@@ -136,6 +136,7 @@ test("a retried take with the same lock ID extends the lease", async (t) => {
     requireDue: false,
   });
   assert.equal(result.kind, "held");
+  assert.equal(result.kind === "held" && result.retried, true);
   assert.equal(result.kind === "held" && result.since, since);
   assert.equal(result.kind === "held" && result.leaseEndsAt, iso(10 * MINUTE));
 });

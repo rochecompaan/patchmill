@@ -1,6 +1,6 @@
 export type ControlPlaneLogEntry = {
   level: "info" | "warn" | "error";
-  op: "start" | "poll" | "sync" | "status" | "due" | "request";
+  op: "start" | "poll" | "sync" | "status" | "due" | "request" | "triage-lock";
   [field: string]: string | number | boolean | undefined;
 };
 export type ControlPlaneLog = (entry: ControlPlaneLogEntry) => void;

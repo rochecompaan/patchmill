@@ -14,7 +14,7 @@ export type TriageLockState = {
   leaseEndsAt: string;
 };
 export type TakeTriageLockResult = (
-  | ({ kind: "held" } & TriageLockState)
+  | ({ kind: "held"; retried?: true } & TriageLockState)
   | { kind: "busy"; holder: string; since: string }
   | { kind: "none" }
 ) &
@@ -123,7 +123,7 @@ export function takeTriageLock(
     (
       row,
     ):
-      | ({ kind: "held" } & TriageLockState)
+      | ({ kind: "held"; retried?: true } & TriageLockState)
       | { kind: "busy"; holder: string; since: string }
       | { kind: "none" } => {
       const leaseEndsAt = leaseEnd(context);
@@ -135,6 +135,7 @@ export function takeTriageLock(
         );
         return {
           kind: "held",
+          retried: true,
           holder: row.holder,
           since: row.taken_at,
           leaseEndsAt,

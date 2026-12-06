@@ -404,6 +404,11 @@ function failingStore(error: Error) {
     syncedAt: fail,
     statusHistory: fail,
     appendStatus: fail,
+    takeTriageLock: fail,
+    renewTriageLock: fail,
+    releaseTriageLock: fail,
+    forceReleaseTriageLock: fail,
+    triageLock: fail,
   };
 }
 
