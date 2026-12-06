@@ -198,5 +198,8 @@ sequenceDiagram
 - Confirmation: a fresh scoped pass confirmed S1 and S2 as resolved, with no new
   blocker.
 - Final body SHA-256:
-  `d5089758255a12473fcbaa64714eb16c7eb2df224c955e3f480980f3a546b5f4`.
+  `c5014499696ed2b4b45bad2ed8fc86bcbf5fe7d3619107afd6aad3c24e50c1a5`.
+- Hash note: the reviewed hashes were computed before this record existed. The
+  final hashes come from the helper with the record in place, so they include
+  the blank line before the heading. The text did not change.
 - Outcome: `ready`.

@@ -184,7 +184,7 @@ flowchart LR
 - Reviewed body SHA-256:
   `4ca02ce20f041c78cd000b5c8f99a76fd2fe8907a7206f8ab6764a621beaf20c`.
 - Spec body SHA-256 compared:
-  `d5089758255a12473fcbaa64714eb16c7eb2df224c955e3f480980f3a546b5f4` (final spec
+  `c5014499696ed2b4b45bad2ed8fc86bcbf5fe7d3619107afd6aad3c24e50c1a5` (final spec
   body after its corrections).
 - Survey: same as the spec record. All paths, symbols, and commands exist at the
   base. The test mechanism reaches the named `readFileSync` import on Node 24.
@@ -207,5 +207,8 @@ flowchart LR
   fails before the change and passes after it (42 of 42). P1 and S3 are
   resolved, with no new blocker.
 - Final body SHA-256:
-  `dd00e7f88764b83e2e3f3c2ee1a858b96c43e182cd1b15eb4fd76c6b09651f54`.
+  `b8005e795f130d7d555819a7ef8f63d5daa444a008ea4e55c9f631bd39a912c1`.
+- Hash note: the reviewed hashes were computed before this record existed. The
+  final hashes come from the helper with the record in place, so they include
+  the blank line before the heading. The text did not change.
 - Outcome: `ready`.
