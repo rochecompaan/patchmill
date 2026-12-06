@@ -116,6 +116,11 @@ only ever appended. _Avoid_: Label change, state update
 issue. A status write must carry the revision that the writer read, so a stale
 writer cannot overwrite a newer status. _Avoid_: Version, ETag
 
+**Triage lock**: The right to run triage for one repository in control-plane
+mode, held by one Runner or person at a time. It has a lease, so a lock whose
+holder stops is freed. A Triage gate decides when its Runner asks for it.
+_Avoid_: Triage mutex, triage slot
+
 **Event ledger**: The canonical durable ordered record of normalized Patchmill
 lifecycle, control, usage, approval, failure, quarantine, and notification
 facts. It is the source for runner policy and audit history, but excludes raw Pi
