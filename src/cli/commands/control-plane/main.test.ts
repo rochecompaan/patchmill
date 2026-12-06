@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { CONFIG_FILE } from "../../../config/config.ts";
 import { ControlPlaneError } from "../../../control-plane/client.ts";
-import type { TriageLockReleaseResponse } from "../../../control-plane/protocol.ts";
+import type { TriageLockForceReleaseResponse } from "../../../control-plane/protocol.ts";
 import { operatorName } from "../../operator-name.ts";
 import { main } from "./main.ts";
 
@@ -14,7 +14,7 @@ const USAGE = "Usage: patchmill control-plane triage release --reason <text>";
 async function harness(
   t: TestContext,
   stateTracking: "labels" | "local" | "control-plane" = "control-plane",
-  answer: () => Promise<TriageLockReleaseResponse> = async () => ({
+  answer: () => Promise<TriageLockForceReleaseResponse> = async () => ({
     result: "released",
     holder: "runner-2",
   }),

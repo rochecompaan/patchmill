@@ -10,6 +10,7 @@ import type {
   StatusWriteRequest,
   StatusWriteResponse,
   StoredStatusChange,
+  TriageLockForceReleaseResponse,
   TriageLockReleaseResponse,
   TriageLockRenewResponse,
   TriageLockTakeResponse,
@@ -80,7 +81,7 @@ export interface ControlPlaneClient {
   forceReleaseTriageLock(
     input: { requester: string; reason: string },
     options?: RequestOptions,
-  ): Promise<TriageLockReleaseResponse>;
+  ): Promise<TriageLockForceReleaseResponse>;
 }
 
 /** The part of the client that one holder of the triage lock uses. */
@@ -235,10 +236,14 @@ export function createControlPlaneClient(input: {
         signal: options?.signal,
       }),
     forceReleaseTriageLock: (body, options) =>
-      request<TriageLockReleaseResponse>("POST", "/v1/triage/lock/release", {
-        body: { force: true, ...body },
-        signal: options?.signal,
-      }),
+      request<TriageLockForceReleaseResponse>(
+        "POST",
+        "/v1/triage/lock/release",
+        {
+          body: { force: true, ...body },
+          signal: options?.signal,
+        },
+      ),
   };
 }
 

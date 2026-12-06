@@ -2,6 +2,7 @@ import { ApiError, id, invalid } from "./api-errors.ts";
 import type { ControlPlaneLog } from "./log.ts";
 import {
   MAX_REASON_LENGTH,
+  type TriageLockForceReleaseResponse,
   type TriageLockReleaseResponse,
   type TriageLockRenewResponse,
   type TriageLockTakeResponse,
@@ -99,7 +100,7 @@ function release(
   body: Record<string, unknown>,
   store: TriageLockStore,
   log: ControlPlaneLog,
-): TriageLockReleaseResponse {
+): TriageLockReleaseResponse | TriageLockForceReleaseResponse {
   const forced = body.force !== undefined;
   const plain = body.lockId !== undefined || body.finished !== undefined;
   const forcedFields =

@@ -47,8 +47,9 @@ export type TriageLockTakeResponse =
   | { result: "busy"; holder: string; since: string }
   | { result: "none" };
 export type TriageLockRenewResponse = { leaseEndsAt: string };
-export type TriageLockReleaseResponse =
-  | { result: "released"; holder?: string }
+export type TriageLockReleaseResponse = { result: "released" };
+export type TriageLockForceReleaseResponse =
+  | { result: "released"; holder: string }
   | { result: "free" };
 
 export type ErrorCode =

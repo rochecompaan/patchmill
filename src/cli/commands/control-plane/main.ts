@@ -75,7 +75,7 @@ export async function main(
     output.stdout(
       answer.result === "free"
         ? "No one holds the triage lock."
-        : `Released the triage lock held by ${answer.holder ?? "an unknown holder"}. Triage is due.`,
+        : `Released the triage lock held by ${answer.holder}. Triage is due.`,
     );
     return 0;
   } catch (error) {
