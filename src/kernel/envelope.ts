@@ -86,17 +86,11 @@ function untrustedBlock(content: string): string {
   return `${UNTRUSTED_BEGIN}\n${escaped}\n${UNTRUSTED_END}`;
 }
 
-type TemplateFile =
-  | "run-envelope.md"
-  | "triage-envelope.md"
-  | "selection-envelope.md"
-  | "retro-envelope.md";
-
 // The templates load with the code, so a running process does not see
 // templates from a later version.
-const TEMPLATES: Record<TemplateFile, string> = (() => {
+const TEMPLATES = (() => {
   const dir = join(findPackageRoot(import.meta.dirname), "src", "kernel");
-  const read = (file: TemplateFile) => readFileSync(join(dir, file), "utf8");
+  const read = (file: string) => readFileSync(join(dir, file), "utf8");
   return {
     "run-envelope.md": read("run-envelope.md"),
     "triage-envelope.md": read("triage-envelope.md"),
@@ -104,6 +98,7 @@ const TEMPLATES: Record<TemplateFile, string> = (() => {
     "retro-envelope.md": read("retro-envelope.md"),
   };
 })();
+type TemplateFile = keyof typeof TEMPLATES;
 
 function renderTemplate(
   file: TemplateFile,
