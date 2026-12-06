@@ -17,6 +17,7 @@ test("createCliMain prints help for the skills-first commands", async () => {
   assert.match(HELP_TEXT, /skills/);
   assert.doesNotMatch(HELP_TEXT, /set-spec/);
   assert.match(HELP_TEXT, /^\s+run\s+Triage and run issues until stopped\./m);
+  assert.match(HELP_TEXT, /^\s+control-plane\s+Operate the control plane/m);
 });
 
 test("createCliMain reports unknown commands with help", async () => {
