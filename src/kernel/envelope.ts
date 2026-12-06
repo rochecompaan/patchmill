@@ -86,10 +86,30 @@ function untrustedBlock(content: string): string {
   return `${UNTRUSTED_BEGIN}\n${escaped}\n${UNTRUSTED_END}`;
 }
 
-function renderTemplate(file: string, values: Record<string, string>): string {
-  const root = findPackageRoot(import.meta.dirname);
-  const template = readFileSync(join(root, "src", "kernel", file), "utf8");
-  return template.replace(/\{\{(\w+)\}\}/g, (_token, name: string) => {
+type TemplateFile =
+  | "run-envelope.md"
+  | "triage-envelope.md"
+  | "selection-envelope.md"
+  | "retro-envelope.md";
+
+// The templates load with the code, so a running process does not see
+// templates from a later version.
+const TEMPLATES: Record<TemplateFile, string> = (() => {
+  const dir = join(findPackageRoot(import.meta.dirname), "src", "kernel");
+  const read = (file: TemplateFile) => readFileSync(join(dir, file), "utf8");
+  return {
+    "run-envelope.md": read("run-envelope.md"),
+    "triage-envelope.md": read("triage-envelope.md"),
+    "selection-envelope.md": read("selection-envelope.md"),
+    "retro-envelope.md": read("retro-envelope.md"),
+  };
+})();
+
+function renderTemplate(
+  file: TemplateFile,
+  values: Record<string, string>,
+): string {
+  return TEMPLATES[file].replace(/\{\{(\w+)\}\}/g, (_token, name: string) => {
     const value = values[name];
     if (value === undefined)
       throw new Error(`Unknown envelope placeholder: ${name}`);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import fs, { readFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 
 test("the non-interactive envelope is unchanged", () => {
   for (const phase of ["planning", "implementation"] as const) {
@@ -158,16 +159,19 @@ test("the envelope template stays under 150 lines", () => {
     ).length < 150,
   );
 });
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { DEFAULT_CONFIG } from "../config/config.ts";
 import type { Issue, IssueDependency } from "../host/types.ts";
 import type { Facts } from "./facts.ts";
 import {
   renderIssue,
+  renderRetroEnvelope,
   renderRunEnvelope,
+  renderSelectionEnvelope,
   renderTriageEnvelope,
   UNTRUSTED_BEGIN,
   UNTRUSTED_END,
+  type RetroEnvelopeInput,
   type RunEnvelopeInput,
 } from "./envelope.ts";
 import { lastJsonBlock, parseAgentResult } from "./result.ts";
@@ -445,6 +449,60 @@ test("templates load from the package root when cwd is outside the package", () 
     );
   } finally {
     process.chdir(cwd);
+  }
+});
+
+// Mocks the global fs: the cheapest reliable proof of "no disk read after load".
+test("envelopes render without reading template files after load", () => {
+  const repository = { owner: "o", repo: "r" };
+  const retroInput: RetroEnvelopeInput = {
+    repository,
+    provider: "github-gh",
+    skillPath: "/skills/retro/SKILL.md",
+    issue: { number: 9 },
+    scope: {
+      retroId: "retro-1",
+      dir: "/runs/issue-9/retros/retro-1",
+      findings: "/runs/issue-9/retros/retro-1/findings.md",
+      end: { kind: "merged", pullRequest: 1 },
+      mode: "findings-only",
+      runIds: ["run-1"],
+      since: "2026-12-06T00:00:00Z",
+    },
+    sourceMap: "",
+    interactive: false,
+  };
+  const realRead = fs.readFileSync;
+  const read = mock.method(fs, "readFileSync", ((
+    path: fs.PathOrFileDescriptor,
+    ...rest: unknown[]
+  ) => {
+    if (String(path).endsWith("-envelope.md"))
+      throw new Error(`template read after load: ${String(path)}`);
+    return (realRead as (...args: unknown[]) => unknown)(path, ...rest);
+  }) as typeof fs.readFileSync);
+  syncBuiltinESMExports();
+  try {
+    assert.match(renderRunEnvelope(input), /Worktree: \/trees\/issue-9/);
+    assert.ok(
+      renderTriageEnvelope({
+        ...input,
+        labels: DEFAULT_CONFIG.labels,
+      }).includes("agent-ready"),
+    );
+    assert.match(
+      renderSelectionEnvelope({
+        repository,
+        provider: "github-gh",
+        skillPath: "/skills/selection/SKILL.md",
+        issues: [],
+      }),
+      /o\/r/,
+    );
+    assert.match(renderRetroEnvelope(retroInput), /retro-1/);
+  } finally {
+    read.mock.restore();
+    syncBuiltinESMExports();
   }
 });
 
