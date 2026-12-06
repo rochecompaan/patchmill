@@ -57,6 +57,12 @@ export const MIGRATIONS: readonly string[] = [
   );
   INSERT INTO triage_lock (id, due) VALUES (1, 0);
   `,
+  `
+  ALTER TABLE triage_lock ADD COLUMN lock_id TEXT;
+  ALTER TABLE triage_lock ADD COLUMN holder TEXT;
+  ALTER TABLE triage_lock ADD COLUMN taken_at TEXT;
+  ALTER TABLE triage_lock ADD COLUMN lease_ends_at TEXT;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
