@@ -8,7 +8,6 @@ import type { CommandRunner } from "../../process/command.ts";
 import { main as labels } from "./labels/main.ts";
 import { main as release } from "./release/main.ts";
 import { main as runOnce } from "./run-once/main.ts";
-import { main as triage } from "./triage/main.ts";
 
 async function controlPlaneRepo(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "patchmill-cp-refuse-"));
@@ -69,11 +68,6 @@ const cases: {
     run: (options) => runOnce(["--interactive"], options),
     reason:
       "patchmill run-once --interactive does not support control-plane mode yet (#362).",
-  },
-  {
-    name: "triage",
-    run: (options) => triage([], options),
-    reason: "patchmill triage does not support control-plane mode yet (#359).",
   },
   {
     name: "labels setup",

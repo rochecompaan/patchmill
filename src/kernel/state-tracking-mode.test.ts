@@ -137,10 +137,43 @@ test("control-plane mode answers and refuses later-slice commands", () => {
     reason:
       "patchmill run-once --interactive does not support control-plane mode yet (#362).",
   });
-  assert.deepEqual(mode.triage, {
-    allowed: false,
-    reason: "patchmill triage does not support control-plane mode yet (#359).",
+  assert.deepEqual(mode.triage, { allowed: true });
+  assert.equal(mode.triagePostsComments, false);
+  assert.deepEqual(mode.controlPlaneCommands, { allowed: true });
+});
+
+test("labels and local modes have no triage lock and refuse control-plane commands", async (t) => {
+  for (const [stateTracking, posts] of [
+    ["labels", true],
+    ["local", false],
+  ] as const) {
+    const config = parseConfig({ workflow: { stateTracking } });
+    const mode = stateTrackingMode(config);
+    assert.equal(mode.triageLockClient(await input(t, config)), undefined);
+    assert.equal(mode.triagePostsComments, posts);
+    assert.deepEqual(mode.controlPlaneCommands, {
+      allowed: false,
+      reason:
+        'patchmill control-plane requires workflow.stateTracking "control-plane".',
+    });
+  }
+});
+
+test("control-plane triageLockClient is a lazy client that runs nothing", async (t) => {
+  const config = parseConfig({ workflow: { stateTracking: "control-plane" } });
+  let runs = 0;
+  const client = stateTrackingMode(config).triageLockClient({
+    ...(await input(t, config)),
+    runner: async () => {
+      runs++;
+      return { code: 0, stdout: "", stderr: "" };
+    },
+    env: { PATCHMILL_CONTROL_PLANE_URL: "http://127.0.0.1:4281" },
   });
+  assert.ok(client);
+  assert.equal(client.url, "http://127.0.0.1:4281");
+  assert.equal(typeof client.forceReleaseTriageLock, "function");
+  assert.equal(runs, 0);
 });
 
 test("control-plane createWorkflowState builds the backend without running anything", async (t) => {

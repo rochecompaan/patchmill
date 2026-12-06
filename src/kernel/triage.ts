@@ -7,7 +7,9 @@ import {
 } from "../config/config.ts";
 import type { Issue, PullRequest } from "../host/types.ts";
 import type { RunOnceDeps } from "./run-once.ts";
+import { closesDependencyLoop } from "./dependency-loop.ts";
 import { renderTriageEnvelope } from "./envelope.ts";
+import { stateTrackingMode } from "./state-tracking-mode.ts";
 import { newRunId } from "./names.ts";
 import { supervisePi } from "./pi-supervisor.ts";
 import {
@@ -180,6 +182,34 @@ async function withoutLinkedPullRequests(
   });
 }
 
+/**
+ * The first new blocker that would close a dependency loop, or a read error.
+ * Every blocker is checked before the first write for the issue.
+ */
+async function firstLoopBlocker(
+  host: TriageDeps["host"],
+  issue: number,
+  blockedBy: number[],
+  repository: string,
+): Promise<{ blocker: number } | { error: string } | undefined> {
+  for (const blocker of blockedBy) {
+    try {
+      if (
+        await closesDependencyLoop({
+          issue,
+          blocker,
+          repository,
+          listDependencies: (n) => host.listIssueDependencies(n),
+        })
+      )
+        return { blocker };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+  return undefined;
+}
+
 export async function runTriage(
   config: PatchmillConfig,
   deps: TriageDeps,
@@ -308,6 +338,16 @@ export async function runTriage(
               dependency.repository.toLowerCase() === slug,
           ),
       );
+      const loop = await firstLoopBlocker(host, number, blockedBy, slug);
+      if (loop !== undefined) {
+        warn(
+          number,
+          "error" in loop
+            ? `cannot check blockers for a dependency loop: ${loop.error}; skipping.`
+            : `blocker #${loop.blocker} would close a dependency loop; skipping.`,
+        );
+        continue;
+      }
       const asked = status === "needsInfo" && comment !== "";
       if (!options.dryRun) {
         for (const [index, blocker] of blockedBy.entries()) {
@@ -342,7 +382,7 @@ export async function runTriage(
         comment,
         commentKind: options.dryRun
           ? "preview"
-          : config.workflow.stateTracking !== "local"
+          : stateTrackingMode(config).triagePostsComments
             ? "posted"
             : asked
               ? "asked"
