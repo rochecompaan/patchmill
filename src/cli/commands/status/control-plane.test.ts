@@ -95,6 +95,10 @@ async function setup(t: TestContext, stateTracking = "control-plane") {
     syncIssue: async () => assert.fail("no sync"),
     statusHistory: async () => history,
     setStatus: async () => assert.fail("no write"),
+    takeTriageLock: async () => assert.fail("no lock"),
+    renewTriageLock: async () => assert.fail("no lock"),
+    releaseTriageLock: async () => assert.fail("no lock"),
+    forceReleaseTriageLock: async () => assert.fail("no lock"),
   };
   const dependencies: Record<number, IssueDependency[]> = {
     1: [{ repository: "o/r", number: 2, state: "open" }],

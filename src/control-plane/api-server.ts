@@ -12,12 +12,13 @@ import {
 import type { StatusChange } from "../state/store.ts";
 import { BadRequest, json, readLimitedJson } from "../web/json-request.ts";
 import { isLoopback } from "../web/request-policy.ts";
+import { ApiError, id, invalid, isObject } from "./api-errors.ts";
+import { triageLockRoute, type TriageLockStore } from "./api-triage-lock.ts";
 import { DownloadError, type IssueDownload } from "./issue-download.ts";
 import type { ControlPlaneLog } from "./log.ts";
 import {
   ERROR_STATUS,
   MAX_BODY_BYTES,
-  MAX_ID_LENGTH,
   type ErrorCode,
   type IssueRecord,
   type StatusWriteRequest,
@@ -33,23 +34,11 @@ export type ApiStore = Pick<
   | "syncedAt"
   | "statusHistory"
   | "appendStatus"
->;
+> &
+  TriageLockStore;
 
-class ApiError extends Error {
-  readonly code: ErrorCode;
-  constructor(code: ErrorCode, message: string) {
-    super(message);
-    this.code = code;
-  }
-}
-
-const invalid = (message: string) => new ApiError("invalid-input", message);
 const digest = (text: string) => createHash("sha256").update(text).digest();
 const DATABASE_ERRORS = new Set(["ERR_SQLITE_ERROR", "ERR_INVALID_STATE"]);
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function record(issue: StoredIssue): IssueRecord {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -62,18 +51,6 @@ function issueNumber(text: string): number {
   if (!Number.isSafeInteger(n) || n > 2 ** 31 - 1)
     throw invalid("The issue number must be a positive whole number.");
   return n;
-}
-
-function id(value: unknown, name: string): string {
-  if (
-    typeof value !== "string" ||
-    !value.trim() ||
-    value.length > MAX_ID_LENGTH
-  )
-    throw invalid(
-      `${name} must be a non-blank string of at most ${MAX_ID_LENGTH} characters.`,
-    );
-  return value;
 }
 
 /** Validates a status write body. */
@@ -241,6 +218,10 @@ export async function startControlPlaneApi(input: {
         result: result.kind,
       });
       return { status: 200, body: { revision: result.revision } };
+    }
+    if (path.startsWith("/v1/triage/lock") && method === "POST") {
+      const answer = triageLockRoute(path, await body(), store, log);
+      if (answer) return answer;
     }
     throw new ApiError("not-found", "Unknown route.");
   }

@@ -12,6 +12,20 @@ import type { WorkflowStatus } from "../kernel/workflow-state.ts";
 import { isIssue } from "../state/records.ts";
 import type { StatusChange } from "../state/store.ts";
 import { MIGRATIONS, SCHEMA_VERSION } from "./schema.ts";
+import {
+  forceReleaseTriageLock,
+  readTriageLock,
+  releaseTriageLock,
+  renewTriageLock,
+  takeTriageLock,
+  TRIAGE_LEASE_MS,
+  type ForceReleaseTriageLockResult,
+  type LockContext,
+  type ReleaseTriageLockResult,
+  type RenewTriageLockResult,
+  type TakeTriageLockResult,
+  type TriageLockState,
+} from "./triage-lock-store.ts";
 
 export type DependencyRead = IssueDependency[] | "unreadable";
 export type StoredIssue = Issue & {
@@ -106,6 +120,7 @@ export class ControlPlaneStore {
   readonly schemaVersion: number;
   private readonly db: DatabaseSync;
   private readonly now: () => Date;
+  private readonly triageLeaseMs: number;
   private open = true;
 
   private constructor(
@@ -113,17 +128,21 @@ export class ControlPlaneStore {
     repository: string,
     now: () => Date,
     schemaVersion: number,
+    triageLeaseMs: number,
   ) {
     this.db = db;
     this.repository = repository;
     this.now = now;
     this.schemaVersion = schemaVersion;
+    this.triageLeaseMs = triageLeaseMs;
   }
 
   static open(input: {
     path: string;
     repository: string;
     now: () => Date;
+    /** The triage lock lease; 10 minutes unless a test sets it. */
+    triageLeaseMs?: number;
   }): ControlPlaneStore {
     const dir = dirname(input.path);
     if (!existsSync(dir)) {
@@ -137,7 +156,13 @@ export class ControlPlaneStore {
       db.exec("PRAGMA busy_timeout = 5000");
       db.exec("PRAGMA synchronous = FULL");
       const version = migrate(db, input.repository);
-      return new ControlPlaneStore(db, input.repository, input.now, version);
+      return new ControlPlaneStore(
+        db,
+        input.repository,
+        input.now,
+        version,
+        input.triageLeaseMs ?? TRIAGE_LEASE_MS,
+      );
     } catch (error) {
       db.close();
       throw error;
@@ -350,10 +375,51 @@ export class ControlPlaneStore {
     });
   }
 
+  /** Takes the triage lock, or extends the lease of the same lock ID. */
+  takeTriageLock(input: {
+    lockId: string;
+    holder: string;
+    requireDue: boolean;
+  }): TakeTriageLockResult {
+    return this.write(() => takeTriageLock(this.db, this.lockContext(), input));
+  }
+
+  renewTriageLock(input: { lockId: string }): RenewTriageLockResult {
+    return this.write(() =>
+      renewTriageLock(this.db, this.lockContext(), input),
+    );
+  }
+
+  /** Releases the lock; an unfinished release makes triage due again. */
+  releaseTriageLock(input: {
+    lockId: string;
+    finished: boolean;
+  }): ReleaseTriageLockResult {
+    return this.write(() =>
+      releaseTriageLock(this.db, this.lockContext(), input),
+    );
+  }
+
+  /** Releases the lock whoever holds it, and makes triage due. */
+  forceReleaseTriageLock(): ForceReleaseTriageLockResult {
+    return this.write(() =>
+      forceReleaseTriageLock(this.db, this.lockContext()),
+    );
+  }
+
+  /** The current holder, or undefined when the lock is free or its lease ended. */
+  triageLock(): TriageLockState | undefined {
+    return readTriageLock(this.db, this.now());
+  }
+
   close(): void {
     if (!this.open) return;
     this.open = false;
     this.db.close();
+  }
+
+  private lockContext(): LockContext {
+    return { now: this.now(), leaseMs: this.triageLeaseMs };
   }
 
   private write<T>(fn: () => T): T {

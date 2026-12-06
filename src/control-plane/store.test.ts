@@ -99,9 +99,9 @@ function clearDue(file: string) {
   db.close();
 }
 
-test("opens a new database with WAL and migration 1", async (t) => {
+test("opens a new database with WAL and migration 2", async (t) => {
   const { store, file } = await openStore(t);
-  assert.equal(store.schemaVersion, 1);
+  assert.equal(store.schemaVersion, 2);
   assert.equal(store.repository, KEY);
   assert.equal(store.triageDue(), false);
   assert.equal(store.healthy(), true);

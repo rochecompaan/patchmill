@@ -127,7 +127,7 @@ test("startControlPlane serves health, polls, and shows the board", async (t) =>
     (line) => JSON.parse(line) as Record<string, unknown>,
   );
   const startLine = lines.find((line) => line.op === "start");
-  assert.equal(startLine?.schemaVersion, 1);
+  assert.equal(startLine?.schemaVersion, 2);
   assert.equal(startLine?.database, dbPath);
   assert.equal(startLine?.repository, KEY);
   assert.equal(startLine?.api, running.apiUrl);

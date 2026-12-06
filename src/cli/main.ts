@@ -11,6 +11,7 @@ import { main as setupTestRepoMain } from "./commands/setup-test-repo/main.ts";
 import { main as skillsMain } from "./commands/skills/main.ts";
 import { main as versionMain } from "./commands/version/main.ts";
 import { main as serveMain } from "./commands/serve/main.ts";
+import { main as controlPlaneMain } from "./commands/control-plane/main.ts";
 import { DEFAULT_OUTPUT, type CliOutput } from "./output.ts";
 
 export type { CliOutput } from "./output.ts";
@@ -31,6 +32,7 @@ Commands:
   skills      Update the managed project-local skill pack.
   version     Print the Patchmill CLI version.
   serve       Serve the view-only sample board and issue pages.
+  control-plane  Operate the control plane (control-plane mode).
   setup-test-repo  Create or reset a disposable Patchmill demo repository.
 `;
 
@@ -110,6 +112,7 @@ const COMMANDS = new Map<string, CommandHandler>([
   ["skills", skillsMain],
   ["version", versionMain],
   ["serve", serveMain],
+  ["control-plane", controlPlaneMain],
   ["setup-test-repo", setupTestRepoMain],
 ]);
 

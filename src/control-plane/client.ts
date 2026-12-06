@@ -10,6 +10,10 @@ import type {
   StatusWriteRequest,
   StatusWriteResponse,
   StoredStatusChange,
+  TriageLockForceReleaseResponse,
+  TriageLockReleaseResponse,
+  TriageLockRenewResponse,
+  TriageLockTakeResponse,
 } from "./protocol.ts";
 import { readRepositoryKey } from "./repository-key.ts";
 import { resolveControlPlaneToken } from "./token.ts";
@@ -61,7 +65,30 @@ export interface ControlPlaneClient {
     write: Omit<StatusWriteRequest, "repository">,
     options?: RequestOptions,
   ): Promise<StatusWriteResponse>;
+  takeTriageLock(
+    input: { lockId: string; holder: string; requireDue: boolean },
+    options?: RequestOptions,
+  ): Promise<TriageLockTakeResponse>;
+  /** Rejects with a `conflict` error, code `lock-conflict`, when the lock is lost. */
+  renewTriageLock(
+    input: { lockId: string },
+    options?: RequestOptions,
+  ): Promise<TriageLockRenewResponse>;
+  releaseTriageLock(
+    input: { lockId: string; finished: boolean },
+    options?: RequestOptions,
+  ): Promise<TriageLockReleaseResponse>;
+  forceReleaseTriageLock(
+    input: { requester: string; reason: string },
+    options?: RequestOptions,
+  ): Promise<TriageLockForceReleaseResponse>;
 }
+
+/** The part of the client that one holder of the triage lock uses. */
+export type TriageLockClient = Pick<
+  ControlPlaneClient,
+  "takeTriageLock" | "renewTriageLock" | "releaseTriageLock"
+>;
 
 /** Longer than one poll, because a sync waits behind a running poll. */
 export const REQUEST_TIMEOUT_MS = 60_000;
@@ -193,6 +220,30 @@ export function createControlPlaneClient(input: {
         body: write,
         signal: options?.signal,
       }),
+    takeTriageLock: (body, options) =>
+      request<TriageLockTakeResponse>("POST", "/v1/triage/lock", {
+        body,
+        signal: options?.signal,
+      }),
+    renewTriageLock: (body, options) =>
+      request<TriageLockRenewResponse>("POST", "/v1/triage/lock/renew", {
+        body,
+        signal: options?.signal,
+      }),
+    releaseTriageLock: (body, options) =>
+      request<TriageLockReleaseResponse>("POST", "/v1/triage/lock/release", {
+        body,
+        signal: options?.signal,
+      }),
+    forceReleaseTriageLock: (body, options) =>
+      request<TriageLockForceReleaseResponse>(
+        "POST",
+        "/v1/triage/lock/release",
+        {
+          body: { force: true, ...body },
+          signal: options?.signal,
+        },
+      ),
   };
 }
 
@@ -247,5 +298,13 @@ export function connectControlPlane(input: {
       (await resolve()).statusHistory(n, options),
     setStatus: async (n, write, options) =>
       (await resolve()).setStatus(n, write, options),
+    takeTriageLock: async (body, options) =>
+      (await resolve()).takeTriageLock(body, options),
+    renewTriageLock: async (body, options) =>
+      (await resolve()).renewTriageLock(body, options),
+    releaseTriageLock: async (body, options) =>
+      (await resolve()).releaseTriageLock(body, options),
+    forceReleaseTriageLock: async (body, options) =>
+      (await resolve()).forceReleaseTriageLock(body, options),
   };
 }

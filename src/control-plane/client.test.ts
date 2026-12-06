@@ -316,3 +316,125 @@ test("connectControlPlane does not keep a failed resolution", async () => {
   fail = false;
   await client.health();
 });
+
+test("the triage lock calls post to their routes with the repository key", async () => {
+  const seen: { url: string; body: unknown }[] = [];
+  const answers = [
+    { result: "held", since: "s", leaseEndsAt: "e" },
+    { leaseEndsAt: "e2" },
+    { result: "released" },
+    { result: "free" },
+  ];
+  const client = createControlPlaneClient({
+    url: "http://cp.example:4281",
+    token: TOKEN,
+    repository: KEY,
+    fetch: async (input, init) => {
+      seen.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+      return new Response(JSON.stringify(answers[seen.length - 1]));
+    },
+  });
+  assert.deepEqual(
+    await client.takeTriageLock({
+      lockId: "l",
+      holder: "alice",
+      requireDue: false,
+    }),
+    answers[0],
+  );
+  assert.deepEqual(await client.renewTriageLock({ lockId: "l" }), answers[1]);
+  assert.deepEqual(
+    await client.releaseTriageLock({ lockId: "l", finished: true }),
+    answers[2],
+  );
+  assert.deepEqual(
+    await client.forceReleaseTriageLock({ requester: "ops", reason: "r" }),
+    answers[3],
+  );
+  const base = "http://cp.example:4281/v1/triage/lock";
+  assert.deepEqual(seen, [
+    {
+      url: base,
+      body: {
+        repository: KEY,
+        lockId: "l",
+        holder: "alice",
+        requireDue: false,
+      },
+    },
+    { url: `${base}/renew`, body: { repository: KEY, lockId: "l" } },
+    {
+      url: `${base}/release`,
+      body: { repository: KEY, lockId: "l", finished: true },
+    },
+    {
+      url: `${base}/release`,
+      body: { repository: KEY, force: true, requester: "ops", reason: "r" },
+    },
+  ]);
+});
+
+test("a lock-conflict answer is a conflict error with its code", async (t) => {
+  const { api } = await server(t);
+  const client = createControlPlaneClient({
+    url: api.url,
+    token: TOKEN,
+    repository: KEY,
+  });
+  await client.takeTriageLock({ lockId: "a", holder: "x", requireDue: false });
+  for (const call of [
+    () => client.renewTriageLock({ lockId: "b" }),
+    () => client.releaseTriageLock({ lockId: "b", finished: true }),
+  ]) {
+    await assert.rejects(
+      call(),
+      (error: unknown) =>
+        error instanceof ControlPlaneError &&
+        error.kind === "conflict" &&
+        error.code === "lock-conflict",
+    );
+  }
+  assert.deepEqual(
+    await client.forceReleaseTriageLock({ requester: "ops", reason: "r" }),
+    { result: "released", holder: "x" },
+  );
+});
+
+test("connectControlPlane delegates the triage lock calls", async (t) => {
+  const { api } = await server(t);
+  const client = connectControlPlane({
+    config: parseConfig({ workflow: { stateTracking: "control-plane" } }),
+    env: {
+      PATCHMILL_CONTROL_PLANE_URL: api.url,
+      PATCHMILL_CONTROL_PLANE_TOKEN: TOKEN,
+    },
+    host: {
+      repository: async () => ({
+        owner: "o",
+        repo: "r",
+        defaultBranch: "main",
+      }),
+    },
+    runner: async () => ({
+      code: 0,
+      stdout: "git@github.com:o/r.git\n",
+      stderr: "",
+    }),
+    repoRoot: "/repo",
+  });
+  const held = await client.takeTriageLock({
+    lockId: "a",
+    holder: "alice",
+    requireDue: false,
+  });
+  assert.equal(held.result, "held");
+  assert.ok((await client.renewTriageLock({ lockId: "a" })).leaseEndsAt);
+  assert.deepEqual(
+    await client.releaseTriageLock({ lockId: "a", finished: true }),
+    { result: "released" },
+  );
+  assert.deepEqual(
+    await client.forceReleaseTriageLock({ requester: "ops", reason: "r" }),
+    { result: "free" },
+  );
+});

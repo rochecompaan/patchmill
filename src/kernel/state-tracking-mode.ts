@@ -1,5 +1,8 @@
 import type { PatchmillConfig } from "../config/config.ts";
-import { connectControlPlane } from "../control-plane/client.ts";
+import {
+  connectControlPlane,
+  type ControlPlaneClient,
+} from "../control-plane/client.ts";
 import type { Host } from "../host/types.ts";
 import { runCommand, type CommandRunner } from "../process/command.ts";
 import { STATE_DIR, stateDir, StateStore } from "../state/store.ts";
@@ -45,6 +48,15 @@ export type StateTrackingMode = {
   readonly runOnce: Gate;
   readonly interactiveRunOnce: Gate;
   readonly triage: Gate;
+  /**
+   * The control-plane client that `patchmill triage` takes the triage lock
+   * with, or undefined when the mode has no triage lock.
+   */
+  triageLockClient(input: WorkflowStateInput): ControlPlaneClient | undefined;
+  /** Whether triage posts its summary as an issue comment. */
+  readonly triagePostsComments: boolean;
+  /** `patchmill control-plane` and its subcommands. */
+  readonly controlPlaneCommands: Gate;
   /** Where `patchmill status` reads from. */
   readonly status:
     | { kind: "local" }
@@ -63,6 +75,20 @@ export type StateTrackingMode = {
     | { allowed: false; reason: string };
 };
 
+const CONTROL_PLANE_ONLY =
+  'patchmill control-plane requires workflow.stateTracking "control-plane".';
+
+/** A lazy client: it reads the URL, token, and repository key on first use. */
+function controlPlaneClient(input: WorkflowStateInput): ControlPlaneClient {
+  return connectControlPlane({
+    config: input.config,
+    env: input.env ?? process.env,
+    host: input.host,
+    runner: input.runner ?? runCommand,
+    repoRoot: input.repoRoot,
+  });
+}
+
 const LABELS_MODE: StateTrackingMode = {
   name: "labels",
   createWorkflowState: ({ config, host }) =>
@@ -76,6 +102,9 @@ const LABELS_MODE: StateTrackingMode = {
   runOnce: ALLOWED,
   interactiveRunOnce: ALLOWED,
   triage: ALLOWED,
+  triageLockClient: () => undefined,
+  triagePostsComments: true,
+  controlPlaneCommands: { allowed: false, reason: CONTROL_PLANE_ONLY },
   status: {
     kind: "refused",
     reason:
@@ -105,6 +134,9 @@ const LOCAL_MODE: StateTrackingMode = {
   runOnce: ALLOWED,
   interactiveRunOnce: ALLOWED,
   triage: ALLOWED,
+  triageLockClient: () => undefined,
+  triagePostsComments: false,
+  controlPlaneCommands: { allowed: false, reason: CONTROL_PLANE_ONLY },
   status: { kind: "local" },
   serve: "file",
 };
@@ -113,16 +145,10 @@ const CONTROL_PLANE_MODE: StateTrackingMode = {
   name: "control-plane",
   // Commands that use this backend fail at once on an outage. Run attempts
   // that wait come with patchmill run (#360).
-  createWorkflowState: ({ config, host, repoRoot, runner, env }) =>
+  createWorkflowState: (input) =>
     new ControlPlaneWorkflowState({
-      client: connectControlPlane({
-        config,
-        env: env ?? process.env,
-        host,
-        runner: runner ?? runCommand,
-        repoRoot,
-      }),
-      host,
+      client: controlPlaneClient(input),
+      host: input.host,
       outages: { kind: "fail" },
     }),
   statusTitles: () => WORKFLOW_STATUS_TITLES,
@@ -151,10 +177,10 @@ const CONTROL_PLANE_MODE: StateTrackingMode = {
     reason:
       "patchmill run-once --interactive does not support control-plane mode yet (#362).",
   },
-  triage: {
-    allowed: false,
-    reason: "patchmill triage does not support control-plane mode yet (#359).",
-  },
+  triage: ALLOWED,
+  triageLockClient: (input) => controlPlaneClient(input),
+  triagePostsComments: false,
+  controlPlaneCommands: ALLOWED,
   status: { kind: "control-plane" },
   serve: "control-plane",
 };
