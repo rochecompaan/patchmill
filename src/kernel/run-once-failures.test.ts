@@ -108,6 +108,11 @@ for (const mode of [
     );
     if (mode === "timeout") {
       assert.match(issue.comments[0]!.body, /\.log/);
+      assert.match(
+        issue.comments[0]!.body,
+        /Run ID: \S+\. The session log is at `[^`]*session-1\.log`/,
+      );
+      assert.ok(!issue.comments[0]!.body.includes(c.repoRoot));
       const pid = Number(await fs.readFile(join(c.dir, "pi.pid"), "utf8"));
       assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
       assert.equal((await c.records()).result.sessions[0].timedOut, true);
@@ -594,7 +599,7 @@ test("a phase that ends with a Provider failure names it", async (t) => {
     ),
     body,
   );
-  assert.match(body, /Log:/);
+  assert.match(body, /The session log is at /);
   assert.match(body, /Exit code:/);
   assert.doesNotMatch(body, /authentication token/);
   assert.ok(

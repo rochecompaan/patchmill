@@ -51,6 +51,7 @@ import { gateWaitPublished } from "./gate-wait.ts";
 import { CONFLICT_REASON, selectRunIssue } from "./issue-selection.ts";
 import { rankingInputs } from "./issue-ranking.ts";
 import { newRunId } from "./names.ts";
+import { logReference } from "./log-reference.ts";
 import { cleanupMergedIssue, type CleanupResult } from "./merged-cleanup.ts";
 import { sweepMergedIssues } from "./merged-cleanup-sweep.ts";
 import type { RetroEnd } from "./retro-record.ts";
@@ -590,7 +591,12 @@ export async function runOneIssue(
             result,
             session,
             facts: after.facts,
-            logPath: launch.logPath,
+            runId,
+            logReference: logReference({
+              repoRoot,
+              runsDir: resolve(repoRoot, config.paths.runsDir),
+              logPath: launch.logPath,
+            }),
             uncommitted: await git.hasUncommittedChanges(facts.worktree),
             unpushed: await git.unpushedCommits(facts.worktree, facts.branch),
             ...(run.stallBlock ? { stallBlock: run.stallBlock } : {}),
