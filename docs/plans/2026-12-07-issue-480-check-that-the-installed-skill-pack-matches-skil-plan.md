@@ -220,14 +220,17 @@ Replace the pack walk, the hash comparison and the unlisted-file scan with
 `await assertSkillPackInSync(rootDir)`. Remove imports that become unused. In
 `scripts/update-superpowers.test.mjs`, change the `/manifest|files/i`
 expectation of the omitted upstream file (about line 273) to
-`/manifest hash differs/`, and the one in the design-resource test (about
-line 313) to `/content differs|missing:/`.
+`/manifest hash differs/`, and the one for the removed manifest entry in the
+design-resource test (about line 313) to
+`/manifest hash differs: codebase-design\/DEEPENING\.md/`. In the same test,
+give the damage/remove loop's bare `assert.rejects(validate())` (about lines
+291-301) the expectation `/content differs|missing:/`.
 
 - [ ] **Step 4: Verify**
 
 Run:
 `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 node --test scripts/update-superpowers.test.mjs scripts/skill-pack-lib.test.mjs`
-Expected: PASS. Only the two tightened expectations changed.
+Expected: PASS. Only the three tightened expectations changed.
 
 Run from a subdirectory: `cd src && node ../scripts/skill-pack.mjs check`.
 Expected: same result as `npm run skills:check` from the root. Run
@@ -313,3 +316,53 @@ Task 3  npm ci → repair drift (npm run skills:sync), commit
 ```
 
 ## Planning review
+
+### Review 1 (combined: spec and plan)
+
+- Scope: the spec and the plan together, at the start of implementation (no
+  gate).
+- Reviewer: `reviewer`, model `claude-bridge/claude-opus-5-5`, thinking `high`.
+  Base revision `119d2f0` (`origin/main`). Documents at `e4cacbb`.
+- Reviewed body SHA-256: spec
+  `491978ae459870fe9f72a0390de872ffba27939df3c0955396f551421f25354b`, plan
+  `fe48d05cfa495c9e9466847093929853049b4688109bfa439a1e39d791aa9e74`. The plan
+  was compared with spec `491978ae…`.
+- Survey: `installSkills` alone decides what the pack contains, and it rewrites
+  `installedAt` when `files` or `sources` change. `patchmill skills update`
+  refuses on hash drift. `assertSynchronizedRepository` already loads the
+  installer from `<rootDir>`. The Nix build runs `npm test` without
+  `.patchmill/`. A simulated check found only 5 stale files from the parent
+  checkout's `node_modules`.
+- Findings:
+  - B1 (blocker, plan and spec): the manual drift test expected a clean
+    `git status`, but each sync rewrites `installedAt`, and Task 3 committed
+    `.patchmill/skills`. **Accepted:** Task 3 Step 1 commits the drift repair
+    first; the test ends with
+    `git restore skills/patchmill-label/SKILL.md .patchmill/skills`; the Task 3
+    commit no longer adds `.patchmill/skills`; the spec's Verification matches.
+  - S1 (suggestion): a worktree without `node_modules` syncs from the parent
+    checkout's packages. **Accepted:** the `AGENTS.md` bullet and the error hint
+    name `npm ci` first. No realpath guard.
+  - S2 (suggestion): the plan visual showed Task 3 after Task 1 only.
+    **Accepted:** Task 1 → Task 2 → Task 3.
+  - S3 (suggestion): JSON that is not a manifest object would crash the check.
+    **Accepted:** `manifest is missing or invalid` covers it, the other manifest
+    lines are skipped, and test (c) checks `{`, `null` and `{}`.
+  - S4 (suggestion): the new header makes `/manifest|files/i` match any drift.
+    **Accepted:** the expectations name specific problem lines.
+- Inspection limits: no `npm test` or full lint (no `node_modules` in the
+  worktree); the Superpowers 7.0.2 tarball was not downloaded.
+- Confirmation (`1c9c760`): B1, S1, S2 and S3 confirmed. S4 was half wrong and
+  caused N1.
+  - N1 (blocker, plan Task 2 Step 3 and spec): the design-resource test at about
+    line 313 removes only a manifest entry, so the only problem line is
+    `manifest hash differs: codebase-design/DEEPENING.md`; the planned
+    `/content differs|missing:/` would fail. **Accepted** after confirmation:
+    that expectation is now
+    `/manifest hash differs: codebase-design\/DEEPENING\.md/`, and the loop's
+    bare `assert.rejects` gets `/content differs|missing:/`.
+- Final body SHA-256: spec
+  `275d56ad976750f89bbd9fa23639c486e7887beb462cf6bb45a827b34ac13c58`, plan
+  `dada0a7586f9014e8f376255b52a1c779a1d77a7e6d3b16970e799f8e22de3f5`.
+- Outcome: `blocked`. The N1 correction came after the confirmation pass and has
+  no confirmation of its own.
