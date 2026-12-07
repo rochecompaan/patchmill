@@ -19,7 +19,9 @@ export type VerifyInput = {
   session: Pick<PiSession, "exitCode" | "timedOut" | "aborted"> &
     Partial<Pick<PiSession, "signal">>;
   facts: Facts;
-  logPath: string;
+  runId: string;
+  /** Where the session log is, without an absolute path; see log-reference.ts. */
+  logReference: string;
   uncommitted: boolean;
   unpushed: number | "no-remote-branch";
   /** Failed checks of a merge conflict resolution; see merge-conflicts.ts. */
@@ -97,6 +99,11 @@ function abnormalExit(session: VerifyInput["session"]): string | undefined {
   return `Pi exited with code ${session.exitCode} after a done result.`;
 }
 
+/** Points the operator to the session log without an absolute path. */
+function logSentence(input: VerifyInput): string {
+  return `Run ID: ${input.runId}. The session log is at \`${input.logReference}\` in the checkout that ran Patchmill.`;
+}
+
 export function verifyOutcome(input: VerifyInput): Outcome {
   const { result, session, facts } = input;
   const missingBlock = missingResultBlock(input);
@@ -119,7 +126,7 @@ export function verifyOutcome(input: VerifyInput): Outcome {
   let reason: string;
   const warnings: string[] = [];
   if (failures.length > 0) {
-    reason = `${failures.join(" ")} Log: ${input.logPath}`;
+    reason = `${failures.join(" ")} ${logSentence(input)}`;
   } else if (result.ok && result.result.status !== "done") {
     reason = `The agent reported ${result.result.status}.`;
   } else if (input.phase === "planning") {
@@ -164,7 +171,7 @@ export function verifyOutcome(input: VerifyInput): Outcome {
   } else {
     const missing = [...pullRequestGaps(input), ...(input.conflictGaps ?? [])];
     if (missing.length > 0 && missingBlock && !result.ok) {
-      reason = `${result.reason} The repository does not prove completion. ${missing.join(" ")} Log: ${input.logPath}`;
+      reason = `${result.reason} The repository does not prove completion. ${missing.join(" ")} ${logSentence(input)}`;
     } else if (missing.length > 0) {
       reason = `The claim was not verified. ${missing.join(" ")}`;
     } else {

@@ -980,3 +980,29 @@ test("markPullRequestReady throws for a draft without a known prefix", async () 
   await assert.rejects(host.markPullRequestReady(7), /prefix/);
   assert.deepEqual(patches(runner.calls), []);
 });
+
+test("a comment body loses the repository root and the home directory", async () => {
+  const runner = recordingRunner([
+    { match: /^git /, result: { stdout: "git@host:owner/repo.git" } },
+    {
+      match: /tea api .*\/comments --method POST/,
+      result: { stdout: '{"html_url":"https://host/3#comment"}' },
+    },
+  ]);
+  const host = new ForgejoHost({
+    runner,
+    repoRoot: "/home/u/proj",
+    home: "/home/u",
+    login: "",
+  });
+  await host.commentIssue(
+    3,
+    "Log at /home/u/proj/.patchmill/runs/x.log and /home/u/y",
+  );
+  const call = runner.calls.find((argv) => argv[0] === "tea")!;
+  const data = call[call.indexOf("-d") + 1]!;
+  assert.equal(
+    (JSON.parse(data) as { body: string }).body,
+    "Log at .patchmill/runs/x.log and ~/y",
+  );
+});

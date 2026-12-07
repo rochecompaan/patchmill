@@ -55,6 +55,11 @@ export interface Host {
   listLabels(): Promise<string[]>;
   createLabel(label: LabelDefinition): Promise<void>;
   setLabels(n: number, add: string[], remove: string[]): Promise<void>;
+  /**
+   * Posts a comment and returns its URL. An adapter removes the repository
+   * root and the home directory from `body` with `redactLocalPaths` before it
+   * posts the comment.
+   */
   commentIssue(n: number, body: string): Promise<string>;
   /** owner/repo that origin points at, where issue branches are pushed. */
   pushRepository(): Promise<string>;

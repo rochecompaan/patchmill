@@ -12,7 +12,9 @@ import type {
   RepositoryTarget,
   SyncedComment,
 } from "./types.ts";
+import { homedir } from "node:os";
 import { originRepository } from "./origin.ts";
+import { redactLocalPaths } from "./public-text.ts";
 
 type RawIssue = {
   number: number;
@@ -99,13 +101,17 @@ export class ForgejoHost implements Host, RepositorySetupHost {
   private readonly runner: CommandRunner;
   private readonly repoRoot: string;
   private readonly login: string;
+  private readonly home: string;
   constructor(options: {
     runner: CommandRunner;
     repoRoot: string;
     login: string;
+    /** The home directory that comments hide; the default is `os.homedir()`. */
+    home?: string;
   }) {
     this.runner = options.runner;
     this.repoRoot = options.repoRoot;
+    this.home = options.home ?? homedir();
     this.login = options.login;
   }
   private async run(args: string[], withLogin = true) {
@@ -325,7 +331,12 @@ export class ForgejoHost implements Host, RepositorySetupHost {
       "--method",
       "POST",
       "-d",
-      JSON.stringify({ body }),
+      JSON.stringify({
+        body: redactLocalPaths(body, {
+          repoRoot: this.repoRoot,
+          home: this.home,
+        }),
+      }),
     ]);
     const raw = json<{ html_url?: unknown } | null>(result.stdout);
     if (typeof raw?.html_url !== "string" || !raw.html_url.trim())
