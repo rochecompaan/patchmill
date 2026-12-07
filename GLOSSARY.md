@@ -219,6 +219,22 @@ Interactive runs do it when the pull request is a draft, and Patchmill then asks
 the maintainer whether to mark it ready. A Conflict resolution of a draft does
 it too. A human marks a kept draft ready. _Avoid_: Draft mode, WIP PR
 
+**Implementation review**: The `pr-review-loop` runs that implementation makes
+on its published pull request, in unattended mode. Each round starts a fresh
+reviewer. A fix goes to the next round's reviewer when a round remains;
+otherwise the Review evidence names it as not reviewed again. _Avoid_: Final
+review, independent review
+
+**Agent ruling**: A ruling that an agent makes in unattended mode where the
+interactive `pr-review-loop` would ask the author: a decline, a deferral, or a
+ruling on a "Declined to judge" item. The agent applies it and records it as
+awaiting the author. The next interactive run asks the author to confirm or
+change it. _Avoid_: Auto-decline
+
+**Review evidence**: The section between the `pr-review-loop` markers in a pull
+request body. It records each round, finding, ruling, and validation result, and
+links each round's report comment. _Avoid_: Review summary
+
 **Result block**: The final fenced `json` block, with `status` and `summary`,
 that ends the last message of a phase session. It gives the phase result.
 Without it, only repository facts can show that implementation is done.
