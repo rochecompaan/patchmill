@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-05T07:56:55.442Z",
+  "installedAt": "2026-12-07T15:25:33.587Z",
   "sources": {
     "patchmill": "1.3.0",
     "superpowers": "7.0.2",
@@ -137,7 +137,7 @@
     },
     {
       "path": "patchmill-implementation/SKILL.md",
-      "sha256": "67390eabbc4228a7e1f03a633c3bca1650ff9196feb9573e7120f553d0bbe516"
+      "sha256": "49337c9baab2a6a43471f098df5a2d47dc69d212ca2a208a9b5a1c6c32cebf53"
     },
     {
       "path": "patchmill-issue-selection/SKILL.md",
@@ -165,7 +165,7 @@
     },
     {
       "path": "patchmill-planning/SKILL.md",
-      "sha256": "8dcced2344ceae4941a179b0be716dc9ca40a3c1957054bbd5ac3804606548ea"
+      "sha256": "c105fca5bd2eab17e077ff983a6c6476140f2f70dc895570140519420a2d3b19"
     },
     {
       "path": "patchmill-retro/LICENSE",
@@ -173,7 +173,7 @@
     },
     {
       "path": "patchmill-retro/SKILL.md",
-      "sha256": "7f337a3f3492490dc1a2e9f07c6695580932f980fa5fbaada9809d0681ea4ab4"
+      "sha256": "4d1023737b44d86f673778fa3e2bee1dd54c0fe6310978b6bcc5557d400d5380"
     },
     {
       "path": "patchmill-spec-explainer/assets/explainer.css",

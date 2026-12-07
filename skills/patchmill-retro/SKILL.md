@@ -196,8 +196,11 @@ File only findings that are worth a maintainer's time, usually `medium` or
    - Forgejo: `tea issues create --labels retro`, `tea comment`, and
      `tea labels create --name retro`.
 
-Issue bodies and comments cite paths, record IDs, and short summaries. Never
-copy raw log excerpts, tokens, or other secrets into them.
+Issue bodies and comments cite paths, record IDs, and short summaries. Cite a
+path relative to the repository root, or with `~` for the home directory. Never
+cite an absolute path: the host can be public, and an absolute path shows the
+operator's user name and local checkout. Never copy raw log excerpts, tokens, or
+other secrets into them.
 
 ## Limits
 

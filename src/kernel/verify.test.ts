@@ -35,10 +35,31 @@ const input: VerifyInput = {
   },
   session: { exitCode: 0, timedOut: false, aborted: false },
   facts,
-  logPath: "/logs/session.log",
+  runId: "20261119-063951-ab12",
+  logReference: ".patchmill/runs/issue-12/20261119-063951-ab12/session-1.log",
   uncommitted: false,
   unpushed: 0,
 };
+
+const LOG_SENTENCE =
+  "Run ID: 20261119-063951-ab12. The session log is at `.patchmill/runs/issue-12/20261119-063951-ab12/session-1.log` in the checkout that ran Patchmill.";
+
+test("an aborted session comment points to the log without an absolute path", () => {
+  const outcome = verifyOutcome({
+    ...input,
+    result: { ok: false, reason: "Console shut down." },
+    session: { exitCode: null, timedOut: false, aborted: true },
+  });
+  assert.equal(outcome.kind, "stop");
+  if (outcome.kind !== "stop") return;
+  assert.match(
+    outcome.comment,
+    /The session was aborted\. Console shut down\./,
+  );
+  assert.ok(outcome.comment.includes(`Run ID: ${input.runId}.`));
+  assert.ok(outcome.comment.includes(`\`${input.logReference}\``));
+  assert.doesNotMatch(outcome.comment, /(^|[\s`(])\/[^\s/]/m);
+});
 
 for (const [body, expected] of [
   ["Fixes #12", true],
@@ -111,7 +132,7 @@ for (const [name, result, session, reasons] of [
       outcome.comment,
       new RegExp(`exit code: ${session.exitCode}`, "i"),
     );
-    assert.ok(outcome.comment.includes(input.logPath));
+    assert.ok(outcome.comment.includes(LOG_SENTENCE));
     assert.doesNotMatch(outcome.comment, /after a done result/);
   });
 }
@@ -147,7 +168,7 @@ for (const [name, session, reason, exitLine] of [
     assert.match(outcome.comment, reason);
     assert.match(outcome.comment, exitLine);
     assert.match(outcome.comment, /The work is ready\./);
-    assert.ok(outcome.comment.includes(input.logPath));
+    assert.ok(outcome.comment.includes(LOG_SENTENCE));
     assert.doesNotMatch(outcome.comment, /claim was not verified/i);
   });
 }
@@ -397,7 +418,7 @@ test("a missing block with a draft PR names both causes", () => {
   assert.equal(outcome.label, "needsInfo");
   assert.ok(
     outcome.comment.startsWith(
-      `${REMINDED_RESULT_REASON} The repository does not prove completion. The pull request is a draft. Log: ${input.logPath}`,
+      `${REMINDED_RESULT_REASON} The repository does not prove completion. The pull request is a draft. ${LOG_SENTENCE}`,
     ),
     outcome.comment,
   );
@@ -434,7 +455,7 @@ for (const [kind, session] of [
     if (outcome.kind !== "stop") return;
     assert.equal(outcome.label, "needsInfo");
     assert.ok(outcome.comment.includes(REMINDED_RESULT_REASON));
-    assert.ok(outcome.comment.includes(input.logPath));
+    assert.ok(outcome.comment.includes(LOG_SENTENCE));
     assert.ok(!outcome.warnings.includes(FALLBACK_WARNING));
   });
 }
