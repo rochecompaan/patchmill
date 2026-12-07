@@ -16,7 +16,9 @@ import type {
   RepositoryTarget,
   SyncedComment,
 } from "./types.ts";
+import { homedir } from "node:os";
 import { originRepository } from "./origin.ts";
+import { redactLocalPaths } from "./public-text.ts";
 import { parseGitHubOpenPullRequests } from "./github-open-pulls.ts";
 
 type RawIssue = Omit<Issue, "labels" | "author" | "comments" | "state"> & {
@@ -110,9 +112,16 @@ export class GitHubHost implements Host, RepositorySetupHost {
   readonly displayName = "GitHub (gh)";
   private readonly runner: CommandRunner;
   private readonly repoRoot: string;
-  constructor(options: { runner: CommandRunner; repoRoot: string }) {
+  private readonly home: string;
+  constructor(options: {
+    runner: CommandRunner;
+    repoRoot: string;
+    /** The home directory that comments hide; the default is `os.homedir()`. */
+    home?: string;
+  }) {
     this.runner = options.runner;
     this.repoRoot = options.repoRoot;
+    this.home = options.home ?? homedir();
   }
   private gh(args: string[], options: CommandRunOptions = {}) {
     return this.runner("gh", args, { ...options, cwd: this.repoRoot });
@@ -370,6 +379,9 @@ export class GitHubHost implements Host, RepositorySetupHost {
       ...(remove.length ? ["--remove-label", remove.join(",")] : []),
     ]);
   }
+  private publicText(body: string): string {
+    return redactLocalPaths(body, { repoRoot: this.repoRoot, home: this.home });
+  }
   async commentIssue(n: number, body: string): Promise<string> {
     const result = await this.ghOk(
       [
@@ -380,7 +392,7 @@ export class GitHubHost implements Host, RepositorySetupHost {
         "--input",
         "-",
       ],
-      { stdin: JSON.stringify({ body }) },
+      { stdin: JSON.stringify({ body: this.publicText(body) }) },
     );
     const raw = parseJson(result.stdout, "gh api comment") as {
       html_url?: unknown;

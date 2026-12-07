@@ -953,3 +953,27 @@ test("markPullRequestReady runs gh pr ready", async () => {
   await new GitHubHost({ runner, repoRoot: "/repo" }).markPullRequestReady(7);
   assert.deepEqual(runner.calls, [["gh", "pr", "ready", "7"]]);
 });
+
+test("a comment body loses the repository root and the home directory", async () => {
+  const runner = recordingRunner([
+    {
+      match: /gh api --method POST/,
+      result: { stdout: '{"html_url":"https://github.com/o/r/issues/3#c"}' },
+    },
+  ]);
+  const host = new GitHubHost({
+    runner,
+    repoRoot: "/home/u/proj",
+    home: "/home/u",
+  });
+  await host.commentIssue(
+    3,
+    "Log at /home/u/proj/.patchmill/runs/x.log and /home/u/y",
+  );
+  const stdin = runner.options[0]?.stdin;
+  assert.equal(typeof stdin, "string");
+  assert.equal(
+    (JSON.parse(stdin as string) as { body: string }).body,
+    "Log at .patchmill/runs/x.log and ~/y",
+  );
+});
