@@ -39,7 +39,7 @@ installer), `node:test`.
 - Error message: first line
   `Installed skill files in .patchmill/skills do not match the skill pack:`,
   then `- <line>` per problem, last line
-  `Run npm run skills:sync, then review git diff -- .patchmill/skills.`
+  `Run npm ci and npm run skills:sync, then review git diff -- .patchmill/skills.`
 - CLI output: `Skill pack is already in sync.`,
   `Skill pack synced: <written> written, <unchanged> unchanged, <removed> removed.`
   plus `Review git diff -- .patchmill/skills.`, `Skill pack is in sync.`, and
@@ -48,6 +48,9 @@ installer), `node:test`.
   `.patchmill/skills`. Path-less lines come first. Other lines are sorted by
   path with `localeCompare` (the manifest order), then by line text.
 - The check ignores `installedAt` and never writes to `rootDir`.
+- `manifest is missing or invalid` covers a missing file, invalid JSON, and JSON
+  without a `sources` object and a `files` array. Then the check skips the other
+  manifest lines.
 - `patchmill skills update` and `installSkills` do not change.
 
 ## Review Focus
@@ -130,8 +133,9 @@ Expected: PASS.
 - `check reports manifest drift`: (a) set one `files[].sha256` to `"0"` in the
   manifest, expect `manifest hash differs: <path>`; (b) add a files entry
   `{ path: "gone.md", sha256: "0" }`, expect `stale manifest entry: gone.md`;
-  (c) write `"{"` to the manifest, expect `manifest is missing or invalid` in
-  the list.
+  (c) write `"{"`, then `"null"`, then `"{}"` to the manifest; each time the
+  problems deep-equal `["manifest is missing or invalid"]` (the files still
+  match, and the other manifest lines are skipped).
 - `check reports a changed source version`: write
   `node_modules/superpowers/package.json` with version `6.2.0`. Problems include
   `manifest source differs: superpowers 6.0.3 -> 6.2.0`.
@@ -213,13 +217,17 @@ In `assertSynchronizedRepository`, keep the lockfile and notice checks and add
 with the old message text
 `Skill manifest source superpowers must match installed version <v> and target`.
 Replace the pack walk, the hash comparison and the unlisted-file scan with
-`await assertSkillPackInSync(rootDir)`. Remove imports that become unused.
+`await assertSkillPackInSync(rootDir)`. Remove imports that become unused. In
+`scripts/update-superpowers.test.mjs`, change the `/manifest|files/i`
+expectation of the omitted upstream file (about line 273) to
+`/manifest hash differs/`, and the one in the design-resource test (about
+line 313) to `/content differs|missing:/`.
 
 - [ ] **Step 4: Verify**
 
 Run:
 `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 node --test scripts/update-superpowers.test.mjs scripts/skill-pack-lib.test.mjs`
-Expected: PASS with the existing regexes unchanged.
+Expected: PASS. Only the two tightened expectations changed.
 
 Run from a subdirectory: `cd src && node ../scripts/skill-pack.mjs check`.
 Expected: same result as `npm run skills:check` from the root. Run
@@ -228,7 +236,8 @@ Expected: same result as `npm run skills:check` from the root. Run
 - [ ] **Step 5: Commit**
 
 ```bash
-git add scripts/skill-pack.mjs package.json scripts/update-superpowers.mjs
+git add scripts/skill-pack.mjs package.json scripts/update-superpowers.mjs \
+  scripts/update-superpowers.test.mjs
 git commit -m "feat(scripts): add skills:sync and skills:check"
 ```
 
@@ -242,10 +251,13 @@ git commit -m "feat(scripts): add skills:sync and skills:check"
 
 - [ ] **Step 1: Repair current drift**
 
-Run `npm ci`, then `npm run skills:check`. If it fails, run
+Run `npm ci` in this worktree, so that the sync does not use the parent
+checkout's `node_modules`. Then run `npm run skills:check`. If it fails, run
 `npm run skills:sync`, review `git diff -- .patchmill/skills`, and check that
 every change comes from `skills/` or the pinned packages. Then
-`npm run skills:check` passes.
+`npm run skills:check` passes. Commit the repair now:
+`git add .patchmill/skills && git commit -m "chore(skills): sync the installed skill pack"`
+(skip when nothing changed).
 
 - [ ] **Step 2: Add the CI step**
 
@@ -266,13 +278,16 @@ Insert the spec's `AGENTS.md` bullet directly below the skill-pack rule in
 Add a line to `skills/patchmill-label/SKILL.md`. `npm run skills:check` exits 1
 with `content differs: patchmill-label/SKILL.md` and
 `manifest hash differs: patchmill-label/SKILL.md`. `npm run skills:sync`, then
-`npm run skills:check` exits 0. Revert the edit, `npm run skills:sync`, and
-`git status` shows no change in `skills/` or `.patchmill/skills` from this test.
+`npm run skills:check` exits 0. Then
+`git restore skills/patchmill-label/SKILL.md .patchmill/skills` (the sync
+rewrote `installedAt`; the Step 1 repair is already committed).
+`npm run skills:check` exits 0 and `git status` shows no change in `skills/` or
+`.patchmill/skills`.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add .github/workflows/ci.yml AGENTS.md .patchmill/skills
+git add .github/workflows/ci.yml AGENTS.md
 git commit -m "ci: check the installed skill pack"
 ```
 
@@ -289,10 +304,12 @@ Task order and what each task owns:
 ```text
 Task 1  scripts/skill-pack-lib.mjs  (+ fixture helper, tests)
   │       syncSkillPack · skillPackProblems · assertSkillPackInSync
-  ├──▶ Task 2  scripts/skill-pack.mjs + npm scripts
-  │            update-superpowers.mjs → assertSkillPackInSync
-  └──▶ Task 3  repair drift (npm run skills:sync)
-               ci.yml step · AGENTS.md rule
+  ▼
+Task 2  scripts/skill-pack.mjs + npm scripts
+  │       update-superpowers.mjs → assertSkillPackInSync
+  ▼
+Task 3  npm ci → repair drift (npm run skills:sync), commit
+          ci.yml step · AGENTS.md rule · manual drift test
 ```
 
 ## Planning review

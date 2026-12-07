@@ -126,18 +126,19 @@ The check never writes to `<rootDir>`. It reports these differences, one line
 each. Lines without a path come first. The other lines are sorted by path with
 `localeCompare`, as in the manifest, then by line text:
 
-| Line                                            | Meaning                                                                  |
-| ----------------------------------------------- | ------------------------------------------------------------------------ |
-| `missing: <path>`                               | The pack has the file. The installed copy does not.                      |
-| `content differs: <path>`                       | The installed file has other bytes than the source file.                 |
-| `mode differs: <path>`                          | The executable bits differ (`mode & 0o111`).                             |
-| `not in the skill manifest: <path>`             | The installed copy has a file that the pack does not have.               |
-| `manifest is missing or invalid`                | The installed manifest cannot be read as JSON.                           |
-| `manifest source differs: <key> <old> -> <new>` | A version in `sources` differs from the installed package.               |
-| `manifest hash differs: <path>`                 | The manifest records another hash for a file, or does not list the file. |
-| `stale manifest entry: <path>`                  | The manifest lists a file that the pack does not have.                   |
+| Line                                            | Meaning                                                                             |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `missing: <path>`                               | The pack has the file. The installed copy does not.                                 |
+| `content differs: <path>`                       | The installed file has other bytes than the source file.                            |
+| `mode differs: <path>`                          | The executable bits differ (`mode & 0o111`).                                        |
+| `not in the skill manifest: <path>`             | The installed copy has a file that the pack does not have.                          |
+| `manifest is missing or invalid`                | The manifest is missing, is not JSON, or has no `sources` object and `files` array. |
+| `manifest source differs: <key> <old> -> <new>` | A version in `sources` differs from the installed package.                          |
+| `manifest hash differs: <path>`                 | The manifest records another hash for a file, or does not list the file.            |
+| `stale manifest entry: <path>`                  | The manifest lists a file that the pack does not have.                              |
 
-The check ignores `installedAt`.
+The check ignores `installedAt`. When the manifest is missing or invalid, the
+check does not report the other manifest lines.
 
 `assertSkillPackInSync` throws an `Error` with this message:
 
@@ -145,7 +146,7 @@ The check ignores `installedAt`.
 Installed skill files in .patchmill/skills do not match the skill pack:
 - <line>
 - <line>
-Run npm run skills:sync, then review git diff -- .patchmill/skills.
+Run npm ci and npm run skills:sync, then review git diff -- .patchmill/skills.
 ```
 
 ### Command-line script and npm scripts
@@ -179,10 +180,12 @@ Output and exit codes:
 `assertSynchronizedRepository` in `scripts/update-superpowers.mjs` keeps its
 lockfile, notice and Superpowers target-version checks. It replaces its own hash
 comparison, about 90 lines, with `await assertSkillPackInSync(rootDir)`. The
-existing tests in `scripts/update-superpowers.test.mjs` keep passing without
-changes to their expected messages. The message contains `content`, `hash`,
-`files`, `manifest` and `not in the skill manifest: <path>` where the tests
-expect them.
+existing tests in `scripts/update-superpowers.test.mjs` keep their cases. The
+new header line contains `files`, so the two `/manifest|files/i` expectations
+would match any drift. They change to specific problem lines: the omitted
+upstream file expects `/manifest hash differs/`, and the damaged or removed
+design resource expects `/content differs|missing:/`. The other expectations
+(`/hash|content/i` and `not in the skill manifest: <path>`) stay.
 
 The upgrade continues to refresh the pack with `patchmill skills update`. It
 runs on a synchronized repository, and it tests that command end to end. This
@@ -201,8 +204,10 @@ without `.patchmill/`.
 skill-pack rule:
 
 ```markdown
-- After you change `skills/` or a skill-pack dependency, run
-  `npm run skills:sync` and commit the changes in `.patchmill/skills`.
+- After you change `skills/` or a skill-pack dependency, run `npm ci` in this
+  checkout, then `npm run skills:sync`, and commit the changes in
+  `.patchmill/skills`. The sync reads upstream skills from `node_modules`, and a
+  worktree without `node_modules` uses the parent checkout's copy.
   `npm run skills:check` fails when the installed copy differs from its sources.
   Do not call `installSkills` directly.
 ```
@@ -272,8 +277,11 @@ upgrade script still detects drift.
 - `npm run skills:check` passes on the branch.
 - Manual drift test: edit one line in `skills/patchmill-label/SKILL.md`. Then
   `npm run skills:check` fails with `content differs` and
-  `manifest hash differs`. `npm run skills:sync` repairs it. Revert the edit and
-  sync again.
+  `manifest hash differs`. `npm run skills:sync` repairs it. Then
+  `git restore skills/patchmill-label/SKILL.md .patchmill/skills`, and
+  `npm run skills:check` passes again. The sync rewrites `installedAt`, so the
+  restore must include `.patchmill/skills`. Run this test after the drift repair
+  is committed.
 
 ## Visual explanation
 
