@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-05T07:56:55.442Z",
+  "installedAt": "2026-12-07T20:24:05.350Z",
   "sources": {
     "patchmill": "1.3.0",
     "superpowers": "7.0.2",
@@ -129,15 +129,11 @@
     },
     {
       "path": "patchmill-frontend-review/SKILL.md",
-      "sha256": "642fb2148c94142765ff35f020c32a2b0755868caceb09dc4913e937ba98449c"
-    },
-    {
-      "path": "patchmill-implementation/review-appendix.md",
-      "sha256": "7e047a573fbc5843a9f70806540419616155904a259977840f1c074d281d45e3"
+      "sha256": "b5b3734f191c4789c804b0df23510582926b9bd53d103707b91639f2caa95a9e"
     },
     {
       "path": "patchmill-implementation/SKILL.md",
-      "sha256": "67390eabbc4228a7e1f03a633c3bca1650ff9196feb9573e7120f553d0bbe516"
+      "sha256": "a1397e9b57688793108b38565a23888c8854fa2c1bf0e972269b77a458460e4d"
     },
     {
       "path": "patchmill-issue-selection/SKILL.md",
@@ -165,7 +161,7 @@
     },
     {
       "path": "patchmill-planning/SKILL.md",
-      "sha256": "8dcced2344ceae4941a179b0be716dc9ca40a3c1957054bbd5ac3804606548ea"
+      "sha256": "c105fca5bd2eab17e077ff983a6c6476140f2f70dc895570140519420a2d3b19"
     },
     {
       "path": "patchmill-retro/LICENSE",
@@ -210,6 +206,38 @@
     {
       "path": "patchmill-visual-evidence/SKILL.md",
       "sha256": "3a7b57ee74bf6b3b91835997e7d945f8359d647ffecd1fab142dcee35be0bf32"
+    },
+    {
+      "path": "pr-review-loop/assets/evidence-template.md",
+      "sha256": "d61b822cbef7251fecced916929d71c7d8470582c0b308e813124daddac88fdf"
+    },
+    {
+      "path": "pr-review-loop/assets/pr-review-guidance.md",
+      "sha256": "2e93bcd88a8dc7f84d52648d4f0b31c487daaa46ba24c0bdf9b6d8d5b0b70dd0"
+    },
+    {
+      "path": "pr-review-loop/README.md",
+      "sha256": "80014c55c762f47a922355afb7ec77951f4c656d4001cdb743b54e6a697021e6"
+    },
+    {
+      "path": "pr-review-loop/references/agent-notes.md",
+      "sha256": "925153ae304c7eca23f7ac1f0cfcceffec1e92a33a196be56bc62ad7bdd1621a"
+    },
+    {
+      "path": "pr-review-loop/references/hosts.md",
+      "sha256": "c33981ed3763bf87eed32d74b479b04494edeb37bb4aa64738a50841bceee5af"
+    },
+    {
+      "path": "pr-review-loop/references/review-criteria.md",
+      "sha256": "3f98aa99800acafa2ee4b69cf6e51515fa6338ef49360292f4aff06432a93d0b"
+    },
+    {
+      "path": "pr-review-loop/references/reviewer-prompt.md",
+      "sha256": "3ace782798e9d8101b107000a38d916b96f7ae5b77eed96e37d9936873ce0a56"
+    },
+    {
+      "path": "pr-review-loop/SKILL.md",
+      "sha256": "d4cc5b4f937147b33976ce18ac1a8c8eec1c5e3e11bb2a9b1bccdc88e6e12cad"
     },
     {
       "path": "receiving-code-review/SKILL.md",

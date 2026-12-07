@@ -41,14 +41,15 @@ and create the `retro` label.
 
 ## Installed pack
 
-The fourteen bundled Patchmill skills are `patchmill-issue-triage`,
+The fifteen bundled Patchmill skills are `patchmill-issue-triage`,
 `patchmill-issue-selection`, `patchmill-planning`, `patchmill-implementation`,
-`patchmill-retro`, `patchmill-visual-evidence`, `patchmill-spec-explainer`,
-`patchmill-frontend-review`, `frontend-design`, `show-me`, `module-size`,
-`patchmill-plan`, `patchmill-label`, and `patchmill-cleanup`. Patchmill adapts
-`patchmill-retro` from the Matt Pocock `retro` skill, and vendors
-`frontend-design` from Anthropic and the frontend review rules from Vercel at
-pinned commits. See `THIRD_PARTY_NOTICES.md` for their sources and licenses.
+`pr-review-loop`, `patchmill-retro`, `patchmill-visual-evidence`,
+`patchmill-spec-explainer`, `patchmill-frontend-review`, `frontend-design`,
+`show-me`, `module-size`, `patchmill-plan`, `patchmill-label`, and
+`patchmill-cleanup`. Patchmill adapts `patchmill-retro` from the Matt Pocock
+`retro` skill, and vendors `frontend-design` from Anthropic and the frontend
+review rules from Vercel at pinned commits. See `THIRD_PARTY_NOTICES.md` for
+their sources and licenses.
 
 `patchmill-spec-explainer` writes one HTML page next to a spec, for example
 `docs/specs/…-design-explainer.html`. The page shows the types and functions the
@@ -157,24 +158,33 @@ local interactive helper follows these analysis and review requirements without
 gaining publication authority.
 
 The implementation skill prepares the environment, executes the approved plan,
-validates the work, commits, pushes, and marks the pull request ready. It
-follows sibling `executing-plans` for inline work. An interactive operator can
-ask for per-task review through the sibling `subagent-driven-development`
-workflow.
+validates the work, commits, pushes, and publishes a draft pull request with
+`Refs #N`. It follows sibling `executing-plans` for inline work. An interactive
+operator can ask for per-task review through the sibling
+`subagent-driven-development` workflow. Their final whole-branch review is
+skipped, because the review loop replaces it.
 
-Every implementation gets one independent whole-branch review from a
-fresh-context `reviewer` subagent, not `code-reviewer`. The reviewer task
-combines the upstream `code-reviewer.md` template with the skill's
-`review-appendix.md`, which adds finding filters, error-boundary, security, and
-structure and readability checks, and a human reviewer callouts section. The
-agent makes one ordered fix pass and defers Minor findings. If no reviewer is
-available, the run stops with `needs-input` rather than reviewing its own work.
+The implementation review is the sibling `pr-review-loop` skill, which runs on
+the published pull request in unattended mode. Each round starts a fresh-context
+`reviewer` subagent, not `code-reviewer`, with the loop's reviewer prompt and
+review criteria. The agent fixes accepted Critical and Important findings and
+pushes them, so the next round's fresh reviewer sees them. A run has at most
+three rounds. Each round's full report is one collapsed pull request comment.
+The loop writes the Review evidence section into the pull request body: every
+round, finding, ruling, and validation result. The agent rules on each decline,
+deferral, and "Declined to judge" item itself, and defers Minor findings. These
+Agent rulings wait for the maintainer. The next interactive run of the loop asks
+the maintainer to confirm or change them. If no reviewer is available, the run
+stops with `needs-input` rather than reviewing its own work.
 
-The pull request stays in draft until its checks pass on the current head. The
-agent ignores failures for older heads, makes at most two repair passes for
-failures caused by the code, and reports base-branch and operator failures
-instead of changing code for them. The pull request body records rulings,
-deferred Minor findings, validation results, and the reviewer's callouts.
+The pull request stays in draft, with `Refs #N`, until the last loop run ends
+`Clean` or `Cap reached`, its evidence head is the pull request head, and the
+checks pass on that head. The agent ignores failures for older heads, makes at
+most two repair passes for failures caused by the code, and reports base-branch
+and operator failures instead of changing code for them. Each repair pass gets
+its own loop run. Outside the Review evidence and the run-cost section, the body
+then has only `Closes #N`, a short summary of the change, and the frontend
+review decision.
 
 `init` provisions `agents/reviewer.md` in the Pi agent directory. Run-once loads
 `pi-subagents` through runtime `-e` arguments, not copied extension files. The
@@ -232,11 +242,14 @@ and desktop widths. The spec links it from a `## Companion artifacts` section,
 and the mockup is committed with the spec. Older approved specs need no mockup.
 The kernel does not check mockups.
 
-After validation, implementation follows `patchmill-frontend-review` for
-applicable work. The review uses pinned local rules and never fetches rules at
-runtime. A fresh `reviewer` subagent performs it. Every valid finding is fixed
-and reviewed again before the pull request is marked ready. The pull request
-body records the decision, findings, and repairs.
+After it publishes the draft pull request, implementation follows
+`patchmill-frontend-review` for applicable work, before the review loop. The
+review uses pinned local rules and never fetches rules at runtime. A fresh
+`reviewer` subagent performs it. Every valid finding is fixed and reviewed again
+before the pull request is marked ready. The review loop reviews the repairs.
+When a loop run changes frontend files, implementation runs at most two more
+frontend passes and one more loop run. The pull request body records the
+decision and a short result. The details go to the review loop as requirements.
 
 ## Results and evidence
 

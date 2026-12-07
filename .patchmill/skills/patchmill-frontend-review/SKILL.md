@@ -103,14 +103,17 @@ After each repair:
 
 1. Commit the repair.
 2. Rerun the affected validation, then the project validation commands.
-3. Review production-code repairs under the implementation skill's normal review
-   rule.
+3. Push the repair. The implementation review that follows, a `pr-review-loop`
+   run, reviews production-code repairs. Do not start a separate review.
 4. Refresh affected visual evidence.
 5. Review the new head again with a fresh pass.
 
 Repeat until `pass`. If a valid finding cannot be fixed within the approved
-scope, stop with `needs-input` and describe the finding.
+scope, stop with `needs-input` and describe the finding. After a loop run, the
+caller's bound applies instead: the implementation skill allows two frontend
+passes there, and the second pass only approves.
 
-Put the reviewed heads, findings, dispositions, repairs, and evidence paths in
-the pull request body. Never mark the pull request ready with unresolved
-findings or with approval of an older head.
+Give the reviewed heads, findings, dispositions, repairs, and evidence paths to
+the implementation review as requirements. Put only the decision and a short
+result in the pull request body. Never mark the pull request ready with
+unresolved findings or with approval of an older head.
