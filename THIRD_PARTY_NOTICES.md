@@ -95,6 +95,19 @@ The wrappers add Patchmill worktree, artifact, result, and testing-policy rules.
 The upstream Superpowers skills remain installed from the pinned dependency
 rather than vendored as modified copies in Patchmill's package.
 
+## pr-review-loop reviewer prompt
+
+- Source: <https://github.com/obra/superpowers/tree/v7.0.2/skills>, the
+  `requesting-code-review/code-reviewer.md` template
+- Repository: <https://github.com/obra/superpowers>
+- License: MIT License. The license text is at the end of the adapted file.
+- Packaged path: `skills/pr-review-loop/references/reviewer-prompt.md`
+- Installed path:
+  `.patchmill/skills/pr-review-loop/references/reviewer-prompt.md`
+- Purpose: The reviewer brief of the `pr-review-loop` skill.
+- Modification status: Adapted for review rounds, report files, and review
+  criteria. The file carries the upstream MIT license.
+
 ## Matt Pocock engineering skills
 
 - Repository: <https://github.com/mattpocock/skills>

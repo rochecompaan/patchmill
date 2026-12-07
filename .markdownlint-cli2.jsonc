@@ -6,7 +6,14 @@
       "siblings_only": true,
     },
     "MD033": {
-      "allowed_elements": ["p", "picture", "source", "img"],
+      "allowed_elements": [
+        "p",
+        "picture",
+        "source",
+        "img",
+        "details",
+        "summary",
+      ],
     },
     "MD041": false,
   },
