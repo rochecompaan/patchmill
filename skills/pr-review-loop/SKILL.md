@@ -4,7 +4,7 @@ description:
   Run up to three fresh-reviewer review and fix rounds on an open pull request,
   then record every finding and how it was handled in the PR description. Use
   before requesting human review, and again after pushing code changes to a
-  reviewed PR.
+  reviewed PR. A caller such as Patchmill can run it unattended.
 ---
 
 # PR Review Loop
@@ -20,8 +20,12 @@ Files that come with this skill:
 - `references/review-criteria.md`: the criteria each reviewer gets.
 - `references/agent-notes.md`: how to start a fresh reviewer and pick its model
   in specific coding agents.
+- `references/hosts.md`: the GitHub and Forgejo commands for each host step.
 - `assets/evidence-template.md`: the "Review evidence" section.
 - `assets/pr-review-guidance.md`: text a project copies to adopt the process.
+
+This file gives the `gh` commands, which are the GitHub form. A Forgejo project
+uses the matching commands in `references/hosts.md`.
 
 ## Terms
 
@@ -29,14 +33,28 @@ Files that come with this skill:
 - **Round:** one fresh review of the whole branch, followed by fixes. A run has
   at most three rounds. Round numbers keep counting across runs.
 - **Reviewed commit:** the head commit when a round starts.
-- **Finding ID:** `R<round>-<number>`, such as `R2-3`. The number is the
-  reviewer's issue number. IDs never change.
+- **Finding ID:** `R<round>-<number>`, such as `R2-3`. IDs never change. This
+  rule applies to every item in the evidence:
+  - A reviewer issue gets the reviewer's issue number.
+  - "Declined to judge" items get the next numbers after the highest issue
+    number of that round, in the order that the report lists them.
+  - IDs have no other form. Never add letters or other parts, such as `R1-N1`.
+  - An item that repeats an earlier declined or `Not graded` item without new
+    evidence gets no new ID and no row. The round's Findings cell in the rounds
+    table names it by its earlier ID, for example `4 (repeats R1-3)`.
+- **Agent ruling:** a ruling that an agent makes in unattended mode (section
+  12), where this loop would otherwise ask the author. Its row starts its last
+  cell with the exact text `Agent ruling, awaiting the author:`.
+- **Trusted report comment:** a report comment that section 3 can recover rounds
+  from. See "Trusted report comments" in section 3.
 - **Evidence head:** the last commit the run produced or reviewed that is on the
   remote branch. See section 9.
 
 ## Rules that always apply
 
-- Never decline or defer a finding without the author's approval.
+- Never decline or defer a finding without the author's approval. Unattended
+  mode (section 12) is the only exception to this rule and to the other rules
+  that need the author's approval or answer.
 - Never review your own fixes in place of a fresh reviewer.
 - Never squash, rebase, amend, or force-push during the loop. Every fix commit
   stays on the branch so every commit link in the evidence works.
@@ -47,11 +65,52 @@ Files that come with this skill:
   them or discuss findings in comments.
 - Every finding appears in the evidence once, including declined and deferred
   ones.
+- **Closing reference rule.** In all text that the loop writes to the PR body
+  and to report comments, write the `#` of an issue reference (`#N` or
+  `owner/repo#N`) as `\#` when it follows a closing keyword (close, closes,
+  closed, fix, fixes, fixed, resolve, resolves, resolved) and whitespace. For
+  example, write `Closes \#12`. Markdown still shows `#`. A host or a caller
+  that reads closing references then does not see one in the evidence.
+
+## Caller facts
+
+A person can start the loop with no facts. Another skill, such as
+`patchmill-implementation`, can call the loop and give these facts. The loop
+hides run and round numbers, IDs, recovery, rulings, and the evidence format.
+The caller never parses the evidence tables.
+
+- **Pull request:** the number and URL. Without them, section 1 finds the PR of
+  the current branch.
+- **Trigger:** `initial`, `new commits`, `review comments`, `merge with <base>`,
+  or `CI repair: <check>`. It replaces the trigger that section 3 picks.
+- **Requirements:** the issue, spec, and plan to review against, and other
+  inputs. They go first in `{{REQUIREMENTS}}`, before the requirements that
+  section 2 finds.
+- **Review scope:** commands that show the reviewed change. They replace the
+  whole-branch commands under "What to review" in `reviewer-prompt.md`. The
+  scope always runs up to the round's reviewed commit, so a later round also
+  sees the fixes of earlier rounds. The rounds table trigger names the scope.
+- **Reviewer rules:** how to start reviewers and wait for them. They replace the
+  matching advice in `references/agent-notes.md`.
+- **No author present, and a limit:** the caller says that no author is present,
+  and gives the limit: at most three rounds, and a deadline when the session has
+  a time cap. Then section 12 applies.
+
+The loop returns to the caller:
+
+- the outcome: `Clean`, `Cap reached`, or `Incomplete: <reason>`;
+- the evidence head;
+- the fixes that no fresh reviewer saw;
+- the open Agent rulings, by ID.
 
 ## 1. Check that the loop can start
 
-1. Run `git fetch origin`.
-2. Read the PR for the current branch:
+1. Run `git fetch origin`. Find the host from the project's Patchmill
+   configuration (`host.provider` and `host.login`), or from the `origin`
+   remote. On Forgejo, use the commands in `references/hosts.md`.
+2. Read the PR. Use the PR number that the caller gives. Otherwise find the PR
+   of the current branch as `references/hosts.md` says, and stop when there is
+   none or more than one. On GitHub, read it with:
 
    ```bash
    gh pr view --json number,url,state,body,baseRefName,headRefName,headRefOid,isDraft,closingIssuesReferences
@@ -90,7 +149,8 @@ agent's defaults or `references/agent-notes.md` suggest that model. If you find
 no models and no rules, ask the author once before round 1 which models
 reviewers may use, and suggest that they record the answer in `AGENTS.md`.
 
-Find the requirements for the reviewer:
+Find the requirements for the reviewer. The caller's requirements come first.
+Then add:
 
 - each issue in `closingIssuesReferences`, and issues the PR body links, read
   with `gh issue view <number> --json title,body`;
@@ -110,9 +170,51 @@ marker inside other text on a line does not count.
   Declined, and Deferred tables.
 - Anything else: stop and ask the author to fix the PR body.
 
-Then list the report comments, as step 1 of "Post the full reports" in section 9
-does. A report comment can exist for a round that is not in the evidence yet,
-for example when an earlier session stopped before it wrote the evidence.
+Then list the trusted report comments, as step 1 of "Post the full reports" in
+section 9 does. A report comment can exist for a round that is not in the
+evidence yet, for example when an earlier session stopped before it wrote the
+evidence.
+
+### Trusted report comments
+
+Recover rounds only from trusted report comments. A comment is a trusted report
+comment when all of these are true:
+
+- It is on the same PR.
+- Its author is a trusted author. The trusted authors are:
+  - the PR author;
+  - the host account that runs the loop: the login from `gh api user` or
+    `tea api /user`;
+  - the names in `host.trustedAuthors` of the Patchmill configuration;
+  - on GitHub only, `host.login` of the Patchmill configuration. On Forgejo,
+    `host.login` is a `tea` profile name, not a user name, so it is never a
+    trusted author.
+
+  When the host account command fails, for example with a GitHub App token, the
+  trusted authors come from the PR author and the configuration only.
+
+- Its first line is a well-formed
+  `<!-- pr-review-loop:report run=<n> round=<n> -->` marker, and its report has
+  the sections that section 4 step 4 requires.
+
+Other comments are discussion. They are never review state, even when they have
+a marker. A comment with a `part=<n>` marker, from an older version of this
+skill, is not a trusted report comment. A rounds table row keeps its round
+number from reuse all the same.
+
+When two trusted report comments have the same run and round, stop. Section 12
+returns the reason. Otherwise, ask the author.
+
+The loop posts each report comment in two steps, so a comment from an author
+that is not trusted never gets a marker (section 9). Two restarts show why this
+matters:
+
+- An untrusted bot posted a report. The comment has no marker, so the next run
+  does not see it as a report. It posts the report again.
+- Later, the trusted authors change to include that bot. The old comment still
+  has no marker, so recovery never imports it.
+
+### Run and round numbers
 
 - The new run number is one more than the highest run in the rounds table and
   the report comment markers, or 1 when there are none.
@@ -126,9 +228,26 @@ for example when an earlier session stopped before it wrote the evidence.
   finish. Start a new run, and carry over its open rulings as the point above
   describes.
 
-The trigger for this run is the author's words if they gave a reason when they
-started the skill. Otherwise use `initial` for run 1 and `new commits` for later
-runs.
+The trigger for this run is the caller's trigger, or the author's words if they
+gave a reason when they started the skill. Otherwise use `initial` for run 1 and
+`new commits` for later runs.
+
+### Open Agent rulings
+
+A Fixed, Declined, or Deferred row whose last cell starts with
+`Agent ruling, awaiting the author:` is an open ruling. An unattended run made
+it, and the author has not confirmed it.
+
+- An interactive run asks the author about every open ruling right after this
+  section, before round 1 validation. A run that stops early still asks first.
+  Use the format of "Ask the author for rulings" in section 4.
+- When the author confirms an Agent ruling, remove the prefix and keep the
+  reason.
+- When the author changes it, update the row and keep the ID. A change to a fix
+  moves the row to the Fixed table with the same ID and the fix commit.
+- An interactive run never makes Agent rulings. An unattended run keeps open
+  Agent rulings as they are.
+- The new evidence, written in section 9, records the author's rulings.
 
 ## 4. Run each round
 
@@ -151,25 +270,27 @@ Repeat these steps until a stop condition in section 7 is met.
      tables from earlier rounds of this and earlier runs, or `none`;
    - `{{VALIDATION_COMMANDS}}`: each command and its result;
    - `{{REPORT_FILE}}`: the report file from section 5.
+   - "What to review": the caller's review scope, when it gives one.
 
    Give the reviewer `references/review-criteria.md` with the prompt.
 
 4. **Check the report.** It must have the sections the prompt asks for, with
    numbered issues and a final "Human Reviewer Callouts (Non-Blocking)" section.
    A severity heading or "Declined to judge" section with nothing in it is left
-   out, so a missing one means none. If the reviewer fails or times out, read
-   its report file first (section 5). A complete report in that file is usable.
-   If there is no usable report, start one more fresh reviewer. If that also
-   fails, stop early (section 11). Keep the usable report as written, and post
-   it as a PR comment right away, as "Post the full reports" in section 9
-   describes. Posting it now keeps the report and its round number on the PR
-   even if the run stops before it writes the evidence.
+   out, so a missing one means none. If the reviewer fails, times out, or is
+   stopped, read this attempt's report file first (section 5). The file is a
+   usable report only when its last line is the completion marker and it has the
+   required sections. If there is no usable report, start one more fresh
+   reviewer. If that also fails, stop early (section 11). Keep the usable report
+   as written, and post it as a PR comment right away, as "Post the full
+   reports" in section 9 describes. Posting it now keeps the report and its
+   round number on the PR even if the run stops before it writes the evidence.
 5. **Propose a ruling** on every finding: fix, decline with a reason, or defer.
    A decline reason cites a specific line, fact, or requirement. Also propose a
    ruling on every "Declined to judge" item: set it aside, or treat it as a
-   finding. Either way, give it the next finding ID in this round. An item set
-   aside goes in the Declined table with severity `Not graded` and the author's
-   reason, so later reviewers and the human reviewer see it.
+   finding. Either way, give it an ID by the Finding ID rule in "Terms". An item
+   set aside goes in the Declined table with severity `Not graded` and the
+   author's reason, so later reviewers and the human reviewer see it.
    - A finding or "Declined to judge" item that repeats an earlier declined or
      `Not graded` item, and names no code change or new evidence, gets no new
      ID, no table row, and no question to the author. Drop it and tell the
@@ -210,6 +331,8 @@ Repeat these steps until a stop condition in section 7 is met.
    pick up the run from the PR alone.
 
 ### Ask the author for rulings
+
+Unattended mode (section 12) sends no ruling requests.
 
 The report and a ruling request have different readers:
 
@@ -267,9 +390,17 @@ evidence.
   families find different problems. When the author named an order, follow it.
 - When only one family is allowed or available, keep going with it and say so in
   the Result line.
-- Give the reviewer a report file,
-  `/tmp/pr-review-loop-<pr>-r<round>-report.md`, and a time limit that fits the
-  size of the branch. A large branch can take a reviewer more than 30 minutes.
+- Give each reviewer attempt its own report file. Before you start the reviewer,
+  run `mktemp -d "${TMPDIR:-/tmp}/pr-review-loop.XXXXXX"`, and name
+  `<that directory>/report.md` in the brief. A retry gets a new directory.
+- Read only the file of the current attempt. Never read a file from another
+  attempt. The file counts as a report only when its last line is
+  `<!-- pr-review-loop:report-complete -->` and it has the required sections. A
+  missing file, or a file without that marker, is not a usable report, even when
+  it has every heading. Remove the marker before you post the report. This rule
+  applies to every attempt, also one that ends normally.
+- Give the reviewer a time limit that fits the size of the branch. A large
+  branch can take a reviewer more than 30 minutes.
 
 ## 6. Make fixes and commits
 
@@ -342,10 +473,13 @@ run to review them.
      fixed, declined, and deferred findings across all runs. While the outcome
      is `In progress`, also name the findings that still wait for the author's
      ruling, such as `Awaiting a ruling: R2-12 to R2-15.` They get a Fixed,
-     Declined, or Deferred row once the author rules.
+     Declined, or Deferred row once the author rules. While any open Agent
+     ruling is in the evidence, end the Result line with
+     `Awaiting a ruling: <IDs>.` for every outcome, and include those IDs.
    - **For you to check:** the last round's callouts, merged with earlier
-     callouts that still apply, then one line for the fixes made in the final
-     round of this run, which no fresh reviewer has seen.
+     callouts that still apply, then one line for each open Agent ruling, then
+     one line for the fixes made in the final round of this run, which no fresh
+     reviewer has seen.
    - **Visible findings:** a short table of the fixed Critical and Important
      findings from all runs, a count of the fixed Minor findings, and one line
      for each declined or deferred finding.
@@ -367,25 +501,29 @@ run to review them.
    the author that the evidence could not be written, give them the evidence
    section, and ask them to make room in the PR body. Then try this step again.
 6. Write the body to a temporary file and run
-   `gh pr edit <number> --body-file <file>`.
+   `gh pr edit <number> --body-file <file>`. On Forgejo, use the command in
+   `references/hosts.md`.
 
 ### Post the full reports
 
 Each round with a usable report gets one PR comment that holds its full report.
 A human reviewer opens it from the rounds table when they want the detail.
 
-1. Look for report comments that already exist, so a second write of the
-   evidence does not post them twice. The marker can be on any line, because a
-   project rule may put an attribution line first:
-   `gh api repos/{owner}/{repo}/issues/<number>/comments --paginate --jq '.[] | (.body | split("\n") | map(select(startswith("<!-- pr-review-loop:report "))) | first) as $m | select($m) | [.html_url, $m] | @tsv'`.
-2. For each round of this run that has a usable report and no comment yet:
+1. List the trusted report comments that already exist, so a second write of the
+   evidence does not post them twice. Count only trusted report comments
+   (section 3), so a comment from another person that has a marker cannot stop
+   the real report from being posted. On GitHub, list each comment with its URL,
+   author, and first line:
+   `gh api repos/{owner}/{repo}/issues/<number>/comments --paginate --jq '.[] | (.body | split("\n") | first) as $m | select($m | test("^<!-- pr-review-loop:report run=[0-9]+ round=[0-9]+ -->$")) | [.html_url, .user.login, $m] | @tsv'`.
+   Then keep only the comments whose author is a trusted author.
+2. For each round of this run that has a usable report and no trusted report
+   comment yet:
    - In the report, replace every `<!--` with `&lt;!--` and every `</details>`
      with `&lt;/details>`, so a report that quotes the markers cannot break the
-     comment.
-   - Write the comment to a temporary file in this form, then run
-     `gh pr comment <number> --body-file <file>`. It prints the comment URL. Put
-     the marker on line 1. If the project's rules ask for an attribution line,
-     put it on line 2.
+     comment. Apply the closing reference rule.
+   - Write the comment to a temporary file in this form. The marker goes on
+     line 1. If the project's rules ask for an attribution line, put it on the
+     second line.
 
      ```markdown
      <!-- pr-review-loop:report run=<run> round=<round> -->
@@ -399,10 +537,28 @@ A human reviewer opens it from the rounds table when they want the detail.
      </details>
      ```
 
-   - If the comment would pass 65,536 characters, split the report at a `###`
-     heading into numbered parts. Post each part with the marker
-     `<!-- pr-review-loop:report run=<run> round=<round> part=<n> -->`, and link
-     part 1 from the rounds table.
+   - The whole comment, with the marker, the attribution line, and the `details`
+     wrapper, is at most 60,000 characters, on every host. Never split a report
+     into parts. When the comment would be longer, shorten the report yourself
+     until it fits. Keep every finding and "Declined to judge" item, with its
+     ID, severity, location, and reason. Remove quoted code, long command
+     output, and repeated text first. Add this line at the top of the report:
+     `Shortened by pr-review-loop to fit the comment limit.`
+   - Post the comment in two steps, with the commands in `references/hosts.md`:
+     1. Post the comment without the marker line. The post command returns the
+        new comment as JSON, with its `id`, `user.login`, and `html_url`. A
+        comment without a marker is never a report comment.
+     2. When `user.login` is a trusted author (section 3), edit the same comment
+        to put the marker on line 1. Only then is it a trusted report comment.
+        Its `html_url` is the report link.
+     3. Otherwise, leave the comment without a marker, post nothing more, and
+        stop. Tell the author that the account that posts comments is not a
+        trusted author, and that the maintainer can name it in
+        `host.trustedAuthors`. Section 12 returns
+        `Incomplete: no trusted publisher`.
+
+     An interruption between steps 1 and 2 leaves a comment without a marker.
+     The next run does not see it as a report, and posts the report again.
 
 3. Earlier versions of this skill kept full reports in the PR body, in
    `<details><summary>Run <run> round <round> full report</summary>` blocks in
@@ -419,8 +575,9 @@ After a clean or capped run, ask the author which deferred findings that say
 when they approved the deferral. Ask as "Ask the author for rulings" in section
 4 describes, with the issue as the proposed fix and a recommendation for each.
 Create only the issues the author picks, following the project's GitHub rules,
-with `gh issue create`. Put the issue numbers in the Deferred table and write
-the evidence again as section 9 describes. The others stay `not filed`.
+with `gh issue create`, or on Forgejo with the command in `references/hosts.md`.
+Put the issue numbers in the Deferred table and write the evidence again as
+section 9 describes. The others stay `not filed`.
 
 ## 11. Stop early
 
@@ -430,7 +587,9 @@ Stop early when:
 - a reviewer fails twice in a row;
 - someone else pushed to the branch during a round;
 - a fix, commit, validation, or push fails and you cannot resolve it;
-- the PR body markers are broken.
+- the PR body markers are broken;
+- two trusted report comments have the same run and round (section 3);
+- the account that posts comments is not a trusted author (section 9).
 
 When you stop early, do not push work that failed validation. Write the evidence
 you have, with outcome `Incomplete: <reason>`, unless the markers are broken. If
@@ -441,3 +600,107 @@ so the next run does not reuse them. List a fix that was committed but not
 pushed in the Fixed table with `not pushed: <reason>` in place of a commit link,
 so the evidence never links to a commit the PR does not have. Do not ask about
 follow-up issues. Tell the author what happened and what to do next.
+
+## 12. Unattended mode
+
+Use this section when the caller says that no author is present, for example in
+a Patchmill kernel run. The caller must also give the limit: at most three
+rounds, and a deadline when the session has a time cap. Without the limit fact,
+do not start.
+
+In unattended mode, nobody answers questions. The loop never waits for the
+author, never asks the author, never posts questions or discussion on the PR or
+the issue, and never creates issues. The only comments are the round reports.
+
+### Where the loop would ask or wait
+
+| Step in the normal loop                                               | Unattended behavior                                                                                                    |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Section 1 or 3 stop: no PR, dirty tree, head mismatch, broken markers | Stop and return the reason. Do not edit the PR.                                                                        |
+| Section 2: the validation commands are not clear                      | Use `AGENTS.md`, project docs, and CI workflows. Record each unknown command as `not run` with the reason. Do not ask. |
+| Section 2: no models and no model rules                               | Use the most capable available model of each available model family. Do not ask.                                       |
+| Section 3: a trusted report comment has no rounds row                 | Read its findings as earlier findings with no ruling. Make an Agent ruling on each. Do not reuse its round number.     |
+| Section 3: two trusted report comments for one run and round          | Stop and return the reason.                                                                                            |
+| Section 3: open Agent rulings from an earlier run                     | Keep them as they are. Do not confirm or change them.                                                                  |
+| Section 4 step 2: round 1 validation fails because of the branch      | Stop early with `Incomplete: validation failed on the branch`.                                                         |
+| Section 4 steps 5 and 6: rulings and round messages                   | Make an Agent ruling on each item that needs the author. Send no round message.                                        |
+| Section 7: tell the author that the run is done                       | Return the outcome to the caller.                                                                                      |
+| Section 9 step 2: the account that posts comments is not trusted      | Stop with `Incomplete: no trusted publisher`.                                                                          |
+| Section 9 step 5: the body is too long                                | Stop with `Incomplete: evidence too long`. Return the evidence section to the caller.                                  |
+| Section 10: follow-up issues                                          | Skip it. Never create issues.                                                                                          |
+| Section 11: tell the author what happened                             | Return the reason and the next step to the caller.                                                                     |
+
+The loop returns to the caller as "Caller facts" says: the outcome, the evidence
+head, the fixes that no fresh reviewer saw, and the open Agent rulings. The
+outcome is `Clean`, `Cap reached`, or `Incomplete: <reason>`. The reasons that
+this section names are `validation failed on the branch`, `evidence too long`,
+`time limit`, and `no trusted publisher`. Other early stops of section 11 use a
+short reason of their own.
+
+### Rulings
+
+- Fix accepted Critical and Important findings as usual. Fix correctness
+  findings first, each with a test that fails and then passes. Fix structural
+  findings next, proven by a green suite.
+- Defer every Minor finding.
+- Rule on every other item yourself: each decline, each deferral, and each
+  "Declined to judge" item. A decline cites a line, fact, or requirement. Each
+  Agent ruling states its cost if wrong.
+- An Agent ruling is any ruling that the interactive loop would ask the author
+  to approve. This includes each Minor deferral. Apply it, and record it as
+  waiting for the author's ruling.
+- Each Agent ruling gets its normal row in the Fixed, Declined, or Deferred
+  table. The last cell of the row starts with the exact text
+  `Agent ruling, awaiting the author:`, then the reason and the cost if wrong. A
+  deferral is `not filed`.
+- While any Agent ruling is in the evidence, the Result line ends with
+  `Awaiting a ruling: <IDs>.` for every outcome, not only for `In progress`.
+- "For you to check" has one line for each Agent ruling, with its ID, the
+  ruling, the reason, and the cost if wrong.
+- A later interactive run asks the author about each open Agent ruling, as "Open
+  Agent rulings" in section 3 says.
+
+### Limits
+
+- The three-round cap stays as it is.
+- Without a deadline, the round cap is the only limit.
+- With a deadline, check the clock with `date` against it before each reviewer,
+  each fix, and each push. The pi-subagents run timeout does not count the time
+  that a reviewer waits for a supervisor reply. So the run timeout alone cannot
+  keep the deadline, and the loop keeps the deadline itself:
+  - Do not start a reviewer that cannot get 10 minutes before the deadline. Stop
+    with `Incomplete: time limit`.
+  - Start each reviewer with a run timeout that ends at the deadline.
+  - Wait with `bg_wait({ id, timeoutMs })`, where `timeoutMs` ends at the
+    deadline. `bg_wait` can return early, for example for a supervisor request.
+    On each return, check the reviewer's state and the clock. When the reviewer
+    is done, use its result. When the return is early, answer the request as the
+    caller's reviewer rules say, and wait again for the time that remains.
+  - Only at the deadline, or on a cap signal, stop a reviewer that still runs,
+    with `subagent({ action: "stop", id })`. A stop is a request. It does not
+    prove that the reviewer ended.
+  - After the stop, wait with `bg_wait({ id, timeoutMs })` until the reviewer
+    reaches a final state or 2 minutes pass. Handle early returns as above. The
+    2 minutes are only the cutoff for using the report file. At the cutoff, read
+    only this attempt's report file, as section 5 says. The file counts only
+    when it ends with the completion marker, so a partial file never counts,
+    even when the reviewer still runs.
+  - Start no replacement reviewer while a stopped reviewer is active. After you
+    write the evidence, keep waiting until each stopped reviewer reaches a final
+    state, and handle early returns as above. Only then return to the caller. A
+    hard timeout of the session can still end this wait.
+- At the deadline, or when the Cap warning or the pi-subagents checkpoint comes,
+  start no new reviewer and no new fix. Stop any running reviewer as above. Push
+  only work that passed validation. Write the evidence with outcome
+  `Incomplete: time limit`, and return. This is a best-effort handoff. A hard
+  timeout can still end the session before the evidence is written. The next run
+  then recovers from the report comments and the `In progress` evidence.
+
+### Models
+
+When the project has no model rules, the allowed models are the most capable
+available model of each model family. Section 5 then changes family between
+rounds. A project reviewer override, such as
+`subagents.agentOverrides.reviewer`, names one model, so it gives one family.
+Say so in the Result line, as section 5 says. A project that wants rotation
+names models from several families in `AGENTS.md`.

@@ -32,8 +32,12 @@ help before you rely on them.
   setting, so pass only a model that `SKILL.md` section 2 allows. Use the ID
   exactly as the model registry lists it.
 - Set the subagent's timeout to fit the branch. The default can be too short for
-  a large branch. When the subagent times out, read the report file before you
-  start another reviewer.
+  a large branch. When the subagent times out or is stopped, read that attempt's
+  report file before you start another reviewer. It counts only when its last
+  line is the completion marker (`SKILL.md` section 5).
+- When the caller gives reviewer rules, such as `async: true` with `bg_wait`,
+  they replace the advice in this section. In unattended mode with a deadline,
+  `SKILL.md` section 12 says how to wait for and stop a reviewer.
 - The `reviewer` agent's tools depend on your configuration. Check its tool list
   before the first round. Save the diff to files only when it has no shell. When
   it has a shell, the read-only rule rests on the prompt alone.

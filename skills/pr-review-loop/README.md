@@ -26,6 +26,12 @@ agent answers it, and people pass messages between agents.
    so an interrupted run can be picked up from the PR.
 6. Asks which deferred findings should become issues.
 
+A caller such as Patchmill can run it in unattended mode. Then the agent rules
+on each item itself, records each ruling as awaiting the author, never asks
+questions, and never creates issues. The next interactive run asks the author to
+confirm or change those rulings. The skill works on GitHub and Forgejo
+(`references/hosts.md`).
+
 Run it again after you push code changes, for example in answer to a human
 reviewer. Each run adds its rounds to the same evidence section.
 
@@ -50,6 +56,14 @@ posts.
 See [`assets/evidence-template.md`](assets/evidence-template.md).
 
 ## Install
+
+### With Patchmill
+
+Patchmill ships this skill. `patchmill init` and `patchmill skills update`
+install it at `.patchmill/skills/pr-review-loop/`, next to
+`patchmill-implementation`. The Patchmill implementation phase runs it in
+unattended mode (`SKILL.md` section 12). During the review wait, the maintainer
+can run it in its normal interactive mode on the same pull request.
 
 ### For a project
 
@@ -98,6 +112,10 @@ the PR.
 - A reviewer who doubts the evidence asks the author to run another loop.
 
 ## Sources
+
+Patchmill's copy starts from roche-pi commit `0551b43` ("improve pr-review-loop
+rulings and recovery"). Patchmill added the caller facts, unattended mode,
+trusted recovery, the Finding ID rule, and the Forgejo commands.
 
 The reviewer prompt is adapted from
 [Superpowers](https://github.com/obra/superpowers) (MIT). The review criteria

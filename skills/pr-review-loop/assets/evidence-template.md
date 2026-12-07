@@ -20,7 +20,11 @@ Values:
   has no usable fresh review.
 - `{{OUTCOME}}`: `Clean`, `Cap reached`, `In progress`, or
   `Incomplete: <reason>`. `In progress` means the run wrote this after a round
-  and has not finished; add the findings that wait for a ruling.
+  and has not finished; add the findings that wait for a ruling. While any Agent
+  ruling is in the evidence, end the Result line with
+  `Awaiting a ruling: <IDs>.` for every outcome.
+- `{{AGENT_RULING}}`: one line for each open Agent ruling, as
+  `<ID> agent ruling: <ruling>. <reason>. Cost if wrong: <cost>.`
 - `{{ROUNDS_WORD}}`: `round` or `rounds`.
 - `{{UNREVIEWED}}`: a check item for fixes made in the final round of the latest
   run, such as
@@ -34,6 +38,11 @@ Values:
 - `{{FIX}}`: the fix commit, then the test that failed before and passes after,
   or the direct check used instead. Mark fixes made in the final round of a run
   with `not reviewed by a fresh reviewer`.
+- `{{REASON}}`, `{{FOLLOW_UP}}`, and `{{FIX}}`: for an Agent ruling, start with
+  the exact text `Agent ruling, awaiting the author:`, then the reason and the
+  cost if wrong. The author's later ruling removes the prefix.
+- `{{FINDING_COUNT}}`: the number of findings. Name repeats of earlier items,
+  such as `4 (repeats R1-3)`.
 - `{{SEVERITY}}`: `Critical`, `Important`, `Minor`, or `Not graded` for a
   "Declined to judge" item the author set aside.
 - `{{FOLLOW_UP}}`: an issue reference such as `#831`, or `not filed`.
@@ -64,6 +73,7 @@ pushes are not reviewed.
 **For you to check**
 
 - {{CALLOUT}}
+- {{AGENT_RULING}}
 - {{UNREVIEWED}}
 
 **{{IMPORTANT_HEADING}}**

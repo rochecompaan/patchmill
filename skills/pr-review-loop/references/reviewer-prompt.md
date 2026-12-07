@@ -28,6 +28,10 @@ git diff --stat {{BASE_SHA}}..{{REVIEWED_SHA}}
 git diff {{BASE_SHA}}..{{REVIEWED_SHA}}
 ```
 
+When the author's caller gives a review scope, such as the merge of a base
+branch or a check repair, its commands replace the two commands above. Review
+that scope.
+
 ## Review criteria
 
 Read `review-criteria.md`, which comes with this prompt. Where it overlaps with
@@ -77,8 +81,22 @@ changed.
 ## Report file
 
 Write your report to `{{REPORT_FILE}}` as you go, section by section, and keep
-it up to date. When you finish, give the complete report as your final answer
-too. If you run out of time, the author reads the file.
+it up to date. If you have no write tool, write the file with `bash`, for
+example with a here-document. Write nothing else.
+
+Only when the whole report is written, add this line as the last line of the
+file:
+
+```text
+<!-- pr-review-loop:report-complete -->
+```
+
+A file without that last line does not count as a report. When you finish, give
+the complete report as your final answer too. If you run out of time, the author
+reads the file.
+
+Keep the report under 50,000 characters. The author posts it as one PR comment,
+which has a size limit. Do not quote long code or command output.
 
 ## Read-only review
 
