@@ -97,6 +97,10 @@ test("npm pack dry-run includes bundled runtime resources and notices", () => {
     "pr-review-loop/assets/pr-review-guidance.md",
   ])
     assert.equal(files.has(`skills/${path}`), true, path);
+  assert.equal(
+    files.has("skills/patchmill-implementation/review-appendix.md"),
+    false,
+  );
   assert.equal(files.has("skills/brainstorming/SKILL.md"), false);
   assert.equal(files.has("skills/writing-plans/SKILL.md"), false);
   assert.equal(files.has("skills/test-driven-development/SKILL.md"), false);
