@@ -28,6 +28,7 @@ Tool and safety limits:
 - If the brief permits a disposable worktree in a temporary directory, you may create it. Remove it before you finish.
 - Do not run commands that fix or rewrite files, such as --fix, --write, or a formatter in write mode.
 - Do not edit files, install packages, or authenticate.
+- You may write, with bash, the one report file that the brief names, when that path is in the system temporary directory and outside the repository. Write nothing else.
 - Do not change Git or hosting state, except a disposable worktree that the brief permits.
 - Do not launch agents. Read installed skill files when the brief tells you to. Do not start their workflows.
 - Run git status --short before and after your commands. Report each change that your commands caused, with the brief's command evidence or inspection limits. If the brief has neither, add one line after its report.
