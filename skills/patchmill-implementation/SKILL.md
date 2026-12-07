@@ -159,8 +159,10 @@ caller facts:
 The loop returns its outcome, the evidence head, the fixes that no fresh
 reviewer saw, and the open Agent rulings. When the outcome is
 `Incomplete: <reason>`, do not write `Closes #N` and do not mark the pull
-request ready. Keep `Refs #N` and the draft. Stop with `needs-input` and give
-the reason. The evidence on the pull request shows the state.
+request ready. A new or draft pull request keeps `Refs #N` and stays a draft. A
+pull request that is already ready keeps its state and its closing reference.
+Stop with `needs-input` and give the reason. The evidence on the pull request
+shows the state.
 
 Open Agent rulings do not block the handoff. The maintainer confirms or changes
 them later in an interactive run of the loop.

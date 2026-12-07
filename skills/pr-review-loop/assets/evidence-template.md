@@ -38,9 +38,19 @@ Values:
 - `{{FIX}}`: the fix commit, then the test that failed before and passes after,
   or the direct check used instead. Mark fixes made in the final round of a run
   with `not reviewed by a fresh reviewer`.
-- `{{REASON}}`, `{{FOLLOW_UP}}`, and `{{FIX}}`: for an Agent ruling, start with
-  the exact text `Agent ruling, awaiting the author:`, then the reason and the
-  cost if wrong. The author's later ruling removes the prefix.
+- `{{REASON}}`, `{{FOLLOW_UP}}`, and `{{FIX}}`: for an Agent ruling, the cell
+  starts with the exact text `Agent ruling, awaiting the author:`. Use one of
+  these forms:
+  - Declined:
+    `Agent ruling, awaiting the author: <reason>. Cost if wrong: <cost>.`
+  - Fixed:
+    `Agent ruling, awaiting the author: <reason>. Cost if wrong: <cost>. Fix: <fix commit>, <test or direct check>.`
+  - Deferred:
+    `Agent ruling, awaiting the author: <reason>. Cost if wrong: <cost>. Follow-up: not filed.`
+
+  When the author confirms the ruling, remove only the prefix. The rest of the
+  cell, such as `Follow-up: not filed`, stays.
+
 - `{{FINDING_COUNT}}`: the number of findings. Name repeats of earlier items,
   such as `4 (repeats R1-3)`.
 - `{{SEVERITY}}`: `Critical`, `Important`, `Minor`, or `Not graded` for a

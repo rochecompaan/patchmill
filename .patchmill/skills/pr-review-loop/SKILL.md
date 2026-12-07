@@ -113,7 +113,7 @@ The loop returns to the caller:
    none or more than one. On GitHub, read it with:
 
    ```bash
-   gh pr view --json number,url,state,body,baseRefName,headRefName,headRefOid,isDraft,closingIssuesReferences
+   gh pr view <n> --json number,url,state,body,baseRefName,headRefName,headRefOid,isDraft,closingIssuesReferences,author
    ```
 
 3. Stop and tell the author if any of these is true:
@@ -241,8 +241,8 @@ it, and the author has not confirmed it.
 - An interactive run asks the author about every open ruling right after this
   section, before round 1 validation. A run that stops early still asks first.
   Use the format of "Ask the author for rulings" in section 4.
-- When the author confirms an Agent ruling, remove the prefix and keep the
-  reason.
+- When the author confirms an Agent ruling, remove only the prefix. Keep the
+  rest of the cell, such as the reason and `Follow-up: not filed`.
 - When the author changes it, update the row and keep the ID. A change to a fix
   moves the row to the Fixed table with the same ID and the fix commit.
 - An interactive run never makes Agent rulings. An unattended run keeps open
@@ -651,8 +651,9 @@ short reason of their own.
   waiting for the author's ruling.
 - Each Agent ruling gets its normal row in the Fixed, Declined, or Deferred
   table. The last cell of the row starts with the exact text
-  `Agent ruling, awaiting the author:`, then the reason and the cost if wrong. A
-  deferral is `not filed`.
+  `Agent ruling, awaiting the author:`, then the reason and the cost if wrong,
+  in the cell forms of `assets/evidence-template.md`. A deferral ends with
+  `Follow-up: not filed`.
 - While any Agent ruling is in the evidence, the Result line ends with
   `Awaiting a ruling: <IDs>.` for every outcome, not only for `In progress`.
 - "For you to check" has one line for each Agent ruling, with its ID, the
