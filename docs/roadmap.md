@@ -1,9 +1,9 @@
 # Patchmill Roadmap
 
 Patchmill is growing from a supervised local workflow into a safe, extensible,
-cloud-operated software factory. The roadmap follows four stages: operate
-unattended safely, bring work from more sources, see and direct the factory from
-a unified control plane, and run isolated workers in managed infrastructure.
+cloud-operated software factory. Work moves forward on two tracks at the same
+time. Near-term work is planned in milestones. Long-term direction is described
+in four phases.
 
 > This roadmap describes Patchmill's current direction, not a release or version
 > commitment. Ordering and details may change as the architecture is validated
@@ -21,7 +21,66 @@ a unified control plane, and run isolated workers in managed infrastructure.
 - Treat every capability below as a candidate until its dedicated design is
   approved.
 
-## Phase I: Operate unattended, safely
+## Two tracks
+
+Patchmill serves two groups of users with different needs. Each issue on the
+roadmap has a label for its track.
+
+- **Deployment track** (`track:deployment`): where and how Patchmill runs. This
+  covers the control plane, runners, the Event ledger, budgets, operator
+  controls, unattended operation, and later remote workers. Organisations and
+  larger installations need this track most.
+- **DevX track** (`track:devx`): the developer experience of working with
+  Patchmill. This covers custom workflows, the brainstorm workflow, the
+  interactive console, the web board and issue page, and per-issue approvals.
+  Individual developers need this track most, because it lets them fit Patchmill
+  to their own way of working.
+
+One track must not wait for the other. Each milestone holds the next step of
+both tracks.
+
+## Milestones
+
+Near-term work is in the
+[GitHub milestones](https://github.com/rochecompaan/patchmill/milestones).
+Milestones are numbered in the order of work. Their titles start with `M`, a
+number, and a colon.
+
+| Milestone                                        | Deployment track                                                                   | DevX track                                                                                                                             |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| M1: Runner loop and workflow engine              | Assignments and the runner loop; the Event ledger with a clone-local backend.      | Groundwork for the workflow engine; the brainstorm workflow and a console tool that starts a run.                                      |
+| M2: Shared control plane and per-issue workflows | The finished control-plane prototype; a shared Event ledger for several runners.   | The Issue run on the workflow engine; a workflow chosen per issue; a bug-fix workflow; approval per issue; more issue data on the web. |
+| M3: Budgets, controls and more workflows         | Budgets, operator controls, lifecycle hooks, and documentation for unattended use. | Conflict resolution and workflows that run without an issue; console and web improvements.                                             |
+
+These rules decide the order of work:
+
+1. Bug and retro issues come first. They have a track label but no milestone.
+2. Then roadmap milestone work, lowest milestone number first. Each roadmap
+   milestone is its own group, so all M1 issues come before any M2 issue,
+   whatever their priority labels.
+3. Then issues in other open milestones, whose titles do not start with `M`, a
+   number, and a colon.
+4. Then issues without a milestone.
+
+Inside each group, priority labels decide first, then the age of the issue. The
+repository's Selection skill, `.agents/skills/patchmill-roadmap-selection`,
+applies these rules when Patchmill ranks the eligible issues. Patchmill then
+starts In Progress issues before Ready issues, so an In Progress milestone issue
+starts before a Ready bug.
+
+When a milestone is complete, close it and add the next one. Create a milestone
+for a phase below only when its first issues exist. Write documentation for a
+feature in the same milestone as the feature.
+
+## Phases
+
+The phases describe long-term direction. They are not done strictly in order:
+the control plane from Phase III is being built before Phase I is complete,
+because unattended operation with several runners depends on it. Phases I, III,
+and IV are mostly Deployment track work. Phase II and the workflow parts of
+Phase III are mostly DevX track work.
+
+### Phase I: Operate unattended, safely
 
 **Outcome:** A maintainer can leave Patchmill running under a process supervisor
 without risking duplicate work or uncontrolled spending.
@@ -46,7 +105,7 @@ Cost limits will use Patchmill's recorded model usage and estimated cost. They
 will not claim exact equivalence with provider billing or guarantee that every
 provider request can be interrupted at an exact billing boundary.
 
-## Phase II: Bring work from anywhere
+### Phase II: Bring work from anywhere
 
 **Outcome:** Teams can keep product work in one system and source code in
 another.
@@ -65,7 +124,7 @@ A public plugin SDK will wait until built-in and local adapters have proven the
 underlying contract. Kata and other local trackers can be evaluated after the
 generic adapter works; they are not initial commitments.
 
-## Phase III: See and direct the factory
+### Phase III: See and direct the factory
 
 **Outcome:** A maintainer can understand and direct Patchmill from one local
 interface.
@@ -88,7 +147,7 @@ essential operational controls come before a general workflow builder. Work will
 remain central through board and list views, while active runs, queue health,
 approvals, and budget state remain visible.
 
-## Phase IV: Run the factory anywhere
+### Phase IV: Run the factory anywhere
 
 **Outcome:** Teams primarily use a shared dashboard while Patchmill schedules
 isolated workers into managed infrastructure.
@@ -110,9 +169,9 @@ Kubernetes will be one execution backend, not Patchmill's core architecture.
 Local operation will remain supported without requiring a cluster or hosted
 service.
 
-## How the phases build on each other
+### How the phases build on each other
 
-Phase I establishes the coordinator and event ledger around `run-once`. Phase II
+Phase I establishes the runner and Event ledger around `run-once`. Phase II
 normalizes work from independently configured work sources and code hosts. Phase
 III exposes those capabilities through a stable local API and control plane.
 Phase IV distributes the control plane and execution backend while preserving

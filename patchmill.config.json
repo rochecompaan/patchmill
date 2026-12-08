@@ -23,7 +23,8 @@
   "skills": {
     "triage": ".patchmill/skills/patchmill-issue-triage",
     "planning": ".patchmill/skills/patchmill-planning",
-    "implementation": ".patchmill/skills/patchmill-implementation"
+    "implementation": ".patchmill/skills/patchmill-implementation",
+    "selection": ".agents/skills/patchmill-roadmap-selection"
   },
   "pi": {
     "agentDir": ".patchmill/pi-agent",
