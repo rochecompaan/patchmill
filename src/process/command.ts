@@ -66,7 +66,7 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
     let errorMessage = "";
     const stopGroup = options.processGroup
       ? groupKiller(child, options.signal)
-      : () => false;
+      : () => {};
     child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
       stdout += chunk;
     });
@@ -77,14 +77,11 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
       errorMessage = error.message;
     });
     child.on("close", (code, signal) => {
-      const aborted = stopGroup();
+      stopGroup();
       if (errorMessage)
         stderr += `${stderr && !stderr.endsWith("\n") ? "\n" : ""}${errorMessage}\n`;
       resolve({
-        code:
-          aborted || errorMessage || signal || code === null || code < 0
-            ? -1
-            : code,
+        code: errorMessage || signal || code === null || code < 0 ? -1 : code,
         stdout,
         stderr,
       });
@@ -95,22 +92,33 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
     }
   });
 
+/** How long an abort waits for the output pipes to close after the kill. */
+const PIPE_GRACE_MS = 1000;
+
 /**
- * Kill the process group of `child` when `signal` aborts. The returned function
- * removes the listener and tells whether the abort happened.
+ * Kill the process group of `child` when `signal` aborts. A process that left
+ * the group can still hold the output pipes, so after a short grace period the
+ * pipes are closed too. The result keeps the child's own exit status: a child
+ * that exited before the kill keeps its exit code. The returned function
+ * removes the listener and the timer.
  */
 function groupKiller(
   child: ReturnType<typeof spawn>,
   signal: AbortSignal | undefined,
-): () => boolean {
-  if (signal === undefined) return () => false;
+): () => void {
+  if (signal === undefined) return () => {};
+  let grace: ReturnType<typeof setTimeout> | undefined;
   const kill = () => {
     if (child.pid !== undefined) signalGroup(child.pid, "SIGKILL");
+    grace = setTimeout(() => {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    }, PIPE_GRACE_MS);
   };
   if (signal.aborted) kill();
   else signal.addEventListener("abort", kill, { once: true });
   return () => {
     signal.removeEventListener("abort", kill);
-    return signal.aborted;
+    clearTimeout(grace);
   };
 }

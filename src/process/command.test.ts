@@ -121,3 +121,28 @@ test("processGroup keeps the output and exit code of a normal run", async () => 
   );
   assert.deepEqual(result, { code: 4, stdout: "out\n", stderr: "err\n" });
 });
+
+test("processGroup keeps a real exit code when the abort comes after the exit", async () => {
+  const controller = new AbortController();
+  const pending = runCommand("bash", ["-c", "exit 2"], {
+    processGroup: true,
+    signal: controller.signal,
+  });
+  // Block the event loop while the child exits, so the abort is seen first.
+  const until = Date.now() + 300;
+  while (Date.now() < until);
+  controller.abort();
+  assert.equal((await pending).code, 2);
+});
+
+test("processGroup abort does not wait for a child in another process group", async () => {
+  const started = Date.now();
+  // Job control puts the sleep in its own group, so the group kill misses it
+  // while it still holds the output pipes.
+  const result = await runCommand("bash", ["-c", "set -m; sleep 6 & wait"], {
+    processGroup: true,
+    signal: AbortSignal.timeout(200),
+  });
+  assert.equal(result.code, -1);
+  assert.ok(Date.now() - started < 4000, "the other group held the call open");
+});
