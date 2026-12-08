@@ -859,3 +859,47 @@ test("unattended planning without the label and implementation keep today's enve
     assert.equal(text, renderRunEnvelope(sample));
   }
 });
+
+const SETUP_OK =
+  "- Worktree setup: Patchmill ran `bash scripts/setup-worktree.sh` in this worktree. Run the repository checks here. Do not use dependencies from another checkout.";
+const SETUP_FAILED =
+  "- Worktree setup: `bash scripts/setup-worktree.sh` failed in this worktree (exit code 1). Log: /r/w.log. Before you run checks, find the cause, fix it, and run `bash scripts/setup-worktree.sh` in this worktree again until it succeeds. Do not use dependencies from another checkout. Commit a fix only when it belongs to this issue. Otherwise, give the cause and your fix in your result summary.";
+
+test("the Worktree setup fact states the Setup hook result after the Command timeout", () => {
+  const hook = "scripts/setup-worktree.sh";
+  const samples = [
+    { ...input, phase: "planning" as const },
+    { ...input, phase: "implementation" as const },
+    { ...input, phase: "implementation" as const, interactive: true },
+  ];
+  for (const sample of samples) {
+    const ok = renderRunEnvelope({
+      ...sample,
+      worktreeSetup: { status: "succeeded", hook },
+    });
+    assert.match(ok, /\n- Command timeout: [^\n]*\n(- Stall[^\n]*\n)?/);
+    assert.ok(ok.includes(`\n${SETUP_OK}\n`));
+    assert.ok(ok.indexOf("- Command timeout:") < ok.indexOf(SETUP_OK));
+    const failed = renderRunEnvelope({
+      ...sample,
+      worktreeSetup: {
+        status: "failed",
+        hook,
+        reason: "exit code 1",
+        logPath: "/r/w.log",
+      },
+    });
+    assert.ok(failed.includes(`\n${SETUP_FAILED}\n`));
+    assert.doesNotMatch(renderRunEnvelope(sample), /Worktree setup/);
+  }
+});
+
+test("interactive planning states the Worktree setup without a Command timeout", () => {
+  const text = renderRunEnvelope({
+    ...input,
+    interactive: true,
+    worktreeSetup: { status: "succeeded", hook: "scripts/setup-worktree.sh" },
+  });
+  assert.doesNotMatch(text, /Command timeout/);
+  assert.ok(text.includes(`\n${SETUP_OK}\n`));
+});
