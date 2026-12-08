@@ -83,9 +83,11 @@ async function setUp(
     await deps.report("Worktree setup: done");
     return { status: "succeeded", hook };
   }
-  const reason = timeout?.aborted
-    ? `timed out after ${limit} minutes`
-    : `exit code ${result.code}`;
+  // The runner reports a kill as -1; a real exit code is never a timeout.
+  const reason =
+    result.code === -1 && timeout?.aborted
+      ? `timed out after ${limit} minutes`
+      : `exit code ${result.code}`;
   await deps.report(`Worktree setup failed: ${reason}. Log: ${deps.logPath}`);
   return { status: "failed", hook, reason, logPath: deps.logPath };
 }

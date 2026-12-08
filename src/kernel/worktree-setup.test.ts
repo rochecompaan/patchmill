@@ -235,3 +235,17 @@ test("a failed replacement hook clears the earlier success", async (t) => {
   );
   assert.equal(await s.runs(), 3);
 });
+
+test("an exit code after the deadline stays an exit code, not a timeout", async (t) => {
+  const s = await setup(t, { "setup.sh": "true\n" });
+  // The hook exits 2 as the deadline passes, before Patchmill classifies it.
+  const runner: CommandRunner = async (command, args, options) => {
+    if (command !== "bash") return runCommand(command, args, options);
+    await new Promise((done) => setTimeout(done, 200));
+    return { code: 2, stdout: "", stderr: "broken\n" };
+  };
+  const result = await s
+    .make({ runner, timeoutMinutes: 0.001 })
+    .ensure(s.worktree);
+  assert.equal(result.status === "failed" && result.reason, "exit code 2");
+});
