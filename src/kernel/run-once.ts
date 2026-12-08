@@ -70,6 +70,7 @@ import {
   type ConflictCandidate,
 } from "./merge-conflicts.ts";
 import { errorMessage } from "./errors.ts";
+import { createWorktreeSetup, setupTimeoutMinutes } from "./worktree-setup.ts";
 
 export const MAX_SESSIONS_WITHOUT_HUMAN = 3;
 export type RunOnceOptions = {
@@ -398,6 +399,18 @@ export async function runOneIssue(
       let feedback: string | undefined;
       let resume: { facts: Facts; text: string } | undefined;
       let firstDerivation = true;
+      // One Setup hook instance per Run attempt: a failure runs once per attempt.
+      const worktreeSetup =
+        config.setupHook === undefined
+          ? undefined
+          : createWorktreeSetup({
+              runner: deps.runner,
+              hook: config.setupHook,
+              timeoutMinutes: setupTimeoutMinutes(config.pi),
+              logPath: join(runDir, "worktree-setup.log"),
+              ...(options.signal ? { signal: options.signal } : {}),
+              report: (line) => progressOutput("stderr", line),
+            });
       while (sinceHuman < MAX_SESSIONS_WITHOUT_HUMAN) {
         await snapshot.deriving();
         issue = await workflow.issue(issueNumber);
@@ -489,6 +502,7 @@ export async function runOneIssue(
             startedAt: now().toISOString(),
             conflict: resolving,
           });
+        const setup = await worktreeSetup?.ensure(facts.worktree);
         const { launch, launcher } = await preparePhasePrompt(
           config,
           deps,
@@ -499,6 +513,7 @@ export async function runOneIssue(
           sessionNumber + 1,
           options.signal,
           resolving !== undefined,
+          setup,
         );
         launch.onStall = (notice) =>
           progressOutput("stderr", formatStall(notice, config.pi.maxStalls));
