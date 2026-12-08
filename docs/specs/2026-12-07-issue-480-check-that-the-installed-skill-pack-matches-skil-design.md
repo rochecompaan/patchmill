@@ -365,5 +365,9 @@ flowchart LR
 - Final body SHA-256: spec
   `275d56ad976750f89bbd9fa23639c486e7887beb462cf6bb45a827b34ac13c58`, plan
   `dada0a7586f9014e8f376255b52a1c779a1d77a7e6d3b16970e799f8e22de3f5`.
-- Outcome: `blocked`. The N1 correction came after the confirmation pass and has
-  no confirmation of its own.
+- Outcome after confirmation: `blocked`. The N1 correction came after the
+  confirmation pass.
+- Maintainer ruling (2026-12-08): the maintainer reviewed the N1 correction and
+  accepted it without a new review. N1 disposition: **Accepted**, settled by
+  maintainer ruling. The body hashes above are unchanged by this ruling.
+- Outcome: `ready`.
