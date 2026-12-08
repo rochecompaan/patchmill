@@ -105,6 +105,36 @@ test("rejects a section after the record", () => {
 test("hashes the whole text when no record exists", () => {
   const text = doc("# Plan", "", "Task A", "");
   assert.equal(planningBody(text), text);
+  assert.equal(planningBody(doc("# Plan", "", "Task A", "", "")), text);
+});
+
+test("adding the record does not change the hash", () => {
+  const body = ["# Plan", "", "Task A", ""];
+  const none = doc(...body);
+  const withRecord = doc(...body, "## Planning review", "", "ok", "");
+  assert.equal(planningBody(withRecord), "# Plan\n\nTask A\n");
+  assert.equal(bodyHash(none), bodyHash(withRecord));
+  for (const variant of [
+    doc("# Plan", "", "Task A"),
+    doc("# Plan", "", "Task A", "", "", ""),
+    doc("# Plan", "", "Task A", "  ", "\t", "", "## Planning review", "ok"),
+  ])
+    assert.equal(bodyHash(variant), bodyHash(none));
+});
+
+test("CRLF documents hash the same with and without a record", () => {
+  const crlf = (...lines) => lines.join("\r\n");
+  const none = crlf("# Plan", "", "Task A", "");
+  const noFinal = crlf("# Plan", "", "Task A");
+  const withRecord = crlf("# Plan", "", "Task A", "", "## Planning review", "");
+  assert.equal(planningBody(withRecord), "# Plan\r\n\r\nTask A\n");
+  assert.equal(bodyHash(none), bodyHash(withRecord));
+  assert.equal(bodyHash(noFinal), bodyHash(withRecord));
+});
+
+test("a document of only blank lines has an empty body", () => {
+  assert.equal(planningBody(doc("", "  ", "")), "");
+  assert.equal(planningBody(doc("", "## Planning review", "ok")), "");
 });
 
 test("command prints the hash", async (t) => {
@@ -143,7 +173,7 @@ test("handles CRLF and mixed line endings", () => {
   const crlf = (...lines) => lines.join("\r\n");
   const a = crlf("# Plan", "body", "## Planning review", "A", "");
   const b = crlf("# Plan", "body", "## Planning review", "B", "");
-  assert.equal(planningBody(a), "# Plan\r\nbody\r\n");
+  assert.equal(planningBody(a), "# Plan\r\nbody\n");
   assert.equal(bodyHash(a), bodyHash(b));
   assert.throws(
     () => planningBody(crlf("# P", "## Planning review", "## Planning review")),
