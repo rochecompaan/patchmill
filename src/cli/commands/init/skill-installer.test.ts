@@ -126,8 +126,23 @@ test("installs complete real packs with hashes, repairs files and preserves unch
     "patchmill-retro/SKILL.md",
     "patchmill-retro/LICENSE",
     "patchmill-issue-selection/SKILL.md",
+    "pr-review-loop/SKILL.md",
+    "pr-review-loop/README.md",
+    "pr-review-loop/references/reviewer-prompt.md",
+    "pr-review-loop/references/review-criteria.md",
+    "pr-review-loop/references/agent-notes.md",
+    "pr-review-loop/references/hosts.md",
+    "pr-review-loop/assets/evidence-template.md",
+    "pr-review-loop/assets/pr-review-guidance.md",
   ])
     await stat(join(destination, path));
+  // The implementation review moved to pr-review-loop.
+  const appendix = "patchmill-implementation/review-appendix.md";
+  assert.equal(
+    manifest.files.some((file: { path: string }) => file.path === appendix),
+    false,
+  );
+  await assert.rejects(stat(join(destination, appendix)), { code: "ENOENT" });
   assert.deepEqual(
     manifest.files.map((file: { path: string }) => file.path).sort(),
     expected.sort(),

@@ -100,14 +100,17 @@ flowchart TD
     F -- yes --> G["patchmill:patchmill-visual-evidence<br/>committed screenshots"]:::pm
     F -- no --> H
     G --> H["Run project validation"]
-    H --> I["Fresh reviewer<br/>sp:requesting-code-review<br/>+ patchmill:review-appendix.md"]:::up
-    I --> J["One fix pass"]
-    J --> K{"Frontend review applies?"}
+    H --> I["Publish draft PR<br/>Refs #N"]
+    I --> K{"Frontend review applies?"}
     K -- yes --> L["patchmill:patchmill-frontend-review<br/>+ vercel:web-interface-guidelines.md"]:::pm
-    K -- no --> M
-    L --> M["Patchmill publish:<br/>draft PR, checks, ready PR"]
-    C -.->|"final step skipped"| X["sp:finishing-a-development-branch"]:::skip
-    X -.->|"replaced by"| M
+    K -- no --> N
+    L --> N["patchmill:pr-review-loop<br/>unattended mode, up to 3 rounds"]:::pm
+    N --> O{"Loop fixes changed<br/>frontend files?"}
+    O -- yes --> P["Bounded frontend passes<br/>at most one more loop run"]:::pm
+    O -- no --> M
+    P --> M["Checks, CI repair loop runs,<br/>Closes #N, ready PR"]
+    C -.->|"final review and step skipped"| X["sp:finishing-a-development-branch<br/>+ sp:requesting-code-review"]:::skip
+    X -.->|"replaced by"| N
 ```
 
 ## Human-only skills
