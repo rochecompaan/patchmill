@@ -59,7 +59,7 @@ These rules decide the order of work:
 3. Then issues without a milestone.
 
 Inside each group, priority labels decide first, then the age of the issue. The
-repository's Selection skill, `.patchmill/skills/patchmill-roadmap-selection`,
+repository's Selection skill, `.agents/skills/patchmill-roadmap-selection`,
 applies these rules when Patchmill picks the next issue.
 
 When a milestone is complete, close it and add the next one. Create a milestone
