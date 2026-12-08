@@ -4,8 +4,8 @@ description: Repository files, Pi environment, and local run output.
 ---
 
 `patchmill.config.json` controls the host, labels, paths, base branch, three
-skill entry points, Pi agent directory and timeout, planning gates, and optional
-`cleanupHook`. Unknown keys fail by name. See the
+skill entry points, Pi agent directory and timeout, planning gates, and the
+optional `setupHook` and `cleanupHook`. Unknown keys fail by name. See the
 [complete defaults](/reference/configuration-example/).
 
 ## Files and directories
@@ -21,11 +21,22 @@ skill entry points, Pi agent directory and timeout, planning gates, and optional
 | `.patchmill/runs/issue-N/cleanup.json` | Versioned hook-success receipt for partial cleanup retries.               |
 | `.patchmill/runs/issue-N/cleanup.log`  | Hook output, exit status, and cleanup diagnostics.                        |
 | `.patchmill/runs/issue-N/<run-id>/`    | Prompt, session logs, sessions, and diagnostic result.                    |
+| `.../<run-id>/worktree-setup.log`      | Setup hook output and exit status of this Run attempt.                    |
 | `.patchmill/runs/triage/<run-id>/`     | Triage prompt, log, and sessions.                                         |
 
 `init` adds local Git excludes for worktrees, runs, and the agent directory.
 Commit shared configuration and skills, not credentials or local run output.
 Never remove or replace the permanent lock file or its parent directory.
+
+## Setup configuration and records
+
+The optional `setupHook` is a string path to a Bash script. Omission means no
+hook. A non-string fails with `Invalid type for setupHook`, and an empty string
+fails with `Invalid value for setupHook: use a script path, or omit it`.
+Patchmill runs the hook from the issue worktree root before the first phase
+session there. A success writes `patchmill-setup.json` in the Git admin
+directory of the worktree, so later Run attempts skip the hook. A failure does
+not stop the run. See [Setup hook](/getting-started/configuration/#setup-hook).
 
 ## Cleanup configuration and records
 

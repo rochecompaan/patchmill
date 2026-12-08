@@ -40,5 +40,6 @@
     "planApproval": {
       "required": false
     }
-  }
+  },
+  "setupHook": "scripts/setup-worktree.sh"
 }
