@@ -25,17 +25,26 @@ together.
 ## Read the milestones
 
 The envelope gives the number, status, labels, and creation time of each issue.
-It does not give the milestone. Read the milestones of all open issues with one
-read-only call:
+Use the envelope for labels, including `bug`, `retro`, and the priority labels.
+The envelope does not give the milestone.
+
+Read the milestones of all open issues with this command. Run it exactly as
+shown, once. Do not pipe its output into `head`, `tail`, or any other command
+that can cut the output or hide the exit status. Do not make any other call to
+the host.
 
 ```bash
 gh api 'repos/<owner>/<repo>/issues?state=open&per_page=100' --paginate \
   --jq '.[] | {number, milestone: (.milestone | if . then {title, state} else null end)}'
 ```
 
+The command prints one line for each open issue and pull request, on all pages.
+Read every line.
+
 Use only open milestones. Rank an issue in a closed milestone as an issue
-without a milestone. If the call fails, rank every issue as an issue without a
-milestone and say so in each reason.
+without a milestone. If the command exits with a status other than 0, rank every
+issue as an issue without a milestone and say so in each reason. If an envelope
+issue is missing from the output, rank it as an issue without a milestone.
 
 ## Rank the issues
 
@@ -48,12 +57,9 @@ same value for the previous key.
       with `M`, a number, and a colon, for example `M2: Shared control plane`.
    3. Issues in another open milestone.
    4. Issues without a milestone.
-2. Milestone, inside groups 2 and 3:
-   - Roadmap milestones by their number, lowest first. Compare the numbers as
-     integers, so `M10` comes after `M9`.
-   - Other milestones by title in alphabetical order.
-
-   Ignore the milestone of a bug or retro issue.
+2. Milestone, inside group 2 only: the number of the roadmap milestone, lowest
+   first. Compare the numbers as integers, so `M10` comes after `M9`. Do not
+   sort groups 1, 3, and 4 by milestone.
 
 3. Priority label, in this order:
    1. `priority:critical`
