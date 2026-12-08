@@ -270,6 +270,11 @@ configured default, and a longer request gets the configured cap. When it fires,
 Pi stops that command, and the agent continues. _Avoid_: Session timeout, stall
 stop
 
+**Setup hook**: An optional Bash script in the repository that Patchmill runs
+once in each issue worktree before the first phase session there, to install
+dependencies. A failure does not stop the run; the envelope tells the agent to
+fix it. _Avoid_: setup command, install step
+
 **Stall**: A Command timeout or a Stall stop in an unattended planning or
 implementation session or one of its subagent sessions. A few Stalls are
 recoverable. The configured maximum, or a second Stall of the same command,
