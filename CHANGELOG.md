@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.4.0](https://github.com/rochecompaan/patchmill/compare/v1.3.0...v1.4.0) (2026-12-08)
+
+
+### Features
+
+* **control-plane:** add the control-plane store, issue copy, and workflow backend to patchmill serve ([#470](https://github.com/rochecompaan/patchmill/issues/470)) ([79268ff](https://github.com/rochecompaan/patchmill/commit/79268ff655925bcfa651d3488eec747c31e4e8c9))
+* **control-plane:** add the leased triage lock ([#492](https://github.com/rochecompaan/patchmill/issues/492)) ([5754c61](https://github.com/rochecompaan/patchmill/commit/5754c61997309b175c21679d4e21c2c1a0c917b8))
+* **kernel:** optional draft planning and implementation pull requests ([#469](https://github.com/rochecompaan/patchmill/issues/469)) ([21c62c9](https://github.com/rochecompaan/patchmill/commit/21c62c93c4e8574fee6518e1df584e67deeb48d5))
+* **kernel:** run a setup hook in new issue worktrees ([#511](https://github.com/rochecompaan/patchmill/issues/511)) ([bf894c5](https://github.com/rochecompaan/patchmill/commit/bf894c5b21d6be9d73e5d2a70663d9be68de1819))
+* **kernel:** show a liveness line while a phase session runs ([#456](https://github.com/rochecompaan/patchmill/issues/456)) ([708c7ee](https://github.com/rochecompaan/patchmill/commit/708c7eef3ea3eed0e61684d4fd08166d394bcaad))
+* **scripts:** add skills:sync and a CI check for the installed skill pack ([#507](https://github.com/rochecompaan/patchmill/issues/507)) ([bb116e2](https://github.com/rochecompaan/patchmill/commit/bb116e29efce412da8ad9b6eeee2edd8ed0f10ce))
+* **skills:** add patchmill-spec-explainer ([2fedc52](https://github.com/rochecompaan/patchmill/commit/2fedc52b3241e63b609a6da82447f974d9a9b6ef))
+* **skills:** review implementation with pr-review-loop ([#506](https://github.com/rochecompaan/patchmill/issues/506)) ([61a7100](https://github.com/rochecompaan/patchmill/commit/61a7100c816d454e73c5fb7fa513dbf731c068b1))
+* **web:** per-project favicon color and page title ([#487](https://github.com/rochecompaan/patchmill/issues/487)) ([4f07e71](https://github.com/rochecompaan/patchmill/commit/4f07e712f714378cc72dc63dc4c752f62706d247))
+* **web:** render agent responses as Markdown in the issue thread ([#475](https://github.com/rochecompaan/patchmill/issues/475)) ([9c9312d](https://github.com/rochecompaan/patchmill/commit/9c9312d3e2b695f45a8d6a48d05e7bbef305a558))
+* **web:** render Mermaid diagrams in specs and plans ([#477](https://github.com/rochecompaan/patchmill/issues/477)) ([af4d311](https://github.com/rochecompaan/patchmill/commit/af4d311126c96e2888c36e22e0cbc1cd16438aed))
+* **web:** show the reached and stopped phase of a stopped run ([#490](https://github.com/rochecompaan/patchmill/issues/490)) ([5f31031](https://github.com/rochecompaan/patchmill/commit/5f310314fce27aa40d2d49c4ff48e76cf6cdef33))
+* **workflow:** Offer the spec explainer during Planning, and run it on labelled unattended runs ([#479](https://github.com/rochecompaan/patchmill/issues/479)) ([f8c8a4f](https://github.com/rochecompaan/patchmill/commit/f8c8a4fcde08f65ee1d55432c85a33a5bf822e33))
+
+
+### Bug Fixes
+
+* **ci:** repair the Pi and Superpowers dependency upgrades ([4ef5be4](https://github.com/rochecompaan/patchmill/commit/4ef5be42ac0b36d8a27a8babe3562e7330c0be6f))
+* **console:** start the implementation worker with fresh context ([#486](https://github.com/rochecompaan/patchmill/issues/486)) ([a531953](https://github.com/rochecompaan/patchmill/commit/a531953bfd96d84d7811b16562b1e2ab57a44ec6))
+* **kernel:** ask agents for readable Markdown in posted comments ([b9d70c9](https://github.com/rochecompaan/patchmill/commit/b9d70c95d585d6791cc88edb74f4ef0ac4256e10))
+* **kernel:** keep absolute local paths out of issue comments ([#504](https://github.com/rochecompaan/patchmill/issues/504)) ([119d2f0](https://github.com/rochecompaan/patchmill/commit/119d2f054c1ff067978f09f58838b5b2cf756a00))
+* **kernel:** load the envelope templates once, with the code ([#493](https://github.com/rochecompaan/patchmill/issues/493)) ([ecf6af9](https://github.com/rochecompaan/patchmill/commit/ecf6af949608b8aa55474087c8464b2e9f8b2d08))
+* **planning:** keep the body hash stable when the review record is added ([#508](https://github.com/rochecompaan/patchmill/issues/508)) ([6071b4b](https://github.com/rochecompaan/patchmill/commit/6071b4bec4d975648dac1deb1c91b43a19ff8429))
+* **release:** quote the release-notes skill description ([c6241dc](https://github.com/rochecompaan/patchmill/commit/c6241dc8a55f97b3cffb92452cb8d7a492731acf))
+
 ## [1.3.0](https://github.com/rochecompaan/patchmill/compare/v1.2.0...v1.3.0) (2026-11-29)
 
 
