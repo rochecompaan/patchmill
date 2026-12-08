@@ -26,6 +26,7 @@ import {
   commandLimits,
   commandLimitsEnv,
 } from "../pi/command-timeout-extension.ts";
+import type { WorktreeSetup } from "./worktree-setup.ts";
 
 export async function continueGate(
   facts: Facts,
@@ -155,6 +156,7 @@ export async function preparePhasePrompt(
   sessionNumber: number,
   signal?: AbortSignal,
   conflictResolution?: boolean,
+  worktreeSetup?: WorktreeSetup,
 ) {
   const { host, repoRoot } = deps;
   const skill = resolvePhaseSkill(config, repoRoot, phase);
@@ -184,6 +186,7 @@ export async function preparePhasePrompt(
     commandLimits: limits,
     ...(stallStop ? { stallStop } : {}),
     ...(previousStalls ? { previousStalls } : {}),
+    ...(worktreeSetup ? { worktreeSetup } : {}),
     trusted: trustedAuthors(config, (await host.checkCli()).login),
   });
   await fs.writeFile(promptPath, envelope);

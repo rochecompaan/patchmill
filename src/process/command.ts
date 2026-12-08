@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { signalGroup } from "./process-group.ts";
 
 export type CommandResult = { code: number; stdout: string; stderr: string };
 export type CommandRunOptions = {
@@ -6,6 +7,11 @@ export type CommandRunOptions = {
   env?: Record<string, string | undefined>;
   signal?: AbortSignal;
   stdin?: string;
+  /**
+   * Run the command as the leader of a new process group. An abort then kills
+   * the whole group, so a grandchild cannot keep the call open.
+   */
+  processGroup?: boolean;
 };
 export type CommandRunner = (
   command: string,
@@ -44,7 +50,11 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
         ],
         ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
         ...(options.env !== undefined ? { env: options.env } : {}),
-        ...(options.signal !== undefined ? { signal: options.signal } : {}),
+        ...(options.processGroup === true
+          ? { detached: true }
+          : options.signal !== undefined
+            ? { signal: options.signal }
+            : {}),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -54,6 +64,9 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
     let stdout = "";
     let stderr = "";
     let errorMessage = "";
+    const stopGroup = options.processGroup
+      ? groupKiller(child, options.signal)
+      : () => {};
     child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
       stdout += chunk;
     });
@@ -64,6 +77,7 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
       errorMessage = error.message;
     });
     child.on("close", (code, signal) => {
+      stopGroup();
       if (errorMessage)
         stderr += `${stderr && !stderr.endsWith("\n") ? "\n" : ""}${errorMessage}\n`;
       resolve({
@@ -77,3 +91,34 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
       child.stdin?.end(options.stdin);
     }
   });
+
+/** How long an abort waits for the output pipes to close after the kill. */
+const PIPE_GRACE_MS = 1000;
+
+/**
+ * Kill the process group of `child` when `signal` aborts. A process that left
+ * the group can still hold the output pipes, so after a short grace period the
+ * pipes are closed too. The result keeps the child's own exit status: a child
+ * that exited before the kill keeps its exit code. The returned function
+ * removes the listener and the timer.
+ */
+function groupKiller(
+  child: ReturnType<typeof spawn>,
+  signal: AbortSignal | undefined,
+): () => void {
+  if (signal === undefined) return () => {};
+  let grace: ReturnType<typeof setTimeout> | undefined;
+  const kill = () => {
+    if (child.pid !== undefined) signalGroup(child.pid, "SIGKILL");
+    grace = setTimeout(() => {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    }, PIPE_GRACE_MS);
+  };
+  if (signal.aborted) kill();
+  else signal.addEventListener("abort", kill, { once: true });
+  return () => {
+    signal.removeEventListener("abort", kill);
+    clearTimeout(grace);
+  };
+}

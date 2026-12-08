@@ -15,6 +15,8 @@ export type LabelsConfig = {
 };
 export type PatchmillConfig = {
   cleanupHook?: string;
+  /** A Bash script that Patchmill runs once in each new issue worktree. */
+  setupHook?: string;
   host: { provider: HostProviderId; login: string; trustedAuthors: string[] };
   labels: LabelsConfig;
   paths: {
@@ -130,6 +132,7 @@ type Kind =
   | "number|null";
 const schema: { path: string; kind: Kind }[] = [
   { path: "cleanupHook", kind: "string" },
+  { path: "setupHook", kind: "string" },
   { path: "host.provider", kind: "string" },
   { path: "host.login", kind: "string" },
   { path: "host.trustedAuthors", kind: "string[]" },
@@ -326,6 +329,11 @@ export function parseConfig(raw: unknown): PatchmillConfig {
           value !== "forgejo-tea"
         ) {
           throw new ConfigError(`Invalid value for ${path}`);
+        }
+        if (path === "setupHook" && (value as string).trim() === "") {
+          throw new ConfigError(
+            `Invalid value for ${path}: use a script path, or omit it`,
+          );
         }
         if (
           path === "workflow.stateTracking" &&

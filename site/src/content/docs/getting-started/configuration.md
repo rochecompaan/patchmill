@@ -107,6 +107,42 @@ starts from the fetched base after earlier planning PRs merge.
 `git.baseBranch: null` uses the remote default branch. A string selects an
 explicit base branch. The remote is `origin`.
 
+## Setup hook
+
+The optional top-level `setupHook` names a Bash script that installs the
+dependencies of an issue worktree. Omit it for no hook. A non-string value fails
+with `Invalid type for setupHook`. An empty string fails with
+`Invalid value for setupHook: use a script path, or omit it`.
+
+```json
+{
+  "setupHook": "scripts/setup-worktree.sh"
+}
+```
+
+Before the first phase session in an issue worktree, Patchmill runs
+`bash <setupHook>` from the root of that worktree. A relative path resolves
+there, so the script comes from the checked-out branch. The script needs no
+executable bit. The hook runs in unattended and interactive runs, also before a
+Conflict resolution session. A run that stops without a session, for example at
+a planning gate, does not run the hook.
+
+When the hook succeeds, Patchmill writes the marker `patchmill-setup.json` in
+the Git admin directory of the worktree. The marker is not in the working tree,
+and `git worktree remove` deletes it. Later Run attempts skip the hook while the
+marker names the same script. If you change `setupHook`, the hook runs again in
+each worktree.
+
+The hook gets the Command timeout cap, `pi.maxCommandTimeoutMinutes`. When the
+cap is 0, it gets `pi.commandTimeoutMinutes`. When both are 0, it has no time
+limit. A timeout or a stop request kills the hook and all its child processes.
+
+A failed hook does not stop the run. Patchmill runs it once in each Run attempt,
+and writes its output to `<runsDir>/issue-N/<run-id>/worktree-setup.log`. The
+envelope tells the agent the reason and the log path. The agent must find the
+cause, fix it, and run the hook again before it runs checks. When the hook
+succeeds, the envelope tells the agent to run the checks in the worktree.
+
 ## Cleanup hook
 
 The optional top-level `cleanupHook` names a Bash script. Omit it for no hook. A
