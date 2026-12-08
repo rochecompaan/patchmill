@@ -55,12 +55,16 @@ number, and a colon.
 These rules decide the order of work:
 
 1. Bug and retro issues come first. They have a track label but no milestone.
-2. Then milestone work, lowest milestone number first.
-3. Then issues without a milestone.
+2. Then roadmap milestone work, lowest milestone number first.
+3. Then issues in other open milestones, whose titles do not start with `M`, a
+   number, and a colon.
+4. Then issues without a milestone.
 
 Inside each group, priority labels decide first, then the age of the issue. The
 repository's Selection skill, `.agents/skills/patchmill-roadmap-selection`,
-applies these rules when Patchmill picks the next issue.
+applies these rules when Patchmill ranks the eligible issues. Patchmill then
+starts In Progress issues before Ready issues, so an In Progress milestone issue
+starts before a Ready bug.
 
 When a milestone is complete, close it and add the next one. Create a milestone
 for a phase below only when its first issues exist. Write documentation for a
