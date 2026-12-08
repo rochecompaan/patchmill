@@ -65,7 +65,7 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
     let errorMessage = "";
     const stopGroup = options.processGroup
       ? groupKiller(child, options.signal)
-      : () => {};
+      : () => false;
     child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
       stdout += chunk;
     });
