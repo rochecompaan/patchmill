@@ -903,3 +903,31 @@ test("interactive planning states the Worktree setup without a Command timeout",
   assert.doesNotMatch(text, /Command timeout/);
   assert.ok(text.includes(`\n${SETUP_OK}\n`));
 });
+
+test("the Worktree setup retry command opens the same file as setup", () => {
+  const failed = (hook: string) =>
+    renderRunEnvelope({
+      ...input,
+      worktreeSetup: {
+        status: "failed",
+        hook,
+        reason: "exit code 1",
+        logPath: "/r/w.log",
+      },
+    });
+  assert.ok(
+    failed("scripts/setup worktree.sh").includes(
+      "run `bash 'scripts/setup worktree.sh'` in this worktree again",
+    ),
+  );
+  assert.ok(
+    failed("--version").includes(
+      "run `bash ./--version` in this worktree again",
+    ),
+  );
+  assert.ok(
+    failed("it's.sh").includes(
+      `run \`bash 'it'\\''s.sh'\` in this worktree again`,
+    ),
+  );
+});

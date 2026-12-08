@@ -18,7 +18,7 @@ import { specExplainerFact, specExplainerRequest } from "./spec-explainer.ts";
 import { previousStallsFact } from "./stall-text.ts";
 import type { Stall } from "./stall-watch.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
-import type { WorktreeSetup } from "./worktree-setup.ts";
+import { hookCommand, type WorktreeSetup } from "./worktree-setup.ts";
 
 export type RunEnvelopeInput = {
   repository: Repository;
@@ -137,7 +137,7 @@ function commandTimeoutFact(limits: CommandLimits): string {
 /** The Worktree setup fact line, or "" without a configured Setup hook. */
 function worktreeSetupFact(setup: WorktreeSetup | undefined): string {
   if (!setup) return "";
-  const command = `\`bash ${setup.hook}\``;
+  const command = `\`${hookCommand(setup.hook)}\``;
   const avoid = "Do not use dependencies from another checkout.";
   return setup.status === "succeeded"
     ? `\n- Worktree setup: Patchmill ran ${command} in this worktree. Run the repository checks here. ${avoid}`

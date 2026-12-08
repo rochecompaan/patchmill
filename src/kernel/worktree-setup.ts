@@ -22,6 +22,18 @@ export type WorktreeSetupDeps = {
 const MARKER = "patchmill-setup.json";
 
 /**
+ * The shell command that runs `hook` from the worktree root, as agents should
+ * type it. It opens the same file as setup: never an option, never from PATH.
+ */
+export function hookCommand(hook: string): string {
+  const path = hook.startsWith("-") ? `./${hook}` : hook;
+  const quoted = /^[\w@%+=:,./-]+$/.test(path)
+    ? path
+    : `'${path.replaceAll("'", "'\\''")}'`;
+  return `bash ${quoted}`;
+}
+
+/**
  * The time limit of the Setup hook: the Command timeout cap, else the default
  * Command timeout, else 0 (no limit).
  */
@@ -59,7 +71,7 @@ async function setUp(
   if ((await markedHook(marker)) === hook) return { status: "succeeded", hook };
   // A marker for another hook no longer holds once this hook starts.
   await fs.rm(marker, { force: true });
-  await deps.report(`Worktree setup: running bash ${hook}`);
+  await deps.report(`Worktree setup: running ${hookCommand(hook)}`);
   const limit = deps.timeoutMinutes > 0 ? deps.timeoutMinutes : undefined;
   const timeout =
     limit !== undefined
@@ -134,7 +146,7 @@ async function appendLog(
     logPath,
     [
       `worktree: ${worktree}`,
-      `command: bash ${hook}`,
+      `command: ${hookCommand(hook)}`,
       `exit code: ${result.code}`,
       "--- stdout ---",
       result.stdout,
