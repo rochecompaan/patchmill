@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Prints the SHA-256 of a planning document's body: the text before its
-// `## Planning review` record. Headings inside fenced code blocks are ignored.
+// `## Planning review` record, without trailing blank lines. Headings inside
+// fenced code blocks are ignored.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -8,10 +9,14 @@ import { pathToFileURL } from "node:url";
 const RECORD = /^## Planning review[ \t]*$/;
 const SECTION = /^ {0,3}#{1,2}(?:[ \t]|$)/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const BLANK = /^[ \t]*\r?$/;
 
 /**
  * Return the text before the Planning review record, or the whole text when
- * the document has no record.
+ * the document has no record. The body excludes trailing blank lines and
+ * always ends with one line feed, so adding the record (after the blank line
+ * that markdownlint requires) does not change it. Earlier lines keep their raw
+ * bytes. A document with no non-blank body line gives an empty string.
  * @param {string} text
  * @returns {string}
  */
@@ -55,11 +60,13 @@ export function planningBody(text) {
       );
     }
   }
-  if (record === undefined) return text;
-  return lines
-    .slice(0, record)
-    .map((line) => `${line}\n`)
-    .join("");
+  const body = record === undefined ? lines : lines.slice(0, record);
+  let end = body.length;
+  while (end > 0 && BLANK.test(body[end - 1] ?? "")) end--;
+  if (end === 0) return "";
+  const kept = body.slice(0, end);
+  kept[end - 1] = (kept[end - 1] ?? "").replace(/\r$/, "");
+  return kept.map((line) => `${line}\n`).join("");
 }
 
 /**

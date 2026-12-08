@@ -474,8 +474,9 @@ heading must be a real level-two heading outside fenced code. It must occur
 once, and it must start the last section. Compute the body hash with
 `node <skill-dir>/scripts/body-hash.mjs <document>`, where `<skill-dir>` is this
 skill's installed directory. The helper ignores headings inside fenced code. It
-fails if the record is duplicated or not last. Receipt-only edits do not change
-the hash.
+fails if the record is duplicated or not last. The helper ignores blank lines at
+the end of the body, so adding the record does not change the hash. Receipt-only
+edits do not change the hash.
 
 A specification record is **current** when its final body hash matches the
 specification. A plan record is current when its final body hash matches the
