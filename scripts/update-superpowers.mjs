@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
-import { dirname, join, relative } from "node:path";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { repairMissingLockfileIntegrities } from "./lockfile-integrity.mjs";
+import { assertSkillPackInSync } from "./skill-pack-lib.mjs";
 import {
   SUPERPOWERS_PACKAGE,
   assertLockfilesMatchSuperpowersTarget,
@@ -140,109 +139,11 @@ async function assertSynchronizedRepository(rootDir, expectedVersion) {
     throw new Error(
       `THIRD_PARTY_NOTICES.md must contain exactly one ${noticeUrl}`,
     );
-  const require = createRequire(join(rootDir, "package.json"));
-  const installer = await import(
-    pathToFileURL(join(rootDir, "src/cli/commands/init/skill-installer.ts"))
-      .href
-  );
-  const packs = [
-    [rootDir, installer.PATCHMILL_SKILLS, "patchmill"],
-    [
-      dirname(require.resolve("superpowers/package.json")),
-      installer.SUPERPOWERS_SKILLS,
-      "superpowers",
-    ],
-    [
-      dirname(require.resolve("simple-english/package.json")),
-      installer.SIMPLE_ENGLISH_SKILLS,
-      "simpleEnglish",
-    ],
-    [
-      dirname(require.resolve("mattpocock-skills/package.json")),
-      installer.MATT_POCOCK_SKILLS,
-      "mattPocock",
-    ],
-  ];
-  const expected = new Map();
-  async function collect(source, relative) {
-    for (const entry of await readdir(source, { withFileTypes: true })) {
-      const from = join(source, entry.name);
-      const path = join(relative, entry.name);
-      if (entry.isDirectory()) await collect(from, path);
-      else
-        expected.set(
-          path,
-          createHash("sha256")
-            .update(await readFile(from))
-            .digest("hex"),
-        );
-    }
-  }
-  for (const [root, skills, key] of packs) {
-    const { version } = await readJson(join(root, "package.json"));
-    if (
-      metadata.sources?.[key] !== version ||
-      (key === "superpowers" && version !== expectedVersion)
-    )
-      throw new Error(
-        `Skill manifest source ${key} must match installed version ${version} and target`,
-      );
-    for (const skill of skills) {
-      const source = join(
-        root,
-        key === "mattPocock" ? "skills/engineering" : "skills",
-        skill,
-      );
-      await readFile(join(source, "SKILL.md"));
-      await collect(source, skill);
-      if (key === "mattPocock")
-        expected.set(
-          join(skill, "LICENSE"),
-          createHash("sha256")
-            .update(await readFile(join(root, "LICENSE")))
-            .digest("hex"),
-        );
-    }
-  }
-  if (
-    !Array.isArray(metadata.files) ||
-    metadata.files.length !== expected.size ||
-    new Set(metadata.files.map((file) => file.path)).size !== expected.size
-  )
+  if (metadata.sources?.superpowers !== expectedVersion)
     throw new Error(
-      "Skill manifest files must match complete selected upstream directories",
+      `Skill manifest source superpowers must match installed version ${metadata.sources?.superpowers} and target ${expectedVersion}`,
     );
-  for (const file of metadata.files) {
-    if (!expected.has(file.path) || file.sha256 !== expected.get(file.path))
-      throw new Error(
-        `Skill manifest hash differs from upstream: ${file.path}`,
-      );
-    const installed = await readFile(
-      join(rootDir, ".patchmill/skills", file.path),
-    );
-    if (createHash("sha256").update(installed).digest("hex") !== file.sha256)
-      throw new Error(`Installed skill content hash differs: ${file.path}`);
-  }
-  const listed = new Set(metadata.files.map((file) => file.path));
-  const unlisted = (
-    await readdir(join(rootDir, ".patchmill/skills"), {
-      recursive: true,
-      withFileTypes: true,
-    })
-  )
-    .filter((entry) => !entry.isDirectory())
-    .map((entry) =>
-      relative(
-        join(rootDir, ".patchmill/skills"),
-        join(entry.parentPath, entry.name),
-      ),
-    )
-    .filter((path) => path !== "patchmill-skill-pack.json" && !listed.has(path))
-    .sort();
-  if (unlisted.length > 0)
-    throw new Error(
-      `Installed skill files are not in the skill manifest: ${unlisted.join(", ")}`,
-    );
+  await assertSkillPackInSync(rootDir);
 }
 async function regenerateLockfiles(rootDir, runCommand) {
   await runCommand(

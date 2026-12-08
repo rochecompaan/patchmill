@@ -7,6 +7,12 @@
   - installed upstream skill files exist at the paths Patchmill resolves; and
   - Patchmill skill-pack config, metadata, tests, and live dependency references
     point at the same upstream version.
+- After you change `skills/` or a skill-pack dependency, run `npm ci` in this
+  checkout, then `npm run skills:sync`, and commit the changes in
+  `.patchmill/skills`. The sync reads upstream skills from `node_modules`, and a
+  worktree without `node_modules` uses the parent checkout's copy.
+  `npm run skills:check` fails when the installed copy differs from its sources.
+  Do not call `installSkills` directly.
 - When npm dependencies change (`package.json`, `package-lock.json`, or
   `npm-shrinkwrap.json`), rerun the Nix build as part of verification.
 
