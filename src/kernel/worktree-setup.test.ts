@@ -11,6 +11,7 @@ import {
 } from "../process/command.ts";
 import {
   createWorktreeSetup,
+  hookCommand,
   setupTimeoutMinutes,
   type WorktreeSetupDeps,
 } from "./worktree-setup.ts";
@@ -85,7 +86,7 @@ test("runs the hook once and writes a marker", async (t) => {
     },
   );
   assert.deepEqual(s.reports, [
-    "Worktree setup: running bash setup.sh",
+    "Worktree setup: running bash ./setup.sh",
     "Worktree setup: done",
   ]);
   assert.deepEqual(await s.make().ensure(s.worktree), {
@@ -110,7 +111,7 @@ test("caches a failure within one instance", async (t) => {
   assert.equal(await s.runs(), 1);
   assert.equal(await s.hasMarker(), false);
   const log = await fs.readFile(s.logPath, "utf8");
-  for (const text of [s.worktree, "bash setup.sh", "to-stdout", "to-stderr"])
+  for (const text of [s.worktree, "bash ./setup.sh", "to-stdout", "to-stderr"])
     assert.ok(log.includes(text), `the log lacks ${text}`);
   assert.equal(
     s.reports.at(-1),
@@ -248,4 +249,17 @@ test("an exit code after the deadline stays an exit code, not a timeout", async 
     .make({ runner, timeoutMinutes: 0.001 })
     .ensure(s.worktree);
   assert.equal(result.status === "failed" && result.reason, "exit code 2");
+});
+
+test("the shown retry command does not run a script from PATH", async (t) => {
+  const s = await setup(t, {});
+  const bin = join(s.worktree, "..", "bin");
+  await fs.mkdir(bin);
+  await fs.writeFile(join(bin, "on-path.sh"), "exit 0\n");
+  const retry = await runCommand("bash", ["-c", hookCommand("on-path.sh")], {
+    cwd: s.worktree,
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+  });
+  assert.notEqual(retry.code, 0);
+  assert.equal(hookCommand("scripts/setup.sh"), "bash scripts/setup.sh");
 });

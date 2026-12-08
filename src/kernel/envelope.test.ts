@@ -927,7 +927,7 @@ test("the Worktree setup retry command opens the same file as setup", () => {
   );
   assert.ok(
     failed("it's.sh").includes(
-      `run \`bash 'it'\\''s.sh'\` in this worktree again`,
+      `run \`bash './it'\\''s.sh'\` in this worktree again`,
     ),
   );
 });

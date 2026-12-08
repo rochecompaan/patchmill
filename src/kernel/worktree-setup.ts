@@ -26,7 +26,8 @@ const MARKER = "patchmill-setup.json";
  * type it. It opens the same file as setup: never an option, never from PATH.
  */
 export function hookCommand(hook: string): string {
-  const path = hook.startsWith("-") ? `./${hook}` : hook;
+  // Bash searches PATH for a name without a slash, and reads "-x" as an option.
+  const path = hook.startsWith("-") || !hook.includes("/") ? `./${hook}` : hook;
   const quoted = /^[\w@%+=:,./-]+$/.test(path)
     ? path
     : `'${path.replaceAll("'", "'\\''")}'`;
