@@ -89,3 +89,35 @@ test("CommandFailedError exposes command context and trimmed diagnostics", () =>
   assert.deepEqual(error.args, ["auth", "status"]);
   assert.equal(error.result.code, 1);
 });
+
+test("processGroup abort kills a grandchild", async () => {
+  const started = Date.now();
+  const result = await runCommand("bash", ["-c", "sleep 30 & wait"], {
+    processGroup: true,
+    signal: AbortSignal.timeout(200),
+  });
+  assert.equal(result.code, -1);
+  assert.ok(Date.now() - started < 5000, "the grandchild held the call open");
+});
+
+test("processGroup with an aborted signal kills at once", async () => {
+  const started = Date.now();
+  const result = await runCommand("bash", ["-c", "sleep 30 & wait"], {
+    processGroup: true,
+    signal: AbortSignal.abort(),
+  });
+  assert.equal(result.code, -1);
+  assert.ok(Date.now() - started < 5000);
+});
+
+test("processGroup keeps the output and exit code of a normal run", async () => {
+  const result = await runCommand(
+    "bash",
+    ["-c", "echo out; echo err >&2; exit 4"],
+    {
+      processGroup: true,
+      signal: new AbortController().signal,
+    },
+  );
+  assert.deepEqual(result, { code: 4, stdout: "out\n", stderr: "err\n" });
+});

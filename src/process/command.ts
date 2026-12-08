@@ -6,6 +6,11 @@ export type CommandRunOptions = {
   env?: Record<string, string | undefined>;
   signal?: AbortSignal;
   stdin?: string;
+  /**
+   * Run the command as the leader of a new process group. An abort then kills
+   * the whole group, so a grandchild cannot keep the call open.
+   */
+  processGroup?: boolean;
 };
 export type CommandRunner = (
   command: string,
@@ -44,7 +49,11 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
         ],
         ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
         ...(options.env !== undefined ? { env: options.env } : {}),
-        ...(options.signal !== undefined ? { signal: options.signal } : {}),
+        ...(options.processGroup === true
+          ? { detached: true }
+          : options.signal !== undefined
+            ? { signal: options.signal }
+            : {}),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -54,6 +63,9 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
     let stdout = "";
     let stderr = "";
     let errorMessage = "";
+    const stopGroup = options.processGroup
+      ? groupKiller(child, options.signal)
+      : () => {};
     child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
       stdout += chunk;
     });
@@ -64,10 +76,14 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
       errorMessage = error.message;
     });
     child.on("close", (code, signal) => {
+      const aborted = stopGroup();
       if (errorMessage)
         stderr += `${stderr && !stderr.endsWith("\n") ? "\n" : ""}${errorMessage}\n`;
       resolve({
-        code: errorMessage || signal || code === null || code < 0 ? -1 : code,
+        code:
+          aborted || errorMessage || signal || code === null || code < 0
+            ? -1
+            : code,
         stdout,
         stderr,
       });
@@ -77,3 +93,28 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
       child.stdin?.end(options.stdin);
     }
   });
+
+/**
+ * Kill the process group of `child` when `signal` aborts. The returned function
+ * removes the listener and tells whether the abort happened.
+ */
+function groupKiller(
+  child: ReturnType<typeof spawn>,
+  signal: AbortSignal | undefined,
+): () => boolean {
+  if (signal === undefined) return () => false;
+  const kill = () => {
+    if (child.pid === undefined) return;
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
+  };
+  if (signal.aborted) kill();
+  else signal.addEventListener("abort", kill, { once: true });
+  return () => {
+    signal.removeEventListener("abort", kill);
+    return signal.aborted;
+  };
+}
