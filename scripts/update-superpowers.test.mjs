@@ -226,7 +226,7 @@ test("validate-only no-update checks a synchronized repository without commands"
         ["--superpowers-version", "6.2.0", "--validate-only"],
         { rootDir: fixture, fetchImpl: releaseFetch },
       ),
-      /manifest|files/i,
+      /manifest hash differs/,
     );
   } finally {
     await rm(fixture, { recursive: true, force: true });
@@ -254,7 +254,7 @@ test("validate-only verifies complete design resources and licenses", async () =
       assert.ok((await readFile(installed)).length > 0);
       if (mutation === "remove") await rm(installed);
       else await writeFile(installed, "corrupted\n");
-      await assert.rejects(validate());
+      await assert.rejects(validate(), /content differs|missing:/);
       await installFixture(fixture);
     }
     const manifestPath = join(
@@ -266,7 +266,10 @@ test("validate-only verifies complete design resources and licenses", async () =
       (file) => file.path !== "codebase-design/DEEPENING.md",
     );
     await writeJson(manifestPath, manifest);
-    await assert.rejects(validate(), /manifest|files/i);
+    await assert.rejects(
+      validate(),
+      /manifest hash differs: codebase-design\/DEEPENING\.md/,
+    );
   } finally {
     await rm(fixture, { recursive: true, force: true });
   }
