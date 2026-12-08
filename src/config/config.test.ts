@@ -116,6 +116,28 @@ test("cleanupHook accepts a script path or omission without allowing unknown key
   );
 });
 
+test("setupHook accepts a script path or omission and rejects other values", () => {
+  assert.equal(
+    parseConfig({ setupHook: "scripts/setup-worktree.sh" }).setupHook,
+    "scripts/setup-worktree.sh",
+  );
+  assert.equal(parseConfig({}).setupHook, undefined);
+  for (const setupHook of [null, false, 3, [], {}]) {
+    assert.throws(
+      () => parseConfig({ setupHook }),
+      new ConfigError("Invalid type for setupHook"),
+    );
+  }
+  for (const setupHook of ["", "  "]) {
+    assert.throws(
+      () => parseConfig({ setupHook }),
+      new ConfigError(
+        "Invalid value for setupHook: use a script path, or omit it",
+      ),
+    );
+  }
+});
+
 test("loadConfig validates the optional cleanupHook", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "patchmill-hook-config-"));
   t.after(() => rm(root, { recursive: true, force: true }));
