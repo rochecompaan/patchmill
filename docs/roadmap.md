@@ -55,7 +55,9 @@ number, and a colon.
 These rules decide the order of work:
 
 1. Bug and retro issues come first. They have a track label but no milestone.
-2. Then roadmap milestone work, lowest milestone number first.
+2. Then roadmap milestone work, lowest milestone number first. Each roadmap
+   milestone is its own group, so all M1 issues come before any M2 issue,
+   whatever their priority labels.
 3. Then issues in other open milestones, whose titles do not start with `M`, a
    number, and a colon.
 4. Then issues without a milestone.
