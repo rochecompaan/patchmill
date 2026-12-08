@@ -2,6 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import { promisify } from "node:util";
 import { piCommandArgs, type PiCommandSpec } from "../cli/pi-cli.ts";
+import { signalGroup } from "../process/process-group.ts";
 
 export type PiSessionOptions = {
   command: PiCommandSpec;
@@ -108,15 +109,7 @@ export async function descendantGroups(pid: number): Promise<number[]> {
   }
 }
 
-export function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
-  try {
-    process.kill(-pid, signal);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
-    throw error;
-  }
-}
+export { signalGroup } from "../process/process-group.ts";
 
 export async function supervisePi(
   options: PiSessionOptions,

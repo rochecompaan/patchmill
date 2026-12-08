@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { signalGroup } from "./process-group.ts";
 
 export type CommandResult = { code: number; stdout: string; stderr: string };
 export type CommandRunOptions = {
@@ -104,12 +105,7 @@ function groupKiller(
 ): () => boolean {
   if (signal === undefined) return () => false;
   const kill = () => {
-    if (child.pid === undefined) return;
-    try {
-      process.kill(-child.pid, "SIGKILL");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-    }
+    if (child.pid !== undefined) signalGroup(child.pid, "SIGKILL");
   };
   if (signal.aborted) kill();
   else signal.addEventListener("abort", kill, { once: true });
