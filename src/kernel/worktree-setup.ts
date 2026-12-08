@@ -60,7 +60,9 @@ async function setUp(
   await deps.report(`Worktree setup: running bash ${hook}`);
   const limit = deps.timeoutMinutes > 0 ? deps.timeoutMinutes : undefined;
   const timeout =
-    limit !== undefined ? AbortSignal.timeout(limit * 60_000) : undefined;
+    limit !== undefined
+      ? AbortSignal.timeout(Math.max(1, Math.ceil(limit * 60_000)))
+      : undefined;
   const signals = [deps.signal, timeout].filter(
     (signal): signal is AbortSignal => signal !== undefined,
   );

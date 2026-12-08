@@ -192,3 +192,9 @@ test("setupTimeoutMinutes uses the cap, then the default, then none", () => {
   assert.equal(pi(0, 20), 20);
   assert.equal(pi(0, 0), 0);
 });
+
+test("accepts a timeout that is not a whole number of milliseconds", async (t) => {
+  const s = await setup(t, { "setup.sh": "true\n" });
+  const result = await s.make({ timeoutMinutes: 0.123456 }).ensure(s.worktree);
+  assert.equal(result.status, "succeeded");
+});
