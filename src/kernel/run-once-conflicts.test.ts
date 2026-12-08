@@ -324,3 +324,23 @@ test("a Conflict resolution of a kept draft keeps the draft and stays done", asy
     ),
   );
 });
+
+test("a stop during the setup hook records no Conflict resolution attempt", async (t) => {
+  const c = await conflicting(t, [resolveStep]);
+  const started = join(c.dir, "setup-started");
+  const hook = join(c.dir, "setup.sh");
+  await fs.writeFile(hook, `touch '${started}'\nsleep 30 &\nwait\n`);
+  c.config.setupHook = hook;
+  const controller = new AbortController();
+  const watch = setInterval(() => {
+    fs.access(started).then(
+      () => controller.abort(),
+      () => {},
+    );
+  }, 20);
+  t.after(() => clearInterval(watch));
+  const outcome = await c.run({ signal: controller.signal });
+  assert.equal(outcome.status, "paused");
+  await assert.rejects(fs.access(attemptPath(c)), { code: "ENOENT" });
+  assert.equal(await counter(c), "0");
+});

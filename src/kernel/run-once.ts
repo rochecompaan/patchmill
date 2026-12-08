@@ -488,6 +488,9 @@ export async function runOneIssue(
           stop.summary = "planning complete";
           break;
         }
+        // Set up before the Conflict resolution record: a stop during the
+        // hook must not count as an attempt.
+        const setup = await worktreeSetup?.ensure(facts.worktree);
         const conflict =
           phase === "implementation" ? facts.mergeConflict : undefined;
         const resolving =
@@ -502,7 +505,6 @@ export async function runOneIssue(
             startedAt: now().toISOString(),
             conflict: resolving,
           });
-        const setup = await worktreeSetup?.ensure(facts.worktree);
         const { launch, launcher } = await preparePhasePrompt(
           config,
           deps,
