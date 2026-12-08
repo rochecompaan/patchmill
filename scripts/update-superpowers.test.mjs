@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import {
-  PATCHMILL_SKILLS,
-  SUPERPOWERS_SKILLS,
-  SIMPLE_ENGLISH_SKILLS,
-} from "../src/cli/commands/init/skill-installer.ts";
+import { writeSkillPackSources } from "./skill-pack-fixture.mjs";
 import { snapshotTrackedPaths } from "./tracked-files.mjs";
 import {
   commandEnvironment,
@@ -90,14 +86,6 @@ async function createFixture() {
   const currentVersion = "6.0.3";
   const spec = tarballUrlForVersion(currentVersion);
   await mkdir(join(fixture, "nix"), { recursive: true });
-  await mkdir(join(fixture, "src/cli/commands/init"), { recursive: true });
-  await mkdir(join(fixture, "src/cli/commands/skills"), { recursive: true });
-  for (const path of [
-    "src/cli/commands/init/skill-installer.ts",
-    "src/cli/commands/skills/main.ts",
-    "src/package-root.ts",
-  ])
-    await cp(join(rootDir, path), join(fixture, path));
   await Promise.all([
     writeJson(join(fixture, "package.json"), {
       type: "module",
@@ -112,39 +100,7 @@ async function createFixture() {
       `https://github.com/obra/superpowers/tree/v${currentVersion}/skills\n`,
     ),
   ]);
-  for (const [packRoot, names, version] of [
-    [fixture, PATCHMILL_SKILLS, "0.1.0"],
-    [
-      join(fixture, "node_modules/superpowers"),
-      SUPERPOWERS_SKILLS,
-      currentVersion,
-    ],
-    [
-      join(fixture, "node_modules/simple-english"),
-      SIMPLE_ENGLISH_SKILLS,
-      "1.0.0",
-    ],
-  ]) {
-    await mkdir(packRoot, { recursive: true });
-    if (packRoot !== fixture)
-      await writeJson(join(packRoot, "package.json"), { version });
-    for (const name of names) {
-      const dir = join(packRoot, "skills", name);
-      await mkdir(join(dir, "references"), { recursive: true });
-      await writeFile(join(dir, "SKILL.md"), `${name} skill\n`);
-      await writeFile(join(dir, "references/example.md"), "old resource\n");
-    }
-  }
-  const designRoot = join(fixture, "node_modules/mattpocock-skills");
-  await mkdir(designRoot, { recursive: true });
-  await writeJson(join(designRoot, "package.json"), { version: "1.3.2" });
-  await writeFile(join(designRoot, "LICENSE"), "MIT fixture license\n");
-  for (const name of ["domain-modeling", "codebase-design"]) {
-    const dir = join(designRoot, "skills/engineering", name);
-    await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, "SKILL.md"), `${name} skill\n`);
-    await writeFile(join(dir, "DEEPENING.md"), "fixture resource\n");
-  }
+  await writeSkillPackSources(fixture, { superpowers: currentVersion });
   await installFixture(fixture);
   return fixture;
 }
