@@ -198,3 +198,25 @@ test("accepts a timeout that is not a whole number of milliseconds", async (t) =
   const result = await s.make({ timeoutMinutes: 0.123456 }).ensure(s.worktree);
   assert.equal(result.status, "succeeded");
 });
+
+test("opens the hook as a file in the worktree, not as an option or from PATH", async (t) => {
+  const s = await setup(t, {});
+  assert.equal(
+    (await s.make({ hook: "--version" }).ensure(s.worktree)).status,
+    "failed",
+  );
+  // Bash looks up a missing bare script name on PATH; the hook must not.
+  const bin = join(s.worktree, "..", "bin");
+  await fs.mkdir(bin);
+  await fs.writeFile(join(bin, "on-path.sh"), "exit 0\n");
+  const runner: CommandRunner = (command, args, options) =>
+    runCommand(command, args, {
+      ...options,
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+    });
+  const result = await s
+    .make({ hook: "on-path.sh", runner })
+    .ensure(s.worktree);
+  assert.equal(result.status, "failed");
+  assert.equal(await s.hasMarker(), false);
+});

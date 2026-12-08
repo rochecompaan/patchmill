@@ -66,7 +66,9 @@ async function setUp(
   const signals = [deps.signal, timeout].filter(
     (signal): signal is AbortSignal => signal !== undefined,
   );
-  const result = await deps.runner("bash", [hook], {
+  // Resolve the script in the worktree, so Bash neither reads it as an option
+  // nor looks it up on PATH.
+  const result = await deps.runner("bash", ["--", resolve(worktree, hook)], {
     cwd: worktree,
     processGroup: true,
     ...(signals.length ? { signal: AbortSignal.any(signals) } : {}),
