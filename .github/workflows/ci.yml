@@ -26,6 +26,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check installed skill pack
+        run: npm run skills:check
+
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
