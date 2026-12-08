@@ -220,3 +220,18 @@ test("opens the hook as a file in the worktree, not as an option or from PATH", 
   assert.equal(result.status, "failed");
   assert.equal(await s.hasMarker(), false);
 });
+
+test("a failed replacement hook clears the earlier success", async (t) => {
+  const s = await setup(t, { "a.sh": "true\n", "b.sh": "exit 2\n" });
+  await s.make({ hook: "a.sh" }).ensure(s.worktree);
+  assert.equal(
+    (await s.make({ hook: "b.sh" }).ensure(s.worktree)).status,
+    "failed",
+  );
+  assert.equal(await s.hasMarker(), false);
+  assert.equal(
+    (await s.make({ hook: "a.sh" }).ensure(s.worktree)).status,
+    "succeeded",
+  );
+  assert.equal(await s.runs(), 3);
+});

@@ -57,6 +57,8 @@ async function setUp(
   const { hook } = deps;
   const marker = await markerPath(deps.runner, worktree);
   if ((await markedHook(marker)) === hook) return { status: "succeeded", hook };
+  // A marker for another hook no longer holds once this hook starts.
+  await fs.rm(marker, { force: true });
   await deps.report(`Worktree setup: running bash ${hook}`);
   const limit = deps.timeoutMinutes > 0 ? deps.timeoutMinutes : undefined;
   const timeout =
