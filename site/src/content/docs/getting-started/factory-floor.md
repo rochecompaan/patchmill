@@ -117,11 +117,11 @@ flowchart TD
     subgraph S7["🔩 Station 7 · Assembly Line — Implementation<br/>skill: patchmill-implementation"]
         prep["Prepare<br/>read AGENTS.md, issue, spec, plan<br/>set up env, baseline tests"]
         build["Build<br/>follow the plan, run tests"]
-        review["Independent review<br/>fresh-context reviewer subagent"]
-        push["Commit + push issue branch<br/>open DRAFT PR"]
+        push["Commit + push issue branch<br/>open DRAFT PR, Refs #N"]
+        review["Implementation review<br/>pr-review-loop, unattended<br/>fresh reviewer each round"]
         ci{"CI checks pass<br/>on current head?"}
         repair["Repair pass<br/>max 2"]
-        readypr["PR body: Closes #N<br/>rulings, findings, validation<br/>mark READY"]
+        readypr["PR body: Closes #N<br/>summary, frontend decision<br/>mark READY"]
     end
 
     %% ───────────── FINAL QC ─────────────
@@ -182,8 +182,8 @@ flowchart TD
 
     gatewait -->|"human merges planning PR,<br/>next run-once"| facts
 
-    prep --> build --> review --> push --> ci
-    ci -->|fail, caused by code| repair --> ci
+    prep --> build --> push --> review --> ci
+    ci -->|fail, caused by code| repair --> review
     ci -->|"base / host / 3rd failure"| hold
     ci -->|pass| readypr
     readypr --> vimpl
