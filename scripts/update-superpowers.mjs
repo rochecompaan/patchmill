@@ -111,13 +111,51 @@ async function defaultRunCommand(command, args, rootDir) {
     );
   });
 }
-function replaceExpected(text, expected, target, expectedCount, label) {
-  const count = text.split(expected).length - 1;
-  if (count !== expectedCount)
+const superpowersWrappersHeadingPattern =
+  /^## Superpowers skill wrappers\r?\n/gmu;
+const nextSectionHeadingPattern = /^## /mu;
+const superpowersWrappersSourcePattern =
+  /^- Source: <https:\/\/github\.com\/obra\/superpowers\/tree\/v([^/]+)\/skills>$/gmu;
+
+function superpowersWrappersSourceLine(version) {
+  return `- Source: <https://github.com/obra/superpowers/tree/v${version}/skills>`;
+}
+function locateSuperpowersWrappersSection(notices) {
+  const matches = [...notices.matchAll(superpowersWrappersHeadingPattern)];
+  if (matches.length !== 1)
     throw new Error(
-      `${label}: expected ${expectedCount} references to ${expected}; found ${count}`,
+      `THIRD_PARTY_NOTICES.md: expected 1 "## Superpowers skill wrappers" section; found ${matches.length}`,
     );
-  return text.replaceAll(expected, target);
+  const start = matches[0].index;
+  const bodyStart = start + matches[0][0].length;
+  const nextHeading = nextSectionHeadingPattern.exec(notices.slice(bodyStart));
+  const end = nextHeading ? bodyStart + nextHeading.index : notices.length;
+  return { start, end, section: notices.slice(start, end) };
+}
+function assertSuperpowersWrappersNotice(notices, expectedVersion) {
+  const { section } = locateSuperpowersWrappersSection(notices);
+  const matches = [...section.matchAll(superpowersWrappersSourcePattern)];
+  const expectedLine = superpowersWrappersSourceLine(expectedVersion);
+  if (matches.length !== 1 || matches[0][1] !== expectedVersion)
+    throw new Error(
+      `THIRD_PARTY_NOTICES.md "## Superpowers skill wrappers" must contain exactly one ${expectedLine}`,
+    );
+}
+function updateSuperpowersWrappersNotice(
+  notices,
+  currentVersion,
+  targetVersion,
+) {
+  const { start, end, section } = locateSuperpowersWrappersSection(notices);
+  const matches = [...section.matchAll(superpowersWrappersSourcePattern)];
+  const currentLine = superpowersWrappersSourceLine(currentVersion);
+  if (matches.length !== 1 || matches[0][1] !== currentVersion)
+    throw new Error(
+      `THIRD_PARTY_NOTICES.md "## Superpowers skill wrappers": expected 1 reference to ${currentLine}; found ${matches.length}`,
+    );
+  const match = matches[0];
+  const updatedSection = `${section.slice(0, match.index)}${superpowersWrappersSourceLine(targetVersion)}${section.slice(match.index + match[0].length)}`;
+  return `${notices.slice(0, start)}${updatedSection}${notices.slice(end)}`;
 }
 async function assertSynchronizedRepository(rootDir, expectedVersion) {
   const [packageJson, packageLock, shrinkwrap, notices, metadata] =
@@ -134,11 +172,7 @@ async function assertSynchronizedRepository(rootDir, expectedVersion) {
     shrinkwrap,
     targetVersion: expectedVersion,
   });
-  const noticeUrl = `https://github.com/obra/superpowers/tree/v${expectedVersion}/skills`;
-  if (notices.split(noticeUrl).length - 1 !== 1)
-    throw new Error(
-      `THIRD_PARTY_NOTICES.md must contain exactly one ${noticeUrl}`,
-    );
+  assertSuperpowersWrappersNotice(notices, expectedVersion);
   if (metadata.sources?.superpowers !== expectedVersion)
     throw new Error(
       `Skill manifest source superpowers must match installed version ${metadata.sources?.superpowers} and target ${expectedVersion}`,
@@ -238,17 +272,13 @@ export async function runSuperpowersUpgrade(args, dependencies = {}) {
         resolution.targetVersion,
       );
       await writeJson(join(rootDir, "package.json"), packageJson);
-      const currentTag = `v${currentVersion}`;
-      const targetTag = resolution.targetTag;
       const noticePath = join(rootDir, "THIRD_PARTY_NOTICES.md");
       await writeFile(
         noticePath,
-        replaceExpected(
+        updateSuperpowersWrappersNotice(
           await readFile(noticePath, "utf8"),
-          currentTag,
-          targetTag,
-          1,
-          "THIRD_PARTY_NOTICES.md",
+          currentVersion,
+          resolution.targetVersion,
         ),
       );
       await regenerateLockfiles(rootDir, runCommand);

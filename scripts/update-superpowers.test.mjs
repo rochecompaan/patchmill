@@ -97,7 +97,17 @@ async function createFixture() {
     writeFile(join(fixture, "nix/package.nix"), "{ }\n"),
     writeFile(
       join(fixture, "THIRD_PARTY_NOTICES.md"),
-      `https://github.com/obra/superpowers/tree/v${currentVersion}/skills\n`,
+      [
+        "## Superpowers skill wrappers",
+        "",
+        `- Source: <https://github.com/obra/superpowers/tree/v${currentVersion}/skills>`,
+        "",
+        "## pr-review-loop reviewer prompt",
+        "",
+        `- Source: <https://github.com/obra/superpowers/tree/v${currentVersion}/skills>, the`,
+        "  `requesting-code-review/code-reviewer.md` template",
+        "",
+      ].join("\n"),
     ),
   ]);
   await writeSkillPackSources(fixture, { superpowers: currentVersion });
@@ -361,6 +371,18 @@ test("upgrades metadata transactionally and reports nested skill changes without
       JSON.parse(await readFile(join(fixture, "package.json"), "utf8"))
         .dependencies.superpowers,
       tarballUrlForVersion("6.2.0"),
+    );
+    const updatedNotices = await readFile(
+      join(fixture, "THIRD_PARTY_NOTICES.md"),
+      "utf8",
+    );
+    assert.match(
+      updatedNotices,
+      /## Superpowers skill wrappers\n\n- Source: <https:\/\/github\.com\/obra\/superpowers\/tree\/v6\.2\.0\/skills>/,
+    );
+    assert.match(
+      updatedNotices,
+      /## pr-review-loop reviewer prompt\n\n- Source: <https:\/\/github\.com\/obra\/superpowers\/tree\/v6\.0\.3\/skills>, the/,
     );
     assertLockfilesMatchSuperpowersTarget({
       packageJson: JSON.parse(
