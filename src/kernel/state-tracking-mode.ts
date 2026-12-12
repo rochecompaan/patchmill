@@ -1,14 +1,18 @@
+import { join } from "node:path";
 import type { PatchmillConfig } from "../config/config.ts";
 import {
   connectControlPlane,
   type ControlPlaneClient,
 } from "../control-plane/client.ts";
 import type { Host } from "../host/types.ts";
+import { openCloneLocalLedger } from "../ledger/clone-local.ts";
+import type { EventLedger } from "../ledger/types.ts";
 import { runCommand, type CommandRunner } from "../process/command.ts";
 import { STATE_DIR, stateDir, StateStore } from "../state/store.ts";
 import { ControlPlaneWorkflowState } from "./control-plane-workflow.ts";
 import { LabelWorkflowState } from "./label-workflow.ts";
 import { LocalWorkflowState } from "./local-workflow.ts";
+import { EVENT_LEDGER_FILE, patchmillCloneDir } from "./runner/clone-dir.ts";
 import {
   localWorkSource,
   type LocalWorkSourceInput,
@@ -34,6 +38,14 @@ export type WorkflowStateInput = {
 
 export type Gate = { allowed: true } | { allowed: false; reason: string };
 const ALLOWED: Gate = { allowed: true };
+
+export type OpenEventLedgerInput = {
+  repoRoot: string;
+  runner: CommandRunner;
+  now: () => Date;
+  /** Called once, only when the open created a new ledger. */
+  onCreate?: (created: { path: string; ledgerId: string }) => void;
+};
 
 /** Every mode-dependent answer that commands need, one object per mode. */
 export type StateTrackingMode = {
@@ -73,6 +85,8 @@ export type StateTrackingMode = {
         createWorkSource(input: LocalWorkSourceInput): WorkSource;
       }
     | { allowed: false; reason: string };
+  /** Opens the Event ledger of this mode; rejects on a corrupt ledger. */
+  openEventLedger(input: OpenEventLedgerInput): Promise<EventLedger>;
 };
 
 const CONTROL_PLANE_ONLY =
@@ -86,6 +100,18 @@ function controlPlaneClient(input: WorkflowStateInput): ControlPlaneClient {
     host: input.host,
     runner: input.runner ?? runCommand,
     repoRoot: input.repoRoot,
+  });
+}
+
+/** Labels and local modes keep the Event ledger in the clone directory. */
+async function openCloneDirLedger(
+  input: OpenEventLedgerInput,
+): Promise<EventLedger> {
+  const dir = await patchmillCloneDir(input.repoRoot, input.runner);
+  return openCloneLocalLedger({
+    path: join(dir, EVENT_LEDGER_FILE),
+    now: input.now,
+    ...(input.onCreate ? { onCreate: input.onCreate } : {}),
   });
 }
 
@@ -111,6 +137,7 @@ const LABELS_MODE: StateTrackingMode = {
       'patchmill status requires workflow.stateTracking "local" or "control-plane".',
   },
   serve: "file",
+  openEventLedger: openCloneDirLedger,
 };
 
 const LOCAL_MODE: StateTrackingMode = {
@@ -139,6 +166,7 @@ const LOCAL_MODE: StateTrackingMode = {
   controlPlaneCommands: { allowed: false, reason: CONTROL_PLANE_ONLY },
   status: { kind: "local" },
   serve: "file",
+  openEventLedger: openCloneDirLedger,
 };
 
 const CONTROL_PLANE_MODE: StateTrackingMode = {
@@ -183,6 +211,12 @@ const CONTROL_PLANE_MODE: StateTrackingMode = {
   controlPlaneCommands: ALLOWED,
   status: { kind: "control-plane" },
   serve: "control-plane",
+  openEventLedger: () =>
+    Promise.reject(
+      new Error(
+        "The Event ledger does not support control-plane mode yet (#491).",
+      ),
+    ),
 };
 
 export function stateTrackingMode(config: PatchmillConfig): StateTrackingMode {

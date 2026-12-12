@@ -104,6 +104,21 @@ The lock does not cover a second clone of the repository:
 - In label mode, two clones can still race for the same claim in a short window,
   as with `run-once`.
 
+## Event ledger
+
+After the lock, the runner opens the Event ledger of the clone at
+`<git common directory>/patchmill/ledger.sqlite`. All worktrees of the clone
+share this file. Separate clones do not. The runner does not record events yet.
+Later releases record runner, Run attempt, usage, and budget events in it.
+
+- When the file does not exist, the runner creates it and prints
+  `patchmill run: created a new Event ledger <path> (ledger <id>)`.
+- When the file is corrupt, or is not a ledger, the runner exits with code 1
+  before it selects work. It never replaces an existing ledger. To start a new
+  ledger, move the file aside.
+- When a newer Patchmill wrote the file, the runner exits with code 1. Use a
+  newer Patchmill.
+
 ## Stop and exit codes
 
 The first `SIGINT` or `SIGTERM` stops the loop. The active run or triage gets
@@ -111,11 +126,11 @@ the stop request. A run pauses: Patchmill publishes no comment or label change,
 the issue stays `in-progress`, and the next start resumes it. Verified completed
 work still publishes. A second signal forces an exit.
 
-| Exit code | Meaning                                                                                              |
-| --------- | ---------------------------------------------------------------------------------------------------- |
-| 0         | A clean stop after a signal.                                                                         |
-| 1         | Invalid arguments, configuration, or mode, a failed host CLI check, a fatal error, or a forced exit. |
-| 2         | Another runner owns the lock, or its record is not demonstrably stale.                               |
+| Exit code | Meaning                                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 0         | A clean stop after a signal.                                                                                                   |
+| 1         | Invalid arguments, configuration, or mode, a failed host CLI check, an unusable Event ledger, a fatal error, or a forced exit. |
+| 2         | Another runner owns the lock, or its record is not demonstrably stale.                                                         |
 
 ## Run it under systemd
 

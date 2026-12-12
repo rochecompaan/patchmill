@@ -8,8 +8,12 @@ import {
 } from "../../../kernel/runner/lifetime-lock.ts";
 import { localTriageGate } from "../../../kernel/runner/local-triage-gate.ts";
 import { runRunnerShell } from "../../../kernel/runner/shell.ts";
-import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
+import {
+  stateTrackingMode,
+  type StateTrackingMode,
+} from "../../../kernel/state-tracking-mode.ts";
 import { runTriage } from "../../../kernel/triage.ts";
+import { EventLedgerError, type EventLedger } from "../../../ledger/types.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
 import { DEFAULT_OUTPUT, type CliOutput } from "../../output.ts";
 import { createRunOnceDeps } from "../run-once/deps.ts";
@@ -34,10 +38,21 @@ type Options = {
   runRunnerShell?: typeof runRunnerShell;
   acquireLifetimeLock?: typeof acquireLifetimeLock;
   stateTrackingMode?: typeof stateTrackingMode;
+  openEventLedger?: StateTrackingMode["openEventLedger"];
   exit?: (code: number) => void;
 };
 
 /** Resolves after `ms`, or at once when `signal` aborts. */
+/** The one stderr line for an Event ledger that cannot be used. */
+function ledgerFailure(error: EventLedgerError): string {
+  const advice =
+    error.code === "unsupported-ledger"
+      ? "Use a newer Patchmill."
+      : "Patchmill does not replace an existing ledger. Move the file aside to start a new ledger.";
+  const message = error.message.replace(/\.$/, "");
+  return `${PREFIX} cannot use the Event ledger ${error.path ?? "(unknown path)"}: ${message}. ${advice}`;
+}
+
 async function sleep(ms: number, signal: AbortSignal): Promise<void> {
   try {
     await delay(ms, undefined, { signal });
@@ -108,7 +123,25 @@ export async function main(
       }
       throw error;
     }
+    let ledger: EventLedger | undefined;
     try {
+      try {
+        ledger = await (options.openEventLedger ?? mode.openEventLedger)({
+          repoRoot,
+          runner,
+          now,
+          onCreate: ({ path, ledgerId }) =>
+            output.stderr(
+              `${PREFIX} created a new Event ledger ${path} (ledger ${ledgerId})`,
+            ),
+        });
+      } catch (error) {
+        if (error instanceof EventLedgerError) {
+          output.stderr(ledgerFailure(error));
+          return 1;
+        }
+        throw error;
+      }
       for (const signal of SIGNALS) process.on(signal, onSignal);
       output.stderr(
         `${PREFIX} started (instance ${lock.record.instanceId}, lock ${lock.path})`,
@@ -153,7 +186,12 @@ export async function main(
       output.stderr(`${PREFIX} exit 0`);
       return 0;
     } finally {
-      await lock.release();
+      try {
+        // Nothing appends yet; #236 records runner and Run attempt events.
+        await ledger?.close();
+      } finally {
+        await lock.release();
+      }
     }
   } catch (error) {
     output.stderr(`${PREFIX} ${errorMessage(error)}`);
