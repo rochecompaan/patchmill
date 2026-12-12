@@ -48,6 +48,13 @@ and pull request check sections below replace them. If a required sibling or
 supporting file is missing, such as `../pr-review-loop/SKILL.md`, stop with
 `needs-input`.
 
+When you follow `subagent-driven-development`, dispatch its task reviews and
+re-reviews to the canonical `reviewer` agent. Reviewer model replaces its Model
+Selection for those dispatches. It also replaces the
+`model: [MODEL — REQUIRED ...]` field of its `task-reviewer-prompt.md` and
+`re-review-prompt.md`: omit `model` when Reviewer model says so. The choice of
+the implementer model does not change.
+
 Execute the approved plan and follow the project Testing Value Gate. Use
 behavioral tests for production changes and bug fixes. Use direct verification
 for prose and static configuration instead of new text-assertion tests. If the
@@ -89,6 +96,82 @@ holds in both modes:
 The review loop with a deadline waits with `bg_wait({ id, timeoutMs })` and can
 stop a reviewer at the deadline (`../pr-review-loop/SKILL.md`, section 12). It
 still waits for each stopped reviewer to end before it returns.
+
+## Reviewer model
+
+This rule applies to each `reviewer` dispatch: the review loop, the frontend
+review, and the task reviews of `subagent-driven-development`. The operator can
+configure the model of the `reviewer` agent. Use that model. Never compose or
+guess a model ID.
+
+Before the first reviewer dispatch of a session, run
+`subagent({ action: "models", agent: "reviewer" })`. Read `Effective model`,
+`Source`, `Thinking`, and `Current session model`. Classify `Source` first:
+
+- **Configured:** `Source` ends with `override` or `agent config`. The operator
+  chose a model for the reviewer.
+- **Not configured:** `Source` is `inherits current session model` or
+  `<scope> defaultModel`. A `defaultModel` applies to all subagents. It is not a
+  choice for the reviewer.
+
+If the maintainer names reviewer models in the current session, that list
+selects the reviewer, and the cases below do not apply. Pass each model as an
+explicit `provider/id`. Copy the ID from the `subagent({ action: "models" })`
+output when it shows the ID. That output shows at most 80 IDs. When it does not
+show a named ID, pass the ID exactly as the maintainer wrote it. Model lists in
+project instructions, such as `AGENTS.md`, do not replace the configured model.
+
+Otherwise, choose one case:
+
+1. **Configured and available.** The effective model does not have the suffix
+   `(unavailable in the active model registry)`. Dispatch the reviewer without
+   `model`. pi-subagents applies the configured model and thinking level.
+2. **Not configured.** Run `subagent({ action: "models" })`. Choose the most
+   capable model among the IDs that the output shows, and copy its exact
+   `provider/id`. `AGENTS.md` rules can filter or order these IDs, but they
+   never supply an ID that the output does not show. Add a thinking suffix, such
+   as `:high`, only when you want a level other than the agent default. This
+   case applies also when the effective model has the unavailable suffix.
+3. **Configured but unavailable.** The effective model has the unavailable
+   suffix. Do not choose a substitute yourself. Use the fallback, or ask, as the
+   table below says. The fallback is the orchestrator model: copy
+   `Current session model` from the lookup exactly, also when the 80-ID list
+   does not show it. Add the `Thinking` value as a suffix only when it is a
+   level: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. Never
+   add `:default`. Record the fallback and its reason.
+
+A rule that excludes a model or a provider always applies. An exclusion never
+permits another model in its place. When the configured, chosen, named, or
+fallback model is excluded, do not dispatch. Ask, or stop, as the table says.
+
+**Failure bound.** When a dispatch fails with "Unknown subagent model", run the
+lookup again and apply this rule one more time. When the second dispatch also
+fails, do not guess another ID. Ask, or stop, as the table says. Give the error
+text.
+
+| Dispatch                              | Case 3                     | Exclusion or second failure                                                                                                  |
+| ------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Review loop and frontend review       | Use fallback.              | Stop with `needs-input`. The loop stops with `Incomplete: no allowed reviewer model` or `Incomplete: reviewer model failed`. |
+| `subagent-driven-development` reviews | Ask the operator and wait. | Ask the operator and wait.                                                                                                   |
+
+The review loop runs with "No author present", also in an Interactive Issue run,
+so nobody can answer it. Implementation uses `subagent-driven-development` only
+when an interactive operator asked for per-task review, so that operator can
+answer. In an Interactive Issue run, ask through `contact_supervisor`.
+
+**Record what ran.** After the reviewer finishes, find its metadata file by its
+run ID. The run ID is in the launch receipt, the `bg_wait` result, and
+`subagent({ action: "status" })`. When `PI_SESSION_FILE` is unset or empty, do
+not search. Otherwise, run
+`find "$(dirname "$PI_SESSION_FILE")" -name '<run id>_*_meta.json'`. When the
+file is not there, search the parent folders, one level at a time, up to three
+levels. Do not search relative to the worktree: Patchmill keeps run files in the
+runner checkout. When you find the file, record its `model` field as the model
+and thinking level, for example `openai-codex/gpt-6.2-sol:xhigh`. When you do
+not find it, record the values that you requested and mark them `requested`. For
+a dispatch without `model`, these are the `Effective model` and `Thinking` from
+the lookup. Also record the model source: `configured`, `chosen`, `named`, or
+`fallback` with its reason.
 
 ## Publish the draft
 
@@ -145,7 +228,19 @@ caller facts:
 - **Reviewer rules:**
   - Dispatch the canonical `reviewer` agent with fresh context. Never use the
     disabled `code-reviewer` role.
-  - Choose the model and pass the model and thinking level explicitly.
+  - Choose each reviewer's model as Reviewer model says.
+  - Model selection replaces the order of `pr-review-loop` section 2:
+    1. models that the maintainer names in the current session, passed exactly
+       as named;
+    2. the configured reviewer model, dispatched without `model`. It replaces
+       `AGENTS.md` model lists;
+    3. when no reviewer model is configured, only IDs that
+       `subagent({ action: "models" })` shows. `AGENTS.md` rules filter or order
+       these IDs, and never supply an ID;
+    4. when the configured model is unavailable: the session model when no
+       exclusion forbids it, else `Incomplete: no allowed reviewer model`.
+  - The `Model` cell of the rounds table holds the value from "Record what ran"
+    in Reviewer model.
   - Launch each reviewer with `async: true`, and wait for it with `bg_wait` as
     "Wait for your own subagents" says. Do not run it with `async: false`: a
     blocked foreground call cannot answer the reviewer's supervisor requests.
@@ -168,7 +263,10 @@ Open Agent rulings do not block the handoff. The maintainer confirms or changes
 them later in an interactive run of the loop.
 
 When an agent works directly in a chat with the maintainer, such as the Console
-during a Review wait, it runs the loop in its normal interactive mode.
+during a Review wait, it runs the loop in its normal interactive mode. Give the
+loop the same model selection and record rule as above. In this mode, step 4
+asks the author instead of using the session model. Exclusions and a second
+model failure also ask the author.
 
 ## Frontend after a loop run
 
