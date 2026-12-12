@@ -53,6 +53,9 @@ export function payloadRecord(
 export function nonEmptyString(value: unknown, name: string): string {
   if (typeof value !== "string" || value.length === 0)
     throw new Error(`${name} must be a non-empty string`);
+  // SQLite stores text as UTF-8, which cannot hold a lone surrogate.
+  if (!value.isWellFormed())
+    throw new Error(`${name} must be well-formed Unicode`);
   return value;
 }
 

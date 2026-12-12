@@ -460,6 +460,8 @@ export function eventLedgerContract(
       { ...started("k"), occurredAt: "2026-12-12T10:00:00Z" },
       { ...started("k"), issue: 0 },
       started("k", { name: "runner-a", instanceId: "" }),
+      { ...started("k"), correlationId: "broken \ud800 text" },
+      started("\udc00"),
       testEvent({ type: "test.unknown", payload: {}, idempotencyKey: "k" }),
       withoutIssue as NewLedgerEvent,
       withoutAttempt as NewLedgerEvent,
