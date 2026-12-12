@@ -325,21 +325,27 @@ function openCloneLocalLedger(input: {
 Open:
 
 1. If `path` does not exist, create a ledger. Make the directory with mode
-   `0700`. Build the database in a temporary file in the same directory: WAL
-   mode, the schema, schema version 1, and a new `ledgerId`. Close it, then
-   `link` it to `path`. If `link` fails with `EEXIST`, another process created
-   the ledger first, so use that one. Remove the temporary file in both cases.
-   Call `onCreate` only after a successful `link`.
+   `0700`. Build the database in a temporary file in the same directory, in
+   rollback mode, so that the main file holds every commit: the schema, schema
+   version 1, and a new `ledgerId`. Close it, then `link` it to `path`. If
+   `link` fails with `EEXIST`, another process created the ledger first, so use
+   that one. Remove the temporary file in both cases. Call `onCreate` only after
+   a successful `link`.
 2. Open `path`. Before any write, check in this order: `PRAGMA quick_check`,
-   then the schema version, then the `meta` table and its `ledgerId`. A newer
-   schema version must give `unsupported-ledger` even when its tables differ.
-   Map each failure to `corrupt` or `unsupported-ledger`. A non-SQLite file, an
-   empty file, a SQLite file without the ledger schema, and a failed check all
-   give `corrupt`. A newer schema version gives `unsupported-ledger`. The open
+   then the schema version, then the tables (every column, the integer primary
+   key, and the unique `event_id` and `idempotency_key`), then the `meta` row
+   and its `ledgerId`. A newer schema version must give `unsupported-ledger`
+   even when its tables differ. Map each failure to `corrupt` or
+   `unsupported-ledger`. A non-SQLite file, an empty file, a SQLite file without
+   the ledger schema, and a failed check all give `corrupt`. A newer schema
+   version gives `unsupported-ledger`. An operational failure, such as a missing
+   permission, is a plain error and not `corrupt`, so that nobody moves a valid
+   ledger aside. The open never creates a file (SQLite `mode=rw`). The open
    writes nothing before these checks pass. SQLite can still move an existing
    WAL file into the database when the handle closes. That keeps all committed
    data, so it is accepted.
-3. Set `busy_timeout` and `synchronous = FULL`.
+3. Set `busy_timeout` and `synchronous = FULL`, and switch the ledger to WAL
+   mode when it is not in WAL mode yet.
 
 Append runs in `BEGIN IMMEDIATE`. It reads the stored events with the batch's
 keys, compares each replay (decision 5), and gives new events the positions

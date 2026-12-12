@@ -77,8 +77,8 @@ export async function createLedgerIfMissing(
     await fs.writeFile(temporary, "", { flag: "wx", mode: 0o600 });
     const db = new DatabaseSync(temporary);
     try {
-      // Build in rollback mode, so the commit lands in the main file. Only
-      // then switch to WAL, which changes the header and nothing else.
+      // Build in rollback mode, so the commit lands in the main file, which
+      // is the only file that is linked. The checked open switches to WAL.
       db.exec("PRAGMA synchronous = FULL");
       db.exec("BEGIN IMMEDIATE");
       db.exec(SCHEMA);
@@ -87,16 +87,9 @@ export async function createLedgerIfMissing(
       );
       db.exec(`PRAGMA user_version = ${LEDGER_SCHEMA_VERSION}`);
       db.exec("COMMIT");
-      useWal(db);
     } finally {
       db.close();
     }
-    // The main file alone must hold the ledger, because only it is linked.
-    const wal = await fs.stat(`${temporary}-wal`).catch(() => undefined);
-    if (wal && wal.size > 0)
-      throw new Error(
-        `Cannot create the Event ledger ${path}: SQLite left data in its WAL file.`,
-      );
     try {
       await fs.link(temporary, path);
     } catch (error) {
@@ -107,15 +100,8 @@ export async function createLedgerIfMissing(
     return ledgerId;
   } finally {
     await removeQuietly(temporary);
-    await removeQuietly(`${temporary}-wal`);
-    await removeQuietly(`${temporary}-shm`);
+    await removeQuietly(`${temporary}-journal`);
   }
-}
-
-function useWal(db: DatabaseSync): void {
-  const mode = db.prepare("PRAGMA journal_mode = WAL").get()?.journal_mode;
-  if (mode !== "wal")
-    throw new Error(`SQLite did not switch to WAL mode (${String(mode)}).`);
 }
 
 /** The columns that this backend reads and writes, per table. */
@@ -241,8 +227,15 @@ export function openCheckedLedger(path: string): {
     // Checks passed; the settings below keep all stored data.
     try {
       db.exec("PRAGMA synchronous = FULL");
-      if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal")
-        useWal(db);
+      if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal") {
+        const mode = db
+          .prepare("PRAGMA journal_mode = WAL")
+          .get()?.journal_mode;
+        if (mode !== "wal")
+          throw new Error(
+            `SQLite did not switch to WAL mode (${String(mode)})`,
+          );
+      }
     } catch (error) {
       throw sqliteFailure(error);
     }
