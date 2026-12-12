@@ -480,3 +480,43 @@ The dispatch argument changes like this:
   confirmed state).
 - **Outcome:** `blocked`. The corrections after the confirmation are not
   reviewed.
+
+### Pass 3: combined spec and plan review (maintainer request)
+
+- **Scope:** combined; spec and plan. The maintainer asked for this new review
+  after pass 2 ended `blocked`.
+- **Reviewer:** canonical `reviewer`, `openai-codex/gpt-6.2-sol`, thinking
+  `xhigh` (source: configured, `user override`; dispatched without `model`).
+  Base revision `9403b30`.
+- **Reviewed body SHA-256:** spec
+  `ff6d37b3dbebc90ec950b1df46cfcec16072f684866a056d9a1efa2164c9b329`, plan
+  `39138c254a03bb4a92c81f28ab76bf3dca7c44dd31db8d302aefb9e062e12310` (commit
+  `35b49a7`). The plan was compared with the spec at that hash.
+- **Survey:** the skills own the dispatch policy; the kernel does not choose
+  reviewer models. Omitting `model` keeps the configured choice. No new module
+  or adapter. The SDD wrapper targets the vendored templates correctly.
+- **Findings:**
+  - B1 (blocker) — the Console's normal-mode loop during a Review wait did not
+    get the Patchmill caller rule. **Accepted:** the implementation skill gives
+    the same rule in both modes. The mode only decides ask or fall back.
+  - B2 (blocker) — with no pin, an unchecked `AGENTS.md` ID could reach launch.
+    **Accepted:** `AGENTS.md` rules only filter or order the shown IDs.
+  - B3 (blocker) — Task 4 compared with the moving `main` tip. **Accepted:**
+    compare with `git merge-base main HEAD`.
+  - S1 (suggestion) — unset `PI_SESSION_FILE`. **Accepted:** do not search;
+    record requested values.
+- **Inspection limits:** no full test suite and no live launch with the edited
+  skills.
+- **Confirmation (commit `5dcbb39`; spec
+  `84f08386d7e9b8c49a156d05013648ef0aca9ad77e7cd800d379bb320e37eb75`, plan
+  `fd4a492965804a9051321e7f81d72687872c45e2d018d9debdd9ac2e3a2d42cb`):** B1, B2,
+  B3, and S1 corrected. One new finding:
+  - N1 — "only a maintainer list may pass an unlisted ID" conflicted with the
+    unattended fallback, because the session model can be outside the 80-ID
+    list. **Accepted:** the restriction applies to no-pin selection only. The
+    fallback copies `Current session model` exactly, subject to exclusions.
+- **Final body SHA-256:** spec
+  `84f08386d7e9b8c49a156d05013648ef0aca9ad77e7cd800d379bb320e37eb75`, plan
+  `fd4a492965804a9051321e7f81d72687872c45e2d018d9debdd9ac2e3a2d42cb` (the
+  confirmed state).
+- **Outcome:** `blocked`. The N1 correction is not reviewed.
