@@ -121,6 +121,20 @@ mode, held by one Runner or person at a time. It has a lease, so a lock whose
 holder stops is freed. A Triage gate decides when its Runner asks for it.
 _Avoid_: Triage mutex, triage slot
 
+**Assignment**: A record in the Control plane that one Runner owns one issue.
+Its state is active, completed, or abandoned, and its mode is unattended or
+interactive. An active Assignment can be paused. It stays with its Runner until
+the merge and cleanup, or until an operator abandons it. _Avoid_: Claim, lease
+
+**Runner capacity**: The largest number of active Assignments that one Runner
+name may hold, unattended and interactive together. The Control plane enforces
+it. _Avoid_: Slots, concurrency
+
+**Issue selection**: In control-plane mode, the choice of the issue that a
+Runner works on next. The Runner asks only when none of its own Assignments can
+run. The Control plane selects the oldest eligible issue and makes the
+Assignment in one transaction. _Avoid_: Selection skill, Issue ranking
+
 **Event ledger**: The canonical durable ordered record of normalized Patchmill
 lifecycle, control, usage, approval, failure, quarantine, and notification
 facts. It is the source for runner policy and audit history, but excludes raw Pi

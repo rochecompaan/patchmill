@@ -1,0 +1,485 @@
+# Add assignments and the `patchmill run` runner loop
+
+Issue: [#360](https://github.com/rochecompaan/patchmill/issues/360), part of
+[#356](https://github.com/rochecompaan/patchmill/issues/356).
+
+Parent spec:
+[Patchmill control-plane prototype design](2026-11-14-issue-356-patchmill-control-plane-prototype-design.md)
+(`docs/specs/2026-11-14-issue-356-patchmill-control-plane-prototype-design.md`
+on `origin/main`). The parent spec is the approved design. This document does
+not change it. It names the parent sections that this slice delivers, and it
+records the decisions that the parent spec leaves open.
+
+Earlier slices:
+[#358 design](2026-12-04-issue-358-add-the-control-plane-store-issue-copy-and-workf-design.md)
+(store, issue copy, status routes, backend) and
+[#359 design](2026-12-06-issue-359-add-the-leased-triage-lock-to-the-control-plane-design.md)
+(triage lock). The local runner of
+[#398](2026-11-21-issue-398-add-a-local-patchmill-run-loop-for-one-runner-pe-design.md)
+already gives `patchmill run` a Runner shell with two seams, a Triage gate and a
+Work source. This slice adds a control-plane Work source behind that seam. It
+does not add a second loop.
+
+## Parent sections delivered
+
+- **Assignment lifecycle:** all of it.
+- **Issue selection:** The rule, and Handing back an issue.
+- **Control-plane storage:** the `assignments` table, its partial unique index,
+  and the capacity check.
+- **Control-plane protocol:** Next issue, List assignments, Complete, Abandon,
+  and Pause and resume. Also the ownership check on `POST /v1/status/{n}`, which
+  #358 decision 7 left to this slice.
+- **Runner:** the unattended lane, Loop steps 2 to 6, Starting a run, Ownership
+  and failure rules, Cleanup and completion, Restarts and lost responses, and
+  Backoff.
+- **Commands in control-plane mode:** `run --runner <name>`,
+  `serve --max-assignments-per-runner <n>`, and `control-plane list`, `abandon`,
+  `pause`, and `resume`.
+- **Testing:** the selection and assignment tests under "Control-plane store and
+  issue selection", the assignment routes under "Protocol", the Runner tests
+  that do not need triage, terminals, or run connections, and "Completion".
+- **Smoke test:** steps 1 to 8, 10, and 11.
+
+These parts are **not** in this slice:
+
+- The runner's triage lane, Loop step 1 (#361).
+- Claim a named issue, and terminal interactive runs (#362).
+- Run connections, run events, liveness in the assignment list, and the `stop`,
+  `pause`, and `resume` commands that abandon, pause, and resume send to a live
+  run (#363). In this slice, the pause flag only stops the next start.
+- Smoke steps 9 and 12 to 14. In smoke step 5, the event resend is #363's part.
+  This slice proves that assignments and status changes survive a restart.
+- The control-plane Event ledger (#491).
+
+## Analysis
+
+**Domain modeling.** The parent's Terminology section defines **Assignment**,
+**Runner capacity**, and **Issue selection**. This slice adds them to
+`GLOSSARY.md`. The glossary already has **Runner**, **Work source**, **Pass
+result**, and **Lifetime lock** from #398. The glossary's **Selection skill**
+and **Selection gate** stay separate from Issue selection. A Selection skill
+orders issues in `runOneIssue`'s own selection, which control-plane mode does
+not use, because the control plane selects. "Hand-back" is a protocol detail of
+Abandon, not a glossary term.
+
+**Codebase design.** This slice adds one deep module, the **control-plane Work
+source**. It hides the whole runner pass: the assignment list, completion
+checks, own work first, the next issue, the per-issue lock, the ownership check,
+hand-back, and the backoff of each assignment. The Runner shell does not change.
+The store, API, and client gain assignment operations in the same pattern as the
+triage lock in #359. The vocabulary of `.patchmill/skills/codebase-design`
+applies.
+
+**Frontend design.** It does not apply. The web page does not change.
+
+## Decisions this slice records
+
+The maintainer answered points 1 and 2 in the planning chat. Points 3 to 22 are
+planner decisions that the parent spec leaves open and a builder needs. The
+maintainer's approval of this spec covers them.
+
+1. **No Event ledger in control-plane `run`.** Since #519, `patchmill run` opens
+   the Event ledger, and the control-plane mode rejects it until #491. In
+   control-plane mode, `patchmill run` runs without an Event ledger. Nothing
+   appends to the ledger yet, so nothing is lost. The mode's `openEventLedger`
+   gives `undefined`, and `run` skips the open and the close.
+2. **The smoke test runs in one process.** `createHost` builds only real
+   providers. So `npm run smoke:control-plane` is one Node script. It uses the
+   real store and API on a real port, the real HTTP client, and two
+   control-plane Work sources. Each runner has its own git checkout of one bare
+   remote. The repository is the file-backed `FakeHost` in `test-support/`. Runs
+   use the real `runOneIssue` with `test-support/fake-pi.mjs`. A runner restart
+   makes a new Work source. A control-plane restart closes the API and the store
+   and opens them again on the same database file. No production code gains a
+   fake provider.
+3. **No triage in control-plane `run` yet.** The triage lane is #361. Until
+   then, the control-plane mode's Triage gate never grants, and people run
+   `patchmill triage`. Each mode now gives its Triage gate. Label and local
+   modes keep `localTriageGate`.
+4. **The runner name.** `patchmill run` takes `--runner <name>`, or else
+   `PATCHMILL_RUNNER`. The flag wins. In control-plane mode a missing name is an
+   error. In label and local modes, a runner name from either source is an
+   error, because those runners have no name. A name is 1 to 200 characters from
+   `A-Z`, `a-z`, `0-9`, `.`, `_`, and `-`.
+5. **The Lifetime lock stays in every mode.** One checkout has one runner
+   process. The parent's rule "one runner name, one checkout" adds to this.
+6. **Capacity.** `serve --max-assignments-per-runner <n>` takes a whole number
+   from 1 to 100. The default is 3. It is a control-plane flag, so other modes
+   refuse it, as #358 does for `--db`. The store gets the cap when it opens.
+7. **Selection eligibility.** Selection takes open issues with status `ready`
+   and no active or completed assignment. The issue's dependency state must be
+   `read`, and every dependency must be closed and in this repository. A state
+   of `unknown` or `unreadable` counts as blocked (#358 decision 6). Older
+   issues come first, by `createdAt`, then by number. A new `active` assignment
+   appends `inProgress` with the runner's name, in the same transaction.
+8. **Abandon by a runner and by an operator.** The abandon body has `requester`,
+   `reason`, and an optional `runner`. With `runner`, it is a hand-back: the
+   runner must own the assignment, and the control plane first downloads the
+   issue again. Without `runner`, it is an operator abandonment, and nothing is
+   downloaded. Both append `ready` with the reason as the summary. A hand-back's
+   status change records the runner's name. An operator's has no runner. The log
+   records the requester.
+9. **The hand-back download.** Issue download gains `fetchIssue(n)`. It
+   downloads one issue and its dependency links, and stores nothing. The store's
+   `handBack` then stores that copy, abandons the assignment, and appends
+   `ready`, in one transaction. If the download fails, the answer is 502
+   `download-failed`, and nothing changes. `syncIssue(n)` becomes `fetchIssue`
+   plus `replaceIssue`, so it behaves as today.
+10. **The status ownership check.** A status write with `runner` is a 409
+    `ownership-conflict` when another runner holds the issue's active
+    assignment. The check is in the status write's transaction. A write without
+    `runner`, as from triage, is not checked.
+11. **New error codes.** `ownership-conflict` covers another runner's
+    assignment. `lifecycle-conflict` covers an action on a completed or
+    abandoned assignment that the parent calls a conflict. Both are 409.
+    `at-capacity` and `none` are results, not errors. An unknown assignment is
+    404 `not-found`.
+12. **The list route.** `GET /v1/assignments` accepts `runner` and `state`.
+    `state` defaults to `active` and accepts only `active` in this slice. Each
+    row has the assignment, the issue's title and current status, and the
+    issue's `state`. Rows have no `live` field until #363 adds it.
+13. **The ownership check before a start** uses the list route with the runner's
+    name. The protocol needs no new route. An assignment that is missing from
+    the list, or is paused or interactive, does not start.
+14. **Pause and resume** take `requester`. They change only the flag and
+    `updated`, and log the requester. A paused assignment does not start. A run
+    that is in progress continues until #363 sends it `pause`.
+15. **One pass of the Work source** is Loop steps 2 to 5. It ends after at most
+    one Run attempt. The pass result is `worked` when it ran an attempt,
+    completed an assignment, or handed one back. It is `idle` when it did none
+    of these. It is `fatal` on a repository or ownership conflict, or on
+    `claimed-elsewhere`. A transport error, a 503, or a 502 on a hand-back
+    throws, which the shell treats as a failed pass with the error backoff.
+16. **The backoff of each assignment.** A new setting, `run.waitBackoff`, with
+    `initialSeconds` 60 and `maxSeconds` 900 by default, sets the next-check
+    time of one assignment. It applies after a completion check that keeps
+    waiting, a `kept` or `skipped` cleanup, a hand-back that keeps the
+    assignment, a held per-issue lock, and a run that stops with `inProgress`.
+    Each assignment has its own streak, kept in memory. A run that makes
+    progress, or a status change, resets that streak. `run.idleBackoff` stays
+    the no-work wait, and `run.errorBackoff` stays the wait after a failed pass.
+    The reconnect delay is #363's.
+17. **No Needs Info streak rule in control-plane mode.** In the local Work
+    source, the third Needs Info stop in a row is an error pass. In
+    control-plane mode a Needs Info stop keeps its assignment, which holds
+    capacity, so Runner capacity limits the runaway that the streak rule stops.
+    A publication error is still a failed pass, as in the local Work source.
+18. **The run's workflow backend.** Each Run attempt gets its own
+    `ControlPlaneWorkflowState`. It uses the outage policy `wait`, with the
+    run's signal, and sends the runner's name with each status write. The
+    backend gains an optional `runner` input for this. Commands keep `fail`.
+19. **"Work started" for a hand-back** means the checkout has a local branch, a
+    remote-tracking branch, or a worktree for the issue, whose name starts with
+    `agent/issue-<n>`. This covers implementation and planning branches. The
+    runner fetches `origin` before the check.
+20. **A closed issue without a merge** keeps its assignment. The runner reports
+    it once per runner start, kept in memory, and backs off with
+    `run.waitBackoff`.
+21. **`done` without proof.** If the completion check finds status `done`, and
+    the facts are neither a merged pull request nor a review wait, the runner
+    records `needsInfo` with the review wait's summary: "The pull request no
+    longer proves implementation completion for issue #N."
+22. **Documentation.** README and the site's "Run unattended" and configuration
+    pages document control-plane mode now that it can run work. #358 decision 13
+    left this to #360. The refusal texts of `release` and plain `run-once` drop
+    "(#360)".
+
+## Modules
+
+```text
+src/control-plane/
+├── schema.ts               # + migration 3: assignments
+├── assignment-store.ts     # new: assignment SQL, called only by the store
+├── store.ts                # + assignment operations, ownership check
+├── api-assignments.ts      # new: assignment routes
+├── api-server.ts           # + routes, + codes
+├── issue-download.ts       # + fetchIssue
+├── protocol.ts             # + assignment types and codes
+└── client.ts               # + assignment methods
+src/kernel/runner/
+├── control-plane-work-source.ts  # new: the runner pass (deep module)
+├── assignment-completion.ts      # new: completion check of one assignment
+├── issue-work.ts                 # new: "work started" check for hand-back
+└── assignment-schedule.ts        # new: next-check time of each assignment
+src/kernel/state-tracking-mode.ts # run answer: work source, triage gate, ledger
+src/cli/commands/run/main.ts      # --runner, optional ledger
+src/cli/commands/control-plane/   # list, abandon, pause, resume
+scripts/smoke-control-plane.ts    # new
+```
+
+### Store
+
+Migration 3 adds the parent's table:
+
+```sql
+CREATE TABLE assignments (
+  id TEXT PRIMARY KEY,          -- randomUUID()
+  issue INTEGER NOT NULL,
+  runner TEXT NOT NULL,
+  state TEXT NOT NULL,          -- active | completed | abandoned
+  mode TEXT NOT NULL,           -- unattended | interactive
+  paused INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  completed_at TEXT,
+  abandoned_at TEXT,
+  abandoned_by TEXT,
+  abandon_reason TEXT
+);
+CREATE UNIQUE INDEX one_active_assignment
+  ON assignments (issue) WHERE state = 'active';
+CREATE INDEX assignments_by_runner ON assignments (runner, state, created_at);
+```
+
+`ControlPlaneStore.open` takes `maxAssignmentsPerRunner`, default 3. Each
+operation below is one `BEGIN IMMEDIATE` transaction. The SQL is in
+`assignment-store.ts`, like `triage-lock-store.ts`.
+
+| Operation                                       | Results                                                                 |
+| ----------------------------------------------- | ----------------------------------------------------------------------- |
+| `nextAssignment({ runner, mode })`              | `assigned` with the assignment and issue; `none`; `at-capacity`         |
+| `assignments({ runner? })`                      | active rows, by runner then `created_at`                                |
+| `completeAssignment({ id, runner })`            | the record; `ownership-conflict`; `lifecycle-conflict`; `not-found`     |
+| `abandonAssignment({ id, requester, reason })`  | the record; `lifecycle-conflict`; `not-found`                           |
+| `handBack({ id, runner, reason, issue, deps })` | as abandon, plus `ownership-conflict`; stores the fresh copy first      |
+| `pauseAssignment` / `resumeAssignment`          | the record; `lifecycle-conflict`; `not-found`                           |
+| `appendStatus` (existing)                       | + `ownership-conflict` when `runner` is set and another runner holds it |
+
+- **Next** counts the runner's active assignments in every mode and pause state
+  first. Then it applies decision 7.
+- **Complete** of a record that this runner already completed returns it without
+  change.
+- **Abandon and hand-back** of an already abandoned record return the stored
+  record. The reason does not change. An abandonment of an active record appends
+  `ready` (decision 8).
+- **Pause and resume** are idempotent on an active record.
+
+### API
+
+`src/control-plane/api-assignments.ts` adds the routes. Every route needs the
+token and the repository key, as #358 decision 8 gives.
+
+| Route                                | Body or query                            | 200 answer                                                                                     |
+| ------------------------------------ | ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `POST /v1/assignments/next`          | `runner`, `mode`                         | `{ result: "assigned", assignment, issue }`, `{ result: "none" }`, `{ result: "at-capacity" }` |
+| `GET /v1/assignments`                | `?repository=&runner=&state=active`      | `{ assignments: AssignmentRow[] }`                                                             |
+| `POST /v1/assignments/{id}/complete` | `runner`                                 | `{ assignment }`                                                                               |
+| `POST /v1/assignments/{id}/abandon`  | `requester`, `reason`, optional `runner` | `{ assignment }`                                                                               |
+| `POST /v1/assignments/{id}/pause`    | `requester`                              | `{ assignment }`                                                                               |
+| `POST /v1/assignments/{id}/resume`   | `requester`                              | `{ assignment }`                                                                               |
+
+- `runner` and `requester` follow the existing ID rule. `reason` is non-blank,
+  at most 1000 characters. `mode` is `unattended` or `interactive`. An `id` that
+  is not a UUID is 400.
+- `AssignmentRow` is the assignment plus `title`, `status`, and `issueState`.
+
+### Client
+
+`ControlPlaneClient` gains `nextAssignment`, `assignments`,
+`completeAssignment`, `abandonAssignment`, `pauseAssignment`, and
+`resumeAssignment`, with typed results and the existing `ControlPlaneError`
+kinds. A new type, `AssignmentClient`, picks the methods that the Work source
+uses, as `TriageLockClient` does. The in-memory `FakeClient` in `test-support/`
+gains them too.
+
+### Control-plane Work source
+
+```ts
+controlPlaneWorkSource(input: {
+  config: PatchmillConfig;
+  deps: RunOnceDeps;              // host, git, runner, repoRoot, output, now
+  runOneIssue: typeof runOneIssue;
+  client: ControlPlaneClient;     // assignments, and the run backend
+  runnerName: string;
+  backoff: BackoffDelay;          // run.waitBackoff
+  random(): number;
+  sleep(ms: number, signal: AbortSignal): Promise<void>; // for outage waits
+  acquireLock?: typeof acquireLock;                       // tests
+  cleanup?: typeof cleanupMergedIssue;                    // tests
+}): WorkSource
+```
+
+A pass does Loop steps 2 to 5:
+
+1. **List** the runner's active assignments. A failure throws.
+2. **Check for completion.** For each assignment whose status is `done`, or
+   whose issue is closed, or that is `inProgress` with no run in this process,
+   and whose next-check time has passed: take the per-issue lock without
+   waiting, or skip it. Collect facts. A merged pull request leads to
+   `cleanupMergedIssue` under that lock. Only `cleaned` leads to
+   `completeAssignment`. The warnings of the result go to the log. `done`
+   without proof records `needsInfo` (decision 21). Otherwise the assignment
+   waits (decision 16). An interactive assignment gets the same check.
+3. **Own work first.** Take the oldest unpaused unattended assignment whose
+   status is `ready` or `inProgress`, whose issue is open, and whose next-check
+   time has passed. Start it (below).
+4. **Next issue.** Only when step 3 found nothing, ask for the next issue with
+   mode `unattended`. `none` and `at-capacity` end the pass as `idle`.
+   `assigned` starts the new assignment.
+
+**Starting a run:** take the per-issue lock. A held lock schedules a re-check
+and ends the pass as `idle`. Under the lock, list the assignments again and
+confirm that the assignment is still active, owned, unattended, and unpaused
+(decision 13). On a failed list, release the lock and throw. Then call
+`runOneIssue(config, { ...deps, workflow }, { issue, heldLock, signal })` with a
+new backend (decision 18). Release the lock after the run.
+
+**Outcomes:**
+
+| `runOneIssue` outcome           | Pass result                                                                |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| `completed`, `stopped`          | `worked`; a publication error throws; `inProgress` sets a re-check         |
+| `refused`, `no-work`, no work   | hand back with the reason, then `worked`                                   |
+| `refused`, `no-work`, work done | keep; re-check later; `idle`                                               |
+| `claimed-elsewhere`             | `fatal`; the assignment stays                                              |
+| `paused` with the stop signal   | `idle` ("stopping")                                                        |
+| `paused` without a stop         | `fatal`, as the local Work source                                          |
+| a `ControlPlaneError` conflict  | `fatal` for `repository-conflict` and `ownership-conflict`; else it throws |
+
+The shell already stops on `fatal`, waits on `idle`, and applies the error
+backoff to a throw. A stop never abandons or completes an assignment. The Work
+source keeps no file. A new Work source after a restart finds every assignment
+through the list.
+
+### State-tracking mode
+
+The mode's `run` answer becomes:
+
+```ts
+run:
+  | {
+      allowed: true;
+      needsRunnerName: boolean;
+      createWorkSource(input: WorkSourceInput): WorkSource;
+      createTriageGate(input: { intervalMs: number; now: () => Date }): TriageGate;
+    }
+  | { allowed: false; reason: string };
+openEventLedger(input): Promise<EventLedger | undefined>;
+```
+
+`WorkSourceInput` adds `runnerName`, `env`, `random`, and `sleep` to today's
+`LocalWorkSourceInput`. Label and local modes ignore them. The control-plane
+mode builds the client from `env` and makes the control-plane Work source. Its
+Triage gate never grants (decision 3), and its ledger is `undefined` (decision
+1).
+
+### Commands
+
+- `patchmill run [--runner <name>]`: decision 4. In control-plane mode the start
+  line names the runner.
+- `patchmill serve --max-assignments-per-runner <n>`: decision 6.
+- `patchmill control-plane list`: one line per active assignment, ordered as the
+  route gives:
+  `<id>  #<issue>  <runner>  <mode>  <status>[  paused]  since <createdAt>`.
+  With none, it prints `No active assignments.`
+- `patchmill control-plane abandon --assignment <id> --reason <text>`: an
+  operator abandonment with the OS user name as `requester`. It prints the issue
+  and its new status.
+- `patchmill control-plane pause --assignment <id>` and `resume`: print the
+  assignment and its pause flag.
+- A missing or blank `--reason`, or a missing `--assignment`, is an error with
+  the usage text. `control-plane --help` lists every subcommand.
+
+## Observability
+
+The store logs each assignment change after commit, through the existing
+`ControlPlaneLog`: `op` (`assign`, `complete`, `abandon`, `hand-back`, `pause`,
+`resume`), the assignment ID, issue, runner, mode, requester, and result. Next
+issue logs `none` and `at-capacity` too. The runner logs each pass step with the
+`patchmill run:` prefix: completion results, starts, hand-backs, re-check times,
+and cleanup warnings. No line has a token or an event body.
+
+## Testing
+
+All tests pass the Testing Value Gate: they prove coordination, persistence,
+error handling, and API contracts.
+
+- **Store** (`assignment-store.test.ts`, on temporary SQLite files): the
+  parent's selection and assignment tests that this slice owns. Two concurrent
+  `next` calls from a barrier get different issues, checked by committed rows.
+  At-capacity counts both modes and paused assignments. Selection is oldest
+  first and skips assigned, completed, blocked, cross-repository, `unknown`, and
+  `unreadable` issues, and `inProgress` issues. The mode is the requested mode.
+  Abandon appends `ready` and frees the issue for another runner. A runner can
+  hand back only its own assignment. Hand-back stores the fresh copy in the same
+  transaction. Pause and resume are idempotent and keep ownership. A status
+  write from a non-owning runner fails without change. All of this survives a
+  close and reopen.
+- **API** (`api-assignments.test.ts`): results, input checks, idempotent
+  complete, abandon, pause, and resume, required reasons, 409 codes, 404, list
+  order, 401 without a token, the error shape, and a 502 hand-back that changes
+  nothing.
+- **Client** (`client.test.ts`): each method's request and typed result.
+- **Work source** (`control-plane-work-source.test.ts`, with `FakeClient`, a
+  fake `runOneIssue`, and an injected lock and cleanup): every row of the
+  outcome table. Completion checks run before the next issue. The next issue is
+  asked only when no own assignment is runnable. The lock is taken before the
+  confirm, and a held lock skips the issue. Paused and interactive assignments
+  never start. `needsInfo`, `done`, paused, and interactive assignments still
+  count toward capacity. A merge leads to cleanup and then completion, and
+  `kept` and `skipped` keep the assignment. A list failure prevents a start.
+  Conflicts are fatal and keep assignments. A new Work source resumes from the
+  list alone. Re-check times use the injected random source.
+- **Completion** (`assignment-completion.test.ts`): `cleaned` completes;
+  `skipped` and `kept` do not; `done` without proof records `needsInfo`; a
+  closed issue without a merge is reported once.
+- **Work check** (`issue-work.test.ts`, with a git fixture): a local branch, a
+  remote branch, and a worktree each count as work started.
+- **Mode and CLI:** the mode answers, `--runner` rules, the run without a
+  ledger, `serve --max-assignments-per-runner`, and each `control-plane`
+  subcommand with a fake client. Existing label and local tests stay unchanged.
+- **Smoke:** `npm run smoke:control-plane` with steps 1 to 8, 10, and 11.
+
+## Verification
+
+```sh
+devenv shell -- npm test
+devenv shell -- npm run lint
+devenv shell -- npm run build
+devenv shell -- npm run smoke:control-plane
+```
+
+`package.json` gains the smoke script only. No dependency changes, so the Nix
+build is not required. Run it if the lock file changes.
+
+## Visual explanation
+
+One runner pass, as the control-plane Work source runs it:
+
+```mermaid
+flowchart TD
+  L[List own active assignments] --> C{Assignment due for a completion check?}
+  C -- yes --> K[Per-issue lock, facts]
+  K --> M{Merged?}
+  M -- yes --> CL[cleanupMergedIssue]
+  CL -- cleaned --> DONE[complete]
+  CL -- kept / skipped --> W[re-check later]
+  M -- no, done without proof --> NI[record needsInfo]
+  M -- no --> W
+  C -- no more --> O{Own ready or inProgress, unpaused, unattended?}
+  O -- yes --> S[Start a run]
+  O -- no --> N[POST /v1/assignments/next]
+  N -- assigned --> S
+  N -- none / at-capacity --> I[idle: shell backs off]
+  S --> LK[Per-issue lock] --> CF[Confirm in list] --> R[runOneIssue with held lock]
+  R -- refused / no-work, no work started --> HB[hand back: abandon with runner]
+  R -- claimed-elsewhere --> F[fatal]
+  R -- completed / stopped --> WK[worked]
+```
+
+The assignment lifecycle in the store:
+
+```text
+nextAssignment ──► active ──complete (cleaned)──► completed
+                    │  ▲
+              pause │  │ resume      (flag only)
+                    ▼  │
+                    active, paused
+                    │
+     abandon (operator) or hand-back (runner, fresh copy) ──► abandoned + status ready
+```
+
+## Companion artifacts
+
+- `GLOSSARY.md`: [Glossary](../../GLOSSARY.md). Adds **Assignment**, **Runner
+  capacity**, and **Issue selection**.

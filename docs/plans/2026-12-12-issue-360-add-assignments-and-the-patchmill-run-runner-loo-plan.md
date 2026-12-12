@@ -1,0 +1,632 @@
+# Assignments and the `patchmill run` runner loop Implementation Plan
+
+> **For agentic workers:** Execute this plan inline with the sibling
+> `executing-plans` skill (Patchmill kernel run). Steps use checkbox (`- [ ]`)
+> syntax for tracking.
+
+**Goal:** Add assignments, issue selection, and the assignment routes to the
+control plane, and run `patchmill run --runner <name>` in control-plane mode
+through a new control-plane Work source.
+
+**Architecture:** The store owns every assignment transaction (SQL in
+`assignment-store.ts`). HTTP routes in `api-assignments.ts` validate and call
+it. The client returns typed results. A deep control-plane Work source behind
+the existing Runner shell seam runs Loop steps 2 to 5. The state-tracking mode
+object gives the Work source, the Triage gate, and the Event ledger of each
+mode.
+
+**Tech Stack:** TypeScript on Node 24 (`node:sqlite`, `node:http`, `node:test`),
+no new dependencies.
+
+**Spec:**
+[`docs/specs/2026-12-12-issue-360-add-assignments-and-the-patchmill-run-runner-loo-design.md`](../specs/2026-12-12-issue-360-add-assignments-and-the-patchmill-run-runner-loo-design.md)
+
+**Inputs:**
+
+- The spec above, with its decisions 1 to 22 and its Visual explanation.
+- Parent spec
+  `docs/specs/2026-11-14-issue-356-patchmill-control-plane-prototype-design.md`
+  on `origin/main` (read-only).
+- Earlier slices: the #358 and #359 designs, and the #398 local runner design.
+- No mockup: the web page does not change.
+
+## Global Constraints
+
+- One `active` assignment per issue (partial unique index). Capacity default 3,
+  flag range 1 to 100.
+- Every store write is one `BEGIN IMMEDIATE` transaction. No transaction waits
+  on the network.
+- IDs (`runner`, `requester`) follow the existing `id` rule: non-blank, at most
+  200 characters (`MAX_ID_LENGTH`). `reason`: non-blank, at most 1000 characters
+  (`MAX_REASON_LENGTH`). Runner names on the CLI: `^[A-Za-z0-9._-]{1,200}$`.
+- New error codes `ownership-conflict` and `lifecycle-conflict`, both 409.
+- `run.waitBackoff` default `{ initialSeconds: 60, maxSeconds: 900 }`, checked
+  like `idleBackoff`.
+- Label and local modes keep their behavior. Their existing tests stay
+  unchanged, except type updates to fakes.
+- No log line has a token, header, or event body.
+- Documentation prose follows `.patchmill/skills/simple-english`.
+
+## Review Focus
+
+1. **A runner restarted mid-run** finds its `inProgress` assignment with a stale
+   per-issue lock file. Expected: `acquireLock` replaces a dead owner's lock as
+   today, and the run resumes. Test in Task 6
+   (`resumes an inProgress assignment after a restart`).
+2. **The hand-back retry after a lost response.** Expected: a second hand-back
+   of an abandoned record returns the stored record and does not fetch again or
+   append another `ready`. Test in Task 2 and Task 3.
+3. **A paused assignment that is already running** when the operator pauses it.
+   Expected: the run continues (until #363), and the next pass does not start it
+   again. Test in Task 6 (`does not restart a paused assignment`).
+4. **The confirm list fails after the lock is taken.** Expected: the lock is
+   released and the pass throws, so the shell backs off. Test in Task 6.
+5. **`patchmill run` in label mode with `PATCHMILL_RUNNER` set** in the
+   environment of a shared shell. Expected: an error that names the variable.
+   Test in Task 8.
+
+---
+
+### Task 1: Migration 3, protocol types, and error codes
+
+**Files:**
+
+- Modify: `src/control-plane/schema.ts`, `src/control-plane/protocol.ts`,
+  `src/control-plane/store.ts` (`open` takes `maxAssignmentsPerRunner`)
+- Test: `src/control-plane/store.test.ts`
+
+**Interfaces:**
+
+- Produces in `protocol.ts`:
+
+```ts
+export type AssignmentState = "active" | "completed" | "abandoned";
+export type AssignmentMode = "unattended" | "interactive";
+export type Assignment = {
+  id: string;
+  issue: number;
+  runner: string;
+  state: AssignmentState;
+  mode: AssignmentMode;
+  paused: boolean;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  abandonedAt?: string;
+  abandonedBy?: string;
+  abandonReason?: string;
+};
+export type AssignmentRow = Assignment & {
+  title: string;
+  status: IssueRecord["status"];
+  issueState: "open" | "closed";
+};
+export type NextAssignmentRequest = {
+  repository: string;
+  runner: string;
+  mode: AssignmentMode;
+};
+export type NextAssignmentResponse =
+  | { result: "assigned"; assignment: Assignment; issue: IssueRecord }
+  | { result: "none" }
+  | { result: "at-capacity" };
+export type AssignmentsResponse = { assignments: AssignmentRow[] };
+export type CompleteAssignmentRequest = { repository: string; runner: string };
+export type AbandonAssignmentRequest = {
+  repository: string;
+  requester: string;
+  reason: string;
+  runner?: string;
+};
+export type PauseAssignmentRequest = { repository: string; requester: string };
+export type AssignmentResponse = { assignment: Assignment };
+export const DEFAULT_MAX_ASSIGNMENTS_PER_RUNNER = 3;
+```
+
+- `ErrorCode` gains `"ownership-conflict"` and `"lifecycle-conflict"` (409).
+
+- [ ] **Step 1:** Add to `store.test.ts`: `a new database has schema version 3`,
+      and `a version 2 database migrates to 3 and keeps its status history`. The
+      index itself is tested in Task 2
+      (`two active assignments for one issue are impossible`).
+- [ ] **Step 2:** Run `node --test src/control-plane/store.test.ts`. Expected:
+      FAIL (schema version 2).
+- [ ] **Step 3:** Append migration 3 from the spec's Store section to
+      `MIGRATIONS`. Add the types and codes. `ControlPlaneStore.open` takes
+      optional `maxAssignmentsPerRunner` (default
+      `DEFAULT_MAX_ASSIGNMENTS_PER_RUNNER`).
+- [ ] **Step 4:** Run the test and `npm run check:types`. Expected: PASS.
+- [ ] **Step 5:** Commit `feat(control-plane): add the assignments table`.
+
+### Task 2: Assignment store operations and the ownership check
+
+**Files:**
+
+- Create: `src/control-plane/assignment-store.ts`,
+  `src/control-plane/assignment-store.test.ts`
+- Modify: `src/control-plane/store.ts`
+
+**Interfaces:**
+
+- Consumes: Task 1 types.
+- Produces on `ControlPlaneStore` (each one transaction; SQL functions in
+  `assignment-store.ts` take `db`, `now`, and input, like
+  `triage-lock-store.ts`):
+
+```ts
+nextAssignment(input: { runner: string; mode: AssignmentMode }):
+  | { kind: "assigned"; assignment: Assignment; issue: StoredIssue }
+  | { kind: "none" } | { kind: "at-capacity" };
+assignments(filter: { runner?: string }): AssignmentRow[];
+completeAssignment(input: { id: string; runner: string }): AssignmentResult;
+abandonAssignment(input: { id: string; requester: string; reason: string }): AssignmentResult;
+handBack(input: { id: string; runner: string; reason: string; issue: Issue; dependencies?: DependencyRead }): AssignmentResult;
+pauseAssignment(input: { id: string; requester: string }): AssignmentResult;
+resumeAssignment(input: { id: string; requester: string }): AssignmentResult;
+type AssignmentResult =
+  | { kind: "ok"; assignment: Assignment; changed: boolean }
+  | { kind: "not-found" } | { kind: "ownership-conflict"; runner: string }
+  | { kind: "lifecycle-conflict"; state: AssignmentState };
+```
+
+- `appendStatus` gains a result `{ kind: "ownership-conflict"; runner: string }`
+  when `write.runner` is set and another runner holds the active assignment.
+  Check the existing `StatusWriteResult` union and extend it.
+- `handBack` reuses the private upsert path of `replaceIssue` inside its own
+  transaction. Refactor `replaceIssue`'s body into a private method that runs
+  without its own transaction, and call it from both.
+
+- [ ] **Step 1: Write the failing tests** in `assignment-store.test.ts`, on a
+      temporary file, seeding issues through `applyDownload`/`replaceIssue` and
+      statuses through `appendStatus`:
+  - `two runners asking at once get different issues`: two `Promise.all` calls
+    released from one barrier on two store instances over one file; assert two
+    distinct `issue` values and two committed rows.
+  - `at-capacity counts unattended, interactive, and paused assignments` with
+    `maxAssignmentsPerRunner: 2`.
+  - `selection takes the oldest ready issue` and skips: an issue with an active
+    assignment, a completed one, an open dependency, a dependency with
+    `repository` not equal to this repository's `owner/repo`, dependency state
+    `unknown`, `unreadable`, status `inProgress`, and a closed issue. Ties by
+    `createdAt` go to the lower number.
+  - `the assignment has the requested mode` and
+    `next appends inProgress with the runner`.
+  - `two active assignments for one issue are impossible` (direct SQL insert
+    throws).
+  - `complete is idempotent for the owner`,
+    `complete by another runner is ownership-conflict`,
+    `complete of an abandoned record is lifecycle-conflict`,
+    `unknown id is not-found`.
+  - `abandon appends ready with the reason and frees the issue for another runner`;
+    `a second abandon returns the stored reason unchanged`;
+    `abandon of a completed record is lifecycle-conflict`.
+  - `hand-back by another runner is ownership-conflict and changes nothing`;
+    `hand-back stores the fresh issue copy in the same transaction` (the new
+    title and `closed` state are visible with the abandonment);
+    `hand-back status change carries the runner`.
+  - `pause and resume are idempotent and keep ownership`; both on a completed
+    record are `lifecycle-conflict`.
+  - `a status write from a non-owning runner fails without change`; a write
+    without `runner` is not checked.
+  - `assignments are ordered by runner and creation time` and
+    `everything survives close and reopen`.
+- [ ] **Step 2:** Run `node --test src/control-plane/assignment-store.test.ts`.
+      Expected: FAIL (methods missing).
+- [ ] **Step 3:** Implement. The repository's `owner/repo` for decision 7 comes
+      from the key: the part after the host in
+      `<provider>:<host>/<owner>/<repo>`, compared lowercased with the
+      dependency's `repository`. Check how `IssueDependency.repository` is
+      written in `src/host/types.ts` and match that format. Log each change
+      after commit is the API's job (Task 3); the store returns `changed`.
+- [ ] **Step 4:** Run the tests and `npm run check:types`. Expected: PASS.
+- [ ] **Step 5:** Commit `feat(control-plane): add assignment store operations`.
+
+### Task 3: Assignment routes, hand-back download, and client
+
+**Files:**
+
+- Create: `src/control-plane/api-assignments.ts`,
+  `src/control-plane/api-assignments.test.ts`
+- Modify: `src/control-plane/api-server.ts`,
+  `src/control-plane/issue-download.ts` (+ test), `src/control-plane/client.ts`
+  (+ test), `test-support/fake-control-plane-client.ts`
+
+**Interfaces:**
+
+- `IssueDownload` gains
+  `fetchIssue(n): Promise<{ issue: Issue; dependencies?: DependencyRead }>`,
+  serialized like `syncIssue`, which becomes `fetchIssue` plus
+  `store.replaceIssue`. Failures throw `DownloadError` as today.
+- `ApiStore` adds the Task 2 methods. `startControlPlaneApi`'s `download` is
+  `Pick<IssueDownload, "syncIssue" | "fetchIssue">`.
+- `ControlPlaneClient` gains:
+
+```ts
+nextAssignment(input: { runner: string; mode: AssignmentMode }, options?): Promise<NextAssignmentResponse>;
+assignments(filter: { runner?: string }, options?): Promise<AssignmentRow[]>;
+completeAssignment(id: string, input: { runner: string }, options?): Promise<Assignment>;
+abandonAssignment(id: string, input: { requester: string; reason: string; runner?: string }, options?): Promise<Assignment>;
+pauseAssignment(id: string, input: { requester: string }, options?): Promise<Assignment>;
+resumeAssignment(id: string, input: { requester: string }, options?): Promise<Assignment>;
+```
+
+Conflicts reject with `ControlPlaneError` kind `conflict` and the code.
+
+- `FakeClient` implements them in memory with the same results, plus
+  `assignmentsById` and a `handedBack` list.
+
+- [ ] **Step 1: Write the failing tests** in `api-assignments.test.ts`, with the
+      real store on a temporary file and a fake download:
+  - each route's 200 shape from the spec's API table;
+  - 400 for: missing `runner`, bad `mode`, blank `reason`, a reason of 1001
+    characters, a non-UUID `id`, `state=completed`;
+  - 401 without a token on every assignment route;
+  - 404 `not-found` for an unknown UUID; 409 `ownership-conflict` and
+    `lifecycle-conflict` with the error shape `{ error: { code, message } }`;
+  - repeat complete, abandon, pause, and resume answer 200 with the same record;
+  - `hand-back fetches first`: a fake `fetchIssue` call happens before the store
+    change; `a failed fetch is 502 and changes nothing`; a hand-back of an
+    already abandoned record does not fetch;
+  - `POST /v1/status/{n}` with another runner is 409 `ownership-conflict`.
+  - Add one `issue-download.test.ts` case: `fetchIssue stores nothing`.
+  - Add `client.test.ts` cases: each method's method, path, body, and typed
+    result, and a 409 code passed through.
+- [ ] **Step 2:** Run the three test files. Expected: FAIL.
+- [ ] **Step 3:** Implement the routes in `api-assignments.ts` (export
+      `assignmentRoute(req, url, ctx)` returning `undefined` for other paths, as
+      `api-triage-lock.ts` does) and log each change: `op`, `assignment`,
+      `issue`, `runner`, `mode`, `requester`, `result`.
+- [ ] **Step 4:** Run the tests and `npm run check:types`. Expected: PASS.
+- [ ] **Step 5:** Commit
+      `feat(control-plane): add assignment routes and client`.
+
+### Task 4: `serve --max-assignments-per-runner`
+
+**Files:**
+
+- Modify: `src/cli/commands/serve/args.ts` (+ test),
+  `src/cli/commands/serve/control-plane.ts` (+ test),
+  `src/cli/commands/serve/main-modes.test.ts`
+
+- [ ] **Step 1:** Tests: `parseServeArgs` accepts
+      `--max-assignments-per-runner 5`, refuses `0`, `101`, `2.5`, and `x` with
+      "--max-assignments-per-runner must be a whole number from 1 to 100."; a
+      file-mode serve with the flag is refused like `--db`; `startControlPlane`
+      passes the cap to the store (next with a cap of 1 gives `at-capacity` on
+      the second call).
+- [ ] **Step 2:** Run them. Expected: FAIL.
+- [ ] **Step 3:** Add the flag to `CONTROL_PLANE_FLAGS`,
+      `ServeFlags.maxAssignmentsPerRunner`, the usage text, and pass it to
+      `ControlPlaneStore.open`. Log it in the start line.
+- [ ] **Step 4:** Run. Expected: PASS.
+- [ ] **Step 5:** Commit `feat(serve): add --max-assignments-per-runner`.
+
+### Task 5: Runner helpers — schedule, work check, completion
+
+**Files:**
+
+- Create: `src/kernel/runner/assignment-schedule.ts`,
+  `src/kernel/runner/issue-work.ts`,
+  `src/kernel/runner/assignment-completion.ts`, and a test for each
+- Modify: `src/config/config.ts` (+ test): `run.waitBackoff`;
+  `src/kernel/runner/backoff.ts`: `RunBackoffConfig` unchanged, export
+  `BackoffDelay` as today
+- Modify: `src/kernel/control-plane-workflow.ts` (+ test): optional `runner`
+
+**Interfaces:**
+
+```ts
+// assignment-schedule.ts
+export function assignmentSchedule(input: {
+  delay: BackoffDelay;
+  now: () => Date;
+  random: () => number;
+}): {
+  due(id: string): boolean;
+  later(id: string): number; // streak += 1; returns the ms set
+  reset(id: string): void; // after progress
+};
+// issue-work.ts
+export async function hasIssueWork(input: {
+  runner: CommandRunner;
+  repoRoot: string;
+  issue: number;
+}): Promise<boolean>;
+// assignment-completion.ts
+export type CompletionResult =
+  | { kind: "completed" }
+  | { kind: "waiting"; reason: string }
+  | { kind: "needs-info" }
+  | { kind: "lock-held" };
+export async function checkAssignmentCompletion(input: {
+  config: PatchmillConfig;
+  deps: RunOnceDeps;
+  workflow: WorkflowState;
+  client: Pick<ControlPlaneClient, "completeAssignment">;
+  assignment: AssignmentRow;
+  runnerName: string;
+  acquireLock: typeof acquireLock;
+  cleanup: typeof cleanupMergedIssue;
+  reportedClosed: Set<number>;
+  log: (line: string) => void;
+  signal: AbortSignal;
+}): Promise<CompletionResult>;
+```
+
+- `ControlPlaneWorkflowState` takes `runner?: string` and sends it with each
+  `setStatus`.
+- `hasIssueWork`: `git fetch --prune origin` (failure → report and treat as work
+  started, the conservative answer), then any ref under `refs/heads` or
+  `refs/remotes/origin` that is `agent/issue-<n>` or starts with
+  `agent/issue-<n>-` (planning branches use this prefix too; confirm with
+  `planningBranchName` in `src/kernel/names.ts`), or any
+  `git worktree list --porcelain` entry on such a branch.
+- `checkAssignmentCompletion`: lock without waiting (`LockHeldError` →
+  `lock-held`); read the issue through `workflow`; `collectFacts`; a merged pull
+  request that closes the issue →
+  `cleanup({ ...services, issue, branch: facts.branch, lock })`; `cleaned` →
+  `completeAssignment` → `completed`; `kept`/`skipped` → `waiting` with the
+  warnings logged; status `done` and not `isReviewWait` and not merged →
+  `workflow.setStatus(n, { status: "needsInfo", summary })` with the spec's
+  decision 21 text → `needs-info`; closed without a merge → log once per
+  `reportedClosed` → `waiting`. Release the lock in `finally`.
+
+- [ ] **Step 1: Write the failing tests:**
+  - schedule: `later` doubles to the cap with jitter from the injected random
+    (`random = () => 0` gives half the base); `due` follows the injected clock;
+    `reset` clears the streak.
+  - issue-work (git fixture from `test-support/git-fixture.ts`): no refs →
+    false; a local `agent/issue-7-x` → true; a pushed branch only → true; a
+    worktree → true; `agent/issue-70` does not count for issue 7.
+  - completion (merged-cleanup fixture and fakes): `cleaned completes`;
+    `skipped and kept do not complete`; `a held lock is lock-held`;
+    `done without proof records needsInfo`;
+    `a closed issue without a merge is reported once`;
+    `completes after a sweep already removed the worktree`.
+  - config: `run.waitBackoff` default and validation messages, as for
+    `idleBackoff`.
+  - backend: `setStatus sends the runner name`.
+- [ ] **Step 2:** Run them. Expected: FAIL.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Run. Expected: PASS.
+- [ ] **Step 5:** Commit
+      `feat(kernel): add assignment completion and work checks`.
+
+### Task 6: The control-plane Work source
+
+**Files:**
+
+- Create: `src/kernel/runner/control-plane-work-source.ts`,
+  `src/kernel/runner/control-plane-work-source.test.ts`
+
+**Interfaces:**
+
+- Consumes: Tasks 3 and 5.
+- Produces: `controlPlaneWorkSource(input): WorkSource` with the spec's input
+  type (`config`, `deps`, `runOneIssue`, `client`, `runnerName`, `backoff`,
+  `random`, `sleep`, optional `acquireLock`, `cleanup`, `hasIssueWork`,
+  `checkCompletion`).
+- Each Run attempt builds
+  `new ControlPlaneWorkflowState({ client, host: deps.host, runner: runnerName, outages: { kind: "wait", signal, sleep, random } })`.
+  Completion checks use a backend with `outages: { kind: "fail" }`.
+
+- [ ] **Step 1: Write the failing tests** with `FakeClient`, a fake
+      `runOneIssue` that records `{ issue, heldLock }`, and fakes for lock,
+      cleanup, work check, and completion:
+  - `completion checks run before the next issue`;
+  - `asks for the next issue only when no own assignment is runnable` (a `ready`
+    own assignment runs, and `nextAssignment` is not called);
+  - `runs the oldest runnable own assignment first`;
+  - `takes the lock before it confirms` (call order lock → `assignments`);
+    `a held lock skips the issue and schedules a re-check`;
+  - `does not start paused or interactive assignments`, and
+    `does not restart a paused assignment` after an operator pause;
+  - `confirm fails: releases the lock and throws`;
+  - `refused with no work started hands back with the reason`;
+    `with work started, keeps it and re-checks later`;
+  - `claimed-elsewhere is fatal and keeps the assignment`;
+    `ownership-conflict and repository-conflict are fatal`;
+  - `a publication error throws`; `stopped inProgress schedules a re-check`;
+  - `none and at-capacity are idle`;
+  - `resumes an inProgress assignment after a restart` (a new Work source, the
+    same `FakeClient`);
+  - `a stop never abandons or completes` (abort during the run; no
+    `abandonAssignment` or `completeAssignment` calls);
+  - `passes the held lock and the issue to runOneIssue`, and the run's backend
+    sends the runner name.
+- [ ] **Step 2:** Run. Expected: FAIL.
+- [ ] **Step 3:** Implement the pass from the spec's Control-plane Work source
+      section and outcome table. Keep the file under 300 lines; the helpers from
+      Task 5 carry the rest.
+- [ ] **Step 4:** Run. Expected: PASS.
+- [ ] **Step 5:** Commit `feat(kernel): add the control-plane Work source`.
+
+### Task 7: Mode answers
+
+**Files:**
+
+- Modify: `src/kernel/state-tracking-mode.ts` (+ test),
+  `src/kernel/runner/local-work-source.ts` (input type only)
+- Create: `src/kernel/runner/no-triage-gate.ts` (one exported constant gate)
+
+**Interfaces:**
+
+- `run` answer as in the spec's State-tracking mode section, with
+  `WorkSourceInput = LocalWorkSourceInput & { runnerName?: string; env: NodeJS.ProcessEnv; random(): number; sleep(ms: number, signal: AbortSignal): Promise<void> }`.
+- `openEventLedger` returns `Promise<EventLedger | undefined>`; the
+  control-plane mode resolves `undefined`.
+- Control-plane refusal texts: `release` → "patchmill release does not work in
+  control-plane mode. Use patchmill control-plane abandon.", `runOnce` →
+  "patchmill run-once without --interactive does not work in control-plane mode.
+  Use patchmill run."
+
+- [ ] **Step 1:** Tests in `state-tracking-mode.test.ts`: each mode's
+      `needsRunnerName`; control-plane `createTriageGate` never grants; label
+      and local gates grant at first call; control-plane ledger is `undefined`;
+      the two refusal texts; label and local modes never create a control-plane
+      client.
+- [ ] **Step 2:** Run. Expected: FAIL.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Run with `npm run check:types`. Expected: PASS.
+- [ ] **Step 5:** Commit
+      `feat(kernel): let control-plane mode run patchmill run`.
+
+### Task 8: `patchmill run --runner`
+
+**Files:**
+
+- Modify: `src/cli/commands/run/main.ts` (+ test)
+
+- [ ] **Step 1:** Tests in `run/main.test.ts`:
+  - control-plane mode without a name exits 1 with
+    `patchmill run needs a runner name: use --runner <name> or PATCHMILL_RUNNER.`;
+  - `--runner` wins over `PATCHMILL_RUNNER`; the start line includes
+    `runner local-0`;
+  - an invalid name (`a b`) exits 1;
+  - label mode with `--runner` exits 1 with "--runner works only in
+    control-plane mode."; label mode with `PATCHMILL_RUNNER` exits 1 with
+    "PATCHMILL_RUNNER works only in control-plane mode.";
+  - control-plane mode opens no ledger and still releases the Lifetime lock;
+  - the injected mode's `createTriageGate` and `createWorkSource` receive the
+    runner name.
+- [ ] **Step 2:** Run. Expected: FAIL.
+- [ ] **Step 3:** Parse `--runner <name>` and `PATCHMILL_RUNNER` (from an
+      injectable `env` option), use the mode's triage gate, and skip the ledger
+      when it is `undefined`. Update `HELP` to
+      `Usage: patchmill run [--runner <name>]`.
+- [ ] **Step 4:** Run. Expected: PASS.
+- [ ] **Step 5:** Commit `feat(cli): add --runner to patchmill run`.
+
+### Task 9: `patchmill control-plane list`, `abandon`, `pause`, `resume`
+
+**Files:**
+
+- Modify: `src/cli/commands/control-plane/main.ts` (+ test)
+- Create: `src/cli/commands/control-plane/assignments.ts` (parsing and printing
+  of the four subcommands), if `main.ts` would pass 200 lines
+
+- [ ] **Step 1:** Tests with a fake client:
+  - `list` prints one line per row in the spec's format, and
+    `No active assignments.` for none;
+  - `abandon --assignment <id> --reason <text>` sends the OS user name as
+    `requester` and no `runner`, and prints
+    `Abandoned assignment <id> for issue #<n>. The issue is ready again.`;
+  - `pause` and `resume` print `Paused assignment <id> (issue #<n>).` and
+    `Resumed assignment <id> (issue #<n>).`;
+  - missing `--assignment`, missing or blank `--reason`, and unknown subcommands
+    exit 1 with the usage;
+  - a `conflict` from the client exits 1 with its message;
+  - label mode refuses with `CONTROL_PLANE_ONLY`.
+- [ ] **Step 2:** Run. Expected: FAIL.
+- [ ] **Step 3:** Implement. The usage lists all five subcommands, with
+      `triage release` unchanged.
+- [ ] **Step 4:** Run. Expected: PASS.
+- [ ] **Step 5:** Commit
+      `feat(cli): add control-plane list, abandon, pause, and resume`.
+
+### Task 10: Smoke test
+
+**Files:**
+
+- Create: `scripts/smoke-control-plane.ts`
+- Modify: `package.json`
+  (`"smoke:control-plane": "node scripts/smoke-control-plane.ts"`)
+- Check: if `tsconfig.quality.json` does not include `scripts/*.ts`, type-check
+  the script with `npx tsc --noEmit -p tsconfig.quality.json` after adding it to
+  `include`, so `npm test` covers its types.
+
+The script follows the spec's decision 2. It uses `createGitFixture`,
+`FakeHost`, `writeFakeHostState`, and `fake-pi.mjs` from `test-support/`, opens
+the store on a temporary file with `maxAssignmentsPerRunner: 2`, starts the API
+on a free port, and builds two `createControlPlaneClient` clients and two
+`controlPlaneWorkSource`s (runners `smoke-a` and `smoke-b`) over two clones of
+one bare remote. It drives passes directly; it does not use the Runner shell's
+sleeps. Each step asserts store rows through the API:
+
+1. Both runners call `pass` at once. Two different issues are assigned.
+2. `smoke-a` reaches 2 assignments and gets `at-capacity`.
+3. An issue is closed in `FakeHost` after the last poll; the runner that gets it
+   hands it back, and selection does not assign it again.
+4. `smoke-a`'s Work source is replaced. The new one resumes its assignments.
+5. The API and store close and reopen on the same file. Every assignment and
+   status history is equal before and after.
+6. A run stops with `needsInfo`. The assignment stays. A trusted reply is added
+   in `FakeHost`, the poll runs, and `runTriage` (as `patchmill triage` does,
+   under `holdTriageLock`, with the fake Pi triage script) makes it `ready`. The
+   same runner resumes it before it calls `nextAssignment`.
+7. The pull request is merged in the bare remote and `FakeHost`. The next pass
+   cleans up and completes, and the runner gets a new issue.
+8. An operator abandons one of `smoke-b`'s assignments through the client.
+   `smoke-a` gets it and resumes from the pushed branch.
+9. A paused assignment is not started; after resume it runs.
+10. Neither clone has `.patchmill/state/`.
+
+- [ ] **Step 1:** Write the script with numbered `assert` blocks and one
+      `console.log("smoke:control-plane ok")` at the end. Clean up temporary
+      directories in `finally`.
+- [ ] **Step 2:** Run `npm run smoke:control-plane`. Expected:
+      `smoke:control-plane ok`. Fix product code where a step fails; do not
+      weaken an assertion.
+- [ ] **Step 3:** Commit
+      `test(control-plane): add the control-plane smoke test`.
+
+### Task 11: Documentation
+
+**Files:**
+
+- Modify: `README.md`, `site/src/content/docs/using-patchmill/run.md`,
+  `site/src/content/docs/getting-started/configuration.md`,
+  `site/src/content/docs/reference/configuration-example.md`, and the `serve`
+  page under `site/src/content/docs/` if it lists flags
+
+- [ ] **Step 1:** Document control-plane mode: `serve` with its flags including
+      `--max-assignments-per-runner`, `run --runner`, `PATCHMILL_RUNNER`, the
+      `control-plane` subcommands, that triage runs with `patchmill triage`
+      until the runner's triage lane exists, and `run.waitBackoff`. Follow
+      `simple-english`.
+- [ ] **Step 2:** Verify with `npm run lint` (Prettier covers Markdown) and
+      `npm run site:build`. Expected: PASS.
+- [ ] **Step 3:** Commit `docs: document control-plane mode runners`.
+
+### Task 12: Final verification
+
+- [ ] Run `devenv shell -- npm test`, `devenv shell -- npm run lint`,
+      `devenv shell -- npm run build`,
+      `devenv shell -- npm run smoke:control-plane`. Expected: all pass. If
+      `package-lock.json` changed, also run `nix build`.
+
+## Verification choice
+
+Automated tests cover every behavior in the spec's Testing section. Docs, config
+defaults, and `package.json` are checked with lint, build, and direct
+inspection, not with tests.
+
+## Visual explanation
+
+Task order and dependencies:
+
+```mermaid
+flowchart LR
+  T1[1 schema + types] --> T2[2 store ops]
+  T2 --> T3[3 routes + client]
+  T2 --> T4[4 serve flag]
+  T3 --> T5[5 runner helpers]
+  T5 --> T6[6 Work source]
+  T6 --> T7[7 mode answers]
+  T7 --> T8[8 run --runner]
+  T3 --> T9[9 control-plane commands]
+  T8 --> T10[10 smoke]
+  T9 --> T10
+  T4 --> T10
+  T10 --> T11[11 docs]
+  T11 --> T12[12 verify]
+```
+
+```text
+Ownership by module
+control-plane/   Tasks 1-4  (store owns transactions; API validates; client types)
+kernel/runner/   Tasks 5-6  (Work source owns the pass; helpers own one check each)
+kernel/mode      Task 7     (mode answers every mode-dependent question)
+cli/             Tasks 8-9
+scripts/, docs   Tasks 10-11
+```
