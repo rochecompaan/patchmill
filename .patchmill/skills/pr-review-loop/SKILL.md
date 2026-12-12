@@ -144,6 +144,11 @@ Find the models reviewers may use, in this order:
 3. the project's own reviewer agent settings, such as a project subagent
    override.
 
+When the caller gives a model-selection rule, it replaces this order.
+`references/agent-notes.md` says how to read the reviewer setting of item 3 in
+specific agents. Read it before you decide that there are no models and no
+rules.
+
 A rule that excludes a model or a provider always applies, even when your
 agent's defaults or `references/agent-notes.md` suggest that model. If you find
 no models and no rules, ask the author once before round 1 which models
@@ -281,8 +286,10 @@ Repeat these steps until a stop condition in section 7 is met.
    stopped, read this attempt's report file first (section 5). The file is a
    usable report only when its last line is the completion marker and it has the
    required sections. If there is no usable report, start one more fresh
-   reviewer. If that also fails, stop early (section 11). Keep the usable report
-   as written, and post it as a PR comment right away, as "Post the full
+   reviewer. When the failure is "Unknown subagent model", read the reviewer
+   setting again (`references/agent-notes.md`) and choose the model again before
+   this retry. If that also fails, stop early (section 11). Keep the usable
+   report as written, and post it as a PR comment right away, as "Post the full
    reports" in section 9 describes. Posting it now keeps the report and its
    round number on the PR even if the run stops before it writes the evidence.
 5. **Propose a ruling** on every finding: fix, decline with a reason, or defer.
@@ -383,8 +390,14 @@ evidence.
 - If no fresh reviewer is available, stop and say so. Do not review the branch
   yourself instead.
 - Use only the models allowed in section 2. This includes the second reviewer
-  after a failure.
+  after a failure. The candidates are the allowed models that the agent can pass
+  as `references/agent-notes.md` says. Apply exclusions before you rank them.
 - Among the allowed models, use the most capable.
+- Ask the author before round 1 in two cases: no author-named or `AGENTS.md`
+  list applies and the reviewer's configured model is unavailable, or no allowed
+  model is left after the exclusions. Do not choose a substitute yourself.
+- The `Model` cell of the rounds table holds the launched model and thinking
+  level, for example `provider/id:xhigh`.
 - When the allowed models come from more than one family, change family each
   round, continuing from the family of the last round in the evidence. Different
   families find different problems. When the author named an order, follow it.
@@ -584,7 +597,8 @@ section 9 describes. The others stay `not filed`.
 Stop early when:
 
 - round 1 validation fails because of the branch;
-- a reviewer fails twice in a row;
+- a reviewer fails twice in a row. Before the second attempt after an "Unknown
+  subagent model" failure, section 4 step 4 reads the reviewer setting again;
 - someone else pushed to the branch during a round;
 - a fix, commit, validation, or push fails and you cannot resolve it;
 - the PR body markers are broken;
@@ -614,28 +628,30 @@ the issue, and never creates issues. The only comments are the round reports.
 
 ### Where the loop would ask or wait
 
-| Step in the normal loop                                               | Unattended behavior                                                                                                    |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Section 1 or 3 stop: no PR, dirty tree, head mismatch, broken markers | Stop and return the reason. Do not edit the PR.                                                                        |
-| Section 2: the validation commands are not clear                      | Use `AGENTS.md`, project docs, and CI workflows. Record each unknown command as `not run` with the reason. Do not ask. |
-| Section 2: no models and no model rules                               | Use the most capable available model of each available model family. Do not ask.                                       |
-| Section 3: a trusted report comment has no rounds row                 | Read its findings as earlier findings with no ruling. Make an Agent ruling on each. Do not reuse its round number.     |
-| Section 3: two trusted report comments for one run and round          | Stop and return the reason.                                                                                            |
-| Section 3: open Agent rulings from an earlier run                     | Keep them as they are. Do not confirm or change them.                                                                  |
-| Section 4 step 2: round 1 validation fails because of the branch      | Stop early with `Incomplete: validation failed on the branch`.                                                         |
-| Section 4 steps 5 and 6: rulings and round messages                   | Make an Agent ruling on each item that needs the author. Send no round message.                                        |
-| Section 7: tell the author that the run is done                       | Return the outcome to the caller.                                                                                      |
-| Section 9 step 2: the account that posts comments is not trusted      | Stop with `Incomplete: no trusted publisher`.                                                                          |
-| Section 9 step 5: the body is too long                                | Stop with `Incomplete: evidence too long`. Return the evidence section to the caller.                                  |
-| Section 10: follow-up issues                                          | Skip it. Never create issues.                                                                                          |
-| Section 11: tell the author what happened                             | Return the reason and the next step to the caller.                                                                     |
+| Step in the normal loop                                                                 | Unattended behavior                                                                                                                                                |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Section 1 or 3 stop: no PR, dirty tree, head mismatch, broken markers                   | Stop and return the reason. Do not edit the PR.                                                                                                                    |
+| Section 2: the validation commands are not clear                                        | Use `AGENTS.md`, project docs, and CI workflows. Record each unknown command as `not run` with the reason. Do not ask.                                             |
+| Section 2: no models and no model rules                                                 | Use the most capable available model of each available model family. Take the candidates from `references/agent-notes.md` when the agent has a lookup. Do not ask. |
+| Section 5: no section 2 list applies and the reviewer's configured model is unavailable | Use the session's own model when section 2 allows it, with the configured thinking level when it is a level. Say so in the Result line. Do not ask.                |
+| Section 5: no allowed reviewer model, or the session model is excluded                  | Stop with `Incomplete: no allowed reviewer model`.                                                                                                                 |
+| Section 3: a trusted report comment has no rounds row                                   | Read its findings as earlier findings with no ruling. Make an Agent ruling on each. Do not reuse its round number.                                                 |
+| Section 3: two trusted report comments for one run and round                            | Stop and return the reason.                                                                                                                                        |
+| Section 3: open Agent rulings from an earlier run                                       | Keep them as they are. Do not confirm or change them.                                                                                                              |
+| Section 4 step 2: round 1 validation fails because of the branch                        | Stop early with `Incomplete: validation failed on the branch`.                                                                                                     |
+| Section 4 steps 5 and 6: rulings and round messages                                     | Make an Agent ruling on each item that needs the author. Send no round message.                                                                                    |
+| Section 7: tell the author that the run is done                                         | Return the outcome to the caller.                                                                                                                                  |
+| Section 9 step 2: the account that posts comments is not trusted                        | Stop with `Incomplete: no trusted publisher`.                                                                                                                      |
+| Section 9 step 5: the body is too long                                                  | Stop with `Incomplete: evidence too long`. Return the evidence section to the caller.                                                                              |
+| Section 10: follow-up issues                                                            | Skip it. Never create issues.                                                                                                                                      |
+| Section 11: tell the author what happened                                               | Return the reason and the next step to the caller.                                                                                                                 |
 
 The loop returns to the caller as "Caller facts" says: the outcome, the evidence
 head, the fixes that no fresh reviewer saw, and the open Agent rulings. The
 outcome is `Clean`, `Cap reached`, or `Incomplete: <reason>`. The reasons that
 this section names are `validation failed on the branch`, `evidence too long`,
-`time limit`, and `no trusted publisher`. Other early stops of section 11 use a
-short reason of their own.
+`time limit`, `no trusted publisher`, and `no allowed reviewer model`. Other
+early stops of section 11 use a short reason of their own.
 
 ### Rulings
 
@@ -700,8 +716,10 @@ short reason of their own.
 ### Models
 
 When the project has no model rules, the allowed models are the most capable
-available model of each model family. Section 5 then changes family between
-rounds. A project reviewer override, such as
+available model of each model family. When the agent has a lookup in
+`references/agent-notes.md`, take these models from it. Agents without a lookup
+use the models that they know are available. Section 5 then changes family
+between rounds. A project reviewer override, such as
 `subagents.agentOverrides.reviewer`, names one model, so it gives one family.
 Say so in the Result line, as section 5 says. A project that wants rotation
 names models from several families in `AGENTS.md`.

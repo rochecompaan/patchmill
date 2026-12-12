@@ -27,10 +27,28 @@ help before you rely on them.
 
 - Start the reviewer with the `subagent` tool, agent `reviewer`, with a fresh
   context (not a fork of your session).
-- Pass the model explicitly as `provider/id`. An omitted model inherits your
-  session's model. An explicit model also overrides the project's reviewer
-  setting, so pass only a model that `SKILL.md` section 2 allows. Use the ID
-  exactly as the model registry lists it.
+- Before `SKILL.md` section 2 decides, run
+  `subagent({ action: "models", agent: "reviewer" })`. It prints the reviewer's
+  `Effective model`, `Source`, `Thinking`, and `Current session model`, with all
+  settings applied. A `Source` that ends with `override` or `agent config` is
+  the reviewer's configured model, item 3 of section 2. A `Source` of
+  `inherits current session model` or `<scope> defaultModel` means that no
+  reviewer model is configured. The suffix
+  `(unavailable in the active model registry)` marks a model that cannot run.
+- When the chosen model is the reviewer's configured model, omit `model`. The
+  `subagent` tool then applies the configured model and thinking level. An
+  explicit `model` overrides that setting.
+- Pass a model that section 2 names exactly as it is named. Otherwise, choose
+  from the IDs that `subagent({ action: "models" })` shows, and copy the
+  `provider/id` exactly. The list shows at most 80 IDs. Never compose an ID.
+- Put the thinking level in a model suffix, such as `provider/id:high`. Use only
+  `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. Never add
+  `:default`: it fails with "Unknown subagent model".
+- After the run, find its metadata file by the run ID. When `PI_SESSION_FILE` is
+  set, run `find "$(dirname "$PI_SESSION_FILE")" -name '<run id>_*_meta.json'`,
+  and then search up to three parent folders, one level at a time. Its `model`
+  field is the launched `provider/id:thinking` for the `Model` cell. Without the
+  file, write the requested model and mark it `requested`.
 - Set the subagent's timeout to fit the branch. The default can be too short for
   a large branch. When the subagent times out or is stopped, read that attempt's
   report file before you start another reviewer. It counts only when its last
