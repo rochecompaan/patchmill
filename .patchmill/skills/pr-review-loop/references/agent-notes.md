@@ -27,13 +27,13 @@ help before you rely on them.
 
 - Start the reviewer with the `subagent` tool, agent `reviewer`, with a fresh
   context (not a fork of your session).
-- Before `SKILL.md` section 2 decides, run
-  `subagent({ action: "models", agent: "reviewer", cwd })`, with the same `cwd`
-  as the reviewer dispatch. The settings of that checkout apply to the dispatch.
-  It prints the reviewer's `Effective model`, `Source`, `Thinking`, and
-  `Current session model`, with all settings applied. A `Source` that ends with
-  `override` or `agent config` is the reviewer's configured model, item 3 of
-  section 2. A `Source` of `inherits current session model` or
+- Before `SKILL.md` section 2 decides, and again before each reviewer dispatch,
+  run `subagent({ action: "models", agent: "reviewer", cwd })`, with the same
+  `cwd` as the reviewer dispatch. The settings of that checkout apply to the
+  dispatch. It prints the reviewer's `Effective model`, `Source`, `Thinking`,
+  and `Current session model`, with all settings applied. A `Source` that ends
+  with `override` or `agent config` is the reviewer's configured model, item 3
+  of section 2. A `Source` of `inherits current session model` or
   `<scope> defaultModel` means that no reviewer model is configured. The suffix
   `(unavailable in the active model registry)` marks a model that cannot run.
 - When the chosen model is the reviewer's configured model, omit `model`. The
@@ -52,8 +52,9 @@ help before you rely on them.
 - After the run, find its metadata file by the run ID. When `PI_SESSION_FILE` is
   set, run `find "$(dirname "$PI_SESSION_FILE")" -name '<run id>_*_meta.json'`,
   and then search up to three parent folders, one level at a time. Its `model`
-  field is the launched `provider/id:thinking` for the `Model` cell. Without the
-  file, write the requested model and mark it `requested`.
+  field is the launched `provider/id:thinking` for the `Model` cell. When it has
+  no thinking suffix, write the thinking level as `default`. Without the file,
+  write the requested model and mark it `requested`.
 - Set the subagent's timeout to fit the branch. The default can be too short for
   a large branch. When the subagent times out or is stopped, read that attempt's
   report file before you start another reviewer. It counts only when its last

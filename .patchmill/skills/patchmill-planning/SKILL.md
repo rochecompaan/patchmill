@@ -427,7 +427,7 @@ diff, or planner summary is insufficient.
 The operator can configure the model of the `reviewer` agent. Use that model.
 Never compose or guess a model ID.
 
-Before the first reviewer dispatch of a session, run
+Before each reviewer dispatch, run
 `subagent({ action: "models", agent: "reviewer", cwd })`, with the same `cwd`
 that the reviewer dispatch uses. The settings of that checkout apply to the
 dispatch, so a lookup in another checkout can miss its reviewer model. Read
@@ -484,11 +484,12 @@ run ID. When `PI_SESSION_FILE` is unset or empty, do not search. Otherwise, run
 file is not there, search the parent folders, one level at a time, up to three
 levels. Do not search relative to the worktree: run files can be in a different
 checkout. When you find the file, record its `model` field as the model and
-thinking level, for example `openai-codex/gpt-6.2-sol:xhigh`. When you do not
-find it, record the values that you requested and mark them `requested`. For a
-dispatch without `model`, these are the `Effective model` and `Thinking` from
-the lookup. Also record the model source: `configured`, `chosen`, `named`, or
-`fallback` with its reason.
+thinking level, for example `openai-codex/gpt-6.2-sol:xhigh`. When the field has
+no thinking suffix, record the thinking level as `default`: Pi chose it, and the
+metadata does not show it. When you do not find it, record the values that you
+requested and mark them `requested`. For a dispatch without `model`, these are
+the `Effective model` and `Thinking` from the lookup. Also record the model
+source: `configured`, `chosen`, `named`, or `fallback` with its reason.
 
 ### Dispositions
 

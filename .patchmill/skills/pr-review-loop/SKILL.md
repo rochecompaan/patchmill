@@ -288,12 +288,14 @@ Repeat these steps until a stop condition in section 7 is met.
    required sections. If there is no usable report, start one more fresh
    reviewer. When the failure is "Unknown subagent model", read the reviewer
    setting again (`references/agent-notes.md`) and choose the model again before
-   this retry. If that also fails, stop early (section 11). When the second
-   failure is also "Unknown subagent model", ask the author for a model instead,
-   and give the error text. Keep the usable report as written, and post it as a
-   PR comment right away, as "Post the full reports" in section 9 describes.
-   Posting it now keeps the report and its round number on the PR even if the
-   run stops before it writes the evidence.
+   this retry. If that retry also fails, for any reason, do not guess another
+   model. In normal mode, ask the author for a model and give the error text. In
+   unattended mode, stop with `Incomplete: reviewer model failed` (section 12).
+   After other failures, if the retry also fails, stop early (section 11). Keep
+   the usable report as written, and post it as a PR comment right away, as
+   "Post the full reports" in section 9 describes. Posting it now keeps the
+   report and its round number on the PR even if the run stops before it writes
+   the evidence.
 5. **Propose a ruling** on every finding: fix, decline with a reason, or defer.
    A decline reason cites a specific line, fact, or requirement. Also propose a
    ruling on every "Declined to judge" item: set it aside, or treat it as a
@@ -601,8 +603,8 @@ Stop early when:
 - round 1 validation fails because of the branch;
 - a reviewer fails twice in a row. Before the second attempt after an "Unknown
   subagent model" failure, section 4 step 4 reads the reviewer setting again.
-  When both failures are "Unknown subagent model", ask the author for a model
-  first, as section 4 step 4 says;
+  When that retry also fails, ask the author for a model first, as section 4
+  step 4 says;
 - someone else pushed to the branch during a round;
 - a fix, commit, validation, or push fails and you cannot resolve it;
 - the PR body markers are broken;
@@ -639,7 +641,7 @@ the issue, and never creates issues. The only comments are the round reports.
 | Section 2: no models and no model rules                                                 | Use the most capable available model of each available model family. Take the candidates from `references/agent-notes.md` when the agent has a lookup. Do not ask. |
 | Section 5: no section 2 list applies and the reviewer's configured model is unavailable | Use the session's own model when section 2 allows it, with the configured thinking level when it is a level. Say so in the Result line. Do not ask.                |
 | Section 5: no allowed reviewer model, or the session model is excluded                  | Stop with `Incomplete: no allowed reviewer model`.                                                                                                                 |
-| Section 4 step 4: the second reviewer also fails with "Unknown subagent model"          | Stop with `Incomplete: reviewer model failed`. Give the error text. Do not ask.                                                                                    |
+| Section 4 step 4: the retry after an "Unknown subagent model" failure also fails        | Stop with `Incomplete: reviewer model failed`. Give the error text. Do not ask.                                                                                    |
 | Section 3: a trusted report comment has no rounds row                                   | Read its findings as earlier findings with no ruling. Make an Agent ruling on each. Do not reuse its round number.                                                 |
 | Section 3: two trusted report comments for one run and round                            | Stop and return the reason.                                                                                                                                        |
 | Section 3: open Agent rulings from an earlier run                                       | Keep them as they are. Do not confirm or change them.                                                                                                              |

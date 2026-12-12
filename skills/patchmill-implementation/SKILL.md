@@ -104,7 +104,7 @@ review, and the task reviews of `subagent-driven-development`. The operator can
 configure the model of the `reviewer` agent. Use that model. Never compose or
 guess a model ID.
 
-Before the first reviewer dispatch of a session, run
+Before each reviewer dispatch, run
 `subagent({ action: "models", agent: "reviewer", cwd })`, with the same `cwd`
 that the reviewer dispatch uses. The settings of that checkout apply to the
 dispatch, so a lookup in another checkout can miss its reviewer model. Read
@@ -170,11 +170,12 @@ not search. Otherwise, run
 file is not there, search the parent folders, one level at a time, up to three
 levels. Do not search relative to the worktree: Patchmill keeps run files in the
 runner checkout. When you find the file, record its `model` field as the model
-and thinking level, for example `openai-codex/gpt-6.2-sol:xhigh`. When you do
-not find it, record the values that you requested and mark them `requested`. For
-a dispatch without `model`, these are the `Effective model` and `Thinking` from
-the lookup. Also record the model source: `configured`, `chosen`, `named`, or
-`fallback` with its reason.
+and thinking level, for example `openai-codex/gpt-6.2-sol:xhigh`. When the field
+has no thinking suffix, record the thinking level as `default`: Pi chose it, and
+the metadata does not show it. When you do not find it, record the values that
+you requested and mark them `requested`. For a dispatch without `model`, these
+are the `Effective model` and `Thinking` from the lookup. Also record the model
+source: `configured`, `chosen`, `named`, or `fallback` with its reason.
 
 ## Publish the draft
 
