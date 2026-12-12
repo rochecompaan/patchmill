@@ -130,26 +130,35 @@ const UNIQUE_EVENT_COLUMNS = ["event_id", "idempotency_key"];
 
 /** Why the tables do not have the version 1 schema, or undefined. */
 function schemaProblem(db: DatabaseSync): string | undefined {
+  const tableInfo = db.prepare(
+    "SELECT name, type, pk FROM pragma_table_info(?)",
+  );
+  let events: Record<string, unknown>[] = [];
   for (const [table, expected] of Object.entries(COLUMNS)) {
-    const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+    const columns = tableInfo.all(table);
     if (columns.length === 0) return `the file has no ${table} table`;
     const names = new Set(columns.map((column) => column.name));
     const missing = expected.filter((name) => !names.has(name));
     if (missing.length)
       return `the ${table} table has no ${missing.join(", ")} column`;
+    if (table === "events") events = columns;
   }
-  const position = db
-    .prepare("PRAGMA table_info(events)")
-    .all()
-    .find((column) => column.name === "position");
-  if (position?.pk !== 1 || String(position.type).toUpperCase() !== "INTEGER")
+  // `position` alone must be the key, so that positions are unique.
+  const keys = events.filter((column) => Number(column.pk) > 0);
+  if (
+    keys.length !== 1 ||
+    keys[0]!.name !== "position" ||
+    String(keys[0]!.type).toUpperCase() !== "INTEGER"
+  )
     return "the events position is not the integer primary key";
+  // A partial index does not make every row unique.
+  const indexColumns = db.prepare("SELECT name FROM pragma_index_info(?)");
   const unique = new Set<string>();
-  for (const index of db.prepare("PRAGMA index_list(events)").all()) {
-    if (index.unique !== 1) continue;
-    const columns = db
-      .prepare(`PRAGMA index_info(${JSON.stringify(String(index.name))})`)
-      .all();
+  for (const index of db
+    .prepare('SELECT name, "unique", partial FROM pragma_index_list(?)')
+    .all("events")) {
+    if (index.unique !== 1 || index.partial !== 0) continue;
+    const columns = indexColumns.all(String(index.name));
     if (columns.length === 1) unique.add(String(columns[0]!.name));
   }
   const notUnique = UNIQUE_EVENT_COLUMNS.filter((name) => !unique.has(name));

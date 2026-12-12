@@ -162,16 +162,26 @@ test("clone-local: rejects calls after close", async () => {
 
 test("clone-local: fails closed on a version 1 file with another schema", async (t) => {
   const dir = await tempDir(t);
+  const meta =
+    "CREATE TABLE meta (id INTEGER PRIMARY KEY, ledger_id TEXT NOT NULL);";
+  const events = (position: string, tail = "") =>
+    `${meta} CREATE TABLE events (position INTEGER ${position},
+        event_id TEXT NOT NULL, idempotency_key TEXT NOT NULL,
+        type TEXT NOT NULL, schema_version INTEGER NOT NULL,
+        occurred_at TEXT NOT NULL, recorded_at TEXT NOT NULL,
+        runner_name TEXT NOT NULL, runner_instance_id TEXT NOT NULL,
+        issue INTEGER, run_attempt_id TEXT, correlation_id TEXT,
+        causation_id TEXT, payload TEXT NOT NULL${tail});`;
   const schemas = {
-    columns: `CREATE TABLE meta (id INTEGER PRIMARY KEY, ledger_id TEXT NOT NULL);
-      CREATE TABLE events (position INTEGER PRIMARY KEY);`,
-    unique: `CREATE TABLE meta (id INTEGER PRIMARY KEY, ledger_id TEXT NOT NULL);
-      CREATE TABLE events (position INTEGER PRIMARY KEY, event_id TEXT NOT NULL,
-        idempotency_key TEXT NOT NULL, type TEXT NOT NULL,
-        schema_version INTEGER NOT NULL, occurred_at TEXT NOT NULL,
-        recorded_at TEXT NOT NULL, runner_name TEXT NOT NULL,
-        runner_instance_id TEXT NOT NULL, issue INTEGER, run_attempt_id TEXT,
-        correlation_id TEXT, causation_id TEXT, payload TEXT NOT NULL);`,
+    columns: `${meta} CREATE TABLE events (position INTEGER PRIMARY KEY);`,
+    unique: events("PRIMARY KEY"),
+    "composite key": events(
+      "NOT NULL",
+      ", UNIQUE (event_id), UNIQUE (idempotency_key), PRIMARY KEY (position, event_id)",
+    ),
+    "partial unique": `${events("PRIMARY KEY", ", UNIQUE (event_id)")}
+      CREATE UNIQUE INDEX events_key ON events (idempotency_key)
+        WHERE type <> 'x';`,
   };
   for (const [name, schema] of Object.entries(schemas)) {
     const path = join(dir, `${name}.sqlite`);
