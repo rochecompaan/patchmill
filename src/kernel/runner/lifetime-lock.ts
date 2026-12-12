@@ -5,6 +5,7 @@ import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import type { CommandRunner } from "../../process/command.ts";
 import { flock } from "../../process/flock.ts";
+import { patchmillCloneDir } from "./clone-dir.ts";
 
 export type LifetimeLockRecord = {
   instanceId: string;
@@ -46,17 +47,7 @@ export async function lifetimeLockPath(
   repoRoot: string,
   runner: CommandRunner,
 ): Promise<string> {
-  const result = await runner(
-    "git",
-    ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    { cwd: repoRoot },
-  );
-  if (result.code !== 0)
-    throw new Error(
-      `Cannot find the Git common directory: ${result.stderr.trim()}`,
-    );
-  const common = await fs.realpath(result.stdout.trim());
-  return join(common, "patchmill", "run.lock");
+  return join(await patchmillCloneDir(repoRoot, runner), "run.lock");
 }
 
 /** Field 22 (starttime) of /proc/<pid>/stat, or null without /proc. */

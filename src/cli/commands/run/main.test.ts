@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -13,7 +14,9 @@ import type {
   RunnerShellResult,
 } from "../../../kernel/runner/shell.ts";
 import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
+import { openCloneLocalLedger } from "../../../ledger/clone-local.ts";
 import type { CommandRunner } from "../../../process/command.ts";
+import type { EventLedger } from "../../../ledger/types.ts";
 import { main } from "./main.ts";
 
 const gh: CommandRunner = async () => ({ code: 0, stdout: "", stderr: "" });
@@ -26,6 +29,8 @@ async function harness(t: TestContext, config: object = {}) {
   const stderr: string[] = [];
   let releases = 0;
   let lockRequests = 0;
+  const order: string[] = [];
+  const ledgerPath = join(root, "ledger.sqlite");
   const lock: LifetimeLock = {
     path: join(root, ".git/patchmill/run.lock"),
     record: {
@@ -38,6 +43,7 @@ async function harness(t: TestContext, config: object = {}) {
     },
     release: async () => {
       releases += 1;
+      order.push("release");
     },
   };
   let shellInput: RunnerShellInput | undefined;
@@ -56,6 +62,26 @@ async function harness(t: TestContext, config: object = {}) {
       shellInput = input;
       return { kind: "stopped" } as RunnerShellResult;
     },
+    openEventLedger: async (input: {
+      now: () => Date;
+      onCreate?: (created: { path: string; ledgerId: string }) => void;
+    }) => {
+      const ledger = await openCloneLocalLedger({
+        path: ledgerPath,
+        now: input.now,
+        ...(input.onCreate ? { onCreate: input.onCreate } : {}),
+      });
+      return {
+        ledgerId: ledger.ledgerId,
+        append: (events) => ledger.append(events),
+        readAfter: (position, options) => ledger.readAfter(position, options),
+        summary: () => ledger.summary(),
+        close: async () => {
+          order.push("close");
+          await ledger.close();
+        },
+      } satisfies EventLedger;
+    },
   };
   return {
     root,
@@ -63,6 +89,8 @@ async function harness(t: TestContext, config: object = {}) {
     stderr,
     options,
     releases: () => releases,
+    order,
+    ledgerPath,
     lockRequests: () => lockRequests,
     shellInput: () => shellInput!,
   };
@@ -232,3 +260,61 @@ for (const name of ["SIGINT", "SIGTERM"] as const) {
     assert.deepEqual(process.listeners(name), before);
   });
 }
+
+test("a corrupt ledger exits 1 before the shell and releases the lock", async (t) => {
+  const h = await harness(t);
+  await writeFile(h.ledgerPath, "not a ledger\n");
+  let shellCalls = 0;
+  const code = await main([], {
+    ...h.options,
+    runRunnerShell: async () => {
+      shellCalls += 1;
+      return { kind: "stopped" };
+    },
+  });
+  assert.equal(code, 1);
+  assert.equal(shellCalls, 0);
+  assert.equal(h.releases(), 1);
+  assert.match(
+    h.stderr.join("\n"),
+    /cannot use the Event ledger .*ledger\.sqlite: .*Move the file aside/,
+  );
+  assert.equal(await readFile(h.ledgerPath, "utf8"), "not a ledger\n");
+});
+
+test("an unsupported ledger asks for a newer Patchmill", async (t) => {
+  const h = await harness(t);
+  await (
+    await openCloneLocalLedger({ path: h.ledgerPath, now: () => new Date() })
+  ).close();
+  const db = new DatabaseSync(h.ledgerPath);
+  db.exec("PRAGMA user_version = 99");
+  db.close();
+  assert.equal(await main([], h.options), 1);
+  assert.equal(h.releases(), 1);
+  assert.ok(
+    h.stderr.some((line) =>
+      /cannot use the Event ledger .*ledger\.sqlite: .*Use a newer Patchmill\.$/.test(
+        line,
+      ),
+    ),
+    h.stderr.join("\n"),
+  );
+});
+
+test("a new ledger is announced", async (t) => {
+  const h = await harness(t);
+  const created =
+    /^patchmill run: created a new Event ledger .*ledger\.sqlite \(ledger [0-9a-f-]+\)$/;
+  assert.equal(await main([], h.options), 0);
+  assert.equal(h.stderr.filter((line) => created.test(line)).length, 1);
+  h.stderr.length = 0;
+  assert.equal(await main([], h.options), 0);
+  assert.equal(h.stderr.filter((line) => created.test(line)).length, 0);
+});
+
+test("a clean stop closes the ledger before the lock is released", async (t) => {
+  const h = await harness(t);
+  assert.equal(await main([], h.options), 0);
+  assert.deepEqual(h.order, ["close", "release"]);
+});

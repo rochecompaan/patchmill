@@ -14,6 +14,8 @@ import {
 } from "./state-tracking-mode.ts";
 import { WORKFLOW_STATUS_TITLES } from "./workflow-state.ts";
 import { localWorkSource } from "./runner/local-work-source.ts";
+import { runCommand } from "../process/command.ts";
+import { EVENT_LEDGER_FILE, patchmillCloneDir } from "./runner/clone-dir.ts";
 
 async function input(
   t: TestContext,
@@ -194,4 +196,49 @@ test("control-plane createWorkflowState builds the backend without running anyth
     fs.readdir(join(workflowInput.repoRoot, ".patchmill/state")),
     { code: "ENOENT" },
   );
+});
+
+test("control-plane openEventLedger rejects until #491", async () => {
+  const config = parseConfig({ workflow: { stateTracking: "control-plane" } });
+  let runs = 0;
+  await assert.rejects(
+    stateTrackingMode(config).openEventLedger({
+      repoRoot: "/nonexistent",
+      runner: async () => {
+        runs++;
+        return { code: 0, stdout: "", stderr: "" };
+      },
+      now: () => new Date(2026, 11, 12),
+    }),
+    {
+      message:
+        "The Event ledger does not support control-plane mode yet (#491).",
+    },
+  );
+  assert.equal(runs, 0);
+});
+
+test("local mode opens the clone-local ledger in the clone dir", async (t) => {
+  const repoRoot = await fs.mkdtemp(join(tmpdir(), "patchmill-mode-ledger-"));
+  t.after(() => fs.rm(repoRoot, { recursive: true, force: true }));
+  const init = await runCommand("git", ["init", "-q", "-b", "main"], {
+    cwd: repoRoot,
+  });
+  assert.equal(init.code, 0, init.stderr);
+  const created: string[] = [];
+  const ledger = await stateTrackingMode(
+    parseConfig({ workflow: { stateTracking: "local" } }),
+  ).openEventLedger({
+    repoRoot,
+    runner: runCommand,
+    now: () => new Date(2026, 11, 12),
+    onCreate: ({ path }) => created.push(path),
+  });
+  await ledger.close();
+  const path = join(
+    await patchmillCloneDir(repoRoot, runCommand),
+    EVENT_LEDGER_FILE,
+  );
+  assert.deepEqual(created, [path]);
+  await fs.access(path);
 });
