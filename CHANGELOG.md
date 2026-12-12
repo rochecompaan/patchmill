@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.0](https://github.com/rochecompaan/patchmill/compare/v1.4.0...v1.5.0) (2026-12-12)
+
+
+### Features
+
+* **ledger:** add the Event ledger interface and the clone-local backend ([#519](https://github.com/rochecompaan/patchmill/issues/519)) ([1fd5e2e](https://github.com/rochecompaan/patchmill/commit/1fd5e2e34d20fd4fcd031ea04eb4b77df5547311))
+
+
+### Bug Fixes
+
+* **git:** ignore the Nix result symlink ([#517](https://github.com/rochecompaan/patchmill/issues/517)) ([a6167b5](https://github.com/rochecompaan/patchmill/commit/a6167b5cd8697d4ee5b2ecddfc24002b7d5cd183))
+* **scripts:** scope Superpowers notice check to wrappers section ([9403b30](https://github.com/rochecompaan/patchmill/commit/9403b30c26e3f45ac17a30986387d5c883a7e34f))
+* **skills:** use the configured reviewer model in reviewer dispatches ([#518](https://github.com/rochecompaan/patchmill/issues/518)) ([e6ba10b](https://github.com/rochecompaan/patchmill/commit/e6ba10b0286b2cacf4bc0fac4aa8044fcc5f484a))
+
 ## [1.4.0](https://github.com/rochecompaan/patchmill/compare/v1.3.0...v1.4.0) (2026-12-08)
 
 
