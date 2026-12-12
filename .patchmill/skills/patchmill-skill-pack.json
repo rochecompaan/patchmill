@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-12T12:44:48.078Z",
+  "installedAt": "2026-12-12T12:56:30.875Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.0.2",
@@ -133,7 +133,7 @@
     },
     {
       "path": "patchmill-implementation/SKILL.md",
-      "sha256": "6ea17423c93a1287e16b67d1f893be24d34c8b0b0888d6b7dc1541d0363213d5"
+      "sha256": "cebc9ff538e219400e273755da6e651ecf244ffa614f74a3b01a0673a1f55858"
     },
     {
       "path": "patchmill-issue-selection/SKILL.md",
@@ -161,7 +161,7 @@
     },
     {
       "path": "patchmill-planning/SKILL.md",
-      "sha256": "d5f8e1d778cca0ed92d7c49a41536800e16e02f29624ebb70a04caf2645a0311"
+      "sha256": "cf7f0eda5c96359989f9834016c70920ab1562f9cfdbc97c1cba1029e63f7742"
     },
     {
       "path": "patchmill-retro/LICENSE",
@@ -221,7 +221,7 @@
     },
     {
       "path": "pr-review-loop/references/agent-notes.md",
-      "sha256": "32d34a7c1a4c3a0719c48b53dfdf0ba9967bc1977699ce23d496e90dcab34a9b"
+      "sha256": "2bcb94e9b21455c7f54824fac0c67fb73627a100158f7502bb9e4c12b14a9803"
     },
     {
       "path": "pr-review-loop/references/hosts.md",

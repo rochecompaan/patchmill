@@ -452,12 +452,13 @@ Otherwise, choose one case:
 1. **Configured and available.** The effective model does not have the suffix
    `(unavailable in the active model registry)`. Dispatch the reviewer without
    `model`. pi-subagents applies the configured model and thinking level.
-2. **Not configured.** Run `subagent({ action: "models" })`. Choose the most
-   capable model among the IDs that the output shows, and copy its exact
-   `provider/id`. Add a thinking suffix, such as `:high`, only when you want a
-   level other than the agent default. A model that the output does not show is
-   not a candidate. This case applies also when the effective model has the
-   unavailable suffix.
+2. **Not configured.** Run `subagent({ action: "models" })`. The candidates are
+   the IDs under its `Available models in this session's registry` heading.
+   Other IDs in the output, such as `Current session model`, are not candidates.
+   When the heading is missing, there are no candidates. Choose the most capable
+   candidate, and copy its exact `provider/id`. Add a thinking suffix, such as
+   `:high`, only when you want a level other than the agent default. This case
+   applies also when the effective model has the unavailable suffix.
 3. **Configured but unavailable.** The effective model has the unavailable
    suffix. Do not choose a substitute yourself:
    - In an interactive run, ask the maintainer and wait.

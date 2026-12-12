@@ -43,9 +43,11 @@ help before you rely on them.
 - When section 12 selects the session's own model as the fallback, copy
   `Current session model` from the lookup exactly, also when the registry list
   does not show it. Apply the exclusions of section 2 to it first.
-- In all other cases, choose from the IDs that `subagent({ action: "models" })`
-  shows, and copy the `provider/id` exactly. The list shows at most 80 IDs.
-  Never compose an ID.
+- In all other cases, choose from the IDs under the
+  `Available models in this session's registry` heading of
+  `subagent({ action: "models" })`, and copy the `provider/id` exactly. Other
+  IDs in the output, such as `Current session model`, are not candidates. The
+  list shows at most 80 IDs. Never compose an ID.
 - Put the thinking level in a model suffix, such as `provider/id:high`. Use only
   `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. Never add
   `:default`: it fails with "Unknown subagent model".

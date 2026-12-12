@@ -129,12 +129,16 @@ Otherwise, choose one case:
 1. **Configured and available.** The effective model does not have the suffix
    `(unavailable in the active model registry)`. Dispatch the reviewer without
    `model`. pi-subagents applies the configured model and thinking level.
-2. **Not configured.** Run `subagent({ action: "models" })`. Choose the most
-   capable model among the IDs that the output shows, and copy its exact
-   `provider/id`. `AGENTS.md` rules can filter or order these IDs, but they
-   never supply an ID that the output does not show. Add a thinking suffix, such
-   as `:high`, only when you want a level other than the agent default. This
-   case applies also when the effective model has the unavailable suffix.
+2. **Not configured.** Run `subagent({ action: "models" })`. The candidates are
+   the IDs under its `Available models in this session's registry` heading.
+   Other IDs in the output, such as `Current session model`, are not candidates.
+   When the heading is missing, there are no candidates. Choose the most capable
+   candidate, and copy its exact `provider/id`. In the review loop, the loop's
+   section 5 chooses among the candidates and changes family between rounds.
+   `AGENTS.md` rules can filter or order the candidates, but they never supply
+   an ID. Add a thinking suffix, such as `:high`, only when you want a level
+   other than the agent default. This case applies also when the effective model
+   has the unavailable suffix.
 3. **Configured but unavailable.** The effective model has the unavailable
    suffix. Do not choose a substitute yourself. Use the fallback, or ask, as the
    table below says. The fallback is the orchestrator model: copy
@@ -238,9 +242,9 @@ caller facts:
        as named;
     2. the configured reviewer model, dispatched without `model`. It replaces
        `AGENTS.md` model lists;
-    3. when no reviewer model is configured, only IDs that
-       `subagent({ action: "models" })` shows. `AGENTS.md` rules filter or order
-       these IDs, and never supply an ID;
+    3. when no reviewer model is configured, only the candidates of Reviewer
+       model case 2. `AGENTS.md` rules filter or order them, and never supply an
+       ID. Section 5 of the loop ranks them and changes family between rounds;
     4. when the configured model is unavailable: the session model when no
        exclusion forbids it, else `Incomplete: no allowed reviewer model`.
   - The `Model` cell of the rounds table holds the value from "Record what ran"
