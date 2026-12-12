@@ -470,8 +470,9 @@ Otherwise, choose one case:
 
 A rule that excludes a model or a provider always applies. An exclusion never
 permits another model in its place. When the configured, chosen, named, or
-fallback model is excluded, do not dispatch. In an interactive run, ask the
-maintainer and wait. In an unattended run, return `needs-input`.
+fallback model is excluded, or case 2 has no candidate left, do not dispatch. In
+an interactive run, ask the maintainer and wait. In an unattended run, return
+`needs-input`.
 
 **Failure bound.** When a dispatch fails with "Unknown subagent model", run the
 lookup again, with the same `cwd`, and apply this rule one more time. When the
