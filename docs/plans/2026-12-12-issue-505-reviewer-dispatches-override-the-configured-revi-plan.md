@@ -34,9 +34,14 @@ mockup and no Spec explainer.
 - Thinking suffix values: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`,
   `max`. Never write `:default`.
 - Configured and available: omit `model`. Never compose a model ID.
-- Explicit operator lists (session instructions or project instructions) replace
-  the configured model. Pass their IDs exactly. When a list applies, case 3
-  (unavailable configured model) does not apply.
+- In Patchmill-owned dispatches, the configured reviewer model is authoritative.
+  Only a list that the maintainer gives in the current session replaces it.
+  `AGENTS.md` lists do not. Pass a maintainer list's IDs exactly. When such a
+  list applies, case 3 (unavailable configured model) does not apply.
+- `pr-review-loop` keeps its own section 2 order outside Patchmill. The
+  implementation skill's caller rule makes a configured reviewer model the only
+  allowed model in Patchmill runs.
+- Exclusions never permit a substitute model.
 - Case 3 and exclusions ask when someone can answer: interactive planning, the
   normal `pr-review-loop` mode, and SDD task reviews. Unattended planning, the
   implementation review loop, and the frontend review cannot ask.
@@ -46,10 +51,10 @@ mockup and no Spec explainer.
   `Incomplete: no allowed reviewer model`.
 - Failure bound: one repeat lookup after "Unknown subagent model". A second
   failure asks or stops (`Incomplete: reviewer model failed`).
-- Record what ran: the `model` field of the run's `_meta.json`. Async run:
-  `metadataPath` in the child's artifact paths of the terminal `bg_wait` result.
-  Foreground run: next to its `Transcript` path. Without the file, record the
-  requested values, marked `requested`.
+- Record what ran: the `model` field of the run's metadata file, found by run
+  ID: `find .patchmill/runs -name '<run id>_*_meta.json'` in Patchmill (the Pi
+  session folders in general). Without the file, record the requested values,
+  marked `requested`.
 - The section-by-section text of the rule is the spec's "The Reviewer model
   rule" section. Copy its decisions, not its wording, into each skill.
 - Do not edit the vendored superpowers files in `.patchmill/skills` by hand.
@@ -67,12 +72,16 @@ mockup and no Spec explainer.
   goes to case 2, not to the fallback.
 - A reviewer override with no thinking level: the lookup prints
   `Thinking: default`, and the fallback adds no suffix.
-- `AGENTS.md` names reviewer models of two families: the review loop still
-  rotates families, and it passes an ID beyond the 80-ID list exactly as named.
+- `AGENTS.md` names reviewer models and a reviewer override exists, in a
+  Patchmill run: every Patchmill dispatch, the review loop included, omits
+  `model` and uses the override.
+- No reviewer model is configured, in a Pi run of the review loop: the loop
+  rotates families among the IDs that `subagent({ action: "models" })` shows,
+  and it does not ask in unattended mode.
 - The fallback model is excluded by a project rule: unattended runs stop with
   `Incomplete: no allowed reviewer model`, and they do not dispatch.
-- An `AGENTS.md` list applies and the configured model is unavailable: the loop
-  uses the list and does not fall back or ask.
+- An async reviewer run: the record finds the metadata file by run ID, not
+  through the `bg_wait` result path.
 
 No task adds automated tests. The changes are prose (Testing Value Gate). Task 4
 checks each item above by direct inspection, and it observes one real async
@@ -80,8 +89,9 @@ dispatch.
 
 ## Prerequisite
 
-Run `npm ci` once in the worktree before the first task. Every task runs
-`npm run skills:sync`, which reads upstream skills from `node_modules`.
+Run `npm ci` once in the worktree after the first skill edit and before the
+first sync, as `AGENTS.md` says. Every task runs `npm run skills:sync`, which
+reads upstream skills from `node_modules`.
 
 ---
 
@@ -95,9 +105,10 @@ Run `npm ci` once in the worktree before the first task. Every task runs
 
 - [ ] **Step 1:** Add a `### Reviewer model` subsection directly after "Running
       a review". It states the spec's full rule: classification, the three
-      cases, explicit model lists, exclusions, the failure bound, and "Record
-      what ran". Case 3 and exclusions: interactive runs ask the maintainer and
-      wait; unattended runs use the fallback or return `needs-input`.
+      cases, maintainer model lists (`AGENTS.md` lists do not replace the
+      configured model), exclusions, the failure bound, and "Record what ran".
+      Case 3 and exclusions: interactive runs ask the maintainer and wait;
+      unattended runs use the fallback or return `needs-input`.
 - [ ] **Step 2:** In "Running a review", replace "Select the most capable
       available review model and pass its model and thinking settings
       explicitly." with "Choose the reviewer model as Reviewer model says."
@@ -135,7 +146,8 @@ Run `npm ci` once in the worktree before the first task. Every task runs
       because SDD runs only when an interactive operator asked for it.
 - [ ] **Step 2:** In the review loop's reviewer rules, replace "Choose the model
       and pass the model and thinking level explicitly." with "Choose each
-      reviewer's model as Reviewer model says, and give the loop its record rule
+      reviewer's model as Reviewer model says. When a reviewer model is
+      configured, it is the only allowed model. Give the loop the record rule
       for the `Model` cell."
 - [ ] **Step 3:** In "Execute and validate", after the sentence that names
       `subagent-driven-development`, add a paragraph: when you follow it,
@@ -162,27 +174,31 @@ Run `npm ci` once in the worktree before the first task. Every task runs
 
 - [ ] **Step 1:** In agent-notes "Pi", replace the bullet "Pass the model
       explicitly as `provider/id`..." with the generic rule: run
-      `subagent({ action: "models", agent: "reviewer" })`. When the chosen model
-      is the reviewer's configured model (`Source` ends with `override` or
-      `agent config`), omit `model`. Pass a model that section 2 names exactly
-      as named. Otherwise copy an ID that `subagent({ action: "models" })`
-      shows. Never compose an ID. Never add `:default`. After the run, read the
-      `model` field of its `_meta.json` for the `Model` cell: `metadataPath`
-      from the terminal `bg_wait` result for an async run, or the file next to
-      the `Transcript` path for a foreground run.
+      `subagent({ action: "models", agent: "reviewer" })` before section 2
+      decides. When the chosen model is the reviewer's configured model
+      (`Source` ends with `override` or `agent config`), omit `model`. Pass a
+      model that section 2 names exactly as named. Otherwise choose from the IDs
+      that `subagent({ action: "models" })` shows. Never compose an ID. Never
+      add `:default`. After the run, find `<run id>_*_meta.json` by name in the
+      session folders and read its `model` field for the `Model` cell.
 - [ ] **Step 2:** In `SKILL.md` section 2, item 3, add that
       `references/agent-notes.md` tells how to read the reviewer setting in
-      specific agents.
-- [ ] **Step 3:** In section 5, add: when no author-named or `AGENTS.md` list
-      applies and the reviewer's configured model is unavailable, or when no
-      allowed model is left, ask the author before round 1. Add: the `Model`
-      cell holds the launched model and thinking level, for example
-      `provider/id:xhigh`.
+      specific agents. Read it before you decide that there are no models and no
+      rules. The normal-mode ask stays.
+- [ ] **Step 3:** In section 5, add: the candidates are the allowed models that
+      the agent can pass by `references/agent-notes.md`; apply exclusions before
+      you rank them. When no author-named or `AGENTS.md` list applies and the
+      reviewer's configured model is unavailable, or when no allowed model is
+      left, ask the author before round 1. Add: the `Model` cell holds the
+      launched model and thinking level, for example `provider/id:xhigh`.
 - [ ] **Step 4:** In section 4 (the retry after a reviewer failure) and section
       11, add: for an "Unknown subagent model" failure, run the lookup again
       before the one retry.
-- [ ] **Step 5:** In the section 12 table, add two rows: "Section 5: no section
-      2 list applies and the reviewer's configured model is unavailable" → "Use
+- [ ] **Step 5:** In section 12, make the "Section 2: no models and no model
+      rules" row and the "Models" subsection take their candidates from
+      `references/agent-notes.md` when the agent has a lookup. Agents without
+      one keep today's behavior. Add two table rows: "Section 5: no section 2
+      list applies and the reviewer's configured model is unavailable" → "Use
       the session's own model when section 2 allows it, with the configured
       thinking level when it is a level. Say so in the Result line. Do not ask."
       and "Section 5: no allowed reviewer model, or the session model is
@@ -208,7 +224,8 @@ Run `npm ci` once in the worktree before the first task. Every task runs
 - [ ] **Step 4:** Observed dispatch: follow the edited "Reviewer model" text of
       `patchmill-implementation`. Run the lookup, dispatch one short `reviewer`
       task with `async: true` (for example "Reply with the word ready"), wait
-      with `bg_wait`, and read `metadataPath` from its result. Expected: the
+      with `bg_wait`, and run
+      `find .patchmill/runs -name '<run id>_*_meta.json'`. Expected: the
       dispatch passed no `model`, and the metadata `model` is the configured
       `provider/id:thinking`. Record the value in the pull request body.
 - [ ] **Step 5:** In the final summary, name the possible pi-subagents
