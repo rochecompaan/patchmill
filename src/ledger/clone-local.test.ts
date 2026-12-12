@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
+import { Worker } from "node:worker_threads";
 import { eventLedgerContract } from "../../test-support/event-ledger-contract.ts";
 import type { EventCatalog } from "./catalog.ts";
 import { openCloneLocalLedger } from "./clone-local.ts";
@@ -242,4 +243,52 @@ test("clone-local: a dangling link is not followed into a new file", async (t) =
     },
   );
   await assert.rejects(fs.lstat(target), { code: "ENOENT" });
+});
+
+test("clone-local: concurrent writers keep positions and summaries consistent", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const reader = await openCloneLocalLedger({ path, now });
+  t.after(() => reader.close());
+  const workers = ["w1", "w2"].map(
+    (prefix) =>
+      new Worker(
+        new URL("../../test-support/ledger-append-worker.ts", import.meta.url),
+        { workerData: { path, prefix, count: 100 } },
+      ),
+  );
+  const done = Promise.all(
+    workers.map(
+      (worker) =>
+        new Promise<void>((resolve, reject) => {
+          worker.once("error", reject);
+          worker.once("exit", (code) =>
+            code === 0 ? resolve() : reject(new Error(`exit ${code}`)),
+          );
+        }),
+    ),
+  );
+  let running = true;
+  void done.finally(() => (running = false)).catch(() => {});
+  const summaries: { position: number; open: string[] }[] = [];
+  while (running) {
+    const summary = await reader.summary();
+    summaries.push({
+      position: summary.position,
+      open: summary.openRunAttempts.map((open) => open.runAttemptId).sort(),
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  await done;
+  const events = await reader.readAfter(0, { limit: 1000 });
+  assert.deepEqual(
+    events.map((event) => event.position),
+    Array.from({ length: 400 }, (_, i) => i + 1),
+  );
+  for (const summary of summaries) {
+    const open = new Set<string>();
+    for (const event of events.slice(0, summary.position))
+      if (event.type === "run-attempt.started") open.add(event.runAttemptId!);
+      else open.delete(event.runAttemptId!);
+    assert.deepEqual(summary.open, [...open].sort(), `at ${summary.position}`);
+  }
 });
