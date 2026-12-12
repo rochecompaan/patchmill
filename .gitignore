@@ -22,5 +22,9 @@ reports/
 devenv.local.nix
 devenv.local.yaml
 
+# Nix build output
+/result
+/result-*
+
 site/.astro/
 site/dist/
