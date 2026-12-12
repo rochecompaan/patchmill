@@ -12,8 +12,9 @@ guessed ID can fail, or it can silently replace the operator's choice.
 This change gives every Patchmill reviewer dispatch one rule, the **Reviewer
 model rule**. The agent looks up the effective reviewer model first. When the
 operator configured a model for the reviewer, the agent omits `model`. The agent
-passes a model only when no reviewer model is configured, and then it copies the
-exact ID from the registry list. It never composes an ID.
+passes a model in two cases only. An explicit operator list names reviewer
+models, or no reviewer model is configured and the agent copies the exact ID
+from the registry list. It never composes an ID.
 
 ## Current behavior
 
@@ -69,16 +70,19 @@ asks for upstream:
   `provider/id:high`. The `thinking` field is ignored on dispatch. When no
   thinking is set, the lookup prints `Thinking: default`. `default` is not a
   valid suffix: `provider/id:default` fails with "Unknown subagent model".
-- After a run, the file `<run id>_reviewer_<n>_meta.json` next to the
-  `Transcript` path that `subagent({ action: "status", id })` prints has a
-  `model` field with the launched `provider/id:thinking`, and a `requestedModel`
-  field. The Planning review of this spec shows
-  `"model": "openai-codex/gpt-6.2-sol:xhigh"` for a dispatch without `model`.
+- After a run, pi-subagents writes a metadata file
+  `<run id>_reviewer_<n>_meta.json`. It has a `model` field with the launched
+  `provider/id:thinking`, and a `requestedModel` field. A foreground run writes
+  it next to its `Transcript` path. An async run's terminal `bg_wait` result
+  names it as `metadataPath` in the child's artifact paths. The Planning review
+  of this spec shows `"model": "openai-codex/gpt-6.2-sol:xhigh"` for a dispatch
+  without `model`.
 
 ## Goals
 
 - Each Patchmill-owned reviewer dispatch uses the configured reviewer model when
-  one exists, and it does not pass `model`.
+  one exists, and it does not pass `model`. The only exception is an explicit
+  operator list of reviewer models ("Explicit model lists").
 - When no reviewer model is configured, the agent passes an exact `provider/id`
   copied from the registry list.
 - No skill tells the agent to compose or guess a model ID.
@@ -142,18 +146,20 @@ The cases:
    `provider/id`. Add a thinking suffix, for example `:high`, only when you want
    a level other than the agent default. Never compose an ID. A model that the
    list does not show is not a candidate in this case.
-3. **Configured but unavailable.** The effective model has the suffix
-   `(unavailable in the active model registry)`. Do not choose a substitute on
-   your own:
+3. **Configured but unavailable.** No explicit operator list applies, and the
+   effective model has the suffix `(unavailable in the active model registry)`.
+   Do not choose a substitute on your own:
    - When a maintainer can answer, ask the maintainer and wait.
    - When no maintainer can answer, use the orchestrator model: copy the
      `Current session model` from the same output exactly. Add the `Thinking`
      value as a suffix only when it is a level (`off`, `minimal`, `low`,
-     `medium`, `high`, `xhigh`, or `max`). Never add `:default`. Record the
-     fallback and its reason.
+     `medium`, `high`, `xhigh`, or `max`). Never add `:default`. The fallback
+     must pass the exclusion check below. Record the fallback and its reason.
 
 The unavailable marker applies only to case 3. A not-configured source always
-goes to case 2, also when its effective model has the marker.
+goes to case 2, also when its effective model has the marker. When an explicit
+operator list applies, the cases do not apply: the list selects the reviewer,
+and a broken configured model does not matter.
 
 #### Explicit model lists
 
@@ -185,12 +191,19 @@ dispatch also fails, do not guess another ID. Ask when a maintainer can answer.
 Otherwise stop: Planning returns `needs-input`, and the review loop stops with
 `Incomplete: reviewer model failed`. Give the error text in both cases.
 
+`pr-review-loop` already allows one more reviewer after a failure (section 4)
+and stops early when a reviewer fails twice (section 11). Its one retry is this
+same retry: for an "Unknown subagent model" failure, run the lookup again before
+it. Its interactive mode then asks the author instead of stopping.
+
 #### Record what ran
 
-After the reviewer finishes, run `subagent({ action: "status", id })`. Read the
-`model` field of the run's `_meta.json`, in the folder of the `Transcript` path.
-Record that `provider/id:thinking` as the model and thinking level. Also record
-the model source: `configured`, `chosen`, `named`, or `fallback` with its
+After the reviewer finishes, find its metadata file. For an async run, take
+`metadataPath` from the child's artifact paths in the terminal `bg_wait` result.
+For a foreground run, the file is in the folder of the `Transcript` path that
+the result or `subagent({ action: "status", id })` prints. Read its `model`
+field. Record that `provider/id:thinking` as the model and thinking level. Also
+record the model source: `configured`, `chosen`, `named`, or `fallback` with its
 reason. When the metadata file does not exist, record the values that you
 requested and mark them `requested`. A dispatch without `model` then records the
 `Effective model` and `Thinking` from the lookup.
@@ -206,24 +219,27 @@ review loop puts it in the `Model` cell of its rounds table, for example
 | Interactive planning (the maintainer is in the chat)                 | Ask the maintainer and wait. |
 | Unattended planning                                                  | Use the orchestrator model.  |
 | Implementation review loop (it always runs with "No author present") | Use the orchestrator model.  |
-| SDD task reviews inside implementation                               | Use the orchestrator model.  |
+| SDD task reviews (only when an interactive operator asked for them)  | Ask the operator and wait.   |
 | Frontend review inside implementation                                | Use the orchestrator model.  |
 | `pr-review-loop` in its normal interactive mode, such as the Console | Ask the author and wait.     |
 
 The implementation agent runs the review loop in unattended mode, also in an
-Interactive Issue run. So implementation uses the fallback, as the maintainer
-decided for unattended runs.
+Interactive Issue run. So the review loop and the frontend review use the
+fallback, as the maintainer decided for unattended runs. SDD task reviews are
+different: implementation uses SDD only when an interactive operator asks for
+per-task review, so that operator can answer. In an Interactive Issue run, the
+implementation agent asks through its supervisor channel.
 
 ### Where the rule goes
 
-| File                                                                | Change                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `skills/patchmill-planning/SKILL.md`                                | Add a `### Reviewer model` subsection under "Planning review" with the full rule. "Running a review" refers to it instead of "Select the most capable available review model...". The record entry takes the model and thinking from "Record what ran" and names the model source.                                                                                                                                              |
-| `skills/patchmill-implementation/SKILL.md`                          | Add a `## Reviewer model` section with the full rule. The review loop's reviewer rule "Choose the model and pass the model and thinking level explicitly" becomes a reference to that section.                                                                                                                                                                                                                                  |
-| `skills/patchmill-implementation/SKILL.md` ("Execute and validate") | Add a short paragraph: when you follow `subagent-driven-development`, dispatch its task reviews and re-reviews to the canonical `reviewer` agent. The Reviewer model section replaces its Model Selection for those dispatches, and it replaces the `model: [MODEL — REQUIRED ...]` field of `task-reviewer-prompt.md` and `re-review-prompt.md`. Omit that field when the rule says so. Implementer model choice is unchanged. |
-| `skills/patchmill-frontend-review/SKILL.md`                         | "Pass explicitly resolved model and thinking values" becomes "Choose the model as the implementation skill's Reviewer model section says".                                                                                                                                                                                                                                                                                      |
-| `skills/pr-review-loop/references/agent-notes.md` ("Pi")            | Replace "Pass the model explicitly" with the generic form of the rule: the lookup, omit `model` when the chosen model is the reviewer's configured model, exact IDs for named models, no `:default` suffix, and the run metadata as the record of what ran.                                                                                                                                                                     |
-| `skills/pr-review-loop/SKILL.md`                                    | Section 2, item 3: say that `references/agent-notes.md` tells how to read the reviewer setting. Section 5: when the configured model is unavailable or excluded, ask the author before round 1. Section 12 table: add rows for an unavailable configured model (the session model, unless excluded) and for no allowed reviewer model (stop). Rounds table: the `Model` cell holds the launched `provider/id:thinking`.         |
+| File                                                                | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `skills/patchmill-planning/SKILL.md`                                | Add a `### Reviewer model` subsection under "Planning review" with the full rule. "Running a review" refers to it instead of "Select the most capable available review model...". The record entry takes the model and thinking from "Record what ran" and names the model source.                                                                                                                                                                                                                                                                                                                                 |
+| `skills/patchmill-implementation/SKILL.md`                          | Add a `## Reviewer model` section with the full rule. The review loop's reviewer rule "Choose the model and pass the model and thinking level explicitly" becomes a reference to that section.                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `skills/patchmill-implementation/SKILL.md` ("Execute and validate") | Add a short paragraph: when you follow `subagent-driven-development`, dispatch its task reviews and re-reviews to the canonical `reviewer` agent. The Reviewer model section replaces its Model Selection for those dispatches, and it replaces the `model: [MODEL — REQUIRED ...]` field of `task-reviewer-prompt.md` and `re-review-prompt.md`. Omit that field when the rule says so. Implementer model choice is unchanged.                                                                                                                                                                                    |
+| `skills/patchmill-frontend-review/SKILL.md`                         | "Pass explicitly resolved model and thinking values" becomes "Choose the model as the implementation skill's Reviewer model section says".                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `skills/pr-review-loop/references/agent-notes.md` ("Pi")            | Replace "Pass the model explicitly" with the generic form of the rule: the lookup, omit `model` when the chosen model is the reviewer's configured model, exact IDs for named models, no `:default` suffix, and the run metadata as the record of what ran.                                                                                                                                                                                                                                                                                                                                                        |
+| `skills/pr-review-loop/SKILL.md`                                    | Section 2, item 3: say that `references/agent-notes.md` tells how to read the reviewer setting. Section 5: when the configured model is the selected source and is unavailable, or when no allowed model is left, ask the author before round 1. Sections 4 and 11: run the lookup again before the one retry after "Unknown subagent model". Section 12 table: add rows for an unavailable configured model when no section 2 list applies (the session model, only when section 2 allows it) and for no allowed reviewer model (stop). Rounds table: the `Model` cell holds the launched `provider/id:thinking`. |
 
 The full rule exists in two Patchmill entry skills: planning and implementation.
 Planning does not depend on the implementation skill, so it carries its own
@@ -315,3 +331,64 @@ The dispatch argument changes like this:
 +subagent({ action: "models", agent: "reviewer" })
 +  Source: user override → subagent({ agent: "reviewer", task })
 ```
+
+## Planning review
+
+### Pass 1: combined spec and plan review
+
+- **Scope:** combined; spec and plan
+  (`docs/plans/2026-12-12-issue-505-reviewer-dispatches-override-the-configured-revi-plan.md`
+  and
+  `docs/specs/2026-12-12-issue-505-reviewer-dispatches-override-the-configured-revi-design.md`).
+- **Reviewer:** canonical `reviewer`, `openai-codex/gpt-6.2-sol`, thinking
+  `xhigh` (source: configured, `user override`; dispatched without `model`; run
+  metadata `openai-codex/gpt-6.2-sol:xhigh`). Base revision `9403b30`.
+- **Reviewed body SHA-256:** spec
+  `233bd7cd5fb46de2292ce97a9e871464042228dc7d4715009039414ddad0d861`, plan
+  `2cd63eb954a38ed53a0fbe86e84195fde794020a886888ea810155002506a4b7` (commit
+  `8217c7c`). The plan was compared with the spec at that hash.
+- **Survey:** reviewer selection belongs to pi-subagents; the skills own the
+  dispatch policy. No new module, seam, or adapter. The installed 0.90.0
+  `models` action exposes the effective model, source, and thinking.
+- **Findings:**
+  - B1 (blocker) — named project models could replace the pin, and the fallback
+    could select an excluded model. **Accepted:** added "Explicit model lists"
+    and the exclusion check, and aligned the diagram.
+  - B2 (blocker) — the `models` list shows only 80 IDs. **Accepted:** case 2
+    chooses only shown IDs; named IDs pass exactly as named.
+  - B3 (blocker) — the fallback could append `:default`; the marker on a
+    `defaultModel` was misclassified. **Accepted:** classify the source first,
+    suffix only real levels, and add a failure bound.
+  - B4 (blocker) — SDD reviewer templates require `[MODEL]`. **Accepted:** the
+    wrapper paragraph names the canonical `reviewer` and replaces that field.
+  - B5 (blocker) — the record must show what ran. **Accepted:** added "Record
+    what ran" from the run metadata, and an observed dispatch in Task 4.
+  - S1 (suggestion) — intermediate commits fail the pack check. **Accepted:**
+    each task syncs and commits the pack.
+- **Inspection limits:** no live Pi launch with the edited skills; edge cases
+  were probed with an in-memory registry.
+- **Confirmation (commit `a3b90f8`; spec
+  `d1b2f716477315d85755bffb227e81e0d887bd7ebf9faf70664bab3e079096fe`, plan
+  `a04b31ef1d81974f41f3aeb474845babe46f2ca721250f786ea9d09668b22a7d`):** B2, B4,
+  and S1 corrected. B1, B3, and B5 still had gaps, and N1 was new:
+  - B1 — an unavailable pin could displace a valid list, and the fallback did
+    not need to pass section 2. **Accepted:** case 3 applies only when no list
+    applies, and the fallback must pass the exclusion check. Intent and Goals
+    name the list exception.
+  - B3 — the retry rule was not reconciled with `pr-review-loop` sections 4
+    and 11. **Accepted:** a fresh lookup runs before that one retry, and the
+    interactive mode asks.
+  - B5 — async runs do not expose the Transcript path. **Accepted:** async runs
+    read `metadataPath` from the terminal `bg_wait` result. Task 4 observes an
+    async dispatch.
+  - N1 — interactive SDD task reviews were treated as unattended. **Accepted:**
+    SDD task reviews ask the operator.
+  - Suggestion — `npm ci` only in Task 1. **Accepted:** moved to a Prerequisite
+    section.
+- **Final body SHA-256:** spec
+  `d1b2f716477315d85755bffb227e81e0d887bd7ebf9faf70664bab3e079096fe`, plan
+  `a04b31ef1d81974f41f3aeb474845babe46f2ca721250f786ea9d09668b22a7d` (the
+  confirmed state).
+- **Outcome:** `blocked`. Blockers remained after the confirmation. The
+  corrections after the confirmation are not reviewed, so this record is not
+  current for the documents.
