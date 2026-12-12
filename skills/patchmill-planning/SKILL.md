@@ -428,8 +428,11 @@ The operator can configure the model of the `reviewer` agent. Use that model.
 Never compose or guess a model ID.
 
 Before the first reviewer dispatch of a session, run
-`subagent({ action: "models", agent: "reviewer" })`. Read `Effective model`,
-`Source`, `Thinking`, and `Current session model`. Classify `Source` first:
+`subagent({ action: "models", agent: "reviewer", cwd })`, with the same `cwd`
+that the reviewer dispatch uses. The settings of that checkout apply to the
+dispatch, so a lookup in another checkout can miss its reviewer model. Read
+`Effective model`, `Source`, `Thinking`, and `Current session model`. Classify
+`Source` first:
 
 - **Configured:** `Source` ends with `override` or `agent config`. The operator
   chose a model for the reviewer.
@@ -470,9 +473,10 @@ fallback model is excluded, do not dispatch. In an interactive run, ask the
 maintainer and wait. In an unattended run, return `needs-input`.
 
 **Failure bound.** When a dispatch fails with "Unknown subagent model", run the
-lookup again and apply this rule one more time. When the second dispatch also
-fails, do not guess another ID. In an interactive run, ask the maintainer. In an
-unattended run, return `needs-input`. Give the error text in both cases.
+lookup again, with the same `cwd`, and apply this rule one more time. When the
+second dispatch also fails, do not guess another ID. In an interactive run, ask
+the maintainer. In an unattended run, return `needs-input`. Give the error text
+in both cases.
 
 **Record what ran.** After the reviewer finishes, find its metadata file by its
 run ID. When `PI_SESSION_FILE` is unset or empty, do not search. Otherwise, run

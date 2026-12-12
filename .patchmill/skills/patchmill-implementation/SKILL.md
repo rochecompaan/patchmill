@@ -105,8 +105,11 @@ configure the model of the `reviewer` agent. Use that model. Never compose or
 guess a model ID.
 
 Before the first reviewer dispatch of a session, run
-`subagent({ action: "models", agent: "reviewer" })`. Read `Effective model`,
-`Source`, `Thinking`, and `Current session model`. Classify `Source` first:
+`subagent({ action: "models", agent: "reviewer", cwd })`, with the same `cwd`
+that the reviewer dispatch uses. The settings of that checkout apply to the
+dispatch, so a lookup in another checkout can miss its reviewer model. Read
+`Effective model`, `Source`, `Thinking`, and `Current session model`. Classify
+`Source` first:
 
 - **Configured:** `Source` ends with `override` or `agent config`. The operator
   chose a model for the reviewer.
@@ -145,9 +148,9 @@ permits another model in its place. When the configured, chosen, named, or
 fallback model is excluded, do not dispatch. Ask, or stop, as the table says.
 
 **Failure bound.** When a dispatch fails with "Unknown subagent model", run the
-lookup again and apply this rule one more time. When the second dispatch also
-fails, do not guess another ID. Ask, or stop, as the table says. Give the error
-text.
+lookup again, with the same `cwd`, and apply this rule one more time. When the
+second dispatch also fails, do not guess another ID. Ask, or stop, as the table
+says. Give the error text.
 
 | Dispatch                              | Case 3                     | Exclusion or second failure                                                                                                  |
 | ------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |

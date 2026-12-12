@@ -28,19 +28,24 @@ help before you rely on them.
 - Start the reviewer with the `subagent` tool, agent `reviewer`, with a fresh
   context (not a fork of your session).
 - Before `SKILL.md` section 2 decides, run
-  `subagent({ action: "models", agent: "reviewer" })`. It prints the reviewer's
-  `Effective model`, `Source`, `Thinking`, and `Current session model`, with all
-  settings applied. A `Source` that ends with `override` or `agent config` is
-  the reviewer's configured model, item 3 of section 2. A `Source` of
-  `inherits current session model` or `<scope> defaultModel` means that no
-  reviewer model is configured. The suffix
+  `subagent({ action: "models", agent: "reviewer", cwd })`, with the same `cwd`
+  as the reviewer dispatch. The settings of that checkout apply to the dispatch.
+  It prints the reviewer's `Effective model`, `Source`, `Thinking`, and
+  `Current session model`, with all settings applied. A `Source` that ends with
+  `override` or `agent config` is the reviewer's configured model, item 3 of
+  section 2. A `Source` of `inherits current session model` or
+  `<scope> defaultModel` means that no reviewer model is configured. The suffix
   `(unavailable in the active model registry)` marks a model that cannot run.
 - When the chosen model is the reviewer's configured model, omit `model`. The
   `subagent` tool then applies the configured model and thinking level. An
   explicit `model` overrides that setting.
-- Pass a model that section 2 names exactly as it is named. Otherwise, choose
-  from the IDs that `subagent({ action: "models" })` shows, and copy the
-  `provider/id` exactly. The list shows at most 80 IDs. Never compose an ID.
+- Pass a model that section 2 names exactly as it is named.
+- When section 12 selects the session's own model as the fallback, copy
+  `Current session model` from the lookup exactly, also when the registry list
+  does not show it. Apply the exclusions of section 2 to it first.
+- In all other cases, choose from the IDs that `subagent({ action: "models" })`
+  shows, and copy the `provider/id` exactly. The list shows at most 80 IDs.
+  Never compose an ID.
 - Put the thinking level in a model suffix, such as `provider/id:high`. Use only
   `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. Never add
   `:default`: it fails with "Unknown subagent model".
