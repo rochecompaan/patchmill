@@ -416,11 +416,75 @@ guidance paths. Include resolved domain decisions as claims for independent
 verification. Source locations are discovery hints, not an authoritative
 architecture summary. Do not pass the planner's conversation history.
 
-Select the most capable available review model and pass its model and thinking
-settings explicitly. Run the reviewer in the foreground and await the complete
-report. Keep the reviewer read-only and prohibit nested agents or optional
-upstream workflows. The reviewer must independently inspect relevant source and
-tests. Reading only the documents, diff, or planner summary is insufficient.
+Choose the reviewer model as Reviewer model says. Run the reviewer in the
+foreground and await the complete report. Keep the reviewer read-only and
+prohibit nested agents or optional upstream workflows. The reviewer must
+independently inspect relevant source and tests. Reading only the documents,
+diff, or planner summary is insufficient.
+
+### Reviewer model
+
+The operator can configure the model of the `reviewer` agent. Use that model.
+Never compose or guess a model ID.
+
+Before the first reviewer dispatch of a session, run
+`subagent({ action: "models", agent: "reviewer" })`. Read `Effective model`,
+`Source`, `Thinking`, and `Current session model`. Classify `Source` first:
+
+- **Configured:** `Source` ends with `override` or `agent config`. The operator
+  chose a model for the reviewer.
+- **Not configured:** `Source` is `inherits current session model` or
+  `<scope> defaultModel`. A `defaultModel` applies to all subagents. It is not a
+  choice for the reviewer.
+
+If the maintainer names reviewer models in the current session, that list
+selects the reviewer, and the cases below do not apply. Pass each model as an
+explicit `provider/id`. Copy the ID from the `subagent({ action: "models" })`
+output when it shows the ID. That output shows at most 80 IDs. When it does not
+show a named ID, pass the ID exactly as the maintainer wrote it. Model lists in
+project instructions, such as `AGENTS.md`, do not replace the configured model.
+
+Otherwise, choose one case:
+
+1. **Configured and available.** The effective model does not have the suffix
+   `(unavailable in the active model registry)`. Dispatch the reviewer without
+   `model`. pi-subagents applies the configured model and thinking level.
+2. **Not configured.** Run `subagent({ action: "models" })`. Choose the most
+   capable model among the IDs that the output shows, and copy its exact
+   `provider/id`. Add a thinking suffix, such as `:high`, only when you want a
+   level other than the agent default. A model that the output does not show is
+   not a candidate. This case applies also when the effective model has the
+   unavailable suffix.
+3. **Configured but unavailable.** The effective model has the unavailable
+   suffix. Do not choose a substitute yourself:
+   - In an interactive run, ask the maintainer and wait.
+   - In an unattended run, use the orchestrator model. Copy
+     `Current session model` from the lookup exactly, also when the 80-ID list
+     does not show it. Add the `Thinking` value as a suffix only when it is a
+     level: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. Never
+     add `:default`. Record the fallback and its reason.
+
+A rule that excludes a model or a provider always applies. An exclusion never
+permits another model in its place. When the configured, chosen, named, or
+fallback model is excluded, do not dispatch. In an interactive run, ask the
+maintainer and wait. In an unattended run, return `needs-input`.
+
+**Failure bound.** When a dispatch fails with "Unknown subagent model", run the
+lookup again and apply this rule one more time. When the second dispatch also
+fails, do not guess another ID. In an interactive run, ask the maintainer. In an
+unattended run, return `needs-input`. Give the error text in both cases.
+
+**Record what ran.** After the reviewer finishes, find its metadata file by its
+run ID. When `PI_SESSION_FILE` is unset or empty, do not search. Otherwise, run
+`find "$(dirname "$PI_SESSION_FILE")" -name '<run id>_*_meta.json'`. When the
+file is not there, search the parent folders, one level at a time, up to three
+levels. Do not search relative to the worktree: run files can be in a different
+checkout. When you find the file, record its `model` field as the model and
+thinking level, for example `openai-codex/gpt-6.2-sol:xhigh`. When you do not
+find it, record the values that you requested and mark them `requested`. For a
+dispatch without `model`, these are the `Effective model` and `Thinking` from
+the lookup. Also record the model source: `configured`, `chosen`, `named`, or
+`fallback` with its reason.
 
 ### Dispositions
 
@@ -461,7 +525,8 @@ Each reviewed document ends with one `## Planning review` section. Each review
 pass adds an entry with:
 
 - The scope and, for a combined pass, the other document in the scope.
-- The reviewer agent, model, thinking level, and base revision.
+- The reviewer agent, the model and thinking level from "Record what ran" in
+  Reviewer model, the model source, and the base revision.
 - The reviewed body SHA-256 of each document in scope.
 - For a plan, the body SHA-256 of the specification that the review compared it
   with, whether that specification was in scope or only an input.
