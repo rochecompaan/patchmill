@@ -5,8 +5,8 @@
 > (`- [ ]`) syntax for tracking.
 
 **Goal:** Make every Patchmill-owned reviewer dispatch use the configured
-reviewer model. Pass a model only from an explicit operator list, or as an exact
-registry ID when no reviewer model is configured.
+reviewer model. Pass a model only from a maintainer list in the session, or as
+an exact registry ID when no reviewer model is configured.
 
 **Architecture:** Skill prose only. `patchmill-planning` and
 `patchmill-implementation` each get a Reviewer model section with the full rule
