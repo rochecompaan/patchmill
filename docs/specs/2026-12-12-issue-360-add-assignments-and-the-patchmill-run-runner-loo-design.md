@@ -74,7 +74,7 @@ applies.
 
 ## Decisions this slice records
 
-The maintainer answered points 1 and 2 in the planning chat. Points 3 to 22 are
+The maintainer answered points 1 and 2 in the planning chat. Points 3 to 24 are
 planner decisions that the parent spec leaves open and a builder needs. The
 maintainer's approval of this spec covers them.
 
@@ -126,9 +126,13 @@ maintainer's approval of this spec covers them.
    `download-failed`, and nothing changes. `syncIssue(n)` becomes `fetchIssue`
    plus `replaceIssue`, so it behaves as today.
 10. **The status ownership check.** A status write with `runner` is a 409
-    `ownership-conflict` when another runner holds the issue's active
-    assignment. The check is in the status write's transaction. A write without
-    `runner`, as from triage, is not checked.
+    `ownership-conflict` unless that runner holds the issue's active assignment.
+    This covers the parent's case, another runner's assignment, and also an
+    issue with no active assignment, for example after an operator abandoned it.
+    The parent spec does not name that second case. This slice fails closed
+    there, as the parent's goal "Runners fail closed when the control plane
+    cannot confirm ownership" asks. The check is in the status write's
+    transaction. A write without `runner`, as from triage, is not checked.
 11. **New error codes.** `ownership-conflict` covers another runner's
     assignment. `lifecycle-conflict` covers an action on a completed or
     abandoned assignment that the parent calls a conflict. Both are 409.
@@ -149,16 +153,18 @@ maintainer's approval of this spec covers them.
     completed an assignment, or handed one back. It is `idle` when it did none
     of these. It is `fatal` on a repository or ownership conflict, or on
     `claimed-elsewhere`. A transport error, a 503, or a 502 on a hand-back
-    throws, which the shell treats as a failed pass with the error backoff.
+    throws, which the shell treats as a failed pass with the error backoff. When
+    the stop signal has fired, the pass result is `idle` ("stopping"), whatever
+    `runOneIssue` returned. A stop never leads to a hand-back.
 16. **The backoff of each assignment.** A new setting, `run.waitBackoff`, with
     `initialSeconds` 60 and `maxSeconds` 900 by default, sets the next-check
-    time of one assignment. It applies after a completion check that keeps
-    waiting, a `kept` or `skipped` cleanup, a hand-back that keeps the
-    assignment, a held per-issue lock, and a run that stops with `inProgress`.
-    Each assignment has its own streak, kept in memory. A run that makes
-    progress, or a status change, resets that streak. `run.idleBackoff` stays
-    the no-work wait, and `run.errorBackoff` stays the wait after a failed pass.
-    The reconnect delay is #363's.
+    time of one assignment. It applies after a completion check of a `done` or
+    closed issue that keeps waiting, a `kept` or `skipped` cleanup, a hand-back
+    that keeps the assignment, a held per-issue lock, and a run that stops with
+    `inProgress`. Each assignment has its own streak, kept in memory. A run that
+    makes progress, or a status change, resets that streak. `run.idleBackoff`
+    stays the no-work wait, and `run.errorBackoff` stays the wait after a failed
+    pass. The reconnect delay is #363's.
 17. **No Needs Info streak rule in control-plane mode.** In the local Work
     source, the third Needs Info stop in a row is an error pass. In
     control-plane mode a Needs Info stop keeps its assignment, which holds
@@ -167,7 +173,20 @@ maintainer's approval of this spec covers them.
 18. **The run's workflow backend.** Each Run attempt gets its own
     `ControlPlaneWorkflowState`. It uses the outage policy `wait`, with the
     run's signal, and sends the runner's name with each status write. The
-    backend gains an optional `runner` input for this. Commands keep `fail`.
+    backend gains an optional `runner` input for this. The completion check's
+    backend uses `fail` and also sends the runner's name. Other commands keep
+    `fail` and send no runner.
+
+    The backend also gains an optional `onConflict(error)` input. It calls it
+    with the original `ControlPlaneError` before it wraps a conflict as today.
+    `runOneIssue` turns a failed status write into a `needsInfo` stop or a
+    publication error string, so the cause is lost on the way out. The Work
+    source records each conflict code that the run's backend reports. After the
+    run, a recorded `ownership-conflict` or `repository-conflict` makes the pass
+    `fatal`, whatever the outcome was. A question comment that the run posted
+    before its refused status write stays on the issue. This is the same order
+    as in local state mode.
+
 19. **"Work started" for a hand-back** means the checkout has a local branch, a
     remote-tracking branch, or a worktree for the issue, whose name starts with
     `agent/issue-<n>`. This covers implementation and planning branches. The
@@ -183,6 +202,19 @@ maintainer's approval of this spec covers them.
     pages document control-plane mode now that it can run work. #358 decision 13
     left this to #360. The refusal texts of `release` and plain `run-once` drop
     "(#360)".
+23. **The Retro on a merge.** `runOneIssue`'s sweep runs the unattended Retro
+    for each merge it confirms. The completion check usually confirms the merge
+    first, so the sweep then finds nothing. So the completion check runs the
+    same Retro, `runUnattendedRetro` with `{ kind: "merged", pullRequest }`,
+    when its cleanup result has `merged` and the signal has not fired. It does
+    this under the per-issue lock, before `completeAssignment`, as the sweep
+    does.
+24. **Abandoning a running assignment, until #363.** The parent sends `stop` to
+    a live run when an operator abandons its assignment. Run connections are
+    #363's. Until then the run continues. Its next status write is refused
+    (decision 10), and its runner stops for operator action. The docs and the
+    `control-plane abandon` output tell the operator to stop the runner first
+    when the issue is running.
 
 ## Modules
 
@@ -243,6 +275,7 @@ operation below is one `BEGIN IMMEDIATE` transaction. The SQL is in
 | `abandonAssignment({ id, requester, reason })`  | the record; `lifecycle-conflict`; `not-found`                           |
 | `handBack({ id, runner, reason, issue, deps })` | as abandon, plus `ownership-conflict`; stores the fresh copy first      |
 | `pauseAssignment` / `resumeAssignment`          | the record; `lifecycle-conflict`; `not-found`                           |
+| `assignment(id)`                                | the record in any state, or `undefined`. A read only.                   |
 | `appendStatus` (existing)                       | + `ownership-conflict` when `runner` is set and another runner holds it |
 
 - **Next** counts the runner's active assignments in every mode and pause state
@@ -296,6 +329,8 @@ controlPlaneWorkSource(input: {
   sleep(ms: number, signal: AbortSignal): Promise<void>; // for outage waits
   acquireLock?: typeof acquireLock;                       // tests
   cleanup?: typeof cleanupMergedIssue;                    // tests
+  hasIssueWork?: typeof hasIssueWork;                     // tests: git
+  retro?: (issue: number, end: RetroEnd) => Promise<void>; // tests
 }): WorkSource
 ```
 
@@ -306,10 +341,12 @@ A pass does Loop steps 2 to 5:
    whose issue is closed, or that is `inProgress` with no run in this process,
    and whose next-check time has passed: take the per-issue lock without
    waiting, or skip it. Collect facts. A merged pull request leads to
-   `cleanupMergedIssue` under that lock. Only `cleaned` leads to
-   `completeAssignment`. The warnings of the result go to the log. `done`
-   without proof records `needsInfo` (decision 21). Otherwise the assignment
-   waits (decision 16). An interactive assignment gets the same check.
+   `cleanupMergedIssue` under that lock, and then the Retro (decision 23). Only
+   `cleaned` leads to `completeAssignment`. The warnings of the result go to the
+   log. `done` without proof records `needsInfo` (decision 21). A `done` or
+   closed issue that is not merged waits (decision 16). An open `inProgress`
+   issue that is not merged gets no re-check time: it goes on to step 3 in the
+   same pass. An interactive assignment gets the same check.
 3. **Own work first.** Take the oldest unpaused unattended assignment whose
    status is `ready` or `inProgress`, whose issue is open, and whose next-check
    time has passed. Start it (below).
@@ -326,15 +363,18 @@ new backend (decision 18). Release the lock after the run.
 
 **Outcomes:**
 
+The rows apply in order. The first row that matches decides.
+
 | `runOneIssue` outcome           | Pass result                                                                |
 | ------------------------------- | -------------------------------------------------------------------------- |
+| any, after the stop signal      | `idle` ("stopping"); no hand-back, no completion                           |
+| any, with a recorded conflict   | `fatal` for `ownership-conflict` or `repository-conflict` (decision 18)    |
 | `completed`, `stopped`          | `worked`; a publication error throws; `inProgress` sets a re-check         |
 | `refused`, `no-work`, no work   | hand back with the reason, then `worked`                                   |
 | `refused`, `no-work`, work done | keep; re-check later; `idle`                                               |
 | `claimed-elsewhere`             | `fatal`; the assignment stays                                              |
-| `paused` with the stop signal   | `idle` ("stopping")                                                        |
 | `paused` without a stop         | `fatal`, as the local Work source                                          |
-| a `ControlPlaneError` conflict  | `fatal` for `repository-conflict` and `ownership-conflict`; else it throws |
+| a thrown `ControlPlaneError`    | `fatal` for `repository-conflict` and `ownership-conflict`; else it throws |
 
 The shell already stops on `fatal`, waits on `idle`, and applies the error
 backoff to a throw. A stop never abandons or completes an assignment. The Work
@@ -374,7 +414,8 @@ Triage gate never grants (decision 3), and its ledger is `undefined` (decision
   With none, it prints `No active assignments.`
 - `patchmill control-plane abandon --assignment <id> --reason <text>`: an
   operator abandonment with the OS user name as `requester`. It prints the issue
-  and its new status.
+  and its new status, and a note that a runner that is still running the issue
+  stops at its next status write (decision 24).
 - `patchmill control-plane pause --assignment <id>` and `resume`: print the
   assignment and its pause flag.
 - A missing or blank `--reason`, or a missing `--assignment`, is an error with
@@ -382,12 +423,14 @@ Triage gate never grants (decision 3), and its ledger is `undefined` (decision
 
 ## Observability
 
-The store logs each assignment change after commit, through the existing
-`ControlPlaneLog`: `op` (`assign`, `complete`, `abandon`, `hand-back`, `pause`,
-`resume`), the assignment ID, issue, runner, mode, requester, and result. Next
-issue logs `none` and `at-capacity` too. The runner logs each pass step with the
-`patchmill run:` prefix: completion results, starts, hand-backs, re-check times,
-and cleanup warnings. No line has a token or an event body.
+The API logs each assignment change after the store commits it, through the
+existing `ControlPlaneLog`, as it does for the triage lock. The store returns
+whether the operation changed anything. Each line has `op` (`assign`,
+`complete`, `abandon`, `hand-back`, `pause`, `resume`), the assignment ID,
+issue, runner, mode, requester, and result. Next issue logs `none` and
+`at-capacity` too. The runner logs each pass step with the `patchmill run:`
+prefix: completion results, starts, hand-backs, re-check times, and cleanup
+warnings. No line has a token or an event body.
 
 ## Testing
 
@@ -395,34 +438,39 @@ All tests pass the Testing Value Gate: they prove coordination, persistence,
 error handling, and API contracts.
 
 - **Store** (`assignment-store.test.ts`, on temporary SQLite files): the
-  parent's selection and assignment tests that this slice owns. Two concurrent
-  `next` calls from a barrier get different issues, checked by committed rows.
-  At-capacity counts both modes and paused assignments. Selection is oldest
-  first and skips assigned, completed, blocked, cross-repository, `unknown`, and
-  `unreadable` issues, and `inProgress` issues. The mode is the requested mode.
-  Abandon appends `ready` and frees the issue for another runner. A runner can
-  hand back only its own assignment. Hand-back stores the fresh copy in the same
-  transaction. Pause and resume are idempotent and keep ownership. A status
-  write from a non-owning runner fails without change. All of this survives a
-  close and reopen.
+  parent's selection and assignment tests that this slice owns. Two store
+  instances on one database file each call `next`, and get different issues,
+  checked by committed rows. `node:sqlite` is synchronous, so the API test also
+  sends two `next` requests at once from a barrier. At-capacity counts both
+  modes and paused assignments. Selection is oldest first and skips assigned,
+  completed, blocked, cross-repository, `unknown`, and `unreadable` issues, and
+  `inProgress` issues. The mode is the requested mode. Abandon appends `ready`
+  and frees the issue for another runner. A runner can hand back only its own
+  assignment. Hand-back stores the fresh copy in the same transaction. Pause and
+  resume are idempotent and keep ownership. A status write from a non-owning
+  runner fails without change. All of this survives a close and reopen.
 - **API** (`api-assignments.test.ts`): results, input checks, idempotent
   complete, abandon, pause, and resume, required reasons, 409 codes, 404, list
   order, 401 without a token, the error shape, and a 502 hand-back that changes
   nothing.
 - **Client** (`client.test.ts`): each method's request and typed result.
 - **Work source** (`control-plane-work-source.test.ts`, with `FakeClient`, a
-  fake `runOneIssue`, and an injected lock and cleanup): every row of the
-  outcome table. Completion checks run before the next issue. The next issue is
-  asked only when no own assignment is runnable. The lock is taken before the
-  confirm, and a held lock skips the issue. Paused and interactive assignments
-  never start. `needsInfo`, `done`, paused, and interactive assignments still
-  count toward capacity. A merge leads to cleanup and then completion, and
-  `kept` and `skipped` keep the assignment. A list failure prevents a start.
-  Conflicts are fatal and keep assignments. A new Work source resumes from the
-  list alone. Re-check times use the injected random source.
-- **Completion** (`assignment-completion.test.ts`): `cleaned` completes;
-  `skipped` and `kept` do not; `done` without proof records `needsInfo`; a
-  closed issue without a merge is reported once.
+  fake `runOneIssue`, and an injected lock, cleanup, work check, and Retro; the
+  completion check itself is the real one): every row of the outcome table. A
+  stop during the run never hands back. A conflict that the run's backend
+  reports is fatal even when the run returns `stopped`. An open `inProgress`
+  assignment with no run is resumed in the same pass as its completion check.
+  Completion checks run before the next issue. The next issue is asked only when
+  no own assignment is runnable. The lock is taken before the confirm, and a
+  held lock skips the issue. Paused and interactive assignments never start.
+  `needsInfo`, `done`, paused, and interactive assignments still count toward
+  capacity. A merge leads to cleanup and then completion, and `kept` and
+  `skipped` keep the assignment. A list failure prevents a start. Conflicts are
+  fatal and keep assignments. A new Work source resumes from the list alone.
+  Re-check times use the injected random source.
+- **Completion** (`assignment-completion.test.ts`): `cleaned` completes, and the
+  Retro runs before the completion; `skipped` and `kept` do not; `done` without
+  proof records `needsInfo`; a closed issue without a merge is reported once.
 - **Work check** (`issue-work.test.ts`, with a git fixture): a local branch, a
   remote branch, and a worktree each count as work started.
 - **Mode and CLI:** the mode answers, `--runner` rules, the run without a
@@ -455,7 +503,8 @@ flowchart TD
   CL -- cleaned --> DONE[complete]
   CL -- kept / skipped --> W[re-check later]
   M -- no, done without proof --> NI[record needsInfo]
-  M -- no --> W
+  M -- no, done or closed --> W
+  M -- no, open inProgress --> O
   C -- no more --> O{Own ready or inProgress, unpaused, unattended?}
   O -- yes --> S[Start a run]
   O -- no --> N[POST /v1/assignments/next]
@@ -463,7 +512,8 @@ flowchart TD
   N -- none / at-capacity --> I[idle: shell backs off]
   S --> LK[Per-issue lock] --> CF[Confirm in list] --> R[runOneIssue with held lock]
   R -- refused / no-work, no work started --> HB[hand back: abandon with runner]
-  R -- claimed-elsewhere --> F[fatal]
+  R -- stop signal --> ST[idle: stopping]
+  R -- claimed-elsewhere or recorded ownership conflict --> F[fatal]
   R -- completed / stopped --> WK[worked]
 ```
 

@@ -124,7 +124,7 @@ _Avoid_: Triage mutex, triage slot
 **Assignment**: A record in the Control plane that one Runner owns one issue.
 Its state is active, completed, or abandoned, and its mode is unattended or
 interactive. An active Assignment can be paused. It stays with its Runner until
-the merge and cleanup, or until an operator abandons it. _Avoid_: Claim, lease
+the merge and cleanup, or until it is abandoned. _Avoid_: Lease, slot
 
 **Runner capacity**: The largest number of active Assignments that one Runner
 name may hold, unattended and interactive together. The Control plane enforces

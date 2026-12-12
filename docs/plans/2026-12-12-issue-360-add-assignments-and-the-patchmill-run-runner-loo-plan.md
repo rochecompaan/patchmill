@@ -51,8 +51,9 @@ no new dependencies.
 
 1. **A runner restarted mid-run** finds its `inProgress` assignment with a stale
    per-issue lock file. Expected: `acquireLock` replaces a dead owner's lock as
-   today, and the run resumes. Test in Task 6
-   (`resumes an inProgress assignment after a restart`).
+   today, the completion check does not delay it, and the run resumes. Test in
+   Task 6 (`resumes an inProgress assignment after a restart` and
+   `an open inProgress assignment is resumed in the same pass ...`).
 2. **The hand-back retry after a lost response.** Expected: a second hand-back
    of an abandoned record returns the stored record and does not fetch again or
    append another `ready`. Test in Task 2 and Task 3.
@@ -163,15 +164,20 @@ abandonAssignment(input: { id: string; requester: string; reason: string }): Ass
 handBack(input: { id: string; runner: string; reason: string; issue: Issue; dependencies?: DependencyRead }): AssignmentResult;
 pauseAssignment(input: { id: string; requester: string }): AssignmentResult;
 resumeAssignment(input: { id: string; requester: string }): AssignmentResult;
+assignment(id: string): Assignment | undefined; // any state; a read only
 type AssignmentResult =
   | { kind: "ok"; assignment: Assignment; changed: boolean }
   | { kind: "not-found" } | { kind: "ownership-conflict"; runner: string }
   | { kind: "lifecycle-conflict"; state: AssignmentState };
 ```
 
-- `appendStatus` gains a result `{ kind: "ownership-conflict"; runner: string }`
-  when `write.runner` is set and another runner holds the active assignment.
-  Check the existing `StatusWriteResult` union and extend it.
+- `appendStatus` gains a result
+  `{ kind: "ownership-conflict"; runner?: string }` when `write.runner` is set
+  and that runner does not hold the issue's active assignment (spec decision
+  10). `runner` names the other holder when one exists. Extend
+  `StatusWriteResult`, and in the same task map it to 409 `ownership-conflict`
+  in `api-server.ts`'s status route (it narrows the union before it reads
+  `result.revision`, so `check:types` fails otherwise).
 - `handBack` reuses the private upsert path of `replaceIssue` inside its own
   transaction. Refactor `replaceIssue`'s body into a private method that runs
   without its own transaction, and call it from both.
@@ -179,9 +185,10 @@ type AssignmentResult =
 - [ ] **Step 1: Write the failing tests** in `assignment-store.test.ts`, on a
       temporary file, seeding issues through `applyDownload`/`replaceIssue` and
       statuses through `appendStatus`:
-  - `two runners asking at once get different issues`: two `Promise.all` calls
-    released from one barrier on two store instances over one file; assert two
-    distinct `issue` values and two committed rows.
+  - `two store instances on one file get different issues`: open two
+    `ControlPlaneStore`s on one file, call `nextAssignment` on each for two
+    runners; assert two distinct `issue` values and two committed rows.
+    (`node:sqlite` is synchronous; Task 3 tests concurrent HTTP requests.)
   - `at-capacity counts unattended, interactive, and paused assignments` with
     `maxAssignmentsPerRunner: 2`.
   - `selection takes the oldest ready issue` and skips: an issue with an active
@@ -206,8 +213,10 @@ type AssignmentResult =
     `hand-back status change carries the runner`.
   - `pause and resume are idempotent and keep ownership`; both on a completed
     record are `lifecycle-conflict`.
-  - `a status write from a non-owning runner fails without change`; a write
-    without `runner` is not checked.
+  - `a status write from a non-owning runner fails without change`;
+    `a status write with a runner and no active assignment fails` (after an
+    operator abandonment); a write without `runner` is not checked.
+  - `assignment(id) reads an abandoned record`.
   - `assignments are ordered by runner and creation time` and
     `everything survives close and reopen`.
 - [ ] **Step 2:** Run `node --test src/control-plane/assignment-store.test.ts`.
@@ -254,6 +263,13 @@ Conflicts reject with `ControlPlaneError` kind `conflict` and the code.
 
 - `FakeClient` implements them in memory with the same results, plus
   `assignmentsById` and a `handedBack` list.
+- Type-only updates in the same task: the `download` fakes in
+  `api-server.test.ts`, `api-triage-lock.test.ts`, and `client.test.ts` gain
+  `fetchIssue`; the `ControlPlaneClient` object literal in
+  `src/cli/commands/status/control-plane.test.ts` gains the six methods.
+- The abandon route reads `store.assignment(id)` first. An abandoned record is
+  returned at once, without a fetch. Only an active record owned by `runner`
+  leads to `fetchIssue` and then `handBack`.
 
 - [ ] **Step 1: Write the failing tests** in `api-assignments.test.ts`, with the
       real store on a temporary file and a fake download:
@@ -268,6 +284,9 @@ Conflicts reject with `ControlPlaneError` kind `conflict` and the code.
     change; `a failed fetch is 502 and changes nothing`; a hand-back of an
     already abandoned record does not fetch;
   - `POST /v1/status/{n}` with another runner is 409 `ownership-conflict`.
+  - `two next requests at once get different issues` (two HTTP requests released
+    from one barrier).
+  - 409 `repository-conflict` on `POST /v1/assignments/next` with another key.
   - Add one `issue-download.test.ts` case: `fetchIssue stores nothing`.
   - Add `client.test.ts` cases: each method's method, path, body, and typed
     result, and a 409 code passed through.
@@ -335,7 +354,8 @@ export async function hasIssueWork(input: {
 // assignment-completion.ts
 export type CompletionResult =
   | { kind: "completed" }
-  | { kind: "waiting"; reason: string }
+  | { kind: "waiting"; reason: string } // done or closed, not merged
+  | { kind: "open" } // open inProgress, not merged: runnable this pass
   | { kind: "needs-info" }
   | { kind: "lock-held" };
 export async function checkAssignmentCompletion(input: {
@@ -348,13 +368,15 @@ export async function checkAssignmentCompletion(input: {
   acquireLock: typeof acquireLock;
   cleanup: typeof cleanupMergedIssue;
   reportedClosed: Set<number>;
+  retro: (issue: number, end: RetroEnd) => Promise<void>;
   log: (line: string) => void;
   signal: AbortSignal;
 }): Promise<CompletionResult>;
 ```
 
 - `ControlPlaneWorkflowState` takes `runner?: string` and sends it with each
-  `setStatus`.
+  `setStatus`, and `onConflict?: (error: ControlPlaneError) => void`, which it
+  calls with the original error before it wraps a `conflict` as today.
 - `hasIssueWork`: `git fetch --prune origin` (failure → report and treat as work
   started, the conservative answer), then any ref under `refs/heads` or
   `refs/remotes/origin` that is `agent/issue-<n>` or starts with
@@ -365,8 +387,11 @@ export async function checkAssignmentCompletion(input: {
   `lock-held`); read the issue through `workflow`; `collectFacts`; a merged pull
   request that closes the issue →
   `cleanup({ ...services, issue, branch: facts.branch, lock })`; `cleaned` →
+  `retro(issue, { kind: "merged", pullRequest })` when `result.merged` and the
+  signal has not fired (log a Retro failure, as the sweep does), then
   `completeAssignment` → `completed`; `kept`/`skipped` → `waiting` with the
-  warnings logged; status `done` and not `isReviewWait` and not merged →
+  warnings logged; an open issue with status `inProgress` or `ready` that is not
+  merged → `open`; status `done` and not `isReviewWait` and not merged →
   `workflow.setStatus(n, { status: "needsInfo", summary })` with the spec's
   decision 21 text → `needs-info`; closed without a merge → log once per
   `reportedClosed` → `waiting`. Release the lock in `finally`.
@@ -378,14 +403,16 @@ export async function checkAssignmentCompletion(input: {
   - issue-work (git fixture from `test-support/git-fixture.ts`): no refs →
     false; a local `agent/issue-7-x` → true; a pushed branch only → true; a
     worktree → true; `agent/issue-70` does not count for issue 7.
-  - completion (merged-cleanup fixture and fakes): `cleaned completes`;
-    `skipped and kept do not complete`; `a held lock is lock-held`;
-    `done without proof records needsInfo`;
+  - completion (merged-cleanup fixture and fakes): `cleaned completes` and
+    `the Retro runs before completeAssignment`;
+    `an open inProgress issue is open`; `skipped and kept do not complete`;
+    `a held lock is lock-held`; `done without proof records needsInfo`;
     `a closed issue without a merge is reported once`;
     `completes after a sweep already removed the worktree`.
   - config: `run.waitBackoff` default and validation messages, as for
     `idleBackoff`.
-  - backend: `setStatus sends the runner name`.
+  - backend: `setStatus sends the runner name`;
+    `onConflict receives the original ControlPlaneError`.
 - [ ] **Step 2:** Run them. Expected: FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run. Expected: PASS.
@@ -405,14 +432,17 @@ export async function checkAssignmentCompletion(input: {
 - Produces: `controlPlaneWorkSource(input): WorkSource` with the spec's input
   type (`config`, `deps`, `runOneIssue`, `client`, `runnerName`, `backoff`,
   `random`, `sleep`, optional `acquireLock`, `cleanup`, `hasIssueWork`,
-  `checkCompletion`).
+  `retro`). The default `retro` is `runUnattendedRetro`, as `runOneIssue` binds
+  it. The completion check is not injectable: tests use the real one.
 - Each Run attempt builds
   `new ControlPlaneWorkflowState({ client, host: deps.host, runner: runnerName, outages: { kind: "wait", signal, sleep, random } })`.
-  Completion checks use a backend with `outages: { kind: "fail" }`.
+  Completion checks use a backend with `outages: { kind: "fail" }` and
+  `runner: runnerName`. Both backends pass `onConflict`, which records the error
+  code for the pass.
 
 - [ ] **Step 1: Write the failing tests** with `FakeClient`, a fake
       `runOneIssue` that records `{ issue, heldLock }`, and fakes for lock,
-      cleanup, work check, and completion:
+      cleanup, work check, and Retro (the completion check is real):
   - `completion checks run before the next issue`;
   - `asks for the next issue only when no own assignment is runnable` (a `ready`
     own assignment runs, and `nextAssignment` is not called);
@@ -432,6 +462,19 @@ export async function checkAssignmentCompletion(input: {
     same `FakeClient`);
   - `a stop never abandons or completes` (abort during the run; no
     `abandonAssignment` or `completeAssignment` calls);
+    `a stop before the claim does not hand back` (the fake aborts and returns
+    `no-work`, and again `refused` with an AbortError reason);
+  - `a conflict that the run's backend reports is fatal` (the fake calls the
+    backend's `setStatus`, `FakeClient` answers 409 `ownership-conflict`, and
+    the fake returns `stopped`);
+  - `an open inProgress assignment is resumed in the same pass as its completion check`,
+    with no re-check time set;
+  - `completes an interactive assignment whose console exited` and
+    `completes an inProgress assignment whose done write failed` (merged pull
+    request, `cleaned`);
+  - `needsInfo and done assignments count toward capacity`: with a cap of 2 and
+    both held, `nextAssignment` answers `at-capacity`;
+  - `one pass runs at most one Run attempt`;
   - `passes the held lock and the issue to runOneIssue`, and the run's backend
     sends the runner name.
 - [ ] **Step 2:** Run. Expected: FAIL.
@@ -510,7 +553,8 @@ export async function checkAssignmentCompletion(input: {
     `No active assignments.` for none;
   - `abandon --assignment <id> --reason <text>` sends the OS user name as
     `requester` and no `runner`, and prints
-    `Abandoned assignment <id> for issue #<n>. The issue is ready again.`;
+    `Abandoned assignment <id> for issue #<n>. The issue is ready again.` and
+    `If a runner is still running issue #<n>, it stops at its next status write. Stop it first to avoid that.`;
   - `pause` and `resume` print `Paused assignment <id> (issue #<n>).` and
     `Resumed assignment <id> (issue #<n>).`;
   - missing `--assignment`, missing or blank `--reason`, and unknown subcommands
@@ -531,9 +575,9 @@ export async function checkAssignmentCompletion(input: {
 - Create: `scripts/smoke-control-plane.ts`
 - Modify: `package.json`
   (`"smoke:control-plane": "node scripts/smoke-control-plane.ts"`)
-- Check: if `tsconfig.quality.json` does not include `scripts/*.ts`, type-check
-  the script with `npx tsc --noEmit -p tsconfig.quality.json` after adding it to
-  `include`, so `npm test` covers its types.
+- `tsconfig.quality.json` already includes `scripts/**/*.ts`, so
+  `npm run check:types` covers the script. ESLint's `lint:ts` does not cover
+  `scripts/`; leave that as it is.
 
 The script follows the spec's decision 2. It uses `createGitFixture`,
 `FakeHost`, `writeFakeHostState`, and `fake-pi.mjs` from `test-support/`, opens
@@ -541,7 +585,10 @@ the store on a temporary file with `maxAssignmentsPerRunner: 2`, starts the API
 on a free port, and builds two `createControlPlaneClient` clients and two
 `controlPlaneWorkSource`s (runners `smoke-a` and `smoke-b`) over two clones of
 one bare remote. It drives passes directly; it does not use the Runner shell's
-sleeps. Each step asserts store rows through the API:
+sleeps. The control plane's `createIssueDownload` reads the `FakeHost`, and the
+script calls `poll()` where a step needs fresh data. The API gets that download.
+Each step asserts store rows through the API. The steps keep the parent's
+numbers:
 
 1. Both runners call `pass` at once. Two different issues are assigned.
 2. `smoke-a` reaches 2 assignments and gets `at-capacity`.
@@ -582,8 +629,9 @@ sleeps. Each step asserts store rows through the API:
 - [ ] **Step 1:** Document control-plane mode: `serve` with its flags including
       `--max-assignments-per-runner`, `run --runner`, `PATCHMILL_RUNNER`, the
       `control-plane` subcommands, that triage runs with `patchmill triage`
-      until the runner's triage lane exists, and `run.waitBackoff`. Follow
-      `simple-english`.
+      until the runner's triage lane exists, `run.waitBackoff`, and spec
+      decision 24 (stop a runner before you abandon the issue it is running).
+      Follow `simple-english`.
 - [ ] **Step 2:** Verify with `npm run lint` (Prettier covers Markdown) and
       `npm run site:build`. Expected: PASS.
 - [ ] **Step 3:** Commit `docs: document control-plane mode runners`.
