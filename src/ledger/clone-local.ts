@@ -57,6 +57,11 @@ const LIFECYCLE_TYPES = [
   "run-attempt.finished",
 ];
 
+/** Run attempt IDs are unique per issue, not across the ledger. */
+function attemptKey(event: LedgerEvent): string {
+  return JSON.stringify([event.issue, event.runAttemptId]);
+}
+
 /**
  * Opens the clone-local Event ledger at `path`, and creates it when the path
  * does not exist. A corrupt or unsupported file rejects the open and stays
@@ -235,7 +240,7 @@ class CloneLocalLedger implements EventLedger {
             break;
           }
           case "run-attempt.started":
-            attempts.set(event.runAttemptId!, {
+            attempts.set(attemptKey(event), {
               issue: event.issue!,
               runAttemptId: event.runAttemptId!,
               runner: event.runner,
@@ -244,7 +249,7 @@ class CloneLocalLedger implements EventLedger {
             });
             break;
           case "run-attempt.finished":
-            attempts.delete(event.runAttemptId!);
+            attempts.delete(attemptKey(event));
             break;
         }
       }

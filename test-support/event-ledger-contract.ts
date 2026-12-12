@@ -381,6 +381,42 @@ export function eventLedgerContract(
     });
   });
 
+  test(`${name}: summary keys Run attempts by issue`, async (t) => {
+    const ledger = await (await setup(t)).open();
+    const attempt = (
+      type: "run-attempt.started" | "run-attempt.finished",
+      issue: number,
+    ): NewLedgerEvent =>
+      type === "run-attempt.started"
+        ? {
+            type,
+            payload: {},
+            idempotencyKey: `${type}-${issue}`,
+            occurredAt: AT,
+            runner: RUNNER_A,
+            issue,
+            runAttemptId: "same",
+          }
+        : {
+            type,
+            payload: { status: "completed" },
+            idempotencyKey: `${type}-${issue}`,
+            occurredAt: AT,
+            runner: RUNNER_A,
+            issue,
+            runAttemptId: "same",
+          };
+    await ledger.append([
+      attempt("run-attempt.started", 7),
+      attempt("run-attempt.started", 8),
+      attempt("run-attempt.finished", 8),
+    ]);
+    assert.deepEqual(
+      (await ledger.summary()).openRunAttempts.map((open) => open.issue),
+      [7],
+    );
+  });
+
   test(`${name}: summary rejects unsupported lifecycle events`, async (t) => {
     const store = await setup(t);
     const ledger = await store.open();
