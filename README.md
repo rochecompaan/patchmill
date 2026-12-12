@@ -190,17 +190,24 @@ its state for the next start. A second signal forces an exit. A forced exit can
 leave a Pi process running, so keep `KillMode=control-group` to stop the whole
 process group.
 
-| Exit code | Meaning                                                                               |
-| --------- | ------------------------------------------------------------------------------------- |
-| 0         | A clean stop after a signal.                                                          |
-| 1         | Invalid arguments, configuration, mode, or host CLI, a fatal error, or a forced exit. |
-| 2         | Another `patchmill run` owns this clone and its worktrees.                            |
+| Exit code | Meaning                                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------------------- |
+| 0         | A clean stop after a signal.                                                                                    |
+| 1         | Invalid arguments, configuration, mode, or host CLI, an unusable Event ledger, a fatal error, or a forced exit. |
+| 2         | Another `patchmill run` owns this clone and its worktrees.                                                      |
 
 One runner owns a clone and all its worktrees. The lock does not cover a second
 clone. In local state mode, run one runner per repository. In label mode, two
 clones can still race for the same claim in a short window. The
 [Run unattended guide](https://patchmill.dev/using-patchmill/run/) gives more
 detail.
+
+At start, the runner opens the Event ledger of the clone,
+`<git-common-dir>/patchmill/ledger.sqlite`. Linked worktrees share it. When the
+file does not exist, the runner creates it and says so on stderr. When the file
+is corrupt, or a newer Patchmill wrote it, the runner exits 1 before it selects
+work. It never replaces an existing ledger. To start a new ledger, move the file
+aside.
 
 ### Interactive issue runs
 
