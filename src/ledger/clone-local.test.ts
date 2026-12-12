@@ -158,3 +158,88 @@ test("clone-local: rejects calls after close", async () => {
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("clone-local: fails closed on a version 1 file with another schema", async (t) => {
+  const dir = await tempDir(t);
+  const schemas = {
+    columns: `CREATE TABLE meta (id INTEGER PRIMARY KEY, ledger_id TEXT NOT NULL);
+      CREATE TABLE events (position INTEGER PRIMARY KEY);`,
+    unique: `CREATE TABLE meta (id INTEGER PRIMARY KEY, ledger_id TEXT NOT NULL);
+      CREATE TABLE events (position INTEGER PRIMARY KEY, event_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL, type TEXT NOT NULL,
+        schema_version INTEGER NOT NULL, occurred_at TEXT NOT NULL,
+        recorded_at TEXT NOT NULL, runner_name TEXT NOT NULL,
+        runner_instance_id TEXT NOT NULL, issue INTEGER, run_attempt_id TEXT,
+        correlation_id TEXT, causation_id TEXT, payload TEXT NOT NULL);`,
+  };
+  for (const [name, schema] of Object.entries(schemas)) {
+    const path = join(dir, `${name}.sqlite`);
+    sqliteFile(
+      path,
+      `${schema} INSERT INTO meta (id, ledger_id) VALUES (1, 'x');
+       PRAGMA user_version = 1;`,
+    );
+    const before = await fs.readFile(path);
+    await rejectsWith(openCloneLocalLedger({ path, now }), "corrupt", path);
+    assert.deepEqual(await fs.readFile(path), before, name);
+  }
+});
+
+test("clone-local: a new ledger is complete without its WAL file", async (t) => {
+  const dir = await tempDir(t);
+  const path = join(dir, "ledger.sqlite");
+  await (await openCloneLocalLedger({ path, now })).close();
+  const header = await fs.readFile(path);
+  // Bytes 18 and 19 are 2 in a WAL-mode database.
+  assert.deepEqual([header[18], header[19]], [2, 2]);
+  await assert.rejects(fs.stat(`${path}-wal`), { code: "ENOENT" });
+  const copy = join(dir, "copy.sqlite");
+  await fs.copyFile(path, copy);
+  const ledger = await openCloneLocalLedger({ path: copy, now });
+  await ledger.close();
+});
+
+test("clone-local: a rollback-mode ledger switches to WAL after its checks", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  await (await openCloneLocalLedger({ path, now })).close();
+  sqliteFile(path, "PRAGMA journal_mode = DELETE");
+  const ledger = await openCloneLocalLedger({ path, now });
+  await ledger.close();
+  const header = await fs.readFile(path);
+  assert.deepEqual([header[18], header[19]], [2, 2]);
+});
+
+test(
+  "clone-local: an unreadable ledger is not called corrupt",
+  { skip: process.getuid?.() === 0 ? "root can read any file" : false },
+  async (t) => {
+    const path = join(await tempDir(t), "ledger.sqlite");
+    await (await openCloneLocalLedger({ path, now })).close();
+    await fs.chmod(path, 0o000);
+    await assert.rejects(
+      openCloneLocalLedger({ path, now }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.ok(!(error instanceof EventLedgerError), error.message);
+        assert.ok(error.message.includes(path), error.message);
+        return true;
+      },
+    );
+  },
+);
+
+test("clone-local: a dangling link is not followed into a new file", async (t) => {
+  const dir = await tempDir(t);
+  const path = join(dir, "ledger.sqlite");
+  const target = join(dir, "elsewhere.sqlite");
+  await fs.symlink(target, path);
+  await assert.rejects(
+    openCloneLocalLedger({ path, now }),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.ok(!(error instanceof EventLedgerError), error.message);
+      return true;
+    },
+  );
+  await assert.rejects(fs.lstat(target), { code: "ENOENT" });
+});

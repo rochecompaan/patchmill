@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 import { EventLedgerError } from "./types.ts";
 
 /** The database schema version that this Patchmill reads and writes. */
@@ -76,7 +77,9 @@ export async function createLedgerIfMissing(
     await fs.writeFile(temporary, "", { flag: "wx", mode: 0o600 });
     const db = new DatabaseSync(temporary);
     try {
-      db.exec("PRAGMA journal_mode = WAL");
+      // Build in rollback mode, so the commit lands in the main file. Only
+      // then switch to WAL, which changes the header and nothing else.
+      db.exec("PRAGMA synchronous = FULL");
       db.exec("BEGIN IMMEDIATE");
       db.exec(SCHEMA);
       db.prepare("INSERT INTO meta (id, ledger_id) VALUES (1, ?)").run(
@@ -84,9 +87,16 @@ export async function createLedgerIfMissing(
       );
       db.exec(`PRAGMA user_version = ${LEDGER_SCHEMA_VERSION}`);
       db.exec("COMMIT");
+      useWal(db);
     } finally {
       db.close();
     }
+    // The main file alone must hold the ledger, because only it is linked.
+    const wal = await fs.stat(`${temporary}-wal`).catch(() => undefined);
+    if (wal && wal.size > 0)
+      throw new Error(
+        `Cannot create the Event ledger ${path}: SQLite left data in its WAL file.`,
+      );
     try {
       await fs.link(temporary, path);
     } catch (error) {
@@ -102,20 +112,72 @@ export async function createLedgerIfMissing(
   }
 }
 
-function tableExists(db: DatabaseSync, name: string): boolean {
-  return (
-    db
-      .prepare(
-        "SELECT 1 AS found FROM sqlite_schema WHERE type = 'table' AND name = ?",
-      )
-      .get(name) !== undefined
-  );
+function useWal(db: DatabaseSync): void {
+  const mode = db.prepare("PRAGMA journal_mode = WAL").get()?.journal_mode;
+  if (mode !== "wal")
+    throw new Error(`SQLite did not switch to WAL mode (${String(mode)}).`);
+}
+
+/** The columns that this backend reads and writes, per table. */
+const COLUMNS: Record<string, readonly string[]> = {
+  meta: ["id", "ledger_id"],
+  events: [
+    "position",
+    "event_id",
+    "idempotency_key",
+    "type",
+    "schema_version",
+    "occurred_at",
+    "recorded_at",
+    "runner_name",
+    "runner_instance_id",
+    "issue",
+    "run_attempt_id",
+    "correlation_id",
+    "causation_id",
+    "payload",
+  ],
+};
+
+/** The single-column unique constraints that appends rely on. */
+const UNIQUE_EVENT_COLUMNS = ["event_id", "idempotency_key"];
+
+/** Why the tables do not have the version 1 schema, or undefined. */
+function schemaProblem(db: DatabaseSync): string | undefined {
+  for (const [table, expected] of Object.entries(COLUMNS)) {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+    if (columns.length === 0) return `the file has no ${table} table`;
+    const names = new Set(columns.map((column) => column.name));
+    const missing = expected.filter((name) => !names.has(name));
+    if (missing.length)
+      return `the ${table} table has no ${missing.join(", ")} column`;
+  }
+  const position = db
+    .prepare("PRAGMA table_info(events)")
+    .all()
+    .find((column) => column.name === "position");
+  if (position?.pk !== 1 || String(position.type).toUpperCase() !== "INTEGER")
+    return "the events position is not the integer primary key";
+  const unique = new Set<string>();
+  for (const index of db.prepare("PRAGMA index_list(events)").all()) {
+    if (index.unique !== 1) continue;
+    const columns = db
+      .prepare(`PRAGMA index_info(${JSON.stringify(String(index.name))})`)
+      .all();
+    if (columns.length === 1) unique.add(String(columns[0]!.name));
+  }
+  const notUnique = UNIQUE_EVENT_COLUMNS.filter((name) => !unique.has(name));
+  if (notUnique.length)
+    return `the events ${notUnique.join(", ")} column is not unique`;
+  return undefined;
 }
 
 /**
  * Opens an existing ledger and checks it before anything writes: the SQLite
- * integrity check, then the schema version, then the ledger ID. Every failure
- * is an `EventLedgerError` with `path`.
+ * integrity check, then the schema version, then the tables and the ledger
+ * ID. A damaged or foreign file gives an `EventLedgerError` with `path`. An
+ * operational failure, such as a missing permission, gives a plain error, so
+ * that nobody moves a valid ledger aside because of it.
  */
 export function openCheckedLedger(path: string): {
   db: DatabaseSync;
@@ -130,11 +192,20 @@ export function openCheckedLedger(path: string): {
       path,
       ...(cause === undefined ? {} : { cause }),
     });
+  const sqliteFailure = (error: unknown) =>
+    isDamage(error)
+      ? fail("corrupt", `SQLite reports damage (${errorText(error)})`, error)
+      : new Error(`Cannot open the Event ledger ${path}: ${errorText(error)}`, {
+          cause: error,
+        });
+  // `mode=rw` never creates a file, also not at the end of a dangling link.
+  const url = pathToFileURL(path);
+  url.searchParams.set("mode", "rw");
   let db: DatabaseSync;
   try {
-    db = new DatabaseSync(path);
+    db = new DatabaseSync(url);
   } catch (error) {
-    throw fail("corrupt", `cannot open the file (${errorText(error)})`, error);
+    throw sqliteFailure(error);
   }
   try {
     let ledgerId: string;
@@ -157,22 +228,24 @@ export function openCheckedLedger(path: string): {
         );
       if (version !== LEDGER_SCHEMA_VERSION)
         throw fail("corrupt", "the file has no Event ledger schema");
-      if (!tableExists(db, "meta") || !tableExists(db, "events"))
-        throw fail("corrupt", "the file has no Event ledger tables");
+      const problem = schemaProblem(db);
+      if (problem) throw fail("corrupt", problem);
       const row = db.prepare("SELECT ledger_id FROM meta WHERE id = 1").get();
       if (typeof row?.ledger_id !== "string" || row.ledger_id.length === 0)
         throw fail("corrupt", "the file has no ledger ID");
       ledgerId = row.ledger_id;
     } catch (error) {
       if (error instanceof EventLedgerError) throw error;
-      throw fail(
-        "corrupt",
-        `SQLite reports damage (${errorText(error)})`,
-        error,
-      );
+      throw sqliteFailure(error);
     }
-    // Checks passed; the settings below do not change stored data.
-    db.exec("PRAGMA synchronous = FULL");
+    // Checks passed; the settings below keep all stored data.
+    try {
+      db.exec("PRAGMA synchronous = FULL");
+      if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal")
+        useWal(db);
+    } catch (error) {
+      throw sqliteFailure(error);
+    }
     return { db, ledgerId };
   } catch (error) {
     db.close();
