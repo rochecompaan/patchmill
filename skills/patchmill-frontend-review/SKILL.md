@@ -72,7 +72,7 @@ keyboard finding needs observed user impact, not handler absence alone.
 
 Dispatch a fresh-context canonical `reviewer` with the inputs above and this
 skill's rules. Kernel runs load the `pi-subagents` extension. Choose its model
-as the implementation skill's Reviewer model section says. Launch it with
+as the implementation skill's review loop rules say. Launch it with
 `async: true`, wait for it with `bg_wait` as the implementation skill's "Wait
 for your own subagents" section says, and read its whole result before you
 continue. Do not run it with `async: false`: a blocked foreground call cannot

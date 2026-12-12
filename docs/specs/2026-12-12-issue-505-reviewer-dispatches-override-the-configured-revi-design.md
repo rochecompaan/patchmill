@@ -2,6 +2,33 @@
 
 Issue: [#505](https://github.com/rochecompaan/patchmill/issues/505)
 
+## Revision after pull request review
+
+> The maintainer reviewed pull request #518 and found the Design below too long
+> for what it fixes, and duplicated across skills. The maintainer decided to
+> ship a short core rule now and make the rest deterministic later.
+>
+> What this pull request now ships:
+>
+> - One rule, in `skills/pr-review-loop/references/agent-notes.md` (section
+>   "Pi"): look up the reviewer with
+>   `subagent({ action: "models", agent: "reviewer" })`. When it has a
+>   configured model, dispatch without `model`. When that model is unavailable,
+>   ask, or use the `Current session model` when nobody can answer. Copy any
+>   other model ID exactly from `subagent({ action: "models" })`. Never compose
+>   an ID or add `:default`.
+> - `patchmill-planning`, `patchmill-implementation` (review loop and
+>   `subagent-driven-development` task reviews), and `patchmill-frontend-review`
+>   refer to that rule in one sentence each. The configured model wins over
+>   model lists in project instructions.
+>
+> The detailed cases in "Design" (exclusion handling, failure bound, the
+> metadata record, and the 80-ID cutoff) are not shipped as skill prose. A
+> follow-up issue moves the decision into code: the kernel resolves the reviewer
+> model and gives it to each session as an envelope fact. The Planning review
+> records at the end of this document reviewed the longer design, before this
+> revision.
+
 ## Intent
 
 The operator configures the model of the `reviewer` subagent. Patchmill skills

@@ -27,36 +27,18 @@ help before you rely on them.
 
 - Start the reviewer with the `subagent` tool, agent `reviewer`, with a fresh
   context (not a fork of your session).
-- Before `SKILL.md` section 2 decides, and again before each reviewer dispatch,
-  run `subagent({ action: "models", agent: "reviewer", cwd })`, with the same
-  `cwd` as the reviewer dispatch. The settings of that checkout apply to the
-  dispatch. It prints the reviewer's `Effective model`, `Source`, `Thinking`,
-  and `Current session model`, with all settings applied. A `Source` that ends
-  with `override` or `agent config` is the reviewer's configured model, item 3
-  of section 2. A `Source` of `inherits current session model` or
-  `<scope> defaultModel` means that no reviewer model is configured. The suffix
-  `(unavailable in the active model registry)` marks a model that cannot run.
-- When the chosen model is the reviewer's configured model, omit `model`. The
-  `subagent` tool then applies the configured model and thinking level. An
-  explicit `model` overrides that setting.
-- Pass a model that section 2 names exactly as it is named.
-- When section 12 selects the session's own model as the fallback, copy
-  `Current session model` from the lookup exactly, also when the registry list
-  does not show it. Apply the exclusions of section 2 to it first.
-- In all other cases, choose from the IDs under the
-  `Available models in this session's registry` heading of
-  `subagent({ action: "models" })`, and copy the `provider/id` exactly. Other
-  IDs in the output, such as `Current session model`, are not candidates. The
-  list shows at most 80 IDs. Never compose an ID.
-- Put the thinking level in a model suffix, such as `provider/id:high`. Use only
-  `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. Never add
-  `:default`: it fails with "Unknown subagent model".
-- After the run, find its metadata file by the run ID. When `PI_SESSION_FILE` is
-  set, run `find "$(dirname "$PI_SESSION_FILE")" -name '<run id>_*_meta.json'`,
-  and then search up to three parent folders, one level at a time. Its `model`
-  field is the launched `provider/id:thinking` for the `Model` cell. When it has
-  no thinking suffix, write the thinking level as `default`. Without the file,
-  write the requested model and mark it `requested`.
+- Choose the reviewer's model this way. Never compose or guess a model ID.
+  - Run `subagent({ action: "models", agent: "reviewer" })`. When `Source` ends
+    with `override` or `agent config`, the reviewer has a configured model. Use
+    it: dispatch without `model`. An explicit `model` replaces the configured
+    model.
+  - When the configured model is marked
+    `(unavailable in the active model registry)`, do not choose another model
+    yourself. Ask the author. When nobody can answer, use the
+    `Current session model` from the same output, and say so in the result.
+  - To pass another model, which `SKILL.md` section 2 must allow, copy its exact
+    `provider/id` from `subagent({ action: "models" })`. Put a thinking level in
+    a suffix, such as `:high`. Never add `:default`.
 - Set the subagent's timeout to fit the branch. The default can be too short for
   a large branch. When the subagent times out or is stopped, read that attempt's
   report file before you start another reviewer. It counts only when its last
