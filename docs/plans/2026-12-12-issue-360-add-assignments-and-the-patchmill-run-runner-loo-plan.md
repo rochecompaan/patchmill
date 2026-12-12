@@ -216,6 +216,9 @@ type AssignmentResult =
   - `a status write from a non-owning runner fails without change`;
     `a status write with a runner and no active assignment fails` (after an
     operator abandonment); a write without `runner` is not checked.
+  - `after an abandonment, the old runner's write with its old revision is ownership-conflict, not stale`
+    (the order is `not-found` → repeated write ID → ownership → `stale`, spec
+    decision 10); also as an API case in Task 3 (409 code `ownership-conflict`).
   - `assignment(id) reads an abandoned record`.
   - `assignments are ordered by runner and creation time` and
     `everything survives close and reopen`.
@@ -389,7 +392,8 @@ export async function checkAssignmentCompletion(input: {
   `cleanup({ ...services, issue, branch: facts.branch, lock })`; `cleaned` →
   `retro(issue, { kind: "merged", pullRequest })` when `result.merged` and the
   signal has not fired (log a Retro failure, as the sweep does), then
-  `completeAssignment` → `completed`; `kept`/`skipped` → `waiting` with the
+  `completeAssignment` → `completed`; when the signal has fired, return
+  `waiting` without `completeAssignment`; `kept`/`skipped` → `waiting` with the
   warnings logged; an open issue with status `inProgress` or `ready` that is not
   merged → `open`; status `done` and not `isReviewWait` and not merged →
   `workflow.setStatus(n, { status: "needsInfo", summary })` with the spec's
@@ -403,6 +407,7 @@ export async function checkAssignmentCompletion(input: {
   - issue-work (git fixture from `test-support/git-fixture.ts`): no refs →
     false; a local `agent/issue-7-x` → true; a pushed branch only → true; a
     worktree → true; `agent/issue-70` does not count for issue 7.
+  - completion: `a stop after cleanup does not complete`;
   - completion (merged-cleanup fixture and fakes): `cleaned completes` and
     `the Retro runs before completeAssignment`;
     `an open inProgress issue is open`; `skipped and kept do not complete`;
@@ -472,6 +477,8 @@ export async function checkAssignmentCompletion(input: {
   - `completes an interactive assignment whose console exited` and
     `completes an inProgress assignment whose done write failed` (merged pull
     request, `cleaned`);
+  - `a conflict in the completion check's backend is fatal`;
+    `an open inProgress interactive or paused assignment gets a re-check time`;
   - `needsInfo and done assignments count toward capacity`: with a cap of 2 and
     both held, `nextAssignment` answers `at-capacity`;
   - `one pass runs at most one Run attempt`;
@@ -678,3 +685,44 @@ kernel/mode      Task 7     (mode answers every mode-dependent question)
 cli/             Tasks 8-9
 scripts/, docs   Tasks 10-11
 ```
+
+## Planning review
+
+### Review 1 (combined: spec and plan)
+
+- Scope: the spec and the plan
+  `docs/plans/2026-12-12-issue-360-add-assignments-and-the-patchmill-run-runner-loo-plan.md`,
+  and the `GLOSSARY.md` change. Input: the parent spec on `origin/main`.
+- Reviewer: `reviewer`, model `claude-bridge/claude-opus-5-5`, thinking `high`.
+  Base revision `e6ba10b`.
+- Reviewed body SHA-256: spec
+  `47e6d71345e57e897fc4993d41b67b58e429810433e8ea08c040e96aa7ef0138`, plan
+  `1b752c149d682e8d710edaff06910fc4f91908e40bef3af68061661781dda296`.
+- Survey: Runner shell and Work source seam, the mode object, `runOneIssue` with
+  an explicit issue and a held lock, the store, API, download, and cleanup
+  modules, and their test fakes.
+- Findings, all **accepted**:
+  - S1 (blocker): a stop could hand back an assignment. The outcome table now
+    checks the stop signal first.
+  - S2 (blocker): the completion check's backoff starved `inProgress`
+    assignments. An open, unmerged one now goes on to step 3 in the same pass.
+  - S3 (blocker): an ownership conflict inside a run could not be fatal.
+    Decision 18 adds `onConflict`. Decision 10 makes the status check strict.
+  - S4: the Retro on a merge (decision 23). S5: abandoning a running assignment
+    (decision 24). S6: glossary wording. S7: the completion backend sends the
+    runner. S8: the API logs.
+  - P1 to P6: the type-check order in Task 2, type-only fake updates,
+    `assignment(id)`, a real completion check in Work source tests, more tests,
+    and smoke numbering and wiring.
+- Confirmation (after commit `82105df`, spec body
+  `09db0e516179d9f340982afdc65f58992dccba4e9e0e45fa7581b2f1df75c3f4`, plan body
+  `7908e22f4cc1a687a017f2c1ced3cb79e56c58c1833803793587d4d3925a084d`): every
+  finding above is resolved. One new blocker, N1: the order of the ownership and
+  revision checks. Suggestions N2 to N5: the store table and decision 11
+  wording, conflicts in the completion check, a re-check of assignments that
+  cannot start, and no completion after a stop.
+- Corrections after the confirmation, all **accepted**: N1 (decision 10 and a
+  store and API test fix the order), and N2 to N5.
+- Inspection limits: documents only. No test suite ran.
+- Outcome: `blocked`. The N1 correction has had no confirmation within this
+  review's bound.

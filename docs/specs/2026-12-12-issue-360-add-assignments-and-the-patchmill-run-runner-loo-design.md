@@ -132,12 +132,16 @@ maintainer's approval of this spec covers them.
     The parent spec does not name that second case. This slice fails closed
     there, as the parent's goal "Runners fail closed when the control plane
     cannot confirm ownership" asks. The check is in the status write's
-    transaction. A write without `runner`, as from triage, is not checked.
-11. **New error codes.** `ownership-conflict` covers another runner's
-    assignment. `lifecycle-conflict` covers an action on a completed or
-    abandoned assignment that the parent calls a conflict. Both are 409.
-    `at-capacity` and `none` are results, not errors. An unknown assignment is
-    404 `not-found`.
+    transaction. A write without `runner`, as from triage, is not checked. The
+    checks run in this order: `not-found`, then a repeated write ID, then
+    ownership, then the revision. An abandonment appends `ready` and so changes
+    the revision. So the ownership check must come before the revision check, or
+    the old run gets `revision-conflict` and does not stop.
+11. **New error codes.** `ownership-conflict` covers a status write or an
+    assignment action from a runner that does not hold the active assignment.
+    `lifecycle-conflict` covers an action on a completed or abandoned assignment
+    that the parent calls a conflict. Both are 409. `at-capacity` and `none` are
+    results, not errors. An unknown assignment is 404 `not-found`.
 12. **The list route.** `GET /v1/assignments` accepts `runner` and `state`.
     `state` defaults to `active` and accepts only `active` in this slice. Each
     row has the assignment, the issue's title and current status, and the
@@ -183,9 +187,10 @@ maintainer's approval of this spec covers them.
     publication error string, so the cause is lost on the way out. The Work
     source records each conflict code that the run's backend reports. After the
     run, a recorded `ownership-conflict` or `repository-conflict` makes the pass
-    `fatal`, whatever the outcome was. A question comment that the run posted
-    before its refused status write stays on the issue. This is the same order
-    as in local state mode.
+    `fatal`, whatever the outcome was. The completion check's backend reports to
+    the same record, so these conflicts there make the pass `fatal` too. A
+    question comment that the run posted before its refused status write stays
+    on the issue. This is the same order as in local state mode.
 
 19. **"Work started" for a hand-back** means the checkout has a local branch, a
     remote-tracking branch, or a worktree for the issue, whose name starts with
@@ -208,7 +213,9 @@ maintainer's approval of this spec covers them.
     same Retro, `runUnattendedRetro` with `{ kind: "merged", pullRequest }`,
     when its cleanup result has `merged` and the signal has not fired. It does
     this under the per-issue lock, before `completeAssignment`, as the sweep
-    does.
+    does. When the signal has fired, the check does not complete the assignment.
+    The next check after a restart gets `cleaned` again, and then runs the Retro
+    and completes.
 24. **Abandoning a running assignment, until #363.** The parent sends `stop` to
     a live run when an operator abandons its assignment. Run connections are
     #363's. Until then the run continues. Its next status write is refused
@@ -267,16 +274,16 @@ CREATE INDEX assignments_by_runner ON assignments (runner, state, created_at);
 operation below is one `BEGIN IMMEDIATE` transaction. The SQL is in
 `assignment-store.ts`, like `triage-lock-store.ts`.
 
-| Operation                                       | Results                                                                 |
-| ----------------------------------------------- | ----------------------------------------------------------------------- |
-| `nextAssignment({ runner, mode })`              | `assigned` with the assignment and issue; `none`; `at-capacity`         |
-| `assignments({ runner? })`                      | active rows, by runner then `created_at`                                |
-| `completeAssignment({ id, runner })`            | the record; `ownership-conflict`; `lifecycle-conflict`; `not-found`     |
-| `abandonAssignment({ id, requester, reason })`  | the record; `lifecycle-conflict`; `not-found`                           |
-| `handBack({ id, runner, reason, issue, deps })` | as abandon, plus `ownership-conflict`; stores the fresh copy first      |
-| `pauseAssignment` / `resumeAssignment`          | the record; `lifecycle-conflict`; `not-found`                           |
-| `assignment(id)`                                | the record in any state, or `undefined`. A read only.                   |
-| `appendStatus` (existing)                       | + `ownership-conflict` when `runner` is set and another runner holds it |
+| Operation                                       | Results                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------- |
+| `nextAssignment({ runner, mode })`              | `assigned` with the assignment and issue; `none`; `at-capacity`     |
+| `assignments({ runner? })`                      | active rows, by runner then `created_at`                            |
+| `completeAssignment({ id, runner })`            | the record; `ownership-conflict`; `lifecycle-conflict`; `not-found` |
+| `abandonAssignment({ id, requester, reason })`  | the record; `lifecycle-conflict`; `not-found`                       |
+| `handBack({ id, runner, reason, issue, deps })` | as abandon, plus `ownership-conflict`; stores the fresh copy first  |
+| `pauseAssignment` / `resumeAssignment`          | the record; `lifecycle-conflict`; `not-found`                       |
+| `assignment(id)`                                | the record in any state, or `undefined`. A read only.               |
+| `appendStatus` (existing)                       | + `ownership-conflict` when `runner` is set and does not hold it    |
 
 - **Next** counts the runner's active assignments in every mode and pause state
   first. Then it applies decision 7.
@@ -345,8 +352,10 @@ A pass does Loop steps 2 to 5:
    `cleaned` leads to `completeAssignment`. The warnings of the result go to the
    log. `done` without proof records `needsInfo` (decision 21). A `done` or
    closed issue that is not merged waits (decision 16). An open `inProgress`
-   issue that is not merged gets no re-check time: it goes on to step 3 in the
-   same pass. An interactive assignment gets the same check.
+   issue that is not merged, of an unpaused unattended assignment, gets no
+   re-check time: it goes on to step 3 in the same pass. An interactive or
+   paused one waits (decision 16), because step 3 cannot start it. An
+   interactive assignment gets the same check.
 3. **Own work first.** Take the oldest unpaused unattended assignment whose
    status is `ready` or `inProgress`, whose issue is open, and whose next-check
    time has passed. Start it (below).
@@ -533,3 +542,44 @@ nextAssignment ──► active ──complete (cleaned)──► completed
 
 - `GLOSSARY.md`: [Glossary](../../GLOSSARY.md). Adds **Assignment**, **Runner
   capacity**, and **Issue selection**.
+
+## Planning review
+
+### Review 1 (combined: spec and plan)
+
+- Scope: this spec, the plan
+  `docs/plans/2026-12-12-issue-360-add-assignments-and-the-patchmill-run-runner-loo-plan.md`,
+  and the `GLOSSARY.md` change. Input: the parent spec on `origin/main`.
+- Reviewer: `reviewer`, model `claude-bridge/claude-opus-5-5`, thinking `high`.
+  Base revision `e6ba10b`.
+- Reviewed body SHA-256: spec
+  `47e6d71345e57e897fc4993d41b67b58e429810433e8ea08c040e96aa7ef0138`, plan
+  `1b752c149d682e8d710edaff06910fc4f91908e40bef3af68061661781dda296`.
+- Survey: Runner shell and Work source seam, the mode object, `runOneIssue` with
+  an explicit issue and a held lock, the store, API, download, and cleanup
+  modules, and their test fakes.
+- Findings, all **accepted**:
+  - S1 (blocker): a stop could hand back an assignment. The outcome table now
+    checks the stop signal first.
+  - S2 (blocker): the completion check's backoff starved `inProgress`
+    assignments. An open, unmerged one now goes on to step 3 in the same pass.
+  - S3 (blocker): an ownership conflict inside a run could not be fatal.
+    Decision 18 adds `onConflict`. Decision 10 makes the status check strict.
+  - S4: the Retro on a merge (decision 23). S5: abandoning a running assignment
+    (decision 24). S6: glossary wording. S7: the completion backend sends the
+    runner. S8: the API logs.
+  - P1 to P6: the type-check order in Task 2, type-only fake updates,
+    `assignment(id)`, a real completion check in Work source tests, more tests,
+    and smoke numbering and wiring.
+- Confirmation (after commit `82105df`, spec body
+  `09db0e516179d9f340982afdc65f58992dccba4e9e0e45fa7581b2f1df75c3f4`, plan body
+  `7908e22f4cc1a687a017f2c1ced3cb79e56c58c1833803793587d4d3925a084d`): every
+  finding above is resolved. One new blocker, N1: the order of the ownership and
+  revision checks. Suggestions N2 to N5: the store table and decision 11
+  wording, conflicts in the completion check, a re-check of assignments that
+  cannot start, and no completion after a stop.
+- Corrections after the confirmation, all **accepted**: N1 (decision 10 and a
+  store and API test fix the order), and N2 to N5.
+- Inspection limits: documents only. No test suite ran.
+- Outcome: `blocked`. The N1 correction has had no confirmation within this
+  review's bound.
