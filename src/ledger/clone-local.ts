@@ -138,15 +138,13 @@ class CloneLocalLedger implements EventLedger {
     );
     let head = this.#head();
     const recordedAt = this.#now().toISOString();
-    const seen = new Map<string, LedgerEvent>();
     return valid.map(({ event, version }) => {
       const key = event.idempotencyKey;
-      let stored = seen.get(key);
-      if (!stored) {
-        const row = find.get(key) as EventRow | undefined;
-        if (row) stored = this.#toEvent(row);
-      }
-      if (stored) {
+      // The lookup also sees rows that this transaction inserted, so a key
+      // repeated inside the batch replays the same way as across batches.
+      const row = find.get(key) as EventRow | undefined;
+      if (row) {
+        const stored = this.#toEvent(row);
         if (replayFingerprint(stored) !== replayFingerprint(event))
           throw new EventLedgerError(
             "idempotency-conflict",
@@ -180,7 +178,6 @@ class CloneLocalLedger implements EventLedger {
         JSON.stringify(appended.payload),
       ];
       insert.run(...values);
-      seen.set(key, appended);
       return { event: appended, replayed: false };
     });
   }
