@@ -416,8 +416,9 @@ guidance paths. Include resolved domain decisions as claims for independent
 verification. Source locations are discovery hints, not an authoritative
 architecture summary. Do not pass the planner's conversation history.
 
-Select the most capable available review model and pass its model and thinking
-settings explicitly. Run the reviewer in the foreground and await the complete
+Choose the reviewer's model as `../pr-review-loop/references/agent-notes.md`
+(section "Pi") says. The configured reviewer model wins over model lists in
+project instructions. Run the reviewer in the foreground and await the complete
 report. Keep the reviewer read-only and prohibit nested agents or optional
 upstream workflows. The reviewer must independently inspect relevant source and
 tests. Reading only the documents, diff, or planner summary is insufficient.
@@ -461,7 +462,8 @@ Each reviewed document ends with one `## Planning review` section. Each review
 pass adds an entry with:
 
 - The scope and, for a combined pass, the other document in the scope.
-- The reviewer agent, model, thinking level, and base revision.
+- The reviewer agent, model, thinking level, whether the model was configured or
+  passed, and base revision.
 - The reviewed body SHA-256 of each document in scope.
 - For a plan, the body SHA-256 of the specification that the review compared it
   with, whether that specification was in scope or only an input.

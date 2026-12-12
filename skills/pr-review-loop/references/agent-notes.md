@@ -27,10 +27,18 @@ help before you rely on them.
 
 - Start the reviewer with the `subagent` tool, agent `reviewer`, with a fresh
   context (not a fork of your session).
-- Pass the model explicitly as `provider/id`. An omitted model inherits your
-  session's model. An explicit model also overrides the project's reviewer
-  setting, so pass only a model that `SKILL.md` section 2 allows. Use the ID
-  exactly as the model registry lists it.
+- Choose the reviewer's model this way. Never compose or guess a model ID.
+  - Run `subagent({ action: "models", agent: "reviewer" })`. When `Source` ends
+    with `override` or `agent config`, the reviewer has a configured model. Use
+    it: dispatch without `model`. An explicit `model` replaces the configured
+    model.
+  - When the configured model is marked
+    `(unavailable in the active model registry)`, do not choose another model
+    yourself. Ask the author. When nobody can answer, use the
+    `Current session model` from the same output, and say so in the result.
+  - To pass another model, which `SKILL.md` section 2 must allow, copy its exact
+    `provider/id` from `subagent({ action: "models" })`. Put a thinking level in
+    a suffix, such as `:high`. Never add `:default`.
 - Set the subagent's timeout to fit the branch. The default can be too short for
   a large branch. When the subagent times out or is stopped, read that attempt's
   report file before you start another reviewer. It counts only when its last

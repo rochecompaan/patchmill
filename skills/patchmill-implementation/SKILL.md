@@ -41,12 +41,14 @@ The order of the work is:
 
 Read and follow `../executing-plans/SKILL.md` for inline work. If an interactive
 operator asks for per-task review, read and follow
-`../subagent-driven-development/SKILL.md` instead. These are upstream workflows,
-not workflows to recreate in this wrapper. Skip their final whole-branch review
-and their `finishing-a-development-branch` step. The review loop and the publish
-and pull request check sections below replace them. If a required sibling or
-supporting file is missing, such as `../pr-review-loop/SKILL.md`, stop with
-`needs-input`.
+`../subagent-driven-development/SKILL.md` instead. For its task reviews,
+dispatch the canonical `reviewer`, and choose its model as the review loop rules
+below say, not by its Model Selection or the `model` field of its reviewer
+prompts. These are upstream workflows, not workflows to recreate in this
+wrapper. Skip their final whole-branch review and their
+`finishing-a-development-branch` step. The review loop and the publish and pull
+request check sections below replace them. If a required sibling or supporting
+file is missing, such as `../pr-review-loop/SKILL.md`, stop with `needs-input`.
 
 Execute the approved plan and follow the project Testing Value Gate. Use
 behavioral tests for production changes and bug fixes. Use direct verification
@@ -145,7 +147,9 @@ caller facts:
 - **Reviewer rules:**
   - Dispatch the canonical `reviewer` agent with fresh context. Never use the
     disabled `code-reviewer` role.
-  - Choose the model and pass the model and thinking level explicitly.
+  - Choose each reviewer's model as
+    `../pr-review-loop/references/agent-notes.md` (section "Pi") says. The
+    configured reviewer model wins over model lists in `AGENTS.md`.
   - Launch each reviewer with `async: true`, and wait for it with `bg_wait` as
     "Wait for your own subagents" says. Do not run it with `async: false`: a
     blocked foreground call cannot answer the reviewer's supervisor requests.

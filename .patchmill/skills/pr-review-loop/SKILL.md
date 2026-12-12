@@ -142,7 +142,7 @@ Find the models reviewers may use, in this order:
 1. the models the author named when they started the skill;
 2. model rules in `AGENTS.md` and the files it links;
 3. the project's own reviewer agent settings, such as a project subagent
-   override.
+   override. `references/agent-notes.md` says how to read them.
 
 A rule that excludes a model or a provider always applies, even when your
 agent's defaults or `references/agent-notes.md` suggest that model. If you find
