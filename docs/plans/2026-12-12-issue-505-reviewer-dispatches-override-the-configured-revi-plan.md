@@ -5,14 +5,14 @@
 > (`- [ ]`) syntax for tracking.
 
 **Goal:** Make every Patchmill-owned reviewer dispatch use the configured
-reviewer model, and pass a model only as an exact registry ID when no reviewer
-model is configured.
+reviewer model. Pass a model only from an explicit operator list, or as an exact
+registry ID when no reviewer model is configured.
 
 **Architecture:** Skill prose only. `patchmill-planning` and
-`patchmill-implementation` each get a Reviewer model section with the full rule.
-`patchmill-frontend-review` refers to the implementation copy. `pr-review-loop`
-gets a generic form of the rule in its Pi agent notes and an unattended fallback
-row. The installed pack in `.patchmill/skills` is synced.
+`patchmill-implementation` each get a Reviewer model section with the full rule
+from the spec. `patchmill-frontend-review` refers to the implementation copy.
+`pr-review-loop` gets a generic form of the rule. Each commit carries the synced
+`.patchmill/skills` copy.
 
 **Tech Stack:** Markdown skills, `npm run skills:sync`, Prettier, markdownlint.
 
@@ -24,39 +24,50 @@ mockup and no Spec explainer.
 
 ## Global Constraints
 
-- Lookup call: `subagent({ action: "models", agent: "reviewer" })`. Fields read:
+- Lookup: `subagent({ action: "models", agent: "reviewer" })`. Fields:
   `Effective model`, `Source`, `Thinking`, `Current session model`.
-- Registry list call: `subagent({ action: "models" })`.
+- Registry list: `subagent({ action: "models" })`. It shows at most 80 IDs.
 - Configured: `Source` ends with `override` or `agent config`. Not configured:
-  `Source` is `inherits current session model` or `<scope> defaultModel`.
+  `inherits current session model` or `<scope> defaultModel`. Classify the
+  source before you check the unavailable marker.
 - Unavailable marker, verbatim: `(unavailable in the active model registry)`.
-- Thinking goes in a model suffix, such as `provider/id:high`.
+- Thinking suffix values: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`,
+  `max`. Never write `:default`.
 - Configured and available: omit `model`. Never compose a model ID.
-- Configured but unavailable: ask when a maintainer can answer. Otherwise use
-  the `Current session model` with the configured thinking level, and record the
-  fallback and its reason.
-- Project instructions that name reviewer models take precedence. Copy their
-  exact IDs from the registry list.
+- Explicit operator lists (session instructions or project instructions) replace
+  the configured model. Pass their IDs exactly.
+- Excluded model or no allowed model: ask when a maintainer can answer;
+  otherwise Planning returns `needs-input` and the review loop stops with
+  `Incomplete: no allowed reviewer model`.
+- Failure bound: one repeat lookup after "Unknown subagent model". A second
+  failure asks or stops (`Incomplete: reviewer model failed`).
+- Record what ran: the `model` field of the run's `_meta.json`, next to the
+  `Transcript` path from `subagent({ action: "status", id })`. Without it,
+  record the requested values, marked `requested`.
+- The section-by-section text of the rule is the spec's "The Reviewer model
+  rule" section. Copy its decisions, not its wording, into each skill.
 - Do not edit the vendored superpowers files in `.patchmill/skills` by hand.
 - Write skill prose by the `simple-english` rules (pragmatic mode).
 - `pr-review-loop` text stays generic: no Patchmill terms such as Planning
   review or Interactive Issue run.
+- Each commit includes the `skills/` edit and its synced `.patchmill/skills`
+  copy, so `npm run skills:check` passes on every commit.
 
 ## Review Focus
 
-- A reviewer override exists: no Patchmill skill still tells the agent to pass
-  `model` for the `reviewer`. Check every match of `most capable`, `explicitly`,
-  and `provider/id` in `skills/`.
-- Only `subagents.defaultModel` is set: the rule treats it as not configured and
-  chooses from the registry list.
-- The configured model is unavailable in an unattended implementation run: the
-  rule falls back to the session model and records it, and it does not ask.
+- A reviewer override exists: no Patchmill skill, and no SDD template that the
+  wrapper uses, still makes the agent pass `model` for the `reviewer`.
+- Only `subagents.defaultModel` is set, and its model is unavailable: the rule
+  goes to case 2, not to the fallback.
+- A reviewer override with no thinking level: the lookup prints
+  `Thinking: default`, and the fallback adds no suffix.
 - `AGENTS.md` names reviewer models of two families: the review loop still
-  rotates families with exact registry IDs.
-- The installed `.patchmill/skills` copy matches `skills/` after sync.
+  rotates families, and it passes an ID beyond the 80-ID list exactly as named.
+- The fallback model is excluded by a project rule: unattended runs stop with
+  `Incomplete: no allowed reviewer model`, and they do not dispatch.
 
-No task adds automated tests. Each item above is checked by direct inspection in
-Task 4, because the changes are prose (Testing Value Gate).
+No task adds automated tests. The changes are prose (Testing Value Gate). Task 4
+checks each item above by direct inspection, and it observes one real dispatch.
 
 ---
 
@@ -66,22 +77,25 @@ Task 4, because the changes are prose (Testing Value Gate).
 
 - Modify: `skills/patchmill-planning/SKILL.md` ("Planning review" → "Running a
   review", "Review record")
+- Modify: `.patchmill/skills/**` (sync)
 
-- [ ] **Step 1:** Add a `### Reviewer model` subsection directly after "Running
-      a review". It states the spec's rule: the lookup, the three cases, the
-      project-instructions precedence, the `defaultModel` decision, and the
-      repeat after "Unknown subagent model". For case 3: interactive runs ask
-      the maintainer and wait; unattended runs use the orchestrator model.
-- [ ] **Step 2:** In "Running a review", replace "Select the most capable
+- [ ] **Step 1:** Run `npm ci` once for the worktree.
+- [ ] **Step 2:** Add a `### Reviewer model` subsection directly after "Running
+      a review". It states the spec's full rule: classification, the three
+      cases, explicit model lists, exclusions, the failure bound, and "Record
+      what ran". Case 3 and exclusions: interactive runs ask the maintainer and
+      wait; unattended runs use the fallback or return `needs-input`.
+- [ ] **Step 3:** In "Running a review", replace "Select the most capable
       available review model and pass its model and thinking settings
       explicitly." with "Choose the reviewer model as Reviewer model says."
-- [ ] **Step 3:** In "Review record", change "The reviewer agent, model,
-      thinking level, and base revision." so that it also names the model
-      source: `configured`, `chosen`, or `fallback` with its reason.
-- [ ] **Step 4:** Run `npx prettier --check skills/patchmill-planning/SKILL.md`
-      and `npx markdownlint-cli2 skills/patchmill-planning/SKILL.md`. Expected:
-      no findings.
-- [ ] **Step 5:** Commit:
+- [ ] **Step 4:** In "Review record", change "The reviewer agent, model,
+      thinking level, and base revision." to take the model and thinking level
+      from "Record what ran", and to name the model source.
+- [ ] **Step 5:** Run `npm run skills:sync`, `npm run skills:check`,
+      `npx prettier --check skills/patchmill-planning/SKILL.md`, and
+      `npx markdownlint-cli2 skills/patchmill-planning/SKILL.md`. Expected: all
+      pass.
+- [ ] **Step 6:** Commit the source and the synced copy:
       `fix(skills): use the configured reviewer model in planning review`.
 
 ### Task 2: Reviewer model rule in implementation and frontend review
@@ -89,31 +103,37 @@ Task 4, because the changes are prose (Testing Value Gate).
 **Files:**
 
 - Modify: `skills/patchmill-implementation/SKILL.md` ("Execute and validate",
-  the review loop's "Reviewer rules")
+  the review loop's reviewer rules)
 - Modify: `skills/patchmill-frontend-review/SKILL.md` ("Reviewer")
+- Modify: `.patchmill/skills/**` (sync)
 
 **Interfaces:**
 
-- Produces: the section heading `## Reviewer model` in
-  `patchmill-implementation`, which the frontend review refers to by name.
+- Produces: the heading `## Reviewer model` in `patchmill-implementation`. The
+  frontend review refers to it by that name.
 
 - [ ] **Step 1:** Add `## Reviewer model` to `patchmill-implementation`, after
       "Wait for your own subagents". It states the same rule as Task 1. Case 3
-      always uses the orchestrator-model fallback here, because the review loop
-      runs with "No author present", also in an Interactive Issue run.
+      always uses the fallback here, and exclusions or a second failure stop
+      with `needs-input`. Say why: the review loop runs with "No author
+      present", also in an Interactive Issue run.
 - [ ] **Step 2:** In the review loop's reviewer rules, replace "Choose the model
       and pass the model and thinking level explicitly." with "Choose each
-      reviewer's model as Reviewer model says."
+      reviewer's model as Reviewer model says, and give the loop its record rule
+      for the `Model` cell."
 - [ ] **Step 3:** In "Execute and validate", after the sentence that names
-      `subagent-driven-development`, add: when you follow it, the Reviewer model
-      section replaces its Model Selection for each reviewer and re-reviewer
-      dispatch; implementer model choice does not change.
+      `subagent-driven-development`, add a paragraph: when you follow it,
+      dispatch its task reviews and re-reviews to the canonical `reviewer`
+      agent. The Reviewer model section replaces its Model Selection for those
+      dispatches. It also replaces the `model: [MODEL — REQUIRED ...]` field of
+      its `task-reviewer-prompt.md` and `re-review-prompt.md`: omit `model` when
+      the rule says so. Implementer model choice does not change.
 - [ ] **Step 4:** In `patchmill-frontend-review` "Reviewer", replace "Pass
       explicitly resolved model and thinking values." with "Choose its model as
       the implementation skill's Reviewer model section says."
-- [ ] **Step 5:** Run Prettier and markdownlint on both files. Expected: no
-      findings.
-- [ ] **Step 6:** Commit:
+- [ ] **Step 5:** Run `npm run skills:sync`, `npm run skills:check`, and
+      Prettier and markdownlint on both files. Expected: all pass.
+- [ ] **Step 6:** Commit the sources and the synced copy:
       `fix(skills): use the configured reviewer model in implementation`.
 
 ### Task 3: Generic rule in pr-review-loop
@@ -121,59 +141,68 @@ Task 4, because the changes are prose (Testing Value Gate).
 **Files:**
 
 - Modify: `skills/pr-review-loop/references/agent-notes.md` ("Pi")
-- Modify: `skills/pr-review-loop/SKILL.md` (section 2 item 3, section 12 table)
+- Modify: `skills/pr-review-loop/SKILL.md` (sections 2, 5, 12, rounds table
+  guidance)
+- Modify: `.patchmill/skills/**` (sync)
 
 - [ ] **Step 1:** In agent-notes "Pi", replace the bullet "Pass the model
-      explicitly as `provider/id`..." with: run
+      explicitly as `provider/id`..." with the generic rule: run
       `subagent({ action: "models", agent: "reviewer" })`. When the chosen model
       is the reviewer's configured model (`Source` ends with `override` or
-      `agent config`), omit `model`. Otherwise pass an exact `provider/id` from
-      `subagent({ action: "models" })`, with a thinking suffix. Never compose an
-      ID. Keep the existing warning that an omitted model with no configuration
-      inherits the session model.
+      `agent config`), omit `model`. Pass a model that section 2 names exactly
+      as named. Otherwise copy an ID that `subagent({ action: "models" })`
+      shows. Never compose an ID. Never add `:default`. After the run, read the
+      `model` field of its `_meta.json` for the `Model` cell.
 - [ ] **Step 2:** In `SKILL.md` section 2, item 3, add that
-      `references/agent-notes.md` says how to read the reviewer setting in
+      `references/agent-notes.md` tells how to read the reviewer setting in
       specific agents.
-- [ ] **Step 3:** In the section 12 table, add the row "Section 5: the
-      reviewer's configured model is unavailable" with the behavior "Use the
-      session's own model with the configured thinking level. Say so in the
-      Result line. Do not ask." In normal mode, the existing ask-once rule
-      applies; add one sentence to section 5 that says to ask the author before
-      round 1 in that case.
-- [ ] **Step 4:** Run Prettier and markdownlint on both files. Expected: no
-      findings.
-- [ ] **Step 5:** Commit:
+- [ ] **Step 3:** In section 5, add: when the reviewer's configured model is
+      unavailable, or when no allowed model is left, ask the author before
+      round 1. Add: the `Model` cell holds the launched model and thinking
+      level, for example `provider/id:xhigh`.
+- [ ] **Step 4:** In the section 12 table, add two rows: "Section 5: the
+      reviewer's configured model is unavailable" → "Use the session's own
+      model, with the configured thinking level when it is a level. Say so in
+      the Result line. Do not ask." and "Section 5: no allowed reviewer model,
+      or the session model is excluded" → "Stop with
+      `Incomplete: no allowed reviewer model`."
+- [ ] **Step 5:** Run `npm run skills:sync`, `npm run skills:check`, and
+      Prettier and markdownlint on both files. Expected: all pass.
+- [ ] **Step 6:** Commit the sources and the synced copy:
       `fix(skills): read the reviewer setting before choosing a model`.
 
-### Task 4: Sync the pack and verify
+### Task 4: Verify
 
-**Files:**
+**Files:** none changed, unless a check fails.
 
-- Modify: `.patchmill/skills/**` (generated by sync)
-
-- [ ] **Step 1:** Run `npm ci`, then `npm run skills:sync`.
-- [ ] **Step 2:** Run `npm run skills:check`. Expected: exit 0.
-- [ ] **Step 3:** Run `git diff --stat .patchmill/skills`. Expected: only
-      `patchmill-planning`, `patchmill-implementation`,
+- [ ] **Step 1:** Run `git diff --stat main -- .patchmill/skills`. Expected:
+      only `patchmill-planning`, `patchmill-implementation`,
       `patchmill-frontend-review`, `pr-review-loop` files and the manifest
       hashes change. No vendored superpowers file changes.
-- [ ] **Step 4:** Run `rg -n "most capable|explicitly|provider/id" skills`.
-      Check each match against the Review Focus list. Expected: no match tells
-      the agent to pass a model for the `reviewer` without the lookup.
-- [ ] **Step 5:** Run `npm run lint` and `npm test`. Expected: both pass.
-- [ ] **Step 6:** Commit: `chore(skills): sync the installed skill pack`.
-- [ ] **Step 7:** In the final summary, name the possible pi-subagents
+- [ ] **Step 2:** Run
+      `rg -n "most capable|explicitly|provider/id|MODEL" skills     .patchmill/skills/subagent-driven-development/*-prompt.md`.
+      Check each match against the Review Focus list and the wrapper paragraph.
+      Expected: no reviewer dispatch passes a model without the rule.
+- [ ] **Step 3:** Run `npm run lint` and `npm test`. Expected: both pass.
+- [ ] **Step 4:** Observed dispatch: follow the edited "Reviewer model" text of
+      `patchmill-implementation`. Run the lookup, dispatch one short `reviewer`
+      task (for example "Reply with the word ready"), then read the run's
+      `_meta.json`. Expected: the dispatch passed no `model`, and `model` is the
+      configured `provider/id:thinking`. Record the value in the pull request
+      body.
+- [ ] **Step 5:** In the final summary, name the possible pi-subagents
       follow-up: a warning when an explicit `model` replaces a configured
       override.
 
 ## Visual explanation
 
-Tasks 1 to 3 edit separate files and can run in any order. Task 2 owns the
-section that the frontend review refers to. Task 4 depends on all three.
+Tasks 1 to 3 edit separate files and can run in any order. Each one syncs the
+pack in its own commit. Task 2 owns the section that the frontend review refers
+to. Task 4 depends on all three.
 
 ```mermaid
 flowchart LR
-    T1["Task 1: planning skill"] --> T4["Task 4: sync and verify"]
-    T2["Task 2: implementation + frontend review"] --> T4
-    T3["Task 3: pr-review-loop"] --> T4
+    T1["Task 1: planning skill + sync"] --> T4["Task 4: verify + observed dispatch"]
+    T2["Task 2: implementation + frontend review + sync"] --> T4
+    T3["Task 3: pr-review-loop + sync"] --> T4
 ```
