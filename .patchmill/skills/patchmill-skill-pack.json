@@ -1,8 +1,8 @@
 {
-  "installedAt": "2026-12-12T12:56:30.875Z",
+  "installedAt": "2026-12-12T13:01:11.190Z",
   "sources": {
     "patchmill": "1.4.0",
-    "superpowers": "7.0.2",
+    "superpowers": "7.1.0",
     "simpleEnglish": "1.2.0",
     "mattPocock": "1.3.2"
   },
@@ -13,11 +13,11 @@
     },
     {
       "path": "brainstorming/scripts/frame-template.html",
-      "sha256": "6a8a4e58bd6a44b904e2e3c57de774481d909204597e1498de53f1b2fecc4c4e"
+      "sha256": "82b828d8cb1551238550355eff264e065482272961457e226598b25f9fb9cf0a"
     },
     {
       "path": "brainstorming/scripts/helper.js",
-      "sha256": "43c6d69954a46ec34a2a262bcc62a9a7e83e839c739f199cb72646d397c686e3"
+      "sha256": "e295414bfd3e8c96fa8b805bdff987d07df32499506bc371b91b67b89b89d7c3"
     },
     {
       "path": "brainstorming/scripts/server.cjs",
@@ -25,7 +25,7 @@
     },
     {
       "path": "brainstorming/scripts/start-server.sh",
-      "sha256": "314dd68dc00e8dd94c7491aca8a5f004c7fddffc161e2b07482f29f48d13659a"
+      "sha256": "e017fb924d456497e1ebc903dd59e8f06dfaef922b436e5bd02f9c128b7a5048"
     },
     {
       "path": "brainstorming/scripts/stop-server.sh",
@@ -33,11 +33,11 @@
     },
     {
       "path": "brainstorming/SKILL.md",
-      "sha256": "2c9ca71f94886f9ca9f4aef055f7cafb3e1a9bdf3aeebf8f4cb547c69405d207"
+      "sha256": "76fc1645fc9f1d0945e523808d7cbcc4df5edc03dfa6b634f52bc20d7f7733d3"
     },
     {
       "path": "brainstorming/visual-companion.md",
-      "sha256": "6ffcb038b53254bd31debaa15e12dcd4ff24bd63d690e0b644ac6396701cf2e2"
+      "sha256": "508018aaf70a317f74b3c74e6c8f8f32aecf8f05765826fd909a26a1b3cd3cc9"
     },
     {
       "path": "codebase-design/agents/openai.yaml",
@@ -85,19 +85,19 @@
     },
     {
       "path": "executing-plans/scripts/task-done",
-      "sha256": "ac0b5ebafc7d471507b7e94d88da77a11f187ba277c8d48fefaf8ff3e4fee50e"
+      "sha256": "0b25f331d6e49af337ebec5602cf7eed03f7aa557fb111c044fd05025cfe9e33"
     },
     {
       "path": "executing-plans/scripts/task-start",
-      "sha256": "4ae7ce3b6777c3240af786197836a6b4bbf3b0ee831c25f147c149ea8db54a21"
+      "sha256": "285c5126779fb5c30456ab3c1808999c7707cb0c8c31bd012bf634b8641937b5"
     },
     {
       "path": "executing-plans/SKILL.md",
-      "sha256": "deaf176fa179827e80f2ea3101db3ea90fdf562ebef340eba761e4687940f5f5"
+      "sha256": "a567f05258a0613e5dce5f00c4e56a0d1be10f58278f8de0855365135890f45e"
     },
     {
       "path": "finishing-a-development-branch/SKILL.md",
-      "sha256": "8db5a922b242dd4e1bf824cb91c13b3e8d8e8a86d6ceaf7f0774eb9cce909d65"
+      "sha256": "7824c297fbe22e14d21d7622c7ebdc24c23aac3e2887762586ab2de860a8f9b9"
     },
     {
       "path": "frontend-design/LICENSE.txt",
@@ -249,7 +249,7 @@
     },
     {
       "path": "requesting-code-review/SKILL.md",
-      "sha256": "2180e14a448e9410bec88e6646a2d1f0ce7fdd58de27388c1e052e929679d2bc"
+      "sha256": "945314838339f49893344b64a86a3efc6cefba961a369595d46d7c16ca82d331"
     },
     {
       "path": "show-me/agents/openai.yaml",
@@ -277,7 +277,7 @@
     },
     {
       "path": "subagent-driven-development/implementer-prompt.md",
-      "sha256": "81dd9d5a3fb0b09b96b5829f03b9796842f3199ef7591d1ba1c2db2a515f64d0"
+      "sha256": "b8ddb561a3a0e881be025f89f96978d9bacd9c07e117a4f75104362534f8b2f0"
     },
     {
       "path": "subagent-driven-development/re-review-prompt.md",
@@ -288,12 +288,16 @@
       "sha256": "b54dc7e23dbfb90db89bcb2fb3af591aabf6a271a165fbc0da4c6f9439980eac"
     },
     {
+      "path": "subagent-driven-development/references/branch-guard.md",
+      "sha256": "e411798d30dbc55beda46011ed4100e578b823d304d3804f66648b08ceeddffc"
+    },
+    {
       "path": "subagent-driven-development/references/cannot-verify.md",
       "sha256": "e698713a15e0eabf1a2ab26ffe1bb04bf70c9d6d2e2060d44a0f9a1bdd4408bf"
     },
     {
       "path": "subagent-driven-development/references/final-review.md",
-      "sha256": "6c9e12093e46c4ad0a203bc07709c17e3470f855f1b78e55c5e7b722a012a32c"
+      "sha256": "800f8f406660c859b2d5d2a24e5100d5f567e2e32f0a1063da92489d568184cb"
     },
     {
       "path": "subagent-driven-development/references/fix-loop.md",
@@ -313,7 +317,7 @@
     },
     {
       "path": "subagent-driven-development/scripts/review-package",
-      "sha256": "aed7c6e09fc660417d28898ed975e84651cb9f18f4675141cd475edfb7037f3d"
+      "sha256": "de0843ce7daa96ef261240557771a86c39a9356d42f1548939c50c6fbc29cbae"
     },
     {
       "path": "subagent-driven-development/scripts/sdd-repo",
@@ -321,15 +325,15 @@
     },
     {
       "path": "subagent-driven-development/scripts/sdd-workspace",
-      "sha256": "de3af5252fa595fc2000ba05cf69e06187d5c8aae9d283cced4c167ad1813061"
+      "sha256": "3cfcc391e7239daa7818c234f524ef076b8a588a9805cb297d52ae4f5fb3b8d6"
     },
     {
       "path": "subagent-driven-development/scripts/task-brief",
-      "sha256": "0f244a12e146393c552ba62069d3eedcc85cb3f76de67b01f4e11219e5ebbcd8"
+      "sha256": "bb37c1394cbe6509b0cdcacc775fe1cb7e854405892f36c4be1b17025094961b"
     },
     {
       "path": "subagent-driven-development/SKILL.md",
-      "sha256": "1baf70e307bde682c462513c86116333f1f066168c6710f45145bf5f0b00828d"
+      "sha256": "f1fb1d55d7d3b98b35c6991851fbdcb8183ea9c72fa95e87513e3e643eb6d25c"
     },
     {
       "path": "subagent-driven-development/task-reviewer-prompt.md",
@@ -341,11 +345,11 @@
     },
     {
       "path": "systematic-debugging/condition-based-waiting.md",
-      "sha256": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26"
+      "sha256": "e8318032f57e4c93727f426a4a54c7ece688b5e5303061f8bf987d0c926918bd"
     },
     {
       "path": "systematic-debugging/defense-in-depth.md",
-      "sha256": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7"
+      "sha256": "09859b8ddde6fc68802c82565308403f9e19dbd8014c9760be6160dcf25f6f41"
     },
     {
       "path": "systematic-debugging/find-polluter.sh",
@@ -357,7 +361,7 @@
     },
     {
       "path": "systematic-debugging/SKILL.md",
-      "sha256": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202"
+      "sha256": "4dde5f76c1be1fa303299b7396dfe628ea91ed46e77287886894192647ef7ea8"
     },
     {
       "path": "test-driven-development/SKILL.md",
@@ -369,7 +373,7 @@
     },
     {
       "path": "using-git-worktrees/SKILL.md",
-      "sha256": "8cfb86f121269e8f7f12361e6795c4f6738828340e28964c9229d365666c9edd"
+      "sha256": "6bbbcfc3efe0babb016239d0a9faa487a5dc4714e4a20f45994c19950a3ecdd0"
     },
     {
       "path": "using-superpowers/references/antigravity-tools.md",
@@ -377,23 +381,23 @@
     },
     {
       "path": "using-superpowers/references/claude-code-tools.md",
-      "sha256": "21479a3fee27448cab8748a3b5687e53bb257883bda9c070426f9a1ab5cebf1b"
+      "sha256": "5a7c8f2c9581525601cdbb572cec33fe318ff74f7bdc21c93eed33204462713e"
     },
     {
       "path": "using-superpowers/references/codex-tools.md",
-      "sha256": "1a38ad9b188c393052f58d95657a1c35ea6aafc8b5a27f198f3922912f70bbe7"
+      "sha256": "43985d1b0920c09da26abceba33497721ba588949924d5f8a3ef658463e299a3"
     },
     {
       "path": "using-superpowers/references/gemini-tools.md",
-      "sha256": "62b9157bcb0ee3c6784e3d0da0798ddfa5872f9e0c34bea48f3079dabea71965"
+      "sha256": "3bfd8e6e168458f2d1096f293c4b62d2ae445d4130f7de58c6327b2625fba0b9"
     },
     {
       "path": "using-superpowers/references/hermes-tools.md",
-      "sha256": "e2185c976a3c87503910e05e2aea58cc89bc8e569bb624b93df9958ac47a9190"
+      "sha256": "994ba908f7555ddae085188612348790049d1b44d0e43243ee9fbfb6ffd62956"
     },
     {
       "path": "using-superpowers/references/muse-tools.md",
-      "sha256": "5a1da5c575fe18456ca71cd47ebfd8a38c745f8d82a67fe64d5b83080000eeb3"
+      "sha256": "388630c08b649d79b1e16c49ba6a9a9f7716a55f8f5672be03c043d51c358916"
     },
     {
       "path": "using-superpowers/references/pi-tools.md",
@@ -409,7 +413,7 @@
     },
     {
       "path": "writing-plans/SKILL.md",
-      "sha256": "a6c67c1900064347c2a329990dd3c555657c51c3ec53b259a08aa01a2c26139a"
+      "sha256": "8b9dc99f47da6f61983203fe4dc0f47d4ca7bdb75bfe81964b2ccbf3b32e3b3b"
     }
   ]
 }
