@@ -42,9 +42,14 @@ mockup and no Spec explainer.
   model-selection rule replaces that order. The implementation skill's caller
   rule is: (1) maintainer-named models in the session; (2) the configured
   reviewer model without `model`, over `AGENTS.md` lists; (3) with no configured
-  model, the loop's own order with registry candidates; (4) an unavailable
-  configured model falls back to the session model unless excluded, else
-  `Incomplete: no allowed reviewer model`.
+  model, only IDs that `subagent({ action: "models" })` shows, with `AGENTS.md`
+  rules as a filter or order, never as a source of IDs; (4) an unavailable
+  configured model: unattended mode falls back to the session model unless
+  excluded, else `Incomplete: no allowed reviewer model`; normal mode asks the
+  author. The implementation skill gives this rule in both modes, including the
+  Console's normal-mode loop during a Review wait.
+- Only a maintainer's current-session list may pass an ID that the registry
+  output does not show.
 - Exclusions never permit a substitute model.
 - Case 3 and exclusions ask when someone can answer: interactive planning, the
   normal `pr-review-loop` mode, and SDD task reviews. Unattended planning, the
@@ -57,8 +62,9 @@ mockup and no Spec explainer.
   failure asks or stops (`Incomplete: reviewer model failed`).
 - Record what ran: the `model` field of the run's metadata file, found by run
   ID: `find "$(dirname "$PI_SESSION_FILE")" -name '<run id>_*_meta.json'`, then
-  up to three parent folders. Never search relative to the worktree. Without the
-  file, record the requested values, marked `requested`.
+  up to three parent folders. Never search relative to the worktree. When
+  `PI_SESSION_FILE` is unset or empty, do not search. Without the file, record
+  the requested values, marked `requested`.
 - The section-by-section text of the rule is the spec's "The Reviewer model
   rule" section. Copy its decisions, not its wording, into each skill.
 - Do not edit the vendored superpowers files in `.patchmill/skills` by hand.
@@ -86,6 +92,11 @@ mockup and no Spec explainer.
   `Incomplete: no allowed reviewer model`, and they do not dispatch.
 - An async reviewer run: the record finds the metadata file by run ID, not
   through the `bg_wait` result path.
+- No reviewer override, and `AGENTS.md` names a stale reviewer ID that the
+  registry output does not show, in a Patchmill run: the loop does not pass it.
+- The Console runs the normal-mode loop during a Review wait, with a reviewer
+  override and an `AGENTS.md` list: the loop omits `model` and uses the
+  override.
 
 No task adds automated tests. The changes are prose (Testing Value Gate). Task 4
 checks each item above by direct inspection, and it observes one real async
@@ -152,7 +163,9 @@ reads upstream skills from `node_modules`.
       and pass the model and thinking level explicitly." with "Choose each
       reviewer's model as Reviewer model says." Give the loop the four-step
       model-selection rule from Global Constraints as a caller fact, and the
-      record rule for the `Model` cell.
+      record rule for the `Model` cell. In the paragraph "When an agent works
+      directly in a chat with the maintainer", add that the normal-mode loop
+      gets the same caller rule; there, case 4 asks the author.
 - [ ] **Step 3:** In "Execute and validate", after the sentence that names
       `subagent-driven-development`, add a paragraph: when you follow it,
       dispatch its task reviews and re-reviews to the canonical `reviewer`
@@ -218,10 +231,13 @@ reads upstream skills from `node_modules`.
 
 **Files:** none changed, unless a check fails.
 
-- [ ] **Step 1:** Run `git diff --stat main -- .patchmill/skills`. Expected:
-      only `patchmill-planning`, `patchmill-implementation`,
-      `patchmill-frontend-review`, `pr-review-loop` files and the manifest
-      hashes change. No vendored superpowers file changes.
+- [ ] **Step 1:** Run
+      `git diff --stat "$(git merge-base main HEAD)" HEAD -- .patchmill/skills`.
+      Do not compare with the current tip of `main`: it can contain later
+      vendored updates. Expected: only `patchmill-planning`,
+      `patchmill-implementation`, `patchmill-frontend-review`, `pr-review-loop`
+      files and the manifest hashes change. No vendored superpowers file
+      changes.
 - [ ] **Step 2:** Run
       `rg -n "most capable|explicitly|provider/id|MODEL" skills .patchmill/skills/subagent-driven-development/*-prompt.md`.
       Check each match against the Review Focus list and the wrapper paragraph.

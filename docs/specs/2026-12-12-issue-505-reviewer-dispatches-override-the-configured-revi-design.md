@@ -182,13 +182,23 @@ The loop's section 2 gets one new sentence: a model-selection rule that the
 caller gives replaces the section 2 order. In Patchmill, the implementation
 skill gives a model-selection rule as a caller fact, in this order:
 
-1. models that the maintainer names in the current session;
+1. models that the maintainer names in the current session, passed exactly as
+   named;
 2. the configured reviewer model, dispatched without `model`, which replaces
    `AGENTS.md` lists;
-3. when no reviewer model is configured, the loop's own section 2 order, with
-   candidates from `subagent({ action: "models" })`;
-4. for a configured model that is unavailable, the session model when no
-   exclusion forbids it, else `Incomplete: no allowed reviewer model`.
+3. when no reviewer model is configured, IDs that
+   `subagent({ action: "models" })` shows. `AGENTS.md` rules only filter or
+   order those IDs. They never supply an ID that the output does not show;
+4. for a configured model that is unavailable: in unattended mode, the session
+   model when no exclusion forbids it, else
+   `Incomplete: no allowed reviewer model`; in normal mode, ask the author.
+
+The implementation skill gives this same rule in both loop modes: the unattended
+loop of an implementation run, and the normal interactive loop that the Console
+runs during a Review wait (`src/console/tools.ts` sends the Console to the
+implementation skill, and its "When an agent works directly in a chat" paragraph
+starts the normal mode). The mode only decides whether case 4 asks or falls
+back.
 
 With a configured reviewer model, the loop then runs one family and says so in
 the Result line, as its "Models" subsection already describes. When no reviewer
@@ -221,8 +231,10 @@ it. Its interactive mode then asks the author instead of stopping.
 
 After the reviewer finishes, find its metadata file by name. The run ID is in
 the launch receipt, the `bg_wait` result, and `subagent({ action: "status" })`.
-Pi sets `PI_SESSION_FILE` to the absolute path of the current session file.
-Search its folder for `<run id>_*_meta.json`:
+Pi sets `PI_SESSION_FILE` to the absolute path of the current session file, when
+the session has a file. When the variable is unset or empty, do not search:
+record the requested values. Otherwise search its folder for
+`<run id>_*_meta.json`:
 `find "$(dirname "$PI_SESSION_FILE")" -name '<run id>_*_meta.json'`. When the
 file is not there, search the parent folders, one level at a time, up to three
 levels. Do not search relative to the worktree: Patchmill keeps run files in the
@@ -239,14 +251,14 @@ review loop puts it in the `Model` cell of its rounds table, for example
 
 ### Who can answer in case 3
 
-| Session                                                              | Case 3 behavior              |
-| -------------------------------------------------------------------- | ---------------------------- |
-| Interactive planning (the maintainer is in the chat)                 | Ask the maintainer and wait. |
-| Unattended planning                                                  | Use the orchestrator model.  |
-| Implementation review loop (it always runs with "No author present") | Use the orchestrator model.  |
-| SDD task reviews (only when an interactive operator asked for them)  | Ask the operator and wait.   |
-| Frontend review inside implementation                                | Use the orchestrator model.  |
-| `pr-review-loop` in its normal interactive mode, such as the Console | Ask the author and wait.     |
+| Session                                                              | Case 3 behavior                                                            |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Interactive planning (the maintainer is in the chat)                 | Ask the maintainer and wait.                                               |
+| Unattended planning                                                  | Use the orchestrator model.                                                |
+| Implementation review loop (it always runs with "No author present") | Use the orchestrator model.                                                |
+| SDD task reviews (only when an interactive operator asked for them)  | Ask the operator and wait.                                                 |
+| Frontend review inside implementation                                | Use the orchestrator model.                                                |
+| `pr-review-loop` in its normal interactive mode, such as the Console | Ask the author and wait. The Console still gets the Patchmill caller rule. |
 
 The implementation agent runs the review loop in unattended mode, also in an
 Interactive Issue run. So the review loop and the frontend review use the
