@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -196,18 +197,33 @@ test("clone-local: fails closed on a version 1 file with another schema", async 
   }
 });
 
-test("clone-local: a new ledger is complete without its WAL file", async (t) => {
+test("clone-local: a new ledger is complete when it is published", async (t) => {
   const dir = await tempDir(t);
   const path = join(dir, "ledger.sqlite");
-  await (await openCloneLocalLedger({ path, now })).close();
-  const header = await fs.readFile(path);
-  // Bytes 18 and 19 are 2 in a WAL-mode database.
-  assert.deepEqual([header[18], header[19]], [2, 2]);
-  await assert.rejects(fs.stat(`${path}-wal`), { code: "ENOENT" });
   const copy = join(dir, "copy.sqlite");
-  await fs.copyFile(path, copy);
-  const ledger = await openCloneLocalLedger({ path: copy, now });
+  let published: { header: Buffer; wal: boolean } | undefined;
+  const ledger = await openCloneLocalLedger({
+    path,
+    now,
+    // Runs after the link and before the checked open touches the file.
+    onCreate() {
+      copyFileSync(path, copy);
+      published = {
+        header: readFileSync(path).subarray(0, 100),
+        wal: existsSync(`${path}-wal`),
+      };
+    },
+  });
   await ledger.close();
+  assert.ok(published);
+  // Bytes 18 and 19 are 2 in a WAL-mode database.
+  assert.deepEqual([published.header[18], published.header[19]], [2, 2]);
+  assert.equal(published.wal, false);
+  // The main file alone holds the schema, the version, and the ledger ID.
+  const alone = await openCloneLocalLedger({ path: copy, now });
+  t.after(() => alone.close());
+  assert.equal(alone.ledgerId, ledger.ledgerId);
+  assert.deepEqual(await alone.readAfter(0), []);
 });
 
 test("clone-local: a rollback-mode ledger switches to WAL after its checks", async (t) => {
