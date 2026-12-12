@@ -327,10 +327,11 @@ Open:
 1. If `path` does not exist, create a ledger. Make the directory with mode
    `0700`. Build the database in a temporary file in the same directory, in
    rollback mode, so that the main file holds every commit: the schema, schema
-   version 1, and a new `ledgerId`. Close it, then `link` it to `path`. If
-   `link` fails with `EEXIST`, another process created the ledger first, so use
-   that one. Remove the temporary file in both cases. Call `onCreate` only after
-   a successful `link`.
+   version 1, and a new `ledgerId`. After the commit, switch it to WAL mode,
+   which changes only the header. Close it, then `link` it to `path`. If `link`
+   fails with `EEXIST`, another process created the ledger first, so use that
+   one. Remove the temporary file in both cases. Call `onCreate` only after a
+   successful `link`.
 2. Open `path`. Before any write, check in this order: `PRAGMA quick_check`,
    then the schema version, then the tables (every column, the integer primary
    key, and the unique `event_id` and `idempotency_key`), then the `meta` row
