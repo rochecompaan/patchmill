@@ -73,7 +73,7 @@ export async function openCloneLocalLedger(
   const createdId = await createLedgerIfMissing(input.path);
   if (createdId !== undefined)
     input.onCreate?.({ path: input.path, ledgerId: createdId });
-  const { db, ledgerId } = openCheckedLedger(input.path);
+  const { db, ledgerId } = await openCheckedLedger(input.path);
   return new CloneLocalLedger(
     db,
     ledgerId,

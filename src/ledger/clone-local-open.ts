@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { EventLedgerError } from "./types.ts";
 
@@ -78,7 +79,8 @@ export async function createLedgerIfMissing(
     const db = new DatabaseSync(temporary);
     try {
       // Build in rollback mode, so the commit lands in the main file, which
-      // is the only file that is linked. The checked open switches to WAL.
+      // is the only file that is linked. The WAL switch after the commit
+      // changes only the header, through the rollback journal.
       db.exec("PRAGMA synchronous = FULL");
       db.exec("BEGIN IMMEDIATE");
       db.exec(SCHEMA);
@@ -87,6 +89,7 @@ export async function createLedgerIfMissing(
       );
       db.exec(`PRAGMA user_version = ${LEDGER_SCHEMA_VERSION}`);
       db.exec("COMMIT");
+      switchToWal(db);
     } finally {
       db.close();
     }
@@ -102,6 +105,28 @@ export async function createLedgerIfMissing(
     await removeQuietly(temporary);
     await removeQuietly(`${temporary}-journal`);
   }
+}
+
+const WAL_SWITCH_ATTEMPTS = 10;
+
+/** A WAL switch that met a busy file; the open tries again. */
+class SwitchBusy extends Error {
+  readonly failure: Error;
+  constructor(failure: Error) {
+    super(failure.message, { cause: failure });
+    this.failure = failure;
+  }
+}
+
+function isBusy(error: unknown): boolean {
+  const code = (error as { errcode?: unknown }).errcode;
+  return typeof code === "number" && (code & 0xff) === 5; // SQLITE_BUSY
+}
+
+function switchToWal(db: DatabaseSync): void {
+  const mode = db.prepare("PRAGMA journal_mode = WAL").get()?.journal_mode;
+  if (mode !== "wal")
+    throw new Error(`SQLite did not switch to WAL mode (${String(mode)})`);
 }
 
 /** The columns that this backend reads and writes, per table. */
@@ -174,7 +199,22 @@ function schemaProblem(db: DatabaseSync): string | undefined {
  * operational failure, such as a missing permission, gives a plain error, so
  * that nobody moves a valid ledger aside because of it.
  */
-export function openCheckedLedger(path: string): {
+export async function openCheckedLedger(path: string): Promise<{
+  db: DatabaseSync;
+  ledgerId: string;
+}> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return openCheckedOnce(path);
+    } catch (error) {
+      if (!(error instanceof SwitchBusy)) throw error;
+      if (attempt >= WAL_SWITCH_ATTEMPTS) throw error.failure;
+      await delay(10 * attempt);
+    }
+  }
+}
+
+function openCheckedOnce(path: string): {
   db: DatabaseSync;
   ledgerId: string;
 } {
@@ -236,16 +276,11 @@ export function openCheckedLedger(path: string): {
     // Checks passed; the settings below keep all stored data.
     try {
       db.exec("PRAGMA synchronous = FULL");
-      if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal") {
-        const mode = db
-          .prepare("PRAGMA journal_mode = WAL")
-          .get()?.journal_mode;
-        if (mode !== "wal")
-          throw new Error(
-            `SQLite did not switch to WAL mode (${String(mode)})`,
-          );
-      }
+      if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal")
+        switchToWal(db);
     } catch (error) {
+      // Another handle can hold the file while it switches it to WAL.
+      if (isBusy(error)) throw new SwitchBusy(sqliteFailure(error));
       throw sqliteFailure(error);
     }
     return { db, ledgerId };

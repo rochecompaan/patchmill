@@ -302,3 +302,26 @@ test("clone-local: concurrent writers keep positions and summaries consistent", 
     assert.deepEqual(summary.open, [...open].sort(), `at ${summary.position}`);
   }
 });
+
+test("clone-local: concurrent first opens all succeed", async (t) => {
+  const dir = await tempDir(t);
+  const workers = Array.from(
+    { length: 4 },
+    () =>
+      new Worker(
+        new URL("../../test-support/ledger-open-worker.ts", import.meta.url),
+        { workerData: { dir, count: 100 } },
+      ),
+  );
+  await Promise.all(
+    workers.map(
+      (worker) =>
+        new Promise<void>((resolve, reject) => {
+          worker.once("error", reject);
+          worker.once("exit", (code) =>
+            code === 0 ? resolve() : reject(new Error(`exit ${code}`)),
+          );
+        }),
+    ),
+  );
+});
