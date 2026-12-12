@@ -38,9 +38,13 @@ mockup and no Spec explainer.
   Only a list that the maintainer gives in the current session replaces it.
   `AGENTS.md` lists do not. Pass a maintainer list's IDs exactly. When such a
   list applies, case 3 (unavailable configured model) does not apply.
-- `pr-review-loop` keeps its own section 2 order outside Patchmill. The
-  implementation skill's caller rule makes a configured reviewer model the only
-  allowed model in Patchmill runs.
+- `pr-review-loop` keeps its own section 2 order outside Patchmill. A caller's
+  model-selection rule replaces that order. The implementation skill's caller
+  rule is: (1) maintainer-named models in the session; (2) the configured
+  reviewer model without `model`, over `AGENTS.md` lists; (3) with no configured
+  model, the loop's own order with registry candidates; (4) an unavailable
+  configured model falls back to the session model unless excluded, else
+  `Incomplete: no allowed reviewer model`.
 - Exclusions never permit a substitute model.
 - Case 3 and exclusions ask when someone can answer: interactive planning, the
   normal `pr-review-loop` mode, and SDD task reviews. Unattended planning, the
@@ -52,9 +56,9 @@ mockup and no Spec explainer.
 - Failure bound: one repeat lookup after "Unknown subagent model". A second
   failure asks or stops (`Incomplete: reviewer model failed`).
 - Record what ran: the `model` field of the run's metadata file, found by run
-  ID: `find .patchmill/runs -name '<run id>_*_meta.json'` in Patchmill (the Pi
-  session folders in general). Without the file, record the requested values,
-  marked `requested`.
+  ID: `find "$(dirname "$PI_SESSION_FILE")" -name '<run id>_*_meta.json'`, then
+  up to three parent folders. Never search relative to the worktree. Without the
+  file, record the requested values, marked `requested`.
 - The section-by-section text of the rule is the spec's "The Reviewer model
   rule" section. Copy its decisions, not its wording, into each skill.
 - Do not edit the vendored superpowers files in `.patchmill/skills` by hand.
@@ -146,9 +150,9 @@ reads upstream skills from `node_modules`.
       because SDD runs only when an interactive operator asked for it.
 - [ ] **Step 2:** In the review loop's reviewer rules, replace "Choose the model
       and pass the model and thinking level explicitly." with "Choose each
-      reviewer's model as Reviewer model says. When a reviewer model is
-      configured, it is the only allowed model. Give the loop the record rule
-      for the `Model` cell."
+      reviewer's model as Reviewer model says." Give the loop the four-step
+      model-selection rule from Global Constraints as a caller fact, and the
+      record rule for the `Model` cell.
 - [ ] **Step 3:** In "Execute and validate", after the sentence that names
       `subagent-driven-development`, add a paragraph: when you follow it,
       dispatch its task reviews and re-reviews to the canonical `reviewer`
@@ -179,12 +183,14 @@ reads upstream skills from `node_modules`.
       (`Source` ends with `override` or `agent config`), omit `model`. Pass a
       model that section 2 names exactly as named. Otherwise choose from the IDs
       that `subagent({ action: "models" })` shows. Never compose an ID. Never
-      add `:default`. After the run, find `<run id>_*_meta.json` by name in the
-      session folders and read its `model` field for the `Model` cell.
+      add `:default`. After the run, find `<run id>_*_meta.json` by name, from
+      the folder of `$PI_SESSION_FILE` and up to three parent folders, and read
+      its `model` field for the `Model` cell.
 - [ ] **Step 2:** In `SKILL.md` section 2, item 3, add that
       `references/agent-notes.md` tells how to read the reviewer setting in
       specific agents. Read it before you decide that there are no models and no
-      rules. The normal-mode ask stays.
+      rules. The normal-mode ask stays. Add: a model-selection rule that the
+      caller gives replaces the section 2 order.
 - [ ] **Step 3:** In section 5, add: the candidates are the allowed models that
       the agent can pass by `references/agent-notes.md`; apply exclusions before
       you rank them. When no author-named or `AGENTS.md` list applies and the
@@ -224,10 +230,11 @@ reads upstream skills from `node_modules`.
 - [ ] **Step 4:** Observed dispatch: follow the edited "Reviewer model" text of
       `patchmill-implementation`. Run the lookup, dispatch one short `reviewer`
       task with `async: true` (for example "Reply with the word ready"), wait
-      with `bg_wait`, and run
-      `find .patchmill/runs -name '<run id>_*_meta.json'`. Expected: the
-      dispatch passed no `model`, and the metadata `model` is the configured
-      `provider/id:thinking`. Record the value in the pull request body.
+      with `bg_wait`, and find the metadata file from
+      `$(dirname "$PI_SESSION_FILE")` and its parent folders, as the rule says.
+      Expected: the dispatch passed no `model`, and the metadata `model` is the
+      configured `provider/id:thinking`. Record the value in the pull request
+      body.
 - [ ] **Step 5:** In the final summary, name the possible pi-subagents
       follow-up: a warning when an explicit `model` replaces a configured
       override.
@@ -305,3 +312,53 @@ flowchart LR
 - **Outcome:** `blocked`. Blockers remained after the confirmation. The
   corrections after the confirmation are not reviewed, so this record is not
   current for the documents.
+
+### Pass 2: combined spec and plan review (maintainer request)
+
+- **Scope:** combined; spec and plan. The maintainer asked for this new review
+  after pass 1 ended `blocked`.
+- **Reviewer:** canonical `reviewer`, `openai-codex/gpt-6.2-sol`, thinking
+  `xhigh` (source: configured, `user override`; dispatched without `model`).
+  Base revision `9403b30`.
+- **Reviewed body SHA-256:** spec
+  `baf16556418c53e3b681bb29b89f06e823876e2d8f1ddc3490d8c676b2368f59`, plan
+  `2afe4c738d1391148d198d8cef3c7459d18142e49dee238eded9af8d7b2adb2c` (commit
+  `4e999a1`). The plan was compared with the spec at that hash.
+- **Survey:** the skills choose dispatch arguments; pi-subagents resolves the
+  model. The SDD wrapper is needed because the vendored templates require a
+  model. Direct inspection and one observed dispatch fit the Testing Value Gate.
+- **Findings:**
+  - B1 (blocker) — an `AGENTS.md` list could replace an available pin in
+    Patchmill dispatches. **Accepted:** the configured model is authoritative.
+    Only a list that the maintainer gives in the session replaces it.
+  - B2 (blocker) — `pr-review-loop` §2, the §12 "no models" row, and the
+    "Models" subsection competed with the new rule. **Accepted:** all of them
+    now take candidates from the agent-notes lookup. Agents without a lookup
+    keep today's behavior.
+  - B3 (blocker) — `metadataPath` from `bg_wait` is not visible to the model.
+    **Accepted:** find the metadata file by run ID.
+  - S1 (suggestion) — diagram order. **Accepted:** "Prepare arguments without
+    model".
+  - S2 (suggestion) — `npm ci` order. **Accepted:** after the first skill edit,
+    before the first sync.
+- **Inspection limits:** no live launch with the edited skills; an in-memory
+  probe checked precedence and the async result reference.
+- **Confirmation (commit `b9476c4`; spec
+  `d17149368636738f7dcc53e8b572c2318ced11f7f7fe52396d3ff8eb7a5fe7cb`, plan
+  `c9a1d88db8bf1582e28e8d215c294e90d6234640f4701048c4ee8fced6b38eab`):** B2 was
+  corrected. B1 and B3 still had gaps:
+  - B1 — the caller rule did not replace the §2 order, and "only allowed model"
+    conflicted with the maintainer list and the fallback. **Accepted:** §2
+    honors a caller's model-selection rule. The Patchmill caller gives a
+    four-step order: maintainer list, configured model, the loop's own order,
+    fallback.
+  - B3 — `find .patchmill/runs` fails from the issue worktree, because run files
+    are in the runner checkout. **Accepted:** search from
+    `$(dirname "$PI_SESSION_FILE")` and up to three parent folders, never
+    relative to the worktree.
+- **Final body SHA-256:** spec
+  `d17149368636738f7dcc53e8b572c2318ced11f7f7fe52396d3ff8eb7a5fe7cb`, plan
+  `c9a1d88db8bf1582e28e8d215c294e90d6234640f4701048c4ee8fced6b38eab` (the
+  confirmed state).
+- **Outcome:** `blocked`. The corrections after the confirmation are not
+  reviewed.
