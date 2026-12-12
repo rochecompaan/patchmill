@@ -415,8 +415,10 @@ flowchart LR
     unattended fallback, because the session model can be outside the 80-ID
     list. **Accepted:** the restriction applies to no-pin selection only. The
     fallback copies `Current session model` exactly, subject to exclusions.
+- **Maintainer ruling:** the maintainer reviewed the N1 correction (commit
+  `922bf42`, one plan Global Constraints line) and accepted it without a further
+  review pass. N1 disposition: **Accepted**, settled by the maintainer.
 - **Final body SHA-256:** spec
   `84f08386d7e9b8c49a156d05013648ef0aca9ad77e7cd800d379bb320e37eb75`, plan
-  `fd4a492965804a9051321e7f81d72687872c45e2d018d9debdd9ac2e3a2d42cb` (the
-  confirmed state).
-- **Outcome:** `blocked`. The N1 correction is not reviewed.
+  `8004ba6649e0c716168e7691fee95dd30269875f49f38a1466ffd1d2d383a728`.
+- **Outcome:** `ready`. Every finding has a disposition.
