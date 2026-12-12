@@ -207,12 +207,17 @@ class CloneLocalLedger implements EventLedger {
 
   async summary(): Promise<LedgerSummary> {
     return this.#guard(() => {
+      // Read the head first and stay at or below it. Positions commit in
+      // order, so the rows up to the head are complete even when another
+      // handle appends between the two statements.
+      const head = this.#head();
       const rows = this.#db
         .prepare(
-          `SELECT * FROM events WHERE type IN (${LIFECYCLE_TYPES.map(() => "?").join(", ")})
+          `SELECT * FROM events
+           WHERE position <= ? AND type IN (${LIFECYCLE_TYPES.map(() => "?").join(", ")})
            ORDER BY position`,
         )
-        .all(...LIFECYCLE_TYPES) as EventRow[];
+        .all(head, ...LIFECYCLE_TYPES) as EventRow[];
       const runners = new Map<string, RunnerSummary>();
       const attempts = new Map<string, OpenRunAttempt>();
       for (const row of rows) {
@@ -255,7 +260,7 @@ class CloneLocalLedger implements EventLedger {
       }
       return {
         ledgerId: this.ledgerId,
-        position: this.#head(),
+        position: head,
         runners: [...runners.values()],
         openRunAttempts: [...attempts.values()],
       };
