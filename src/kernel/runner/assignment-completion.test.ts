@@ -69,14 +69,16 @@ function input(
 ) {
   const events: string[] = [];
   const logs: string[] = [];
+  const signals: (AbortSignal | undefined)[] = [];
   const flow = workflow(c, status);
   const value: CompletionInput = {
     config: c.config,
     deps: c.deps,
     workflow: flow.state,
     client: {
-      completeAssignment: async (id) => {
+      completeAssignment: async (id, _input, options) => {
         events.push(`complete:${id}`);
+        signals.push(options?.signal);
         return { ...ASSIGNMENT, state: "completed" };
       },
     },
@@ -93,7 +95,7 @@ function input(
     signal: new AbortController().signal,
     ...overrides,
   };
-  return { value, events, logs, writes: flow.writes };
+  return { value, events, logs, signals, writes: flow.writes };
 }
 
 async function merged(t: TestContext) {
@@ -303,4 +305,11 @@ test("a merge into another base is no proof, and a done issue moves to needsInfo
   });
   assert.equal(writes[0]?.update.status, "needsInfo");
   assert.deepEqual(events, []);
+});
+
+test("the stop signal reaches the completion request", async (t) => {
+  const c = await merged(t);
+  const { value, signals } = input(c, "done");
+  await checkAssignmentCompletion(value);
+  assert.deepEqual(signals, [value.signal]);
 });

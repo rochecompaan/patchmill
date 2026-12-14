@@ -157,9 +157,11 @@ async function check(
       }
     }
     if (signal.aborted) return { kind: "waiting", reason: "stopping" };
-    await input.client.completeAssignment(input.assignment.id, {
-      runner: input.runnerName,
-    });
+    await input.client.completeAssignment(
+      input.assignment.id,
+      { runner: input.runnerName },
+      { signal },
+    );
     return { kind: "completed" };
   }
   if (issue.state === "closed") {
@@ -189,6 +191,7 @@ async function check(
   if (issue.status === "done") {
     if (isReviewWait(facts, n, repository))
       return { kind: "waiting", reason: `issue #${n} waits for review` };
+    if (signal.aborted) return { kind: "waiting", reason: "stopping" };
     await input.workflow.setStatus(n, {
       status: "needsInfo",
       summary: doneWithoutProofSummary(n),

@@ -158,7 +158,7 @@ export function controlPlaneWorkSource(
             },
             outages:
               outages === "fail"
-                ? { kind: "fail" }
+                ? { kind: "fail", signal }
                 : {
                     kind: "wait",
                     signal,

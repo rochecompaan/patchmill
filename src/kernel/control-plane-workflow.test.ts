@@ -353,6 +353,18 @@ test("fail: a transport or unavailable error rejects at once", async () => {
   }
 });
 
+test("fail: the policy's stop signal reaches each request", async () => {
+  const controller = new AbortController();
+  const client = new FakeClient([record(1)]);
+  const state = backend(client, {
+    outages: { kind: "fail", signal: controller.signal },
+  });
+  await state.issue(1);
+  await state.setStatus(1, { status: "inProgress" });
+  assert.ok(client.signals.length >= 2);
+  assert.ok(client.signals.every((signal) => signal === controller.signal));
+});
+
 test("writes no files", async (t: TestContext) => {
   const dir = await mkdtemp(join(tmpdir(), "patchmill-cp-wf-"));
   const cwd = process.cwd();

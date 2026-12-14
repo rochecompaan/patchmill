@@ -19,7 +19,7 @@ import type {
  * A Run attempt waits until it answers or the signal aborts; triage fails.
  */
 export type OutagePolicy =
-  | { kind: "fail" }
+  | { kind: "fail"; signal?: AbortSignal }
   | {
       kind: "wait";
       signal: AbortSignal;
@@ -173,7 +173,8 @@ export class ControlPlaneWorkflowState implements WorkflowState {
     fn: (options: RequestOptions) => Promise<T>,
   ): Promise<T> {
     const policy = this.outages;
-    if (policy.kind === "fail") return fn({});
+    if (policy.kind === "fail")
+      return fn(policy.signal ? { signal: policy.signal } : {});
     for (let attempt = 1; ; attempt++) {
       if (policy.signal.aborted) throw policy.signal.reason;
       try {

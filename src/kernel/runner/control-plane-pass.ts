@@ -95,11 +95,15 @@ export async function handBack(
   reason: string,
 ): Promise<void> {
   const { client, runnerName } = ctx.input;
-  await client.abandonAssignment(assignment.id, {
-    requester: runnerName,
-    runner: runnerName,
-    reason: reason.slice(0, MAX_REASON_LENGTH),
-  });
+  await client.abandonAssignment(
+    assignment.id,
+    {
+      requester: runnerName,
+      runner: runnerName,
+      reason: reason.slice(0, MAX_REASON_LENGTH),
+    },
+    { signal: ctx.signal },
+  );
   ctx.schedule.reset(assignment.id);
   ctx.log(`handed back issue #${assignment.issue}: ${reason}`);
 }

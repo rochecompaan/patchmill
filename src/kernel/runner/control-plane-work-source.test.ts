@@ -620,3 +620,16 @@ test("a stop before the lock takes no lock and starts nothing", async (t) => {
   assert.equal(locked, false);
   assert.deepEqual(s.runs, []);
 });
+
+test("the stop signal reaches a hand-back", async (t) => {
+  const s = await setup(t, [ready(9)]);
+  s.client.assign(9, "r");
+  s.setRun(async () => ({ status: "refused", issue: 9, reason: "blocked" }));
+  const controller = new AbortController();
+  await s.source.pass(controller.signal);
+  const i = s.client.calls.findIndex((call) =>
+    call.startsWith("abandonAssignment"),
+  );
+  assert.ok(i >= 0);
+  assert.equal(s.client.signals[i], controller.signal);
+});
