@@ -5,7 +5,14 @@ import {
   FakeClient,
   record,
 } from "../../../test-support/fake-control-plane-client.ts";
-import { setupRun } from "../../../test-support/run-once-fixture.ts";
+import {
+  branch,
+  implement,
+  mergePullRequest,
+  plan,
+  setupRun,
+  spec,
+} from "../../../test-support/run-once-fixture.ts";
 import { ControlPlaneError } from "../../control-plane/client.ts";
 import type { IssueRecord } from "../../control-plane/protocol.ts";
 import { acquireLock } from "../lock.ts";
@@ -28,8 +35,9 @@ async function setup(
   t: TestContext,
   records: IssueRecord[] = [],
   overrides: Partial<ControlPlaneWorkSourceInput> = {},
+  steps: unknown[] = [],
 ) {
-  const c = await setupRun(t);
+  const c = await setupRun(t, steps);
   // The completion check reads every issue from the host.
   await c.mutate((state) => {
     for (const n of [10, 11])
@@ -421,12 +429,16 @@ test("stopped inProgress schedules a re-check", async (t) => {
   assert.equal(s.runs.length, 1);
 });
 
-test("none and at-capacity are idle", async (t) => {
+test("none is idle", async (t) => {
+  const s = await setup(t);
+  assert.deepEqual(await s.pass(s.source), {
+    kind: "idle",
+    reason: "no eligible issue",
+  });
+});
+
+test("at-capacity is idle", async (t) => {
   const s = await setup(t, [ready(9)]);
-  assert.deepEqual(
-    await (await setup(t)).source.pass(new AbortController().signal),
-    { kind: "idle", reason: "no eligible issue" },
-  );
   s.client.maxAssignmentsPerRunner = 1;
   s.client.assign(10, "r", { paused: true });
   assert.deepEqual(await s.pass(s.source), {
@@ -482,4 +494,55 @@ test("one pass runs at most one Run attempt, and the backend sends the runner na
   await s.pass(s.source);
   assert.equal(s.runs.length, 1);
   assert.equal(s.client.writes.at(-1)?.write.runner, "r");
+});
+
+test("completes an interactive assignment whose console exited", async (t) => {
+  const s = await setup(t, [record(9, { status: "done" })], {}, [implement]);
+  await s.c.seed({ [spec]: "spec", [plan]: "plan" });
+  assert.equal((await s.c.run({ issue: 9 })).status, "completed");
+  await mergePullRequest(s.c, branch, { closeIssue: true });
+  s.client.issuesById.set(9, {
+    ...s.client.issuesById.get(9)!,
+    state: "closed",
+  });
+  const { id } = s.client.assign(9, "r", { mode: "interactive" });
+  assert.deepEqual(await s.pass(s.source), { kind: "worked" });
+  assert.equal(s.client.assignmentsById.get(id)?.state, "completed");
+  assert.deepEqual(s.runs, []);
+});
+
+for (const outcome of [
+  { status: "no-work" },
+  { status: "refused", issue: 9, reason: "AbortError" },
+] as RunOnceOutcome[])
+  test(`a stop before the claim does not hand back (${outcome.status})`, async (t) => {
+    const s = await setup(t, [ready(9)]);
+    s.client.assign(9, "r");
+    const controller = new AbortController();
+    s.setRun(async () => {
+      controller.abort();
+      return outcome;
+    });
+    assert.deepEqual(await s.source.pass(controller.signal), {
+      kind: "idle",
+      reason: "stopping",
+    });
+    assert.deepEqual(s.client.handedBack, []);
+  });
+
+test("an open inProgress interactive or paused assignment gets a re-check time", async (t) => {
+  const s = await setup(t, [
+    ready(9, { status: "inProgress" }),
+    ready(10, { status: "inProgress" }),
+  ]);
+  s.client.assign(9, "r", { mode: "interactive" });
+  s.client.assign(10, "r", { paused: true });
+  await s.pass(s.source);
+  const checks = () =>
+    s.client.calls.filter((call) => /^issue:(9|10)$/.test(call)).length;
+  const first = checks();
+  assert.ok(first >= 2);
+  await s.pass(s.source);
+  assert.equal(checks(), first);
+  assert.deepEqual(s.runs, []);
 });
