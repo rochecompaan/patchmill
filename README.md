@@ -379,7 +379,8 @@ measurements, set `LAYOUT_EVIDENCE` to a local JSON path.
 | `patchmill labels setup`                                                   | Create missing labels.                                                                                                                                                                                        |
 | `patchmill triage [--dry-run]`                                             | Run the triage skill for each candidate issue. A dry run prints the labels and comment instead of applying them.                                                                                              |
 | `patchmill run-once [--issue N] [--dry-run] [--plan-only] [--interactive]` | Advance one issue. A dry run prints the selected issue and its next step without a claim and without Pi.                                                                                                      |
-| `patchmill run`                                                            | Triage and run issues one at a time until stopped. See [Run unattended](#run-unattended).                                                                                                                     |
+| `patchmill run [--runner NAME]`                                            | Triage and run issues one at a time until stopped. See [Run unattended](#run-unattended).                                                                                                                     |
+| `patchmill control-plane list\|abandon\|pause\|resume`                     | Manage the assignments of control-plane runners. See [Control-plane mode](#control-plane-mode).                                                                                                               |
 | `patchmill release --issue N`                                              | Clear a stale claim after a hard crash.                                                                                                                                                                       |
 | `patchmill status [--all] [--issue N]`                                     | Show workflow status in local state mode. Read blockers of ready and in-progress issues live from the tracker.                                                                                                |
 | `patchmill skills update`                                                  | Update the managed skill pack to the installed Patchmill version. Refuses edited managed files and removes files that the pack dropped.                                                                       |
@@ -467,7 +468,8 @@ Each key is optional. Patchmill rejects unknown keys by name.
     "triageIntervalMinutes": 5,
     "conflictRetryMinutes": 30,
     "idleBackoff": { "initialSeconds": 60, "maxSeconds": 900 },
-    "errorBackoff": { "initialSeconds": 30, "maxSeconds": 1800 }
+    "errorBackoff": { "initialSeconds": 30, "maxSeconds": 1800 },
+    "waitBackoff": { "initialSeconds": 60, "maxSeconds": 900 }
   }
 }
 ```
@@ -476,8 +478,8 @@ These keys change the most:
 
 - `workflow.specApproval.required` and `workflow.planApproval.required` turn on
   the planning gates.
-- `workflow.stateTracking` selects labels on the host or
-  [local state](#local-state-mode).
+- `workflow.stateTracking` selects labels on the host,
+  [local state](#local-state-mode), or the [control plane](#control-plane-mode).
 - `pi.timeoutMinutes` is the optional Session cap in minutes. The default `null`
   sets no wall-clock limit on phase sessions. A number must be greater than 0
   and at most 35791. About 5 minutes before the cap, Patchmill asks the agent to
@@ -560,6 +562,46 @@ the state folder instead of the labels.
 
 Local state mode is for one user on one computer. When you change modes,
 Patchmill does not move the state.
+
+## Control-plane mode
+
+Set `workflow.stateTracking` to `"control-plane"` to share the workflow state
+between runners. Each runner can run in a different clone or on a different
+machine. `patchmill serve` runs the control plane: its API, its database, and an
+issue download from the tracker.
+
+```sh
+patchmill serve --max-assignments-per-runner 3
+patchmill run --runner local-0
+```
+
+`serve` accepts `--api-host`, `--api-port`, `--db`, `--poll-interval`, and
+`--max-assignments-per-runner`. A runner has at most
+`--max-assignments-per-runner` active assignments. The default is 3, and the
+range is 1 to 100.
+
+Each runner needs a name. Use `--runner <name>`, or set the `PATCHMILL_RUNNER`
+environment variable. A runner completes its own assignments first. It asks the
+control plane for the next issue only when it has no work of its own. After a
+merge, it cleans up the issue and completes the assignment. An assignment that
+waits is checked again with the `run.waitBackoff` limits.
+
+Use these commands to manage assignments:
+
+```sh
+patchmill control-plane list
+patchmill control-plane abandon --assignment <id> --reason <text>
+patchmill control-plane pause --assignment <id>
+patchmill control-plane resume --assignment <id>
+```
+
+Stop a runner before you abandon the assignment that it runs. If you do not, its
+next status write fails, and the runner stops for operator action.
+
+Control-plane runners do not triage yet. Run `patchmill triage` instead. They
+also do not resolve merge conflicts yet. When the pull request of an assignment
+conflicts with the base branch, resolve the conflict yourself, or abandon the
+assignment.
 
 ## Safety
 
