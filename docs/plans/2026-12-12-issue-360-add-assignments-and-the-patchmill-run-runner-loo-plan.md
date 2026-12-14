@@ -23,7 +23,7 @@ no new dependencies.
 
 **Inputs:**
 
-- The spec above, with its decisions 1 to 22 and its Visual explanation.
+- The spec above, with its decisions 1 to 26 and its Visual explanation.
 - Parent spec
   `docs/specs/2026-11-14-issue-356-patchmill-control-plane-prototype-design.md`
   on `origin/main` (read-only).
@@ -43,7 +43,8 @@ no new dependencies.
 - `run.waitBackoff` default `{ initialSeconds: 60, maxSeconds: 900 }`, checked
   like `idleBackoff`.
 - Label and local modes keep their behavior. Their existing tests stay
-  unchanged, except type updates to fakes.
+  unchanged, except type updates to fakes and the expected-text updates that
+  each task lists under "Existing tests".
 - No log line has a token, header, or event body.
 - Documentation prose follows `.patchmill/skills/simple-english`.
 
@@ -269,7 +270,8 @@ Conflicts reject with `ControlPlaneError` kind `conflict` and the code.
 - Type-only updates in the same task: the `download` fakes in
   `api-server.test.ts`, `api-triage-lock.test.ts`, and `client.test.ts` gain
   `fetchIssue`; the `ControlPlaneClient` object literal in
-  `src/cli/commands/status/control-plane.test.ts` gains the six methods.
+  `src/cli/commands/status/control-plane.test.ts` gains the six methods; the
+  `failingStore` in `api-server.test.ts` gains the new `ApiStore` methods.
 - The abandon route reads `store.assignment(id)` first. An abandoned record is
   returned at once, without a fetch. Only an active record owned by `runner`
   leads to `fetchIssue` and then `handBack`.
@@ -360,7 +362,9 @@ export type CompletionResult =
   | { kind: "waiting"; reason: string } // done or closed, not merged
   | { kind: "open" } // open inProgress, not merged: runnable this pass
   | { kind: "needs-info" }
-  | { kind: "lock-held" };
+  | { kind: "lock-held" }
+  | { kind: "hand-back"; reason: string } // closed, no work started
+  | { kind: "failed"; error: string }; // decision 26
 export async function checkAssignmentCompletion(input: {
   config: PatchmillConfig;
   deps: RunOnceDeps;
@@ -380,12 +384,13 @@ export async function checkAssignmentCompletion(input: {
 - `ControlPlaneWorkflowState` takes `runner?: string` and sends it with each
   `setStatus`, and `onConflict?: (error: ControlPlaneError) => void`, which it
   calls with the original error before it wraps a `conflict` as today.
-- `hasIssueWork`: `git fetch --prune origin` (failure → report and treat as work
-  started, the conservative answer), then any ref under `refs/heads` or
-  `refs/remotes/origin` that is `agent/issue-<n>` or starts with
-  `agent/issue-<n>-` (planning branches use this prefix too; confirm with
-  `planningBranchName` in `src/kernel/names.ts`), or any
-  `git worktree list --porcelain` entry on such a branch.
+- `hasIssueWork`: fetch `origin` with `KernelGit` (`src/kernel/git.ts`; failure
+  → report and treat as work started, the conservative answer), then true when a
+  local branch, a remote branch (`KernelGit.remoteBranches`), or a
+  `git worktree list --porcelain` entry has a branch that
+  `isIssueBranch(n, branch)` (`src/kernel/names.ts`) accepts. Do not write new
+  branch-name parsing. Take `git: KernelGit` in its input instead of a raw
+  runner if that fits the existing `KernelGit` methods.
 - `checkAssignmentCompletion`: lock without waiting (`LockHeldError` →
   `lock-held`); read the issue through `workflow`; `collectFacts`; a merged pull
   request that closes the issue →
@@ -397,8 +402,12 @@ export async function checkAssignmentCompletion(input: {
   warnings logged; an open issue with status `inProgress` or `ready` that is not
   merged → `open`; status `done` and not `isReviewWait` and not merged →
   `workflow.setStatus(n, { status: "needsInfo", summary })` with the spec's
-  decision 21 text → `needs-info`; closed without a merge → log once per
-  `reportedClosed` → `waiting`. Release the lock in `finally`.
+  decision 21 text → `needs-info`; closed without a merge and no work started
+  (`hasIssueWork` false) → `hand-back` (the Work source abandons with `runner`,
+  spec decision 20); closed without a merge with work started → log once per
+  `reportedClosed` → `waiting`. `ambiguous-branches`, or a thrown error that is
+  not a `ControlPlaneError` conflict → `failed` with the message (decision 26);
+  a `ControlPlaneError` conflict is rethrown. Release the lock in `finally`.
 
 - [ ] **Step 1: Write the failing tests:**
   - schedule: `later` doubles to the cap with jitter from the injected random
@@ -457,7 +466,18 @@ export async function checkAssignmentCompletion(input: {
   - `does not start paused or interactive assignments`, and
     `does not restart a paused assignment` after an operator pause;
   - `confirm fails: releases the lock and throws`;
-  - `refused with no work started hands back with the reason`;
+  - `refused with no work started hands back with the reason, and the pass is idle`;
+    `a hand-back reason of 5000 characters is cut to 1000`;
+  - `a run waits through a control-plane outage`: the fake `runOneIssue` calls
+    `deps.workflow.issue(n)` while `FakeClient.failures` holds one `transport`
+    error; the call resolves after a retry, and the injected `sleep` was called
+    (spec decision 18, parent Runner tests);
+  - `a failed completion check waits and the pass goes on`: one assignment's
+    facts are `ambiguous-branches` (two implementation branches in the git
+    fixture); another own `ready` assignment still starts in the same pass, and
+    the failed one has a re-check time;
+  - `a closed issue with no work started is handed back by the completion check`;
+  - `a repository-conflict from the list, next, or complete is fatal`;
     `with work started, keeps it and re-checks later`;
   - `claimed-elsewhere is fatal and keeps the assignment`;
     `ownership-conflict and repository-conflict are fatal`;
@@ -495,6 +515,10 @@ export async function checkAssignmentCompletion(input: {
 
 **Files:**
 
+- Existing tests: `src/kernel/state-tracking-mode.test.ts` (the control-plane
+  `run` refusal and "rejects until #491" cases) and
+  `src/cli/commands/control-plane-refusals.test.ts` (the "(#360)" texts) change
+  their expectations in this task. Run both files in Step 4.
 - Modify: `src/kernel/state-tracking-mode.ts` (+ test),
   `src/kernel/runner/local-work-source.ts` (input type only)
 - Create: `src/kernel/runner/no-triage-gate.ts` (one exported constant gate)
@@ -526,6 +550,9 @@ export async function checkAssignmentCompletion(input: {
 **Files:**
 
 - Modify: `src/cli/commands/run/main.ts` (+ test)
+- Existing tests: `src/cli/commands/run/main.test.ts` expects
+  `Unknown argument: --runner` in label mode and has a control-plane refusal
+  case. Change them to the new label-mode error and the control-plane start.
 
 - [ ] **Step 1:** Tests in `run/main.test.ts`:
   - control-plane mode without a name exits 1 with
@@ -597,23 +624,29 @@ script calls `poll()` where a step needs fresh data. The API gets that download.
 Each step asserts store rows through the API. The steps keep the parent's
 numbers:
 
-1. Both runners call `pass` at once. Two different issues are assigned.
-2. `smoke-a` reaches 2 assignments and gets `at-capacity`.
-3. An issue is closed in `FakeHost` after the last poll; the runner that gets it
-   hands it back, and selection does not assign it again.
-4. `smoke-a`'s Work source is replaced. The new one resumes its assignments.
-5. The API and store close and reopen on the same file. Every assignment and
-   status history is equal before and after.
-6. A run stops with `needsInfo`. The assignment stays. A trusted reply is added
-   in `FakeHost`, the poll runs, and `runTriage` (as `patchmill triage` does,
-   under `holdTriageLock`, with the fake Pi triage script) makes it `ready`. The
-   same runner resumes it before it calls `nextAssignment`.
-7. The pull request is merged in the bare remote and `FakeHost`. The next pass
-   cleans up and completes, and the runner gets a new issue.
-8. An operator abandons one of `smoke-b`'s assignments through the client.
-   `smoke-a` gets it and resumes from the pushed branch.
-9. A paused assignment is not started; after resume it runs.
-10. Neither clone has `.patchmill/state/`.
+- **Step 1:** Both runners call `pass` at once. Two different issues are
+  assigned.
+- **Step 2:** `smoke-a` reaches 2 assignments and gets `at-capacity`.
+- **Step 3:** An issue is closed in `FakeHost` after the last poll; the runner
+  that gets it hands it back, and selection does not assign it again.
+- **Step 4:** `smoke-a`'s Work source is replaced. The new one resumes its
+  assignments.
+- **Step 5:** The API and store close and reopen on the same file. Every
+  assignment and status history is equal before and after.
+- **Step 6:** A run stops with `needsInfo`. The assignment stays. A trusted
+  reply is added in `FakeHost`, the poll runs, and `runTriage` (as
+  `patchmill triage` does, under `holdTriageLock`, with the fake Pi triage
+  script) makes it `ready`. The same runner resumes it before it calls
+  `nextAssignment`.
+- **Step 7:** The pull request is merged in the bare remote and `FakeHost`. The
+  next pass cleans up and completes, and the runner gets a new issue.
+- **Step 8:** An operator abandons one of `smoke-b`'s assignments through the
+  client. `smoke-a` gets it and resumes from the pushed branch.
+- **Step 10:** A paused assignment is not started; after resume it runs.
+- **Step 11:** Neither clone has `.patchmill/state/`.
+
+Use bullets with explicit labels, not an ordered list: Prettier renumbers
+ordered lists.
 
 - [ ] **Step 1:** Write the script with numbered `assert` blocks and one
       `console.log("smoke:control-plane ok")` at the end. Clean up temporary
@@ -637,8 +670,10 @@ numbers:
       `--max-assignments-per-runner`, `run --runner`, `PATCHMILL_RUNNER`, the
       `control-plane` subcommands, that triage runs with `patchmill triage`
       until the runner's triage lane exists, `run.waitBackoff`, and spec
-      decision 24 (stop a runner before you abandon the issue it is running).
-      Follow `simple-english`.
+      decision 24 (stop a runner before you abandon the issue it is running),
+      and decision 25 (control-plane runners do not resolve merge conflicts yet;
+      a person resolves them or abandons the assignment). Follow
+      `simple-english`.
 - [ ] **Step 2:** Verify with `npm run lint` (Prettier covers Markdown) and
       `npm run site:build`. Expected: PASS.
 - [ ] **Step 3:** Commit `docs: document control-plane mode runners`.

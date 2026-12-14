@@ -50,6 +50,8 @@ These parts are **not** in this slice:
 - Smoke steps 9 and 12 to 14. In smoke step 5, the event resend is #363's part.
   This slice proves that assignments and status changes survive a restart.
 - The control-plane Event ledger (#491).
+- Conflict resolution for control-plane runners (decision 25). A follow-up issue
+  delivers it.
 
 ## Analysis
 
@@ -74,7 +76,7 @@ applies.
 
 ## Decisions this slice records
 
-The maintainer answered points 1 and 2 in the planning chat. Points 3 to 24 are
+The maintainer answered points 1 and 2 in the planning chat. Points 3 to 26 are
 planner decisions that the parent spec leaves open and a builder needs. The
 maintainer's approval of this spec covers them.
 
@@ -153,13 +155,16 @@ maintainer's approval of this spec covers them.
     `updated`, and log the requester. A paused assignment does not start. A run
     that is in progress continues until #363 sends it `pause`.
 15. **One pass of the Work source** is Loop steps 2 to 5. It ends after at most
-    one Run attempt. The pass result is `worked` when it ran an attempt,
-    completed an assignment, or handed one back. It is `idle` when it did none
-    of these. It is `fatal` on a repository or ownership conflict, or on
-    `claimed-elsewhere`. A transport error, a 503, or a 502 on a hand-back
-    throws, which the shell treats as a failed pass with the error backoff. When
-    the stop signal has fired, the pass result is `idle` ("stopping"), whatever
-    `runOneIssue` returned. A stop never leads to a hand-back.
+    one Run attempt. The pass result is `worked` when it ran an attempt or
+    completed an assignment. It is `idle` when it did neither, and also after a
+    hand-back, so that the idle backoff stops a loop of assign, refuse, and hand
+    back. It is `fatal` on `claimed-elsewhere`, and on a `repository-conflict`
+    or `ownership-conflict` from any client call of the pass: the list, next,
+    complete, hand-back, or a backend (decision 18). A transport error, a 503,
+    or a 502 on a hand-back throws, which the shell treats as a failed pass with
+    the error backoff. When the stop signal has fired, the pass result is `idle`
+    ("stopping"), whatever `runOneIssue` returned. A stop never leads to a
+    hand-back.
 16. **The backoff of each assignment.** A new setting, `run.waitBackoff`, with
     `initialSeconds` 60 and `maxSeconds` 900 by default, sets the next-check
     time of one assignment. It applies after a completion check of a `done` or
@@ -193,12 +198,16 @@ maintainer's approval of this spec covers them.
     on the issue. This is the same order as in local state mode.
 
 19. **"Work started" for a hand-back** means the checkout has a local branch, a
-    remote-tracking branch, or a worktree for the issue, whose name starts with
-    `agent/issue-<n>`. This covers implementation and planning branches. The
-    runner fetches `origin` before the check.
-20. **A closed issue without a merge** keeps its assignment. The runner reports
-    it once per runner start, kept in memory, and backs off with
-    `run.waitBackoff`.
+    remote-tracking branch, or a worktree on a branch that
+    `isIssueBranch(n, branch)` accepts: `agent/issue-<n>` or
+    `agent/issue-<n>-<slug>`. This covers implementation and planning branches,
+    and `agent/issue-70` does not count for issue 7. The runner fetches `origin`
+    first, with `KernelGit`. A hand-back reason is cut to 1000 characters, the
+    route's limit.
+20. **A closed issue without a merge.** When no work started (decision 19), the
+    completion check hands the assignment back, as the parent's hand-back rule
+    says. When work started, the assignment stays. The runner reports it once
+    per runner start, kept in memory, and backs off with `run.waitBackoff`.
 21. **`done` without proof.** If the completion check finds status `done`, and
     the facts are neither a merged pull request nor a review wait, the runner
     records `needsInfo` with the review wait's summary: "The pull request no
@@ -222,6 +231,19 @@ maintainer's approval of this spec covers them.
     (decision 10), and its runner stops for operator action. The docs and the
     `control-plane abandon` output tell the operator to stop the runner first
     when the issue is running.
+25. **No Conflict resolution in control-plane mode yet.** The maintainer chose
+    to defer it. Conflict resolution (#416) came after the parent spec.
+    `runOneIssue` searches for conflicts only when it selects its own issue, and
+    the control-plane runner always names the issue. So a `done` assignment
+    whose pull request conflicts with the base waits for review and keeps its
+    place under the runner's cap. A follow-up issue adds Conflict resolution to
+    the control-plane runner. Until then, the docs say that a person resolves
+    such conflicts, or abandons the assignment.
+26. **A failed completion check.** When `collectFacts` returns
+    `ambiguous-branches`, or the check throws an error that is not a
+    `ControlPlaneError` conflict, the runner logs the error, sets that
+    assignment's re-check time (decision 16), and goes on with the pass. One
+    assignment that needs a person never blocks the runner's other work.
 
 ## Modules
 
@@ -354,8 +376,9 @@ A pass does Loop steps 2 to 5:
    closed issue that is not merged waits (decision 16). An open `inProgress`
    issue that is not merged, of an unpaused unattended assignment, gets no
    re-check time: it goes on to step 3 in the same pass. An interactive or
-   paused one waits (decision 16), because step 3 cannot start it. An
-   interactive assignment gets the same check.
+   paused one waits (decision 16), because step 3 cannot start it. A closed
+   issue with no work started is handed back (decision 20). A failed check waits
+   (decision 26). An interactive assignment gets the same check.
 3. **Own work first.** Take the oldest unpaused unattended assignment whose
    status is `ready` or `inProgress`, whose issue is open, and whose next-check
    time has passed. Start it (below).
@@ -379,7 +402,7 @@ The rows apply in order. The first row that matches decides.
 | any, after the stop signal      | `idle` ("stopping"); no hand-back, no completion                           |
 | any, with a recorded conflict   | `fatal` for `ownership-conflict` or `repository-conflict` (decision 18)    |
 | `completed`, `stopped`          | `worked`; a publication error throws; `inProgress` sets a re-check         |
-| `refused`, `no-work`, no work   | hand back with the reason, then `worked`                                   |
+| `refused`, `no-work`, no work   | hand back with the reason, then `idle` (decision 15)                       |
 | `refused`, `no-work`, work done | keep; re-check later; `idle`                                               |
 | `claimed-elsewhere`             | `fatal`; the assignment stays                                              |
 | `paused` without a stop         | `fatal`, as the local Work source                                          |
@@ -514,13 +537,18 @@ flowchart TD
   M -- no, done without proof --> NI[record needsInfo]
   M -- no, done or closed --> W
   M -- no, open inProgress --> O
+  M -- no, closed, no work started --> HB
+  K -- check failed --> W
   C -- no more --> O{Own ready or inProgress, unpaused, unattended?}
   O -- yes --> S[Start a run]
   O -- no --> N[POST /v1/assignments/next]
   N -- assigned --> S
   N -- none / at-capacity --> I[idle: shell backs off]
-  S --> LK[Per-issue lock] --> CF[Confirm in list] --> R[runOneIssue with held lock]
-  R -- refused / no-work, no work started --> HB[hand back: abandon with runner]
+  S --> LK{Per-issue lock}
+  LK -- held --> LH[re-check later; idle]
+  LK -- taken --> CF[Confirm in list] --> R[runOneIssue with held lock]
+  R -- refused / no-work, no work started --> HB[hand back: abandon with runner; idle]
+  R -- refused / no-work, work started --> KW[keep; re-check later; idle]
   R -- stop signal --> ST[idle: stopping]
   R -- claimed-elsewhere or recorded ownership conflict --> F[fatal]
   R -- completed / stopped --> WK[worked]

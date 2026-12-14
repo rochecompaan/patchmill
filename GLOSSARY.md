@@ -98,9 +98,9 @@ clone and its worktrees have at most one Runner. _Avoid_: Issue lock, Console
 session lock
 
 **Control plane**: The `patchmill serve` process and its database in
-control-plane mode. It is the single authority for the Issue copy and the Status
-changes of one repository. It only reads the repository and never runs
-workflows. _Avoid_: Server, hub
+control-plane mode. It is the single authority for the Issue copy, the Status
+changes, and the Assignments of one repository. It only reads the repository and
+never runs workflows. _Avoid_: Server, hub
 
 **Issue copy**: Patchmill's stored copy of the repository's issues and their
 comments. Local state mode keeps one per checkout. The Control plane keeps one
