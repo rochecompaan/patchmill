@@ -50,6 +50,7 @@ async function harness(t: TestContext, config: object = {}) {
   const options = {
     repoRoot: root,
     runner: gh,
+    env: {} as NodeJS.ProcessEnv,
     output: {
       stdout: (s: string) => stdout.push(s),
       stderr: (s: string) => stderr.push(s),
@@ -108,15 +109,105 @@ test("help prints usage without configuration", async () => {
 
 test("unknown arguments exit 1", async (t) => {
   const h = await harness(t);
-  assert.equal(await main(["--runner", "a"], h.options), 1);
+  assert.equal(await main(["--bogus"], h.options), 1);
   assert.equal(h.lockRequests(), 0);
-  assert.match(h.stderr.join("\n"), /Unknown argument: --runner/);
+  assert.match(h.stderr.join("\n"), /Unknown argument: --bogus/);
+});
+
+test("label mode refuses --runner and PATCHMILL_RUNNER", async (t) => {
+  const h = await harness(t);
+  assert.equal(await main(["--runner", "a"], h.options), 1);
+  assert.equal(
+    await main([], { ...h.options, env: { PATCHMILL_RUNNER: "a" } }),
+    1,
+  );
+  assert.deepEqual(h.stderr, [
+    "--runner works only in control-plane mode.",
+    "PATCHMILL_RUNNER works only in control-plane mode.",
+  ]);
+  assert.equal(h.lockRequests(), 0);
+});
+
+/** A control-plane harness whose mode records what it builds. */
+async function controlPlane(t: TestContext) {
+  const h = await harness(t, { workflow: { stateTracking: "control-plane" } });
+  const seen: { workSource?: string; gate?: boolean } = {};
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { openEventLedger, ...rest } = h.options;
+  const options = {
+    ...rest,
+    stateTrackingMode: (config: Parameters<typeof stateTrackingMode>[0]) => {
+      const mode = stateTrackingMode(config);
+      if (!mode.run.allowed) throw new Error("refused");
+      const run = mode.run;
+      return {
+        ...mode,
+        run: {
+          ...run,
+          createWorkSource: (input: { runnerName?: string }) => {
+            seen.workSource = input.runnerName ?? "";
+            return { pass: async () => ({ kind: "worked" as const }) };
+          },
+          createTriageGate: (input: {
+            intervalMs: number;
+            now: () => Date;
+          }) => {
+            seen.gate = true;
+            return run.createTriageGate(input);
+          },
+        },
+      };
+    },
+  };
+  return { ...h, options, seen };
+}
+
+test("control-plane mode without a runner name exits 1", async (t) => {
+  const h = await controlPlane(t);
+  assert.equal(await main([], h.options), 1);
+  assert.deepEqual(h.stderr, [
+    "patchmill run needs a runner name: use --runner <name> or PATCHMILL_RUNNER.",
+  ]);
+  assert.equal(h.lockRequests(), 0);
+});
+
+test("control-plane mode refuses an invalid runner name", async (t) => {
+  const h = await controlPlane(t);
+  assert.equal(await main(["--runner", "a b"], h.options), 1);
+  assert.match(h.stderr.join("\n"), /Invalid runner name: a b/);
+  assert.equal(h.lockRequests(), 0);
+});
+
+test("--runner wins over PATCHMILL_RUNNER, and control-plane mode opens no ledger", async (t) => {
+  const h = await controlPlane(t);
+  const code = await main(["--runner", "local-0"], {
+    ...h.options,
+    env: { PATCHMILL_RUNNER: "other" },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(h.seen, { workSource: "local-0", gate: true });
+  assert.ok(h.stderr.some((line) => line.includes("runner local-0")));
+  assert.equal(
+    h.stderr.some((line) => line.includes("Event ledger")),
+    false,
+  );
+  assert.equal(h.releases(), 1);
+  assert.equal(await h.shellInput().triageGate.tryGrant(), undefined);
+});
+
+test("PATCHMILL_RUNNER names the runner without --runner", async (t) => {
+  const h = await controlPlane(t);
+  const code = await main([], {
+    ...h.options,
+    env: { PATCHMILL_RUNNER: "from-env" },
+  });
+  assert.equal(code, 0);
+  assert.equal(h.seen.workSource, "from-env");
 });
 
 test("a refused mode exits 1 before the lock", async (t) => {
   const h = await harness(t);
-  const reason =
-    "patchmill run does not support control-plane mode yet (#360).";
+  const reason = "patchmill run does not work here.";
   const code = await main([], {
     ...h.options,
     stateTrackingMode: (config) => ({
