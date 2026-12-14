@@ -98,9 +98,9 @@ clone and its worktrees have at most one Runner. _Avoid_: Issue lock, Console
 session lock
 
 **Control plane**: The `patchmill serve` process and its database in
-control-plane mode. It is the single authority for the Issue copy and the Status
-changes of one repository. It only reads the repository and never runs
-workflows. _Avoid_: Server, hub
+control-plane mode. It is the single authority for the Issue copy, the Status
+changes, and the Assignments of one repository. It only reads the repository and
+never runs workflows. _Avoid_: Server, hub
 
 **Issue copy**: Patchmill's stored copy of the repository's issues and their
 comments. Local state mode keeps one per checkout. The Control plane keeps one
@@ -120,6 +120,20 @@ writer cannot overwrite a newer status. _Avoid_: Version, ETag
 mode, held by one Runner or person at a time. It has a lease, so a lock whose
 holder stops is freed. A Triage gate decides when its Runner asks for it.
 _Avoid_: Triage mutex, triage slot
+
+**Assignment**: A record in the Control plane that one Runner owns one issue.
+Its state is active, completed, or abandoned, and its mode is unattended or
+interactive. An active Assignment can be paused. It stays with its Runner until
+the merge and cleanup, or until it is abandoned. _Avoid_: Lease, slot
+
+**Runner capacity**: The largest number of active Assignments that one Runner
+name may hold, unattended and interactive together. The Control plane enforces
+it. _Avoid_: Slots, concurrency
+
+**Issue selection**: In control-plane mode, the choice of the issue that a
+Runner works on next. The Runner asks only when none of its own Assignments can
+run. The Control plane selects the oldest eligible issue and makes the
+Assignment in one transaction. _Avoid_: Selection skill, Issue ranking
 
 **Event ledger**: The canonical durable ordered record of normalized Patchmill
 lifecycle, control, usage, approval, failure, quarantine, and notification

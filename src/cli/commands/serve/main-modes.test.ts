@@ -74,7 +74,7 @@ function harness(repoRoot: string) {
 }
 
 const FLAG_REFUSAL =
-  'Use --api-host, --api-port, --db, and --poll-interval only with workflow.stateTracking "control-plane".';
+  'Use --api-host, --api-port, --db, --poll-interval, and --max-assignments-per-runner only with workflow.stateTracking "control-plane".';
 
 for (const stateTracking of ["labels", "local"])
   test(`${stateTracking} mode keeps the Session hub and never starts the control plane`, async (t) => {
@@ -87,6 +87,7 @@ for (const stateTracking of ["labels", "local"])
       ["--api-port", "5000"],
       ["--db", "/tmp/x.db"],
       ["--poll-interval", "1m"],
+      ["--max-assignments-per-runner", "5"],
     ]) {
       const refused = harness(await repo(t, stateTracking));
       assert.equal(await main(flags, refused.options), 1);

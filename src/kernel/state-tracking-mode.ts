@@ -13,11 +13,14 @@ import { ControlPlaneWorkflowState } from "./control-plane-workflow.ts";
 import { LabelWorkflowState } from "./label-workflow.ts";
 import { LocalWorkflowState } from "./local-workflow.ts";
 import { EVENT_LEDGER_FILE, patchmillCloneDir } from "./runner/clone-dir.ts";
+import { controlPlaneWorkSource } from "./runner/control-plane-work-source.ts";
+import { localTriageGate } from "./runner/local-triage-gate.ts";
 import {
   localWorkSource,
   type LocalWorkSourceInput,
 } from "./runner/local-work-source.ts";
-import type { WorkSource } from "./runner/shell.ts";
+import { NO_TRIAGE_GATE } from "./runner/no-triage-gate.ts";
+import type { TriageGate, WorkSource } from "./runner/shell.ts";
 import {
   WORKFLOW_STATUS_TITLES,
   type WorkflowState,
@@ -35,6 +38,28 @@ export type WorkflowStateInput = {
   /** Environment with the control-plane URL and token. */
   env?: NodeJS.ProcessEnv;
 };
+
+/** What `patchmill run` gives the mode to build its Work source. */
+export type WorkSourceInput = LocalWorkSourceInput & {
+  /** Set in control-plane mode; the other modes ignore it. */
+  runnerName?: string;
+  env: NodeJS.ProcessEnv;
+  random(): number;
+  sleep(ms: number, signal: AbortSignal): Promise<void>;
+};
+
+export type RunAnswer =
+  | {
+      allowed: true;
+      /** Whether `patchmill run` needs `--runner` or `PATCHMILL_RUNNER`. */
+      needsRunnerName: boolean;
+      createWorkSource(input: WorkSourceInput): WorkSource;
+      createTriageGate(input: {
+        intervalMs: number;
+        now: () => Date;
+      }): TriageGate;
+    }
+  | { allowed: false; reason: string };
 
 export type Gate = { allowed: true } | { allowed: false; reason: string };
 const ALLOWED: Gate = { allowed: true };
@@ -79,14 +104,14 @@ export type StateTrackingMode = {
   /** Extra paths that must be ignored by Git in this mode. */
   readonly ignoredStatePaths: readonly string[];
   /** Whether `patchmill run` may start, and the work source it uses. */
-  readonly run:
-    | {
-        allowed: true;
-        createWorkSource(input: LocalWorkSourceInput): WorkSource;
-      }
-    | { allowed: false; reason: string };
-  /** Opens the Event ledger of this mode; rejects on a corrupt ledger. */
-  openEventLedger(input: OpenEventLedgerInput): Promise<EventLedger>;
+  readonly run: RunAnswer;
+  /**
+   * Opens the Event ledger of this mode; rejects on a corrupt ledger.
+   * Undefined when the mode has no Event ledger.
+   */
+  openEventLedger(
+    input: OpenEventLedgerInput,
+  ): Promise<EventLedger | undefined>;
 };
 
 const CONTROL_PLANE_ONLY =
@@ -115,6 +140,38 @@ async function openCloneDirLedger(
   });
 }
 
+const LOCAL_RUN: RunAnswer = {
+  allowed: true,
+  needsRunnerName: false,
+  createWorkSource: localWorkSource,
+  createTriageGate: localTriageGate,
+};
+
+/** The control-plane Work source, with a client built from `env`. */
+function controlPlaneRunSource(input: WorkSourceInput): WorkSource {
+  if (!input.runnerName)
+    throw new Error("A control-plane runner needs a runner name.");
+  const { config, deps } = input;
+  return controlPlaneWorkSource({
+    config,
+    deps,
+    runOneIssue: input.runOneIssue,
+    client: controlPlaneClient({
+      config,
+      host: deps.host,
+      repoRoot: deps.repoRoot,
+      now: deps.now,
+      warn: deps.output.stderr,
+      runner: deps.runner,
+      env: input.env,
+    }),
+    runnerName: input.runnerName,
+    backoff: config.run.waitBackoff,
+    random: input.random,
+    sleep: input.sleep,
+  });
+}
+
 const LABELS_MODE: StateTrackingMode = {
   name: "labels",
   createWorkflowState: ({ config, host }) =>
@@ -123,7 +180,7 @@ const LABELS_MODE: StateTrackingMode = {
   labelsSetup: { allowed: true },
   doctorWorkflowCheck: "labels",
   ignoredStatePaths: [],
-  run: { allowed: true, createWorkSource: localWorkSource },
+  run: LOCAL_RUN,
   release: ALLOWED,
   runOnce: ALLOWED,
   interactiveRunOnce: ALLOWED,
@@ -156,7 +213,7 @@ const LOCAL_MODE: StateTrackingMode = {
   },
   doctorWorkflowCheck: "state",
   ignoredStatePaths: [`${STATE_DIR}/`],
-  run: { allowed: true, createWorkSource: localWorkSource },
+  run: LOCAL_RUN,
   release: ALLOWED,
   runOnce: ALLOWED,
   interactiveRunOnce: ALLOWED,
@@ -171,8 +228,8 @@ const LOCAL_MODE: StateTrackingMode = {
 
 const CONTROL_PLANE_MODE: StateTrackingMode = {
   name: "control-plane",
-  // Commands that use this backend fail at once on an outage. Run attempts
-  // that wait come with patchmill run (#360).
+  // Commands that use this backend fail at once on an outage. The Run
+  // attempts of patchmill run build their own backend, which waits.
   createWorkflowState: (input) =>
     new ControlPlaneWorkflowState({
       client: controlPlaneClient(input),
@@ -187,18 +244,20 @@ const CONTROL_PLANE_MODE: StateTrackingMode = {
   doctorWorkflowCheck: "control-plane",
   ignoredStatePaths: [],
   run: {
-    allowed: false,
-    reason: "patchmill run does not support control-plane mode yet (#360).",
+    allowed: true,
+    needsRunnerName: true,
+    createWorkSource: controlPlaneRunSource,
+    createTriageGate: () => NO_TRIAGE_GATE,
   },
   release: {
     allowed: false,
     reason:
-      "patchmill release does not work in control-plane mode. Use patchmill control-plane abandon (#360).",
+      "patchmill release does not work in control-plane mode. Use patchmill control-plane abandon.",
   },
   runOnce: {
     allowed: false,
     reason:
-      "patchmill run-once without --interactive does not work in control-plane mode. Use patchmill run (#360).",
+      "patchmill run-once without --interactive does not work in control-plane mode. Use patchmill run.",
   },
   interactiveRunOnce: {
     allowed: false,
@@ -211,12 +270,8 @@ const CONTROL_PLANE_MODE: StateTrackingMode = {
   controlPlaneCommands: ALLOWED,
   status: { kind: "control-plane" },
   serve: "control-plane",
-  openEventLedger: () =>
-    Promise.reject(
-      new Error(
-        "The Event ledger does not support control-plane mode yet (#491).",
-      ),
-    ),
+  // The Event ledger of control-plane mode comes with #491.
+  openEventLedger: () => Promise.resolve(undefined),
 };
 
 export function stateTrackingMode(config: PatchmillConfig): StateTrackingMode {

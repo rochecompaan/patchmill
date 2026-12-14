@@ -4,15 +4,19 @@ description: Triage and run issues one at a time under a process supervisor.
 ---
 
 `patchmill run` triages and runs issues one at a time until you stop it. It
-works in label mode and in local state mode. It needs no control plane.
+works in label mode, in local state mode, and in control-plane mode.
 
 ```sh
 patchmill run
+patchmill run --runner local-0
 patchmill run --help
 ```
 
-The command accepts no other options. It loads `patchmill.config.json` once, at
-start. Restart the runner after you change the configuration.
+In label mode and in local state mode, the command accepts no other options. In
+control-plane mode, it needs a runner name (see
+[Control-plane mode](#control-plane-mode)). The runner loads
+`patchmill.config.json` once, at start. Restart the runner after you change the
+configuration.
 
 ## The loop
 
@@ -80,6 +84,12 @@ the error wait, and an error resets the idle wait.
 | `run.idleBackoff.maxSeconds`      | `900`   |
 | `run.errorBackoff.initialSeconds` | `30`    |
 | `run.errorBackoff.maxSeconds`     | `1800`  |
+| `run.waitBackoff.initialSeconds`  | `60`    |
+| `run.waitBackoff.maxSeconds`      | `900`   |
+
+Only control-plane mode uses `run.waitBackoff`. It sets the next check time of
+one assignment that waits, for example for a review. Each assignment has its own
+wait.
 
 Triage runs only between waits. So during a long wait, triage can run less often
 than `run.triageIntervalMinutes`.
@@ -103,13 +113,72 @@ The lock does not cover a second clone of the repository:
   local state.
 - In label mode, two clones can still race for the same claim in a short window,
   as with `run-once`.
+- In control-plane mode, run one runner in each clone. The control plane gives
+  each issue to one runner at a time.
+
+## Control-plane mode
+
+With `workflow.stateTracking` set to `"control-plane"`, `patchmill serve` runs
+the control plane. The control plane gives each runner its work as assignments.
+Each runner can run in a different clone or on a different machine.
+
+Give each runner a name with `--runner <name>`, or with the `PATCHMILL_RUNNER`
+environment variable. When you set both, `--runner` wins. A name has 1 to 200
+letters, digits, dots, underscores, or hyphens. In label mode and in local state
+mode, `--runner` and `PATCHMILL_RUNNER` are errors.
+
+Give each clone its own name, and keep that name after a restart. A runner finds
+its assignments by its name. Two clones with the same name share assignments,
+and their issue locks do not stop each other. Do not copy one `PATCHMILL_RUNNER`
+value to a second clone.
+
+```sh
+PATCHMILL_RUNNER=local-0 patchmill run
+```
+
+Each pass of a control-plane runner does these steps:
+
+1. It reads its active assignments from the control plane.
+2. It checks each assignment for completion. When the pull request is merged,
+   the runner cleans up the issue and completes the assignment.
+3. It starts its oldest assignment that is ready or in progress.
+4. Only when it has no such assignment, it asks the control plane for the next
+   issue.
+
+A runner has at most `--max-assignments-per-runner` active assignments. The
+default is 3. Assignments that wait for a review or for an answer count toward
+this limit. When an issue cannot start and no work on it exists, the runner
+gives the assignment back, and the issue is ready again.
+
+A control-plane runner does not triage yet. Run `patchmill triage` to triage
+issues. It also does not resolve merge conflicts yet. When the pull request of
+an assignment conflicts with the base branch, resolve the conflict yourself, or
+abandon the assignment.
+
+### Manage assignments
+
+```sh
+patchmill control-plane list
+patchmill control-plane abandon --assignment <id> --reason <text>
+patchmill control-plane pause --assignment <id>
+patchmill control-plane resume --assignment <id>
+```
+
+- `list` shows the active assignments, one line each.
+- `abandon` ends an assignment and makes its issue ready again.
+- `pause` stops an assignment from starting. `resume` lets it start again.
+
+A runner that runs an issue does not stop when you abandon or pause its
+assignment. Stop that runner before you abandon the assignment. If you do not,
+its next status write fails, and the runner stops for operator action.
 
 ## Event ledger
 
-After the lock, the runner opens the Event ledger of the clone at
-`<git common directory>/patchmill/ledger.sqlite`. All worktrees of the clone
-share this file. Separate clones do not. The runner does not record events yet.
-Later releases record runner, Run attempt, usage, and budget events in it.
+In label mode and in local state mode, the runner opens the Event ledger of the
+clone after the lock, at `<git common directory>/patchmill/ledger.sqlite`. All
+worktrees of the clone share this file. Separate clones do not. The runner does
+not record events yet. Later releases record runner, Run attempt, usage, and
+budget events in it.
 
 - When the file does not exist, the runner creates it and prints
   `patchmill run: created a new Event ledger <path> (ledger <id>)`.

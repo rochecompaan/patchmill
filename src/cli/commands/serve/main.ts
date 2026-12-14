@@ -23,9 +23,9 @@ export type ServeMainOptions = {
   startControlPlane?: typeof startControlPlane;
 };
 const HELP = `Usage: patchmill serve [--sample] [--host HOST] [--port PORT]
-       patchmill serve [--host HOST] [--port PORT] [--api-host HOST] [--api-port PORT] [--db PATH] [--poll-interval DURATION]
+       patchmill serve [--host HOST] [--port PORT] [--api-host HOST] [--api-port PORT] [--db PATH] [--poll-interval DURATION] [--max-assignments-per-runner N]
 Serve the repository board and its Web sessions. Use --sample for view-only design fixtures without a repository. Defaults: 127.0.0.1:4280. Open the printed token link.
-With workflow.stateTracking "control-plane", serve also runs the control plane: its API (default 127.0.0.1:4281), its database (default ~/.local/state/patchmill/control-plane.db), and an issue download every --poll-interval (default 3m).`;
+With workflow.stateTracking "control-plane", serve also runs the control plane: its API (default 127.0.0.1:4281), its database (default ~/.local/state/patchmill/control-plane.db), an issue download every --poll-interval (default 3m), and at most --max-assignments-per-runner active assignments for each runner (default 3).`;
 export async function main(
   args: string[] = process.argv.slice(2),
   options: ServeMainOptions = {},
@@ -70,7 +70,7 @@ export async function main(
     const mode = config ? stateTrackingMode(config).serve : "file";
     if (mode === "file" && CONTROL_PLANE_FLAGS.some((f) => args.includes(f))) {
       output.stderr(
-        'Use --api-host, --api-port, --db, and --poll-interval only with workflow.stateTracking "control-plane".',
+        'Use --api-host, --api-port, --db, --poll-interval, and --max-assignments-per-runner only with workflow.stateTracking "control-plane".',
       );
       return 1;
     }

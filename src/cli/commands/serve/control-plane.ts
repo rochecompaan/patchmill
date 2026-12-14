@@ -9,6 +9,7 @@ import {
 } from "../../../control-plane/issue-download.ts";
 import { createControlPlaneLog } from "../../../control-plane/log.ts";
 import { readRepositoryKey } from "../../../control-plane/repository-key.ts";
+import { DEFAULT_MAX_ASSIGNMENTS_PER_RUNNER } from "../../../control-plane/protocol.ts";
 import { ControlPlaneStore } from "../../../control-plane/store.ts";
 import {
   DEFAULT_STATE_DIR,
@@ -66,7 +67,14 @@ export async function startControlPlane(input: {
     resolveControlPlaneToken({ env, create: true }),
   ]);
   const path = flags.db ?? DEFAULT_DB_PATH(env);
-  const store = ControlPlaneStore.open({ path, repository, now });
+  const store = ControlPlaneStore.open({
+    path,
+    repository,
+    now,
+    ...(flags.maxAssignmentsPerRunner !== undefined
+      ? { maxAssignmentsPerRunner: flags.maxAssignmentsPerRunner }
+      : {}),
+  });
   try {
     // Issues may have changed while serve was stopped.
     store.setTriageDue();
@@ -86,6 +94,8 @@ export async function startControlPlane(input: {
       database: path,
       repository,
       api: api.url,
+      maxAssignmentsPerRunner:
+        flags.maxAssignmentsPerRunner ?? DEFAULT_MAX_ASSIGNMENTS_PER_RUNNER,
     });
     if (api.networkExposed)
       output.stderr(

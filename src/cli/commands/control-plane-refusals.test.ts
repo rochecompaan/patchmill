@@ -49,19 +49,19 @@ const cases: {
     name: "release",
     run: (options) => release(["--issue", "4"], options),
     reason:
-      "patchmill release does not work in control-plane mode. Use patchmill control-plane abandon (#360).",
+      "patchmill release does not work in control-plane mode. Use patchmill control-plane abandon.",
   },
   {
     name: "plain run-once",
     run: (options) => runOnce([], options),
     reason:
-      "patchmill run-once without --interactive does not work in control-plane mode. Use patchmill run (#360).",
+      "patchmill run-once without --interactive does not work in control-plane mode. Use patchmill run.",
   },
   {
     name: "run-once --issue",
     run: (options) => runOnce(["--issue", "4"], options),
     reason:
-      "patchmill run-once without --interactive does not work in control-plane mode. Use patchmill run (#360).",
+      "patchmill run-once without --interactive does not work in control-plane mode. Use patchmill run.",
   },
   {
     name: "run-once --interactive",

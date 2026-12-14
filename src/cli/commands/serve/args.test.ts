@@ -75,3 +75,23 @@ test("serve parses the control-plane flags", () => {
   ])
     assert.throws(() => parseServeArgs(args), undefined, args.join(" "));
 });
+
+test("serve parses --max-assignments-per-runner from 1 to 100", () => {
+  assert.equal(
+    (
+      parseServeArgs(["--max-assignments-per-runner", "5"]) as {
+        maxAssignmentsPerRunner?: number;
+      }
+    ).maxAssignmentsPerRunner,
+    5,
+  );
+  for (const value of ["0", "101", "2.5", "x"])
+    assert.throws(
+      () => parseServeArgs(["--max-assignments-per-runner", value]),
+      {
+        message:
+          "--max-assignments-per-runner must be a whole number from 1 to 100.",
+      },
+      value,
+    );
+});
