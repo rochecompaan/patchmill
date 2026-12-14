@@ -287,3 +287,20 @@ test("the Retro gets the stop signal", async (t) => {
   await checkAssignmentCompletion(value);
   assert.equal(seen, controller.signal);
 });
+
+test("a merge into another base is no proof, and a done issue moves to needsInfo", async (t) => {
+  const c = await setupRun(t, [implement]);
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  assert.equal((await c.run({ issue: 9 })).status, "completed");
+  await mergePullRequest(c, branch, { closeIssue: false });
+  await c.mutate((state) => {
+    const pr = state.pullRequests.find((p) => p.headBranch === branch)!;
+    pr.baseBranch = "release";
+  });
+  const { value, events, writes } = input(c, "done");
+  assert.deepEqual(await checkAssignmentCompletion(value), {
+    kind: "needs-info",
+  });
+  assert.equal(writes[0]?.update.status, "needsInfo");
+  assert.deepEqual(events, []);
+});

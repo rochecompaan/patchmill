@@ -14,6 +14,7 @@ import type { RetroEnd } from "../retro-record.ts";
 import { isReviewWait } from "../review-wait.ts";
 import type { RunOnceDeps } from "../run-once.ts";
 import { closesIssue } from "../verify.ts";
+import { wrongTarget } from "../pull-request.ts";
 import type { WorkflowState } from "../workflow-state.ts";
 import type { hasIssueWork } from "./issue-work.ts";
 
@@ -106,7 +107,9 @@ async function check(
   const repository = await deps.host.repository();
   const pull = facts.pullRequest;
   let branch =
-    pull?.state === "merged" && closesIssue(pull.body, n, repository)
+    pull?.state === "merged" &&
+    !wrongTarget(pull, facts.baseBranch) &&
+    closesIssue(pull.body, n, repository)
       ? facts.branch
       : undefined;
   if (branch === undefined && issue.state === "closed") {
