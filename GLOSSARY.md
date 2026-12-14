@@ -181,8 +181,10 @@ one or more Interactive Issue runs. It never decides a phase.
 
 **Console agent**: The agent in the Console session. It plans with the
 maintainer, calls Patchmill tools, and makes the pull request changes that the
-maintainer asks for during a Review wait. After a run ends, it explains a stop
-and resolves the problem when the maintainer agrees. It never chooses a phase.
+maintainer asks for during a Review wait. During a Guidance wait, it discusses
+the worker's question with the maintainer and sends the agreed answer. After a
+run ends, it explains a stop and resolves the problem when the maintainer
+agrees. It never chooses a phase.
 
 **Web session**: One Pi RPC process, started by `patchmill serve`, that drives a
 Run attempt of an Interactive Issue run from the issue's web page. Every browser
@@ -211,6 +213,11 @@ Typing event
 **Review wait**: The part of an Interactive Issue run after the implementation
 pull request is verified and labeled `agent-done`, and before it is merged. The
 pull request can be ready or, after a Draft handoff, a draft.
+
+**Guidance wait**: The part of an Interactive Issue run after the implementation
+worker stops with `needs-input` and before the maintainer's answer goes to it.
+The run stays open. The answer resumes the same worker in the same Issue run. A
+Guidance wait is not an Issue run end. _Avoid_: Blocked run
 
 **Draft handoff**: The end of implementation in which the worker puts the
 closing reference in the pull request body but keeps the pull request as a
