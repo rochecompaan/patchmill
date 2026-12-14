@@ -241,6 +241,20 @@ async function smoke(): Promise<void> {
   const needsInfo = {
     result: { status: "needsInfo", summary: "Which provider should it use?" },
   };
+  // A needsInfo stop after pushed work, so a later run can resume from it.
+  const progress = (runner: string) => ({
+    writeFiles: { [`progress-${runner}.txt`]: `${runner} started\n` },
+    commit: `Progress by ${runner}`,
+    push: true,
+    ...needsInfo,
+  });
+  const remoteHead = async (n: number) =>
+    (
+      await git(
+        ["ls-remote", "origin", `refs/heads/${branchName(n, TITLES[n - 1]!)}`],
+        seed,
+      )
+    ).split("\t")[0]!;
   const implement = (n: number) => ({
     writeFiles: { [`issue-${n}.ts`]: `export const issue = ${n};\n` },
     commit: `Implement #${n}`,
@@ -262,8 +276,8 @@ async function smoke(): Promise<void> {
   };
 
   // Step 1: both runners pass at once and get two different issues.
-  await a.step(needsInfo);
-  await b.step(needsInfo);
+  await a.step(progress(a.name));
+  await b.step(progress(b.name));
   const first = await Promise.all([a.pass(), b.pass()]);
   assert.deepEqual(first, [{ kind: "worked" }, { kind: "worked" }], "step 1");
   const [a1] = await active(a);
@@ -271,6 +285,7 @@ async function smoke(): Promise<void> {
   assert.ok(a1 !== undefined && b1 !== undefined, "step 1: one each");
   assert.deepEqual([a1, b1].sort(), [1, 2], "step 1: different issues");
   assert.equal((await client.issue(a1)).status, "needsInfo", "step 1");
+  const pushedByB = await remoteHead(b1);
 
   // Step 3: issue 3 closes after the last poll. The runner that gets it hands
   // it back, and selection does not assign it again.
@@ -296,18 +311,31 @@ async function smoke(): Promise<void> {
     "step 2",
   );
 
-  // Step 4: a new Work source for smoke-a finds its assignments.
-  const before = await client.assignments({ runner: a.name });
-  a.source = a.make();
-  assert.deepEqual(
-    await a.pass(),
-    { kind: "idle", reason: "at capacity" },
-    "step 4",
+  // Step 4: smoke-a restarts after a crash that left #a1 In Progress. A new
+  // Work source finds its assignments and resumes #a1.
+  const crashed = await client.issue(a1);
+  await client.setStatus(a1, {
+    ifRevision: crashed.revision,
+    writeId: `crash-${a1}`,
+    runner: a.name,
+    change: { status: "inProgress" },
+  });
+  const before = (await client.assignments({ runner: a.name })).map(
+    (row) => row.id,
   );
+  a.source = a.make();
+  await a.step(needsInfo);
+  assert.deepEqual(await a.pass(), { kind: "worked" }, "step 4: resumed");
+  assert.equal(
+    await fs.readFile(`${a.script}.counter`, "utf8"),
+    String(a.steps.length),
+    "step 4: the resumed Run attempt ran",
+  );
+  assert.equal((await client.issue(a1)).status, "needsInfo", "step 4");
   assert.deepEqual(
-    await client.assignments({ runner: a.name }),
+    (await client.assignments({ runner: a.name })).map((row) => row.id),
     before,
-    "step 4",
+    "step 4: same assignments",
   );
 
   // Step 5: the control plane restarts on the same file and keeps everything.
@@ -420,6 +448,13 @@ async function smoke(): Promise<void> {
   assert.deepEqual(await active(a), [5, b1].sort(), "step 8: took b1");
   assert.equal((await client.issue(b1)).status, "done", "step 8");
   assert.deepEqual(await active(b), [], "step 8: smoke-b has none");
+  await git(["fetch", "-q", "origin"], seed);
+  const resumed = await runner(
+    "git",
+    ["merge-base", "--is-ancestor", pushedByB, await remoteHead(b1)],
+    { cwd: seed },
+  );
+  assert.equal(resumed.code, 0, "step 8: resumed from smoke-b's pushed work");
 
   // Step 10: a paused assignment does not start; after resume it runs.
   const assigned = await client.nextAssignment({
