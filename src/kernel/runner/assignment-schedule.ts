@@ -7,6 +7,11 @@ export type AssignmentSchedule = {
   later(id: string): number;
   /** Clears the streak and the next-check time, after progress. */
   reset(id: string): void;
+  /**
+   * Reconciles with the active assignments of a list. A status change
+   * resets the wait; an assignment that is no longer active is forgotten.
+   */
+  observe(rows: { id: string; status: string }[]): void;
 };
 
 /**
@@ -19,6 +24,7 @@ export function assignmentSchedule(input: {
   random: () => number;
 }): AssignmentSchedule {
   const entries = new Map<string, { streak: number; dueAt: number }>();
+  const statuses = new Map<string, string>();
   return {
     due(id) {
       const entry = entries.get(id);
@@ -32,6 +38,19 @@ export function assignmentSchedule(input: {
     },
     reset(id) {
       entries.delete(id);
+    },
+    observe(rows) {
+      const active = new Map(rows.map((row) => [row.id, row.status]));
+      for (const id of [...entries.keys(), ...statuses.keys()])
+        if (!active.has(id)) {
+          entries.delete(id);
+          statuses.delete(id);
+        }
+      for (const [id, status] of active) {
+        const seen = statuses.get(id);
+        if (seen !== undefined && seen !== status) entries.delete(id);
+        statuses.set(id, status);
+      }
     },
   };
 }

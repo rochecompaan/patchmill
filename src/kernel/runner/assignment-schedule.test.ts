@@ -48,3 +48,23 @@ test("reset clears the streak", () => {
   assert.equal(schedule.due("a"), true);
   assert.equal(schedule.later("a"), 30_000);
 });
+
+test("observe resets a wait when the status changes, and forgets gone assignments", () => {
+  const { schedule } = setup();
+  schedule.observe([
+    { id: "a", status: "done" },
+    { id: "b", status: "done" },
+  ]);
+  schedule.later("a");
+  schedule.later("b");
+  schedule.observe([
+    { id: "a", status: "done" },
+    { id: "b", status: "done" },
+  ]);
+  assert.equal(schedule.due("a"), false);
+  // a changed status; b is no longer active.
+  schedule.observe([{ id: "a", status: "ready" }]);
+  assert.equal(schedule.due("a"), true);
+  assert.equal(schedule.due("b"), true);
+  assert.equal(schedule.later("b"), 30_000);
+});

@@ -182,6 +182,7 @@ export function controlPlaneWorkSource(
 async function pass(ctx: PassContext): Promise<PassResult> {
   const { client, runnerName } = ctx.input;
   const rows = await client.assignments({ runner: runnerName });
+  ctx.schedule.observe(rows);
   const checked = await checkCompletions(ctx, rows);
   if (checked.kind === "fatal") return checked.result;
   if (ctx.signal.aborted) return STOPPING;

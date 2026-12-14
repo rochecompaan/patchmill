@@ -546,3 +546,23 @@ test("an open inProgress interactive or paused assignment gets a re-check time",
   assert.equal(checks(), first);
   assert.deepEqual(s.runs, []);
 });
+
+test("a status change resets the wait of an assignment", async (t) => {
+  const s = await setup(t, [ready(9, { status: "inProgress" })]);
+  s.client.assign(9, "r");
+  const lock = await acquireLock(s.lockPath(9));
+  // A held lock sets a re-check time.
+  await s.pass(s.source);
+  await lock.release();
+  await s.pass(s.source);
+  assert.deepEqual(s.runs, []);
+  s.client.issuesById.set(9, {
+    ...s.client.issuesById.get(9)!,
+    status: "ready",
+  });
+  await s.pass(s.source);
+  assert.deepEqual(
+    s.runs.map((r) => r.issue),
+    [9],
+  );
+});
