@@ -176,6 +176,35 @@ test('a conflict rejects with "Status update failed: issue #N changed since Patc
   );
 });
 
+test("setStatus sends the runner name", async () => {
+  const client = new FakeClient([record(1)]);
+  client.assign(1, "local-0");
+  const state = new ControlPlaneWorkflowState({
+    client,
+    host: fakeHost().host,
+    outages: { kind: "fail" },
+    runner: "local-0",
+  });
+  await state.setStatus(1, { status: "done" });
+  assert.equal(client.writes[0]?.write.runner, "local-0");
+});
+
+test("onConflict receives the original ControlPlaneError", async () => {
+  const client = new FakeClient([record(1)]);
+  client.assign(1, "other");
+  const conflicts: ControlPlaneError[] = [];
+  const state = new ControlPlaneWorkflowState({
+    client,
+    host: fakeHost().host,
+    outages: { kind: "fail" },
+    runner: "local-0",
+    onConflict: (error) => conflicts.push(error),
+  });
+  await assert.rejects(state.setStatus(1, { status: "done" }));
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0]?.code, "ownership-conflict");
+});
+
 test("separate instances do not share revisions", async () => {
   const client = new FakeClient([record(1)]);
   const first = backend(client);

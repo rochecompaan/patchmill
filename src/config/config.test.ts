@@ -317,6 +317,7 @@ test("run defaults apply when the section is absent", () => {
     conflictRetryMinutes: 30,
     idleBackoff: { initialSeconds: 60, maxSeconds: 900 },
     errorBackoff: { initialSeconds: 30, maxSeconds: 1800 },
+    waitBackoff: { initialSeconds: 60, maxSeconds: 900 },
   });
 });
 
@@ -332,6 +333,8 @@ for (const path of [
   ["conflictRetryMinutes"],
   ["idleBackoff", "initialSeconds"],
   ["errorBackoff", "maxSeconds"],
+  ["waitBackoff", "initialSeconds"],
+  ["waitBackoff", "maxSeconds"],
 ]) {
   for (const value of [0, -1, Number.NaN]) {
     test(`run rejects ${String(value)} in run.${path.join(".")}`, () => {
