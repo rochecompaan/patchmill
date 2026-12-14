@@ -89,7 +89,7 @@ export function registerConsoleTools(
       "After the run ends, use `ended` from `patchmill_run_status` to say what to do next. Do not call `patchmill_continue_issue_run` for a run that has ended.",
       "When an end-of-run message says that you explain the problem, do it at once. Read the summary and the messages before it. Say in plain words what went wrong and how you can resolve it, and offer to do it. Do not only tell the maintainer to read the summary.",
       "Resolve a problem after the run only when the maintainer agrees. Work only in the issue worktree. Never discard uncommitted changes, and never remove a worktree or branch that Patchmill kept, unless the maintainer has seen exactly what would be lost. Never merge, force-push, or push the base branch. Never change issue labels: the kernel owns the run state.",
-      "After the fix, tell the maintainer the next step. For a stopped or failed run: quit, and run `patchmill run-once --interactive --issue <N>`. For a cleanup that did not finish: Patchmill tries cleanup again at its next run start.",
+      "After the fix, tell the maintainer the next step. For a run whose `patchmill_run_status` has `ended` with a stop or a failure: quit, and run `patchmill run-once --interactive --issue <N>`. For a cleanup that did not finish: Patchmill tries cleanup again at its next run start.",
     ],
     parameters: Type.Object({}),
     async execute() {
@@ -163,7 +163,13 @@ export function registerConsoleTools(
   pi.registerTool({
     name: "patchmill_confirm_block_guidance",
     label: "Confirm block guidance",
-    description: "Confirm and submit guidance for a blocked worker.",
+    description:
+      "Send the maintainer's agreed answer to the blocked implementation worker. The worker resumes in the same Issue run.",
+    promptGuidelines: [
+      "When a Patchmill message says that the implementation worker is blocked, or `patchmill_run_status` shows `waiting.kind` `guidance`, the Issue run is still open. It waits for the maintainer's answer. The latest `patchmill_run_status` wins over an older message: without `waiting.kind` `guidance`, the wait is over.",
+      "Discuss the worker's question with the maintainer. Then send the agreed answer with `patchmill_confirm_block_guidance`. The worker resumes in the same run and the same session.",
+      "During a Guidance wait, never tell the maintainer to quit, to restart, or to run `patchmill run-once`. The run has not ended.",
+    ],
     parameters: Type.Object({ guidance: Type.String() }),
     async execute(_id, { guidance }, _signal, _update, ctx) {
       if (!(await ctx.ui.confirm("Send guidance to the worker?", guidance)))

@@ -29,10 +29,28 @@ export type StartRun = (
   channel: HumanChannel,
   observe: (s: RunSnapshot) => void,
 ) => Promise<RunOnceOutcome>;
+/** The run waits for the maintainer's answer to a blocked worker. */
+export type GuidanceWait = {
+  kind: "guidance";
+  question: string;
+  message: string;
+};
+export type ConsoleWait = Wait | GuidanceWait;
+type PendingWait =
+  | {
+      kind: "continue";
+      wait: Wait;
+      resolve: (answer: "continue" | "quit") => void;
+    }
+  | {
+      kind: "guidance";
+      wait: GuidanceWait;
+      resolve: (answer: BlockAnswer) => void;
+    };
 export type ConsoleStatus = {
   snapshot?: RunSnapshot;
   worker?: { id: string; state: string };
-  waiting?: Wait;
+  waiting?: ConsoleWait;
   estimatedCost?: string;
   ended?: EndedRun;
 };
@@ -72,9 +90,8 @@ export class ConsoleController implements HumanChannel {
   /** The offer is answered: a claim ran or found an existing Retro. */
   private retroHandled = false;
   private planning: PlanningConversation;
-  private waiting: Wait | undefined;
-  private continuation: ((answer: "continue" | "quit") => void) | undefined;
-  private guidance: ((answer: BlockAnswer) => void) | undefined;
+  /** The one open wait, with its status payload and its resolver. */
+  private pending: PendingWait | undefined;
   private next: ((message: string) => void) | undefined;
   private closing = false;
   /** Dismisses a pending readiness dialog when the controller closes. */
@@ -283,46 +300,61 @@ export class ConsoleController implements HumanChannel {
   awaitContinue(wait: Wait): Promise<"continue" | "quit"> {
     if (this.closing) return Promise.resolve("quit");
     return new Promise((resolve) => {
-      this.waiting = wait;
-      this.continuation = resolve;
-      this.deps.pi.sendMessage(
-        { customType: "patchmill", content: wait.message, display: true },
-        { triggerTurn: true },
-      );
-      this.reportNext(wait.message);
+      this.openWait({ kind: "continue", wait, resolve });
     });
   }
 
+  /** Saves the wait and posts its message; a failed post leaves no wait. */
+  private openWait(pending: PendingWait): void {
+    this.pending = pending;
+    try {
+      this.deps.pi.sendMessage(
+        {
+          customType: "patchmill",
+          content: pending.wait.message,
+          display: true,
+        },
+        { triggerTurn: true },
+      );
+    } catch (error) {
+      if (this.pending === pending) this.pending = undefined;
+      throw error;
+    }
+    this.reportNext(pending.wait.message);
+  }
+
   async continueRun(): Promise<string> {
-    if (!this.continuation) return "No Issue run is waiting for a merge.";
-    const resolve = this.continuation;
-    this.continuation = undefined;
-    this.waiting = undefined;
+    const pending = this.pending;
+    if (pending?.kind !== "continue")
+      return pending?.kind === "guidance"
+        ? "The Issue run waits for an answer to the worker's question, not for a merge. Discuss the question with the maintainer, then send the answer with `patchmill_confirm_block_guidance`."
+        : "No Issue run is waiting for a merge.";
+    this.pending = undefined;
     const next = new Promise<string>((resolveNext) => {
       this.next = resolveNext;
     });
-    resolve("continue");
+    pending.resolve("continue");
     return next;
   }
 
   awaitGuidance(summary: string): Promise<BlockAnswer> {
     if (this.closing) return Promise.resolve({ kind: "quit" });
     return new Promise((resolve) => {
-      this.guidance = resolve;
-      this.deps.pi.sendMessage(
-        { customType: "patchmill", content: summary, display: true },
-        { triggerTurn: true },
-      );
-      this.reportNext(summary);
+      const message = guidanceMessage(summary, this.snapshot?.issue);
+      this.openWait({
+        kind: "guidance",
+        wait: { kind: "guidance", question: summary, message },
+        resolve,
+      });
     });
   }
 
   async confirmGuidance(text: string): Promise<string> {
-    if (!this.guidance) return "No worker is blocked.";
-    const resolve = this.guidance;
-    this.guidance = undefined;
-    resolve({ kind: "guidance", text });
-    return "Guidance submitted.";
+    const pending = this.pending;
+    if (pending?.kind !== "guidance") return "No worker is blocked.";
+    this.pending = undefined;
+    pending.resolve({ kind: "guidance", text });
+    return "Guidance submitted. The worker resumes in this Issue run.";
   }
 
   async choosePullRequestReadiness(input: {
@@ -358,7 +390,7 @@ export class ConsoleController implements HumanChannel {
     return {
       ...(this.snapshot ? { snapshot: this.snapshot } : {}),
       ...(worker ? { worker } : {}),
-      ...(this.waiting ? { waiting: this.waiting } : {}),
+      ...(this.pending ? { waiting: this.pending.wait } : {}),
       ...(this.snapshot?.usage
         ? { estimatedCost: costLine(this.snapshot.usage) }
         : {}),
@@ -374,11 +406,10 @@ export class ConsoleController implements HumanChannel {
     this.closing = true;
     this.dialogs.abort();
     this.planning.close(aborted);
-    this.continuation?.("quit");
-    this.continuation = undefined;
-    this.waiting = undefined;
-    this.guidance?.({ kind: "quit" });
-    this.guidance = undefined;
+    const pending = this.pending;
+    this.pending = undefined;
+    if (pending?.kind === "continue") pending.resolve("quit");
+    if (pending?.kind === "guidance") pending.resolve({ kind: "quit" });
     this.reportNext("The console is shutting down.");
     try {
       await this.deps.workers.stopActive();
@@ -391,4 +422,16 @@ export class ConsoleController implements HumanChannel {
     this.next = undefined;
     resolve?.(message);
   }
+}
+
+function guidanceMessage(question: string, issue: number | undefined): string {
+  const worker =
+    issue === undefined
+      ? "The implementation worker"
+      : `The implementation worker for issue #${issue}`;
+  return [
+    `${worker} is blocked and needs an answer. The Issue run is still open. It waits for the answer.`,
+    `Question from the worker:\n${question}`,
+    "Next: discuss the question with the maintainer. Then send the agreed answer with `patchmill_confirm_block_guidance`. The worker then resumes in this run. Do not tell the maintainer to quit or to start a new run.",
+  ].join("\n\n");
 }
