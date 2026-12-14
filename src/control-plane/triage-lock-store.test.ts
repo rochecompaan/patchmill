@@ -280,7 +280,7 @@ test("the lock survives closing and reopening the database", async (t) => {
   assert.equal(second.store.renewTriageLock({ lockId: "a" }).kind, "renewed");
 });
 
-test("a version 1 database migrates to version 2 with the lock free", async (t) => {
+test("a version 1 database migrates forward with the lock free", async (t) => {
   const path = await tempFile(t);
   const db = new DatabaseSync(path);
   db.exec("CREATE TABLE schema_version (version INTEGER NOT NULL)");
@@ -291,7 +291,7 @@ test("a version 1 database migrates to version 2 with the lock free", async (t) 
   db.close();
 
   const { store } = await openStore(t, path);
-  assert.equal(store.schemaVersion, 2);
+  assert.equal(store.schemaVersion, 3);
   assert.equal(store.triageDue(), true);
   assert.equal(store.triageLock(), undefined);
   assert.equal(

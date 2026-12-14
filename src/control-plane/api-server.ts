@@ -203,6 +203,13 @@ export async function startControlPlaneApi(input: {
       const result = store.appendStatus(n, write);
       if (result.kind === "not-found")
         throw new ApiError("not-found", `Unknown issue #${n}.`);
+      if (result.kind === "ownership-conflict")
+        throw new ApiError(
+          "ownership-conflict",
+          result.runner !== undefined
+            ? `Issue #${n} is assigned to runner ${result.runner}, not ${write.runner}.`
+            : `Issue #${n} has no active assignment of runner ${write.runner}.`,
+        );
       if (result.kind === "stale")
         throw new ApiError(
           "revision-conflict",

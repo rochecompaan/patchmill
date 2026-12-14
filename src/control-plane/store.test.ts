@@ -99,9 +99,9 @@ function clearDue(file: string) {
   db.close();
 }
 
-test("opens a new database with WAL and migration 2", async (t) => {
+test("opens a new database with WAL and schema version 3", async (t) => {
   const { store, file } = await openStore(t);
-  assert.equal(store.schemaVersion, 2);
+  assert.equal(store.schemaVersion, 3);
   assert.equal(store.repository, KEY);
   assert.equal(store.triageDue(), false);
   assert.equal(store.healthy(), true);
@@ -113,6 +113,33 @@ test("opens a new database with WAL and migration 2", async (t) => {
   assert.equal(mode.journal_mode, "wal");
   assert.equal((await stat(file)).mode & 0o777, 0o600);
   assert.equal((await stat(join(file, ".."))).mode & 0o777, 0o700);
+});
+
+test("a version 2 database migrates to 3 and keeps its status history", async (t) => {
+  const { store, file } = await openStore(t);
+  store.applyDownload(batch());
+  store.appendStatus(1, {
+    ifRevision: "0",
+    writeId: "w1",
+    change: { status: "ready" },
+  });
+  store.close();
+  const db = new DatabaseSync(file);
+  db.exec("DROP TABLE assignments");
+  db.exec("UPDATE schema_version SET version = 2");
+  db.close();
+  const reopened = ControlPlaneStore.open({
+    path: file,
+    repository: KEY,
+    now: () => new Date(),
+  });
+  t.after(() => reopened.close());
+  assert.equal(reopened.schemaVersion, 3);
+  assert.deepEqual(
+    reopened.statusHistory(1)?.map((change) => change.status),
+    ["ready"],
+  );
+  assert.deepEqual(reopened.assignments(), []);
 });
 
 test("refuses a database made for another repository", async (t) => {
@@ -220,8 +247,14 @@ test('issue without status is untriaged with revision "0"', async (t) => {
 });
 
 test("appendStatus records and returns a new revision; statusSince is the store time", async (t) => {
-  const { store, time } = await openStore(t);
+  const { store, time, file } = await openStore(t);
   store.applyDownload(batch());
+  // A write with a runner needs that runner's active assignment.
+  const db = new DatabaseSync(file);
+  db.exec(
+    "INSERT INTO assignments (id, issue, runner, state, mode, created_at, updated_at) VALUES ('a1', 1, 'local-0', 'active', 'unattended', 'x', 'x')",
+  );
+  db.close();
   time.advance(60_000);
   const result = store.appendStatus(1, {
     ifRevision: "0",

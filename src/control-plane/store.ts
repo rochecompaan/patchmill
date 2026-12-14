@@ -11,6 +11,24 @@ import type {
 import type { WorkflowStatus } from "../kernel/workflow-state.ts";
 import { isIssue } from "../state/records.ts";
 import type { StatusChange } from "../state/store.ts";
+import {
+  activeAssignmentOf,
+  activeAssignments,
+  countActive,
+  insertAssignment,
+  markAbandoned,
+  markCompleted,
+  readAssignment,
+  selectableIssues,
+  setPaused,
+  type AssignmentResult,
+} from "./assignment-store.ts";
+import {
+  DEFAULT_MAX_ASSIGNMENTS_PER_RUNNER,
+  type Assignment,
+  type AssignmentMode,
+  type AssignmentRow,
+} from "./protocol.ts";
 import { MIGRATIONS, SCHEMA_VERSION } from "./schema.ts";
 import {
   forceReleaseTriageLock,
@@ -57,7 +75,14 @@ export type StatusWrite = {
 export type StatusWriteResult =
   | { kind: "recorded" | "repeated"; revision: string }
   | { kind: "stale"; revision: string }
-  | { kind: "not-found" };
+  | { kind: "not-found" }
+  /** `runner` names the holder of the active assignment, when one exists. */
+  | { kind: "ownership-conflict"; runner?: string };
+export type { AssignmentResult };
+export type NextAssignmentResult =
+  | { kind: "assigned"; assignment: Assignment; issue: StoredIssue }
+  | { kind: "none" }
+  | { kind: "at-capacity" };
 export type DownloadCursor = { fullSyncAt: string; syncedUpTo: string };
 
 export class ControlPlaneStoreError extends Error {
@@ -121,6 +146,7 @@ export class ControlPlaneStore {
   private readonly db: DatabaseSync;
   private readonly now: () => Date;
   private readonly triageLeaseMs: number;
+  private readonly maxAssignmentsPerRunner: number;
   private open = true;
 
   private constructor(
@@ -128,13 +154,14 @@ export class ControlPlaneStore {
     repository: string,
     now: () => Date,
     schemaVersion: number,
-    triageLeaseMs: number,
+    limits: { triageLeaseMs: number; maxAssignmentsPerRunner: number },
   ) {
     this.db = db;
     this.repository = repository;
     this.now = now;
     this.schemaVersion = schemaVersion;
-    this.triageLeaseMs = triageLeaseMs;
+    this.triageLeaseMs = limits.triageLeaseMs;
+    this.maxAssignmentsPerRunner = limits.maxAssignmentsPerRunner;
   }
 
   static open(input: {
@@ -143,6 +170,8 @@ export class ControlPlaneStore {
     now: () => Date;
     /** The triage lock lease; 10 minutes unless a test sets it. */
     triageLeaseMs?: number;
+    /** Runner capacity; `DEFAULT_MAX_ASSIGNMENTS_PER_RUNNER` by default. */
+    maxAssignmentsPerRunner?: number;
   }): ControlPlaneStore {
     const dir = dirname(input.path);
     if (!existsSync(dir)) {
@@ -156,13 +185,11 @@ export class ControlPlaneStore {
       db.exec("PRAGMA busy_timeout = 5000");
       db.exec("PRAGMA synchronous = FULL");
       const version = migrate(db, input.repository);
-      return new ControlPlaneStore(
-        db,
-        input.repository,
-        input.now,
-        version,
-        input.triageLeaseMs ?? TRIAGE_LEASE_MS,
-      );
+      return new ControlPlaneStore(db, input.repository, input.now, version, {
+        triageLeaseMs: input.triageLeaseMs ?? TRIAGE_LEASE_MS,
+        maxAssignmentsPerRunner:
+          input.maxAssignmentsPerRunner ?? DEFAULT_MAX_ASSIGNMENTS_PER_RUNNER,
+      });
     } catch (error) {
       db.close();
       throw error;
@@ -264,19 +291,7 @@ export class ControlPlaneStore {
 
   /** Replaces one issue and its comments, for `sync(n)`. Never sets the due flag. */
   replaceIssue(issue: Issue, dependencies?: DependencyRead): StoredIssue {
-    this.write(() => {
-      this.upsertIssue(issue, this.now().toISOString());
-      this.db.prepare("DELETE FROM comments WHERE issue = ?").run(issue.number);
-      for (const comment of issue.comments)
-        if (comment.url)
-          this.upsertComment({
-            ...comment,
-            issue: issue.number,
-            url: comment.url,
-          });
-      if (dependencies !== undefined)
-        this.setDependencies(issue.number, dependencies);
-    });
+    this.write(() => this.storeIssueCopy(issue, dependencies));
     const stored = this.issue(issue.number);
     if (!stored)
       throw new Error(`Cannot read issue #${issue.number} after storing it`);
@@ -334,32 +349,145 @@ export class ControlPlaneStore {
         .get(n) as { id: number; write_id: string } | undefined;
       if (latest && latest.write_id === write.writeId)
         return { kind: "repeated", revision: String(latest.id) };
+      // Before the revision: an abandonment changes the revision, and the old
+      // run must learn that it lost the issue, not that the issue changed.
+      if (write.runner !== undefined) {
+        const holder = activeAssignmentOf(this.db, n)?.runner;
+        if (holder !== write.runner)
+          return {
+            kind: "ownership-conflict",
+            ...(holder !== undefined ? { runner: holder } : {}),
+          };
+      }
       const current = latest ? String(latest.id) : "0";
       if (current !== write.ifRevision)
         return { kind: "stale", revision: current };
-      const { change } = write;
-      const result = this.db
-        .prepare(
-          `INSERT INTO status_changes
-            (issue, write_id, at, status, run_id, summary, cost, warnings, question_url, runner)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
+      return {
+        kind: "recorded",
+        revision: this.insertStatus(
           n,
           write.writeId,
-          this.now().toISOString(),
-          change.status,
-          change.runId ?? null,
-          change.summary ?? null,
-          change.cost ?? null,
-          change.warnings !== undefined
-            ? JSON.stringify(change.warnings)
-            : null,
-          change.questionUrl ?? null,
-          write.runner ?? null,
-        );
-      return { kind: "recorded", revision: String(result.lastInsertRowid) };
+          write.change,
+          write.runner,
+        ),
+      };
     });
+  }
+
+  /**
+   * Issue selection: assigns the oldest eligible issue to the runner and
+   * appends `inProgress`, unless the runner is at capacity.
+   */
+  nextAssignment(input: {
+    runner: string;
+    mode: AssignmentMode;
+  }): NextAssignmentResult {
+    return this.write(() => {
+      if (countActive(this.db, input.runner) >= this.maxAssignmentsPerRunner)
+        return { kind: "at-capacity" };
+      for (const n of selectableIssues(this.db, this.repository)) {
+        if (!this.issue(n)) continue;
+        const at = this.now().toISOString();
+        const assignment = insertAssignment(this.db, {
+          ...input,
+          issue: n,
+          at,
+        });
+        this.insertStatus(
+          n,
+          `assign:${assignment.id}`,
+          { status: "inProgress" },
+          input.runner,
+        );
+        return { kind: "assigned", assignment, issue: this.issue(n)! };
+      }
+      return { kind: "none" };
+    });
+  }
+
+  /** Active assignments with their issue's title, status, and state. */
+  assignments(filter: { runner?: string } = {}): AssignmentRow[] {
+    return activeAssignments(this.db, filter.runner).map((assignment) => {
+      const issue = this.issue(assignment.issue);
+      const last = this.statusRows(assignment.issue).at(-1);
+      return {
+        ...assignment,
+        title: issue?.title ?? "",
+        status:
+          issue?.status ?? (last?.status as WorkflowStatus) ?? "untriaged",
+        issueState: issue?.state ?? "open",
+      };
+    });
+  }
+
+  /** One assignment in any state. A read only. */
+  assignment(id: string): Assignment | undefined {
+    return readAssignment(this.db, id);
+  }
+
+  completeAssignment(input: { id: string; runner: string }): AssignmentResult {
+    return this.write(() => {
+      const found = readAssignment(this.db, input.id);
+      if (!found) return { kind: "not-found" };
+      if (found.runner !== input.runner)
+        return { kind: "ownership-conflict", runner: found.runner };
+      if (found.state === "abandoned")
+        return { kind: "lifecycle-conflict", state: found.state };
+      if (found.state === "completed")
+        return { kind: "ok", assignment: found, changed: false };
+      const at = this.now().toISOString();
+      return {
+        kind: "ok",
+        assignment: markCompleted(this.db, input.id, at),
+        changed: true,
+      };
+    });
+  }
+
+  /** An operator abandonment: appends `ready` with the reason. */
+  abandonAssignment(input: {
+    id: string;
+    requester: string;
+    reason: string;
+  }): AssignmentResult {
+    return this.write(() => this.abandon(input));
+  }
+
+  /**
+   * A runner hands its assignment back. Stores the fresh issue copy, then
+   * abandons the assignment and appends `ready` with the runner's name.
+   */
+  handBack(input: {
+    id: string;
+    runner: string;
+    reason: string;
+    issue: Issue;
+    dependencies?: DependencyRead;
+  }): AssignmentResult {
+    return this.write(() => {
+      const found = readAssignment(this.db, input.id);
+      if (!found) return { kind: "not-found" };
+      if (found.state === "abandoned")
+        return { kind: "ok", assignment: found, changed: false };
+      if (found.runner !== input.runner)
+        return { kind: "ownership-conflict", runner: found.runner };
+      if (found.issue === input.issue.number)
+        this.storeIssueCopy(input.issue, input.dependencies);
+      return this.abandon({
+        id: input.id,
+        requester: input.runner,
+        reason: input.reason,
+        runner: input.runner,
+      });
+    });
+  }
+
+  pauseAssignment(input: { id: string; requester: string }): AssignmentResult {
+    return this.write(() => this.pause(input.id, true));
+  }
+
+  resumeAssignment(input: { id: string; requester: string }): AssignmentResult {
+    return this.write(() => this.pause(input.id, false));
   }
 
   triageDue(): boolean {
@@ -416,6 +544,91 @@ export class ControlPlaneStore {
     if (!this.open) return;
     this.open = false;
     this.db.close();
+  }
+
+  private abandon(input: {
+    id: string;
+    requester: string;
+    reason: string;
+    runner?: string;
+  }): AssignmentResult {
+    const found = readAssignment(this.db, input.id);
+    if (!found) return { kind: "not-found" };
+    if (found.state === "abandoned")
+      return { kind: "ok", assignment: found, changed: false };
+    if (found.state === "completed")
+      return { kind: "lifecycle-conflict", state: found.state };
+    const assignment = markAbandoned(this.db, {
+      id: input.id,
+      at: this.now().toISOString(),
+      by: input.requester,
+      reason: input.reason,
+    });
+    this.insertStatus(
+      found.issue,
+      `abandon:${found.id}`,
+      { status: "ready", summary: input.reason },
+      input.runner,
+    );
+    return { kind: "ok", assignment, changed: true };
+  }
+
+  private pause(id: string, paused: boolean): AssignmentResult {
+    const found = readAssignment(this.db, id);
+    if (!found) return { kind: "not-found" };
+    if (found.state !== "active")
+      return { kind: "lifecycle-conflict", state: found.state };
+    if (found.paused === paused)
+      return { kind: "ok", assignment: found, changed: false };
+    const at = this.now().toISOString();
+    return {
+      kind: "ok",
+      assignment: setPaused(this.db, { id, paused, at }),
+      changed: true,
+    };
+  }
+
+  /** Appends one status change without checks. Returns its revision. */
+  private insertStatus(
+    n: number,
+    writeId: string,
+    change: Omit<StatusChange, "at">,
+    runner: string | undefined,
+  ): string {
+    const result = this.db
+      .prepare(
+        `INSERT INTO status_changes
+          (issue, write_id, at, status, run_id, summary, cost, warnings, question_url, runner)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        n,
+        writeId,
+        this.now().toISOString(),
+        change.status,
+        change.runId ?? null,
+        change.summary ?? null,
+        change.cost ?? null,
+        change.warnings !== undefined ? JSON.stringify(change.warnings) : null,
+        change.questionUrl ?? null,
+        runner ?? null,
+      );
+    return String(result.lastInsertRowid);
+  }
+
+  /** Stores one issue, its comments, and its links. Call inside `write`. */
+  private storeIssueCopy(issue: Issue, dependencies?: DependencyRead): void {
+    this.upsertIssue(issue, this.now().toISOString());
+    this.db.prepare("DELETE FROM comments WHERE issue = ?").run(issue.number);
+    for (const comment of issue.comments)
+      if (comment.url)
+        this.upsertComment({
+          ...comment,
+          issue: issue.number,
+          url: comment.url,
+        });
+    if (dependencies !== undefined)
+      this.setDependencies(issue.number, dependencies);
   }
 
   private lockContext(): LockContext {
