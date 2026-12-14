@@ -81,6 +81,7 @@ export const MIGRATIONS: readonly string[] = [
   CREATE UNIQUE INDEX one_active_assignment
     ON assignments (issue) WHERE state = 'active';
   CREATE INDEX assignments_by_runner ON assignments (runner, state, created_at);
+  CREATE INDEX assignments_by_issue ON assignments (issue, state);
   `,
 ];
 

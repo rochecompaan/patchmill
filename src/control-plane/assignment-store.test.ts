@@ -486,3 +486,21 @@ test("everything survives close and reopen", async (t) => {
   assert.equal(reopened.assignment(c.id)?.state, "abandoned");
   assert.equal(reopened.assignment(a.id)?.state, "active");
 });
+
+test("issue selection finds earlier assignments with an index, not a scan", async (t) => {
+  const { file } = await setup(t, 1);
+  const db = new DatabaseSync(file);
+  const plan = db
+    .prepare(
+      `EXPLAIN QUERY PLAN SELECT 1 FROM issues i WHERE NOT EXISTS
+         (SELECT 1 FROM assignments a WHERE a.issue = i.number
+          AND a.state IN ('active', 'completed'))`,
+    )
+    .all() as { detail: string }[];
+  db.close();
+  const details = plan.map((row) => row.detail);
+  assert.ok(
+    details.some((detail) => /SEARCH a USING .*INDEX/.test(detail)),
+    details.join("\n"),
+  );
+});
