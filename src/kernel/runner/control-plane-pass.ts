@@ -6,6 +6,7 @@ import {
 import {
   MAX_REASON_LENGTH,
   type Assignment,
+  type AssignmentRow,
 } from "../../control-plane/protocol.ts";
 import type { ControlPlaneWorkflowState } from "../control-plane-workflow.ts";
 import type { acquireLock } from "../lock.ts";
@@ -40,6 +41,16 @@ export const FATAL_CONFLICTS = new Set([
 ]);
 
 export const STOPPING: PassResult = { kind: "idle", reason: "stopping" };
+
+/** An open unattended assignment, not paused, whose issue is Ready or In Progress. */
+export function startable(row: AssignmentRow): boolean {
+  return (
+    row.mode === "unattended" &&
+    !row.paused &&
+    row.issueState === "open" &&
+    (row.status === "ready" || row.status === "inProgress")
+  );
+}
 
 /** A fatal result for a recorded or thrown fatal conflict, else undefined. */
 export function fatalConflict(

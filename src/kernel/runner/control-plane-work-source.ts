@@ -9,6 +9,7 @@ import { assignmentSchedule } from "./assignment-schedule.ts";
 import {
   fatalConflict,
   handBack,
+  startable,
   STOPPING,
   type ControlPlaneWorkSourceInput,
   type PassContext,
@@ -30,9 +31,6 @@ const needsCheck = (row: AssignmentRow) =>
   row.status === "done" ||
   row.issueState === "closed" ||
   row.status === "inProgress";
-
-const runnable = (row: AssignmentRow) =>
-  row.mode === "unattended" && !row.paused;
 
 /**
  * Step 2: the completion check of each due assignment. Returns the IDs that
@@ -89,7 +87,8 @@ async function checkCompletions(
         );
         break;
       case "open":
-        if (!runnable(row)) later(ctx, row, "is open but cannot start here");
+        if (row.mode !== "unattended" || row.paused)
+          later(ctx, row, "is open but cannot start here");
         break;
       case "waiting":
         later(ctx, row, `is waiting: ${result.reason}`);
@@ -181,24 +180,23 @@ export function controlPlaneWorkSource(
 
 async function pass(ctx: PassContext): Promise<PassResult> {
   const { client, runnerName } = ctx.input;
-  const rows = await client.assignments({ runner: runnerName });
+  const rows = await client.assignments(
+    { runner: runnerName },
+    { signal: ctx.signal },
+  );
   ctx.schedule.observe(rows);
   const checked = await checkCompletions(ctx, rows);
   if (checked.kind === "fatal") return checked.result;
   if (ctx.signal.aborted) return STOPPING;
   const own = rows.find(
     (row) =>
-      runnable(row) &&
-      row.issueState === "open" &&
-      (row.status === "ready" || row.status === "inProgress") &&
-      !checked.done.has(row.id) &&
-      ctx.schedule.due(row.id),
+      startable(row) && !checked.done.has(row.id) && ctx.schedule.due(row.id),
   );
   if (own) return startAssignment(ctx, own);
-  const next = await client.nextAssignment({
-    runner: runnerName,
-    mode: "unattended",
-  });
+  const next = await client.nextAssignment(
+    { runner: runnerName, mode: "unattended" },
+    { signal: ctx.signal },
+  );
   if (next.result === "assigned") {
     ctx.log(`assigned issue #${next.assignment.issue}`);
     return startAssignment(ctx, next.assignment);

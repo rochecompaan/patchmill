@@ -566,3 +566,57 @@ test("a status change resets the wait of an assignment", async (t) => {
     [9],
   );
 });
+
+test("a status change between the list and the confirmation does not start", async (t) => {
+  const holder: { client?: FakeClient } = {};
+  const s = await setup(t, [ready(9)], {
+    acquireLock: async (path, options) => {
+      const client = holder.client!;
+      client.issuesById.set(9, {
+        ...client.issuesById.get(9)!,
+        status: "needsInfo",
+      });
+      return acquireLock(path, options);
+    },
+  });
+  holder.client = s.client;
+  s.client.assign(9, "r");
+  const result = await s.pass(s.source);
+  assert.equal(result.kind, "idle");
+  assert.deepEqual(s.runs, []);
+});
+
+test("the stop signal reaches the runner's assignment requests", async (t) => {
+  const s = await setup(t, [ready(9)]);
+  s.client.assign(9, "r");
+  const controller = new AbortController();
+  await s.source.pass(controller.signal);
+  const indexes = s.client.calls.flatMap((call, i) =>
+    call === "assignments" ? [i] : [],
+  );
+  assert.ok(indexes.length >= 2);
+  for (const i of indexes) assert.equal(s.client.signals[i], controller.signal);
+});
+
+test("a stop before the lock takes no lock and starts nothing", async (t) => {
+  let locked = false;
+  const s = await setup(t, [ready(9)], {
+    acquireLock: async (path, options) => {
+      locked = true;
+      return acquireLock(path, options);
+    },
+  });
+  const controller = new AbortController();
+  const next = s.client.nextAssignment.bind(s.client);
+  s.client.nextAssignment = async (...args) => {
+    const answer = await next(...args);
+    controller.abort();
+    return answer;
+  };
+  assert.deepEqual(await s.source.pass(controller.signal), {
+    kind: "idle",
+    reason: "stopping",
+  });
+  assert.equal(locked, false);
+  assert.deepEqual(s.runs, []);
+});

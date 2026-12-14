@@ -6,6 +6,7 @@ import type { RunOnceOutcome } from "../run-once.ts";
 import {
   fatalConflict,
   handBack,
+  startable,
   STOPPING,
   type PassContext,
 } from "./control-plane-pass.ts";
@@ -25,6 +26,7 @@ export async function startAssignment(
     resolve(deps.repoRoot, config.paths.runsDir, `issue-${n}`),
     "lock",
   );
+  if (ctx.signal.aborted) return STOPPING;
   let lock: IssueLock;
   try {
     lock = await ctx.input.acquireLock(lockPath, { now: deps.now });
@@ -37,11 +39,13 @@ export async function startAssignment(
     return { kind: "idle", reason: `issue #${n} is locked` };
   }
   try {
-    const rows = await ctx.input.client.assignments({
-      runner: ctx.input.runnerName,
-    });
+    const rows = await ctx.input.client.assignments(
+      { runner: ctx.input.runnerName },
+      { signal: ctx.signal },
+    );
     const row = rows.find((candidate) => candidate.id === assignment.id);
-    if (!row || row.mode !== "unattended" || row.paused)
+    // The same rule as the first list: the status can change in between.
+    if (!row || !startable(row))
       return {
         kind: "idle",
         reason: `the assignment of issue #${n} can no longer start here`,
