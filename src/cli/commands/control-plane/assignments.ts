@@ -41,7 +41,8 @@ function flags(
 function reasonOf(values: Map<string, string>): string | { error: string } {
   const reason = values.get("--reason");
   if (reason === undefined) return { error: `Use --reason <text>.\n${USAGE}` };
-  if (!reason.trim()) return { error: "The --reason text must not be blank." };
+  if (!reason.trim())
+    return { error: `The --reason text must not be blank.\n${USAGE}` };
   return reason;
 }
 

@@ -238,7 +238,7 @@ test("a missing assignment or reason is an error with the usage", async (t) => {
   ]) {
     f.stderr.length = 0;
     assert.equal(await f.run(args), 1, JSON.stringify(args));
-    assert.ok(f.stderr.length > 0);
+    assert.ok(f.stderr.join("\n").includes(USAGE), JSON.stringify(args));
   }
   assert.deepEqual(f.calls, []);
 });
