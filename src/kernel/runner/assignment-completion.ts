@@ -7,9 +7,11 @@ import {
 import type { AssignmentRow } from "../../control-plane/protocol.ts";
 import { readCleanupReceipt } from "../cleanup-state.ts";
 import { errorMessage } from "../errors.ts";
-import { collectFacts } from "../facts.ts";
+import { collectFacts, type Facts } from "../facts.ts";
 import { LockHeldError, type acquireLock } from "../lock.ts";
 import type { cleanupMergedIssue } from "../merged-cleanup.ts";
+import { discoverCleanupCandidates } from "../merged-cleanup-sweep.ts";
+import { parsePlanningBranch } from "../names.ts";
 import type { RetroEnd } from "../retro-record.ts";
 import { isReviewWait } from "../review-wait.ts";
 import type { RunOnceDeps } from "../run-once.ts";
@@ -103,15 +105,45 @@ async function check(
       kind: "failed",
       error: `several implementation branches exist for issue #${n}: ${result.branches.join(", ")}`,
     };
-  const { facts } = result;
+  let { facts } = result;
   const repository = await deps.host.repository();
-  const pull = facts.pullRequest;
-  let branch =
-    pull?.state === "merged" &&
-    !wrongTarget(pull, facts.baseBranch) &&
-    closesIssue(pull.body, n, repository)
-      ? facts.branch
+  const proven = (f: Facts) =>
+    f.pullRequest?.state === "merged" &&
+    !wrongTarget(f.pullRequest, f.baseBranch) &&
+    closesIssue(f.pullRequest.body, n, repository)
+      ? f.branch
       : undefined;
+  let branch = proven(facts);
+  if (
+    branch === undefined &&
+    (issue.state === "closed" || issue.status === "done")
+  ) {
+    // A forge can delete the head on merge, and the facts then guess the head
+    // from the current title. The local implementation branch names the head.
+    const local = (
+      await discoverCleanupCandidates({
+        config,
+        runner: deps.runner,
+        repoRoot: deps.repoRoot,
+        report: () => {},
+      })
+    ).find(
+      (candidate) =>
+        candidate.issue === n &&
+        candidate.branch !== facts.branch &&
+        parsePlanningBranch(n, candidate.branch) === undefined,
+    );
+    if (local) {
+      const observed = await collectFacts({ ...deps, config }, issue, {
+        stage: "implementation",
+        branch: local.branch,
+      });
+      if (observed.kind === "facts" && proven(observed.facts)) {
+        facts = observed.facts;
+        branch = facts.branch;
+      }
+    }
+  }
   if (branch === undefined && issue.state === "closed") {
     // A sweep may have cleaned the issue already; its receipt names the branch.
     const receipt = await readCleanupReceipt(issueDir);

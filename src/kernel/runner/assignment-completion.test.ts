@@ -126,6 +126,20 @@ test("cleaned completes, and the Retro runs before completeAssignment", async (t
   assert.deepEqual(events, ["retro:9:merged", `complete:${ASSIGNMENT.id}`]);
 });
 
+test("a renamed issue with a deleted remote head completes from the local branch", async (t) => {
+  const c = await merged(t);
+  await c.git(["push", "origin", "--delete", branch]);
+  await c.mutate((state) => {
+    state.issues[0]!.title = "Something else entirely";
+  });
+  const { value, events } = input(c, "done");
+  assert.deepEqual(await checkAssignmentCompletion(value), {
+    kind: "completed",
+  });
+  assert.deepEqual(events, ["retro:9:merged", `complete:${ASSIGNMENT.id}`]);
+  assert.equal((await c.git(["branch", "--list", branch])).trim(), "");
+});
+
 test("completes after a sweep already removed the worktree", async (t) => {
   const c = await merged(t);
   const lock = await acquireLock(c.lockPath);
