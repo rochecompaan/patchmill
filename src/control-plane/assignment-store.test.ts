@@ -335,6 +335,24 @@ test("hand-back stores the fresh issue copy in the same transaction and records 
   assert.equal(store.issue(1)!.title, "New title");
 });
 
+test("hand-back of a completed assignment is lifecycle-conflict and stores nothing", async (t) => {
+  const { store } = await setup(t, 1);
+  const { assignment } = assign(store, "a");
+  store.completeAssignment({ id: assignment.id, runner: "a" });
+  const before = store.statusHistory(1);
+  assert.deepEqual(
+    store.handBack({
+      id: assignment.id,
+      runner: "a",
+      reason: "x",
+      issue: issue(1, { title: "Changed" }),
+    }),
+    { kind: "lifecycle-conflict", state: "completed" },
+  );
+  assert.equal(store.issue(1)?.title, "Issue 1");
+  assert.deepEqual(store.statusHistory(1), before);
+});
+
 test("pause and resume are idempotent and keep ownership", async (t) => {
   const { store } = await setup(t, 1);
   const { assignment } = assign(store, "a");

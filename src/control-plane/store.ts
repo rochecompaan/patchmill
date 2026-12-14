@@ -469,8 +469,11 @@ export class ControlPlaneStore {
       if (!found) return { kind: "not-found" };
       if (found.state === "abandoned")
         return { kind: "ok", assignment: found, changed: false };
+      if (found.state === "completed")
+        return { kind: "lifecycle-conflict", state: found.state };
       if (found.runner !== input.runner)
         return { kind: "ownership-conflict", runner: found.runner };
+      // Every check is done before the first write of the transaction.
       if (found.issue === input.issue.number)
         this.storeIssueCopy(input.issue, input.dependencies);
       return this.abandon({
