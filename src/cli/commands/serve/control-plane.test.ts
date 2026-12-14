@@ -127,7 +127,8 @@ test("startControlPlane serves health, polls, and shows the board", async (t) =>
     (line) => JSON.parse(line) as Record<string, unknown>,
   );
   const startLine = lines.find((line) => line.op === "start");
-  assert.equal(startLine?.schemaVersion, 2);
+  assert.equal(startLine?.schemaVersion, 3);
+  assert.equal(startLine?.maxAssignmentsPerRunner, 3);
   assert.equal(startLine?.database, dbPath);
   assert.equal(startLine?.repository, KEY);
   assert.equal(startLine?.api, running.apiUrl);
@@ -145,6 +146,36 @@ test("startControlPlane serves health, polls, and shows the board", async (t) =>
   assert.equal(store.triageDue(), true);
   assert.equal(store.issues({ state: "all" }).length, 2);
   store.close();
+});
+
+test("startControlPlane passes the runner capacity to the store", async (t) => {
+  const { start } = await setup(t);
+  const running = await start({ maxAssignmentsPerRunner: 1 });
+  t.after(() => running.close());
+  const post = async (path: string, body: Record<string, unknown>) => {
+    const response = await fetch(`${running.apiUrl}${path}`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer secret-token",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ repository: KEY, ...body }),
+    });
+    assert.equal(response.status, 200, path);
+    return (await response.json()) as Record<string, unknown>;
+  };
+  for (const n of [1, 2]) {
+    await post(`/v1/issues/${n}/sync`, {});
+    await post(`/v1/status/${n}`, {
+      ifRevision: "0",
+      writeId: `w${n}`,
+      change: { status: "ready" },
+    });
+  }
+  const next = () =>
+    post("/v1/assignments/next", { runner: "r", mode: "unattended" });
+  assert.equal((await next()).result, "assigned");
+  assert.equal((await next()).result, "at-capacity");
 });
 
 test("a database for another repository refuses to start", async (t) => {
