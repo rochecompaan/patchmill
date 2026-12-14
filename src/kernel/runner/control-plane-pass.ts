@@ -30,7 +30,7 @@ export type ControlPlaneWorkSourceInput = {
   acquireLock?: typeof acquireLock;
   cleanup?: typeof cleanupMergedIssue;
   hasIssueWork?: typeof hasIssueWork;
-  retro?: (issue: number, end: RetroEnd) => Promise<void>;
+  retro?: (issue: number, end: RetroEnd, signal: AbortSignal) => Promise<void>;
 };
 
 /** Codes that stop the runner for operator action. */

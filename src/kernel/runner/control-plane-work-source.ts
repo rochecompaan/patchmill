@@ -127,8 +127,8 @@ export function controlPlaneWorkSource(
     acquireLock: defaultAcquireLock,
     cleanup: cleanupMergedIssue,
     hasIssueWork: defaultHasIssueWork,
-    retro: (issue, end) =>
-      runUnattendedRetro(source.config, source.deps, { issue, end }),
+    retro: (issue, end, signal) =>
+      runUnattendedRetro(source.config, source.deps, { issue, end, signal }),
     ...source,
   };
   const schedule = assignmentSchedule({
