@@ -206,8 +206,10 @@ maintainer's approval of this spec covers them.
     route's limit.
 20. **A closed issue without a merge.** When no work started (decision 19), the
     completion check hands the assignment back, as the parent's hand-back rule
-    says. When work started, the assignment stays. The runner reports it once
-    per runner start, kept in memory, and backs off with `run.waitBackoff`.
+    says, with the reason "Issue #N closed before work started." A stop signal
+    skips this hand-back (decision 15). When work started, the assignment stays.
+    The runner reports it once per runner start, kept in memory, and backs off
+    with `run.waitBackoff`.
 21. **`done` without proof.** If the completion check finds status `done`, and
     the facts are neither a merged pull request nor a review wait, the runner
     records `needsInfo` with the review wait's summary: "The pull request no
@@ -243,7 +245,14 @@ maintainer's approval of this spec covers them.
     `ambiguous-branches`, or the check throws an error that is not a
     `ControlPlaneError` conflict, the runner logs the error, sets that
     assignment's re-check time (decision 16), and goes on with the pass. One
-    assignment that needs a person never blocks the runner's other work.
+    assignment that needs a person never blocks the runner's other work. A
+    failed hand-back from the completion check (decision 20), for example a 502,
+    follows the same rule.
+
+    Exception: the backend wraps a conflict as a plain error (decision 18). So
+    after each completion check, the Work source looks at the conflict record
+    first. A recorded `ownership-conflict` or `repository-conflict` ends the
+    pass as `fatal` at once, before step 3, whatever the check returned.
 
 ## Modules
 
@@ -609,5 +618,38 @@ nextAssignment ──► active ──complete (cleaned)──► completed
 - Corrections after the confirmation, all **accepted**: N1 (decision 10 and a
   store and API test fix the order), and N2 to N5.
 - Inspection limits: documents only. No test suite ran.
+- Outcome: `blocked`. The N1 correction has had no confirmation within this
+  review's bound.
+
+### Review 2 (combined: spec and plan)
+
+- Requested by the maintainer after Review 1 ended `blocked`.
+- Reviewer: `reviewer`, model `claude-bridge/claude-opus-5-5`, thinking `high`.
+  Base revision `e6ba10b`, documents at `bf5d352`.
+- Reviewed body SHA-256: spec
+  `b2a0d5efe6215972a5f553d061368895c3e5f2a6cd7e398f63b4f8a77ffbcd99`, plan
+  `5d338cb2fe84fd0603cb6a64610f91c1eae7a807d1da7bca7b54078ea35535c1`.
+- Review 1's N1 correction (the order of the status checks) is confirmed.
+- Findings, all **accepted**:
+  - B1 (blocker): no rule for a failed completion check. Decision 26.
+  - B2 (blocker): Conflict resolution never runs in control-plane mode. The
+    maintainer chose to defer it to a follow-up issue. Decision 25.
+  - B3 (blocker): no test that a run waits through an outage. Task 6 test.
+  - S1 to S9: a closed issue with no work started is handed back; conflicts from
+    any client call are fatal; a hand-back is `idle` and its reason is cut to
+    1000 characters; `isIssueBranch` for the work check; the glossary Control
+    plane entry; the existing tests that change; smoke step labels; the decision
+    count; the flowchart paths.
+- Confirmation (after commit `c4350a1`, spec body
+  `91b18acf10d69b3b712aab6c8fc1564549c0fc92d0b5ce624b5f2968cdfa2d56`, plan body
+  `b02eebc35d7f51274917cd320e137020135ab5f7eef93c386879cb0527cc946a`): every
+  finding above is resolved. One new blocker, N1: a conflict in the completion
+  check's own status write became `failed`, so the pass went on. Suggestions N2
+  to N5: `hasIssueWork` in the check's input, the hand-back reason text, the
+  stop and failure rules for the check's hand-back, and a misplaced test line.
+- Corrections after the confirmation, all **accepted**: N1 (decision 26 makes a
+  recorded conflict end the pass at once, with a two-assignment test), and N2 to
+  N5.
+- Inspection limits: documents and source only. No test suite ran.
 - Outcome: `blocked`. The N1 correction has had no confirmation within this
   review's bound.

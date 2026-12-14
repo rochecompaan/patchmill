@@ -375,6 +375,7 @@ export async function checkAssignmentCompletion(input: {
   acquireLock: typeof acquireLock;
   cleanup: typeof cleanupMergedIssue;
   reportedClosed: Set<number>;
+  hasIssueWork: typeof hasIssueWork; // the Work source passes its own
   retro: (issue: number, end: RetroEnd) => Promise<void>;
   log: (line: string) => void;
   signal: AbortSignal;
@@ -406,8 +407,12 @@ export async function checkAssignmentCompletion(input: {
   (`hasIssueWork` false) → `hand-back` (the Work source abandons with `runner`,
   spec decision 20); closed without a merge with work started → log once per
   `reportedClosed` → `waiting`. `ambiguous-branches`, or a thrown error that is
-  not a `ControlPlaneError` conflict → `failed` with the message (decision 26);
-  a `ControlPlaneError` conflict is rethrown. Release the lock in `finally`.
+  not a `ControlPlaneError` conflict → `failed` with the message (decision 26).
+  A conflict from the backend arrives as a plain error; the Work source checks
+  its conflict record after each check and ends the pass as `fatal` when
+  `ownership-conflict` or `repository-conflict` is there, before it looks at the
+  result. A direct `ControlPlaneError` conflict (from `completeAssignment`) is
+  rethrown. Release the lock in `finally`.
 
 - [ ] **Step 1: Write the failing tests:**
   - schedule: `later` doubles to the cap with jitter from the injected random
@@ -467,6 +472,7 @@ export async function checkAssignmentCompletion(input: {
     `does not restart a paused assignment` after an operator pause;
   - `confirm fails: releases the lock and throws`;
   - `refused with no work started hands back with the reason, and the pass is idle`;
+    `with work started, keeps it and re-checks later`;
     `a hand-back reason of 5000 characters is cut to 1000`;
   - `a run waits through a control-plane outage`: the fake `runOneIssue` calls
     `deps.workflow.issue(n)` while `FakeClient.failures` holds one `transport`
@@ -476,9 +482,11 @@ export async function checkAssignmentCompletion(input: {
     facts are `ambiguous-branches` (two implementation branches in the git
     fixture); another own `ready` assignment still starts in the same pass, and
     the failed one has a re-check time;
-  - `a closed issue with no work started is handed back by the completion check`;
+  - `a closed issue with no work started is handed back by the completion check`
+    with the reason `Issue #N closed before work started.`;
+    `a stop skips the completion check's hand-back`;
+    `a failed completion hand-back (502) waits and the pass goes on`;
   - `a repository-conflict from the list, next, or complete is fatal`;
-    `with work started, keeps it and re-checks later`;
   - `claimed-elsewhere is fatal and keeps the assignment`;
     `ownership-conflict and repository-conflict are fatal`;
   - `a publication error throws`; `stopped inProgress schedules a re-check`;
@@ -497,7 +505,10 @@ export async function checkAssignmentCompletion(input: {
   - `completes an interactive assignment whose console exited` and
     `completes an inProgress assignment whose done write failed` (merged pull
     request, `cleaned`);
-  - `a conflict in the completion check's backend is fatal`;
+  - `a conflict in the completion check's backend is fatal at once`: two
+    assignments; the first check's `needsInfo` write gets 409
+    `ownership-conflict`; the pass is `fatal`, and the second `ready` assignment
+    is not started and `nextAssignment` is not called;
     `an open inProgress interactive or paused assignment gets a re-check time`;
   - `needsInfo and done assignments count toward capacity`: with a cap of 2 and
     both held, `nextAssignment` answers `at-capacity`;
@@ -759,5 +770,38 @@ scripts/, docs   Tasks 10-11
 - Corrections after the confirmation, all **accepted**: N1 (decision 10 and a
   store and API test fix the order), and N2 to N5.
 - Inspection limits: documents only. No test suite ran.
+- Outcome: `blocked`. The N1 correction has had no confirmation within this
+  review's bound.
+
+### Review 2 (combined: spec and plan)
+
+- Requested by the maintainer after Review 1 ended `blocked`.
+- Reviewer: `reviewer`, model `claude-bridge/claude-opus-5-5`, thinking `high`.
+  Base revision `e6ba10b`, documents at `bf5d352`.
+- Reviewed body SHA-256: spec
+  `b2a0d5efe6215972a5f553d061368895c3e5f2a6cd7e398f63b4f8a77ffbcd99`, plan
+  `5d338cb2fe84fd0603cb6a64610f91c1eae7a807d1da7bca7b54078ea35535c1`.
+- Review 1's N1 correction (the order of the status checks) is confirmed.
+- Findings, all **accepted**:
+  - B1 (blocker): no rule for a failed completion check. Decision 26.
+  - B2 (blocker): Conflict resolution never runs in control-plane mode. The
+    maintainer chose to defer it to a follow-up issue. Decision 25.
+  - B3 (blocker): no test that a run waits through an outage. Task 6 test.
+  - S1 to S9: a closed issue with no work started is handed back; conflicts from
+    any client call are fatal; a hand-back is `idle` and its reason is cut to
+    1000 characters; `isIssueBranch` for the work check; the glossary Control
+    plane entry; the existing tests that change; smoke step labels; the decision
+    count; the flowchart paths.
+- Confirmation (after commit `c4350a1`, spec body
+  `91b18acf10d69b3b712aab6c8fc1564549c0fc92d0b5ce624b5f2968cdfa2d56`, plan body
+  `b02eebc35d7f51274917cd320e137020135ab5f7eef93c386879cb0527cc946a`): every
+  finding above is resolved. One new blocker, N1: a conflict in the completion
+  check's own status write became `failed`, so the pass went on. Suggestions N2
+  to N5: `hasIssueWork` in the check's input, the hand-back reason text, the
+  stop and failure rules for the check's hand-back, and a misplaced test line.
+- Corrections after the confirmation, all **accepted**: N1 (decision 26 makes a
+  recorded conflict end the pass at once, with a two-assignment test), and N2 to
+  N5.
+- Inspection limits: documents and source only. No test suite ran.
 - Outcome: `blocked`. The N1 correction has had no confirmation within this
   review's bound.
