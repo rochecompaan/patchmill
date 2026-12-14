@@ -127,6 +127,11 @@ environment variable. When you set both, `--runner` wins. A name has 1 to 200
 letters, digits, dots, underscores, or hyphens. In label mode and in local state
 mode, `--runner` and `PATCHMILL_RUNNER` are errors.
 
+Give each clone its own name, and keep that name after a restart. A runner finds
+its assignments by its name. Two clones with the same name share assignments,
+and their issue locks do not stop each other. Do not copy one `PATCHMILL_RUNNER`
+value to a second clone.
+
 ```sh
 PATCHMILL_RUNNER=local-0 patchmill run
 ```

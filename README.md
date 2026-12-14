@@ -581,10 +581,12 @@ patchmill run --runner local-0
 range is 1 to 100.
 
 Each runner needs a name. Use `--runner <name>`, or set the `PATCHMILL_RUNNER`
-environment variable. A runner completes its own assignments first. It asks the
-control plane for the next issue only when it has no work of its own. After a
-merge, it cleans up the issue and completes the assignment. An assignment that
-waits is checked again with the `run.waitBackoff` limits.
+environment variable. Give each clone its own name, and keep it after a restart:
+two clones with the same name share assignments. A runner completes its own
+assignments first. It asks the control plane for the next issue only when it has
+no work of its own. After a merge, it cleans up the issue and completes the
+assignment. An assignment that waits is checked again with the `run.waitBackoff`
+limits.
 
 Use these commands to manage assignments:
 
