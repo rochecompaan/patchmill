@@ -12,6 +12,7 @@ import {
 import type { StatusChange } from "../state/store.ts";
 import { BadRequest, json, readLimitedJson } from "../web/json-request.ts";
 import { isLoopback } from "../web/request-policy.ts";
+import { assignmentRoute, type AssignmentStore } from "./api-assignments.ts";
 import { ApiError, id, invalid, isObject } from "./api-errors.ts";
 import { triageLockRoute, type TriageLockStore } from "./api-triage-lock.ts";
 import { DownloadError, type IssueDownload } from "./issue-download.ts";
@@ -35,7 +36,8 @@ export type ApiStore = Pick<
   | "statusHistory"
   | "appendStatus"
 > &
-  TriageLockStore;
+  TriageLockStore &
+  AssignmentStore;
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
 const DATABASE_ERRORS = new Set(["ERR_SQLITE_ERROR", "ERR_INVALID_STATE"]);
@@ -118,7 +120,7 @@ export async function startControlPlaneApi(input: {
   port: number;
   token: string;
   store: ApiStore;
-  download: Pick<IssueDownload, "syncIssue">;
+  download: Pick<IssueDownload, "syncIssue" | "fetchIssue">;
   log: ControlPlaneLog;
 }): Promise<{ url: string; networkExposed: boolean; close(): Promise<void> }> {
   const { store, download, log } = input;
@@ -225,6 +227,17 @@ export async function startControlPlaneApi(input: {
         result: result.kind,
       });
       return { status: 200, body: { revision: result.revision } };
+    }
+    if (path.startsWith("/v1/assignments")) {
+      const answer = await assignmentRoute(method, url, {
+        store,
+        download,
+        log,
+        record,
+        body,
+        query,
+      });
+      if (answer) return answer;
     }
     if (path.startsWith("/v1/triage/lock") && method === "POST") {
       const answer = triageLockRoute(path, await body(), store, log);

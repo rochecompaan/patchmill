@@ -1,4 +1,4 @@
-import type { Host } from "../host/types.ts";
+import type { Host, Issue } from "../host/types.ts";
 import { errorMessage } from "../kernel/errors.ts";
 import { SYNC_OVERLAP_MS } from "../state/sync.ts";
 import type { ControlPlaneLog } from "./log.ts";
@@ -19,9 +19,13 @@ export class DownloadError extends Error {
 export type PollResult =
   | { kind: "ok"; full: boolean; changed: number[] }
   | { kind: "failed"; error: string };
+/** One issue and its dependency links, downloaded but not stored. */
+export type FetchedIssue = { issue: Issue; dependencies?: DependencyRead };
 export type IssueDownload = {
   poll(): Promise<PollResult>;
   syncIssue(n: number): Promise<StoredIssue>;
+  /** Downloads one issue and its links, and stores nothing. */
+  fetchIssue(n: number): Promise<FetchedIssue>;
 };
 export type DownloadHost = Pick<
   Host,
@@ -134,7 +138,7 @@ export function createIssueDownload(input: {
     }
   }
 
-  async function syncIssue(n: number): Promise<StoredIssue> {
+  async function fetchIssue(n: number): Promise<FetchedIssue> {
     let issue;
     try {
       issue = await host.viewIssue(n);
@@ -154,6 +158,11 @@ export function createIssueDownload(input: {
     }
     const dependencies =
       issue.state === "open" ? await readDependencies(n) : undefined;
+    return { issue, ...(dependencies !== undefined ? { dependencies } : {}) };
+  }
+
+  async function syncIssue(n: number): Promise<StoredIssue> {
+    const { issue, dependencies } = await fetchIssue(n);
     const stored = store.replaceIssue(issue, dependencies);
     log({ level: "info", op: "sync", issue: n, result: "ok" });
     return stored;
@@ -162,6 +171,7 @@ export function createIssueDownload(input: {
   return {
     poll: () => serial(poll),
     syncIssue: (n) => serial(() => syncIssue(n)),
+    fetchIssue: (n) => serial(() => fetchIssue(n)),
   };
 }
 
