@@ -41,7 +41,7 @@ export type CompletionInput = {
   /** Issues already reported as closed without a merge, per runner start. */
   reportedClosed: Set<number>;
   hasIssueWork: typeof hasIssueWork;
-  retro: (issue: number, end: RetroEnd) => Promise<void>;
+  retro: (issue: number, end: RetroEnd, signal: AbortSignal) => Promise<void>;
   log: (line: string) => void;
   signal: AbortSignal;
 };
@@ -109,12 +109,18 @@ async function check(
     pull?.state === "merged" && closesIssue(pull.body, n, repository)
       ? facts.branch
       : undefined;
-  if (branch === undefined) {
+  if (branch === undefined && issue.state === "closed") {
     // A sweep may have cleaned the issue already; its receipt names the branch.
     const receipt = await readCleanupReceipt(issueDir);
     if (receipt?.identity.issue === n) branch = receipt.identity.branch;
   }
-  if (branch !== undefined && issue.state === "closed") {
+  // The issue copy can lag behind the host. Cleanup checks the closure on
+  // the host, so a merge proof of a `done` issue goes to cleanup also when
+  // the copy still says open.
+  if (
+    branch !== undefined &&
+    (issue.state === "closed" || issue.status === "done")
+  ) {
     const cleanup = await input.cleanup({
       config,
       host: deps.host,
@@ -138,10 +144,11 @@ async function check(
     if (signal.aborted) return { kind: "waiting", reason: "stopping" };
     if (cleanup.merged) {
       try {
-        await input.retro(n, {
-          kind: "merged",
-          pullRequest: cleanup.merged.pullRequest,
-        });
+        await input.retro(
+          n,
+          { kind: "merged", pullRequest: cleanup.merged.pullRequest },
+          signal,
+        );
       } catch (error) {
         input.log(`issue #${n} Retro failed: ${errorMessage(error)}`);
       }

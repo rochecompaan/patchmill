@@ -247,3 +247,43 @@ test("ambiguous implementation branches are failed", async (t) => {
   const result = await checkAssignmentCompletion(input(c, "inProgress").value);
   assert.equal(result.kind, "failed");
 });
+
+test("a merge proof with a stale open issue copy cleans up, and never records needsInfo", async (t) => {
+  const c = await merged(t);
+  const { value, events, writes } = input(c, "done");
+  const host = value.workflow;
+  value.workflow = {
+    ...host,
+    issue: async (n) => ({ ...(await host.issue(n)), state: "open" }),
+  };
+  assert.deepEqual(await checkAssignmentCompletion(value), {
+    kind: "completed",
+  });
+  assert.deepEqual(writes, []);
+  assert.ok(events.includes(`complete:${ASSIGNMENT.id}`));
+});
+
+test("a merge proof whose issue is still open on the host waits", async (t) => {
+  const c = await setupRun(t, [implement]);
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  assert.equal((await c.run({ issue: 9 })).status, "completed");
+  await mergePullRequest(c, branch);
+  const { value, events, writes } = input(c, "done");
+  assert.equal((await checkAssignmentCompletion(value)).kind, "waiting");
+  assert.deepEqual(writes, []);
+  assert.deepEqual(events, []);
+});
+
+test("the Retro gets the stop signal", async (t) => {
+  const c = await merged(t);
+  const controller = new AbortController();
+  let seen: AbortSignal | undefined;
+  const { value } = input(c, "done", {
+    signal: controller.signal,
+    retro: async (_issue, _end, signal) => {
+      seen = signal;
+    },
+  });
+  await checkAssignmentCompletion(value);
+  assert.equal(seen, controller.signal);
+});
