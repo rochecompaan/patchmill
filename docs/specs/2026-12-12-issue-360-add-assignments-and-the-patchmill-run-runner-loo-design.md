@@ -161,8 +161,9 @@ maintainer's approval of this spec covers them.
     back. It is `fatal` on `claimed-elsewhere`, and on a `repository-conflict`
     or `ownership-conflict` from any client call of the pass: the list, next,
     complete, hand-back, or a backend (decision 18). A transport error, a 503,
-    or a 502 on a hand-back throws, which the shell treats as a failed pass with
-    the error backoff. When the stop signal has fired, the pass result is `idle`
+    or a 502 on a run's hand-back throws (a completion check's hand-back waits,
+    decision 26), which the shell treats as a failed pass with the error
+    backoff. When the stop signal has fired, the pass result is `idle`
     ("stopping"), whatever `runOneIssue` returned. A stop never leads to a
     hand-back.
 16. **The backoff of each assignment.** A new setting, `run.waitBackoff`, with
@@ -548,6 +549,7 @@ flowchart TD
   M -- no, open inProgress --> O
   M -- no, closed, no work started --> HB
   K -- check failed --> W
+  K -- recorded conflict --> F
   C -- no more --> O{Own ready or inProgress, unpaused, unattended?}
   O -- yes --> S[Start a run]
   O -- no --> N[POST /v1/assignments/next]
@@ -651,5 +653,8 @@ nextAssignment ──► active ──complete (cleaned)──► completed
   recorded conflict end the pass at once, with a two-assignment test), and N2 to
   N5.
 - Inspection limits: documents and source only. No test suite ran.
-- Outcome: `blocked`. The N1 correction has had no confirmation within this
-  review's bound.
+- Maintainer-requested confirmation (after commit `0435309`): N1 to N5 are
+  resolved, no new blocker. Two wording suggestions (decision 15 names only a
+  run's hand-back; the flowchart shows a recorded conflict as fatal) are
+  **accepted**.
+- Outcome: `ready`.
