@@ -596,6 +596,26 @@ test("a guidance wait shows in the status until it is answered", async () => {
   assert.equal(controller.status().waiting, undefined);
 });
 
+test("a failed guidance post leaves no guidance wait (R2-1)", async () => {
+  const { controller, pi } = setup(async (_issue, human) => {
+    pi.sendMessage = () => {
+      throw new Error("stale context");
+    };
+    await human.awaitGuidance("Which provider?");
+    return { status: "no-work" };
+  });
+  await controller.startIssueRun(9);
+  await tick();
+  const status = controller.status();
+  assert.equal(status.ended?.outcome, "failed");
+  assert.equal(status.waiting, undefined);
+  assert.equal(
+    await controller.confirmGuidance("Use OAuth"),
+    "No worker is blocked.",
+  );
+  await controller.shutdown();
+});
+
 test("the guidance message names the issue, the question and the tool", async () => {
   const { controller, pi } = setup(async (_issue, human, observe) => {
     observe(statusSnapshot("blocked"));

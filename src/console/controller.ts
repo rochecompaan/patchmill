@@ -300,13 +300,27 @@ export class ConsoleController implements HumanChannel {
   awaitContinue(wait: Wait): Promise<"continue" | "quit"> {
     if (this.closing) return Promise.resolve("quit");
     return new Promise((resolve) => {
-      this.pending = { kind: "continue", wait, resolve };
+      this.openWait({ kind: "continue", wait, resolve });
+    });
+  }
+
+  /** Saves the wait and posts its message; a failed post leaves no wait. */
+  private openWait(pending: PendingWait): void {
+    this.pending = pending;
+    try {
       this.deps.pi.sendMessage(
-        { customType: "patchmill", content: wait.message, display: true },
+        {
+          customType: "patchmill",
+          content: pending.wait.message,
+          display: true,
+        },
         { triggerTurn: true },
       );
-      this.reportNext(wait.message);
-    });
+    } catch (error) {
+      if (this.pending === pending) this.pending = undefined;
+      throw error;
+    }
+    this.reportNext(pending.wait.message);
   }
 
   async continueRun(): Promise<string> {
@@ -327,16 +341,11 @@ export class ConsoleController implements HumanChannel {
     if (this.closing) return Promise.resolve({ kind: "quit" });
     return new Promise((resolve) => {
       const message = guidanceMessage(summary, this.snapshot?.issue);
-      this.pending = {
+      this.openWait({
         kind: "guidance",
         wait: { kind: "guidance", question: summary, message },
         resolve,
-      };
-      this.deps.pi.sendMessage(
-        { customType: "patchmill", content: message, display: true },
-        { triggerTurn: true },
-      );
-      this.reportNext(message);
+      });
     });
   }
 
