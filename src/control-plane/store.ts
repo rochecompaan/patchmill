@@ -405,17 +405,31 @@ export class ControlPlaneStore {
     });
   }
 
-  /** Active assignments with their issue's title, status, and state. */
+  /**
+   * Active assignments with their issue's title, latest status, and state.
+   * It reads only those columns, not the whole issue copy. An assignment
+   * without an issue row shows status `untriaged`, so it never looks
+   * runnable.
+   */
   assignments(filter: { runner?: string } = {}): AssignmentRow[] {
+    const issueOf = this.db.prepare(
+      "SELECT title, state FROM issues WHERE number = ?",
+    );
+    const lastOf = this.db.prepare(
+      "SELECT status FROM status_changes WHERE issue = ? ORDER BY id DESC LIMIT 1",
+    );
     return activeAssignments(this.db, filter.runner).map((assignment) => {
-      const issue = this.issue(assignment.issue);
-      const last = this.statusRows(assignment.issue).at(-1);
+      const issue = issueOf.get(assignment.issue) as
+        | { title: string; state: string }
+        | undefined;
+      const last = lastOf.get(assignment.issue) as
+        | { status: WorkflowStatus }
+        | undefined;
       return {
         ...assignment,
         title: issue?.title ?? "",
-        status:
-          issue?.status ?? (last?.status as WorkflowStatus) ?? "untriaged",
-        issueState: issue?.state ?? "open",
+        status: issue ? (last?.status ?? "untriaged") : "untriaged",
+        issueState: issue?.state === "closed" ? "closed" : "open",
       };
     });
   }

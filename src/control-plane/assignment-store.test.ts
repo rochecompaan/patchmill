@@ -453,6 +453,20 @@ test("assignments are ordered by runner and creation time, with issue fields", a
   assert.equal(row.issueState, "open");
 });
 
+test("a damaged issue copy keeps its stored state in the assignment list", async (t) => {
+  const { store, file } = await setup(t, 1);
+  assign(store, "a");
+  const db = new DatabaseSync(file);
+  db.prepare(
+    "UPDATE issues SET state = 'closed', labels = 'not json' WHERE number = 1",
+  ).run();
+  db.close();
+  const [row] = store.assignments();
+  assert.equal(row?.issueState, "closed");
+  assert.equal(row?.title, "Issue 1");
+  assert.equal(row?.status, "inProgress");
+});
+
 test("everything survives close and reopen", async (t) => {
   const { store, file } = await setup(t, 3);
   const a = assign(store, "a").assignment;
