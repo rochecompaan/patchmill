@@ -552,14 +552,12 @@ test("confirm guidance with no block changes nothing", async () => {
 test("confirmed guidance resolves the pending block once", async () => {
   const { controller, pi } = setup();
   const pending = controller.awaitGuidance("Which auth provider?");
-  assert.deepEqual(pi.messages.at(-1), {
-    message: {
-      customType: "patchmill",
-      content: "Which auth provider?",
-      display: true,
-    },
-    options: { triggerTurn: true },
-  });
+  const posted = pi.messages.at(-1)!;
+  assert.equal(posted.message.customType, "patchmill");
+  assert.equal(posted.message.display, true);
+  assert.deepEqual(posted.options, { triggerTurn: true });
+  assert.match(posted.message.content, /Which auth provider\?/);
+  assert.match(posted.message.content, /patchmill_confirm_block_guidance/);
   await controller.confirmGuidance("Use OAuth");
   assert.deepEqual(await pending, { kind: "guidance", text: "Use OAuth" });
   assert.equal(
@@ -569,6 +567,73 @@ test("confirmed guidance resolves the pending block once", async () => {
   const quit = controller.awaitGuidance("Still blocked");
   await controller.shutdown();
   assert.deepEqual(await quit, { kind: "quit" });
+});
+
+test("a guidance wait shows in the status until it is answered", async () => {
+  const { controller, pi } = setup();
+  const pending = controller.awaitGuidance("Which provider?");
+  const waiting = controller.status().waiting;
+  assert.equal(waiting?.kind, "guidance");
+  assert.equal(
+    waiting?.kind === "guidance" ? waiting.question : undefined,
+    "Which provider?",
+  );
+  assert.equal(waiting?.message, pi.messages.at(-1)!.message.content);
+  assert.equal(
+    await controller.confirmGuidance("Use OAuth"),
+    "Guidance submitted. The worker resumes in this Issue run.",
+  );
+  assert.deepEqual(await pending, { kind: "guidance", text: "Use OAuth" });
+  assert.equal(controller.status().waiting, undefined);
+  const next = controller.awaitGuidance("Next?");
+  const second = controller.status().waiting;
+  assert.equal(
+    second?.kind === "guidance" ? second.question : undefined,
+    "Next?",
+  );
+  await controller.shutdown();
+  assert.deepEqual(await next, { kind: "quit" });
+  assert.equal(controller.status().waiting, undefined);
+});
+
+test("the guidance message names the issue, the question and the tool", async () => {
+  const { controller, pi } = setup(async (_issue, human, observe) => {
+    observe(statusSnapshot("blocked"));
+    await human.awaitGuidance("Which provider?");
+    return { status: "no-work" };
+  });
+  await controller.startIssueRun(9);
+  await tick();
+  const content = pi.messages.at(-1)!.message.content;
+  assert.match(content, /issue #9/);
+  assert.ok(content.includes("Question from the worker:\nWhich provider?"));
+  assert.match(content, /patchmill_confirm_block_guidance/);
+  await controller.shutdown();
+
+  const bare = setup();
+  const pending = bare.controller.awaitGuidance("Q");
+  const text = bare.pi.messages.at(-1)!.message.content;
+  assert.ok(
+    text.startsWith(
+      "The implementation worker is blocked and needs an answer.",
+    ),
+  );
+  assert.equal(text.includes("#undefined"), false);
+  await bare.controller.shutdown();
+  await pending;
+});
+
+test("continue during a guidance wait points to the guidance tool", async () => {
+  const { controller } = setup();
+  const pending = controller.awaitGuidance("Q");
+  assert.equal(
+    await controller.continueRun(),
+    "The Issue run waits for an answer to the worker's question, not for a merge. Discuss the question with the maintainer, then send the answer with `patchmill_confirm_block_guidance`.",
+  );
+  assert.equal(controller.status().waiting?.kind, "guidance");
+  await controller.confirmGuidance("A");
+  assert.deepEqual(await pending, { kind: "guidance", text: "A" });
+  await controller.shutdown();
 });
 
 test("guidance tool requires confirmation and preserves a declined block", async () => {
@@ -584,9 +649,12 @@ test("guidance tool requires confirmation and preserves a declined block", async
     ),
     "Not submitted.",
   );
-  await pi.callTool("patchmill_confirm_block_guidance", {
-    guidance: "Use OAuth",
-  });
+  assert.equal(
+    await pi.callTool("patchmill_confirm_block_guidance", {
+      guidance: "Use OAuth",
+    }),
+    "Guidance submitted. The worker resumes in this Issue run.",
+  );
   assert.deepEqual(pi.confirmations.at(-1), {
     title: "Send guidance to the worker?",
     message: "Use OAuth",

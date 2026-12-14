@@ -29,10 +29,17 @@ export type StartRun = (
   channel: HumanChannel,
   observe: (s: RunSnapshot) => void,
 ) => Promise<RunOnceOutcome>;
+/** The run waits for the maintainer's answer to a blocked worker. */
+export type GuidanceWait = {
+  kind: "guidance";
+  question: string;
+  message: string;
+};
+export type ConsoleWait = Wait | GuidanceWait;
 export type ConsoleStatus = {
   snapshot?: RunSnapshot;
   worker?: { id: string; state: string };
-  waiting?: Wait;
+  waiting?: ConsoleWait;
   estimatedCost?: string;
   ended?: EndedRun;
 };
@@ -72,7 +79,7 @@ export class ConsoleController implements HumanChannel {
   /** The offer is answered: a claim ran or found an existing Retro. */
   private retroHandled = false;
   private planning: PlanningConversation;
-  private waiting: Wait | undefined;
+  private waiting: ConsoleWait | undefined;
   private continuation: ((answer: "continue" | "quit") => void) | undefined;
   private guidance: ((answer: BlockAnswer) => void) | undefined;
   private next: ((message: string) => void) | undefined;
@@ -294,7 +301,10 @@ export class ConsoleController implements HumanChannel {
   }
 
   async continueRun(): Promise<string> {
-    if (!this.continuation) return "No Issue run is waiting for a merge.";
+    if (!this.continuation)
+      return this.guidance
+        ? "The Issue run waits for an answer to the worker's question, not for a merge. Discuss the question with the maintainer, then send the answer with `patchmill_confirm_block_guidance`."
+        : "No Issue run is waiting for a merge.";
     const resolve = this.continuation;
     this.continuation = undefined;
     this.waiting = undefined;
@@ -308,12 +318,14 @@ export class ConsoleController implements HumanChannel {
   awaitGuidance(summary: string): Promise<BlockAnswer> {
     if (this.closing) return Promise.resolve({ kind: "quit" });
     return new Promise((resolve) => {
+      const message = guidanceMessage(summary, this.snapshot?.issue);
       this.guidance = resolve;
+      this.waiting = { kind: "guidance", question: summary, message };
       this.deps.pi.sendMessage(
-        { customType: "patchmill", content: summary, display: true },
+        { customType: "patchmill", content: message, display: true },
         { triggerTurn: true },
       );
-      this.reportNext(summary);
+      this.reportNext(message);
     });
   }
 
@@ -321,8 +333,9 @@ export class ConsoleController implements HumanChannel {
     if (!this.guidance) return "No worker is blocked.";
     const resolve = this.guidance;
     this.guidance = undefined;
+    this.waiting = undefined;
     resolve({ kind: "guidance", text });
-    return "Guidance submitted.";
+    return "Guidance submitted. The worker resumes in this Issue run.";
   }
 
   async choosePullRequestReadiness(input: {
@@ -391,4 +404,16 @@ export class ConsoleController implements HumanChannel {
     this.next = undefined;
     resolve?.(message);
   }
+}
+
+function guidanceMessage(question: string, issue: number | undefined): string {
+  const worker =
+    issue === undefined
+      ? "The implementation worker"
+      : `The implementation worker for issue #${issue}`;
+  return [
+    `${worker} is blocked and needs an answer. The Issue run is still open. It waits for the answer.`,
+    `Question from the worker:\n${question}`,
+    "Next: discuss the question with the maintainer. Then send the agreed answer with `patchmill_confirm_block_guidance`. The worker then resumes in this run. Do not tell the maintainer to quit or to start a new run.",
+  ].join("\n\n");
 }
