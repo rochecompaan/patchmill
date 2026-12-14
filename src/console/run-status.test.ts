@@ -41,7 +41,10 @@ test("labels every run state", () => {
       snap("review-wait", { phase: "implementation" }),
       "awaiting review — merge the PR, then tell me to continue",
     ],
-    [snap("blocked", { phase: "implementation" }), "blocked"],
+    [
+      snap("blocked", { phase: "implementation" }),
+      "blocked — answer the worker's question",
+    ],
     [snap("ended", { phase: "implementation" }), "ended"],
     [snap("planning", { session: 3 }), "03 planning"],
     [snap("implementation"), "02 implementation"],
@@ -80,13 +83,15 @@ test("shortens only the title to fit the width", () => {
 });
 
 test("counts wide characters without splitting graphemes", () => {
-  const cjk = formatRunStatus(
-    snap("blocked", { title: "状態バーに課題を表示する" }),
-    24,
-  );
+  const blocked = (title: string): StatusLine => ({
+    issue: 142,
+    title,
+    label: "blocked",
+  });
+  const cjk = formatLine(blocked("状態バーに課題を表示する"), 24);
   assert.equal(cjk, `#142 状態バ…${SEP}blocked`);
   assert.ok(visibleWidth(cjk) <= 24);
-  const emoji = formatRunStatus(snap("blocked", { title: "👩🏽‍💻👩🏽‍💻👩🏽‍💻 next" }), 22);
+  const emoji = formatLine(blocked("👩🏽‍💻👩🏽‍💻👩🏽‍💻 next"), 22);
   assert.equal(emoji, `#142 👩🏽‍💻👩🏽‍💻…${SEP}blocked`);
   assert.ok(visibleWidth(emoji) <= 22);
 });
