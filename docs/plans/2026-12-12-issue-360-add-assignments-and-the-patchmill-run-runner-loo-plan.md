@@ -803,5 +803,8 @@ scripts/, docs   Tasks 10-11
   recorded conflict end the pass at once, with a two-assignment test), and N2 to
   N5.
 - Inspection limits: documents and source only. No test suite ran.
-- Outcome: `blocked`. The N1 correction has had no confirmation within this
-  review's bound.
+- Maintainer-requested confirmation (after commit `0435309`): N1 to N5 are
+  resolved, no new blocker. Two wording suggestions (decision 15 names only a
+  run's hand-back; the flowchart shows a recorded conflict as fatal) are
+  **accepted**.
+- Outcome: `ready`.
