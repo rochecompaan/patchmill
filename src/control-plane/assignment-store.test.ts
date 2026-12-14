@@ -504,3 +504,19 @@ test("issue selection finds earlier assignments with an index, not a scan", asyn
     details.join("\n"),
   );
 });
+
+test("a hand-back with the copy of another issue changes nothing", async (t) => {
+  const { store } = await setup(t, 2);
+  const { assignment } = assign(store, "a");
+  const before = store.statusHistory(assignment.issue);
+  assert.throws(() =>
+    store.handBack({
+      id: assignment.id,
+      runner: "a",
+      reason: "x",
+      issue: issue(assignment.issue + 1),
+    }),
+  );
+  assert.equal(store.assignment(assignment.id)?.state, "active");
+  assert.deepEqual(store.statusHistory(assignment.issue), before);
+});

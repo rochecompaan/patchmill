@@ -488,8 +488,11 @@ export class ControlPlaneStore {
       if (found.runner !== input.runner)
         return { kind: "ownership-conflict", runner: found.runner };
       // Every check is done before the first write of the transaction.
-      if (found.issue === input.issue.number)
-        this.storeIssueCopy(input.issue, input.dependencies);
+      if (found.issue !== input.issue.number)
+        throw new Error(
+          `A hand-back of issue #${found.issue} got a copy of issue #${input.issue.number}.`,
+        );
+      this.storeIssueCopy(input.issue, input.dependencies);
       return this.abandon({
         id: input.id,
         requester: input.runner,

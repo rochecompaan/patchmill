@@ -306,6 +306,13 @@ test("fetchIssue stores nothing", async (t) => {
   await assert.rejects(download.fetchIssue(5), DownloadError);
 });
 
+test("a download that answers with another issue is a DownloadError", async (t) => {
+  const { download, repo } = await setup(t);
+  repo.issues = [issue(2)];
+  repo.viewIssue = async () => structuredClone(issue(2));
+  await assert.rejects(download.fetchIssue(1), DownloadError);
+});
+
 test("syncIssue throws DownloadError when viewIssue fails", async (t) => {
   const { download, repo } = await setup(t);
   repo.fail = "view";

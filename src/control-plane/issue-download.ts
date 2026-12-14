@@ -156,6 +156,19 @@ export function createIssueDownload(input: {
         { cause: error },
       );
     }
+    if (issue.number !== n) {
+      log({
+        level: "warn",
+        op: "sync",
+        issue: n,
+        result: "failed",
+        code: "download-failed",
+        error: `the host answered with issue #${issue.number}`,
+      });
+      throw new DownloadError(
+        `Cannot download issue #${n}: the host answered with issue #${issue.number}.`,
+      );
+    }
     const dependencies =
       issue.state === "open" ? await readDependencies(n) : undefined;
     return { issue, ...(dependencies !== undefined ? { dependencies } : {}) };
