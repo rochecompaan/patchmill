@@ -284,6 +284,11 @@ exactly zero, for example from a subscription-billed model. Cost reports show it
 as unpriced, and a dollar sum that leaves it out as partial. A cost that Pi did
 not record is unavailable, not unpriced. _Avoid_: free usage, $0 usage
 
+**Usage-data fault**: Pi usage evidence that Patchmill cannot turn into a
+trusted usage fact, because it is missing, malformed, or conflicting. Patchmill
+records it as a Ledger event and never as usage with zero cost. _Avoid_: usage
+error, $0 usage
+
 **Command timeout**: The time limit that Patchmill gives one agent `bash` call
 in a phase session, Console session, or Web session of an Issue run, or in a
 subagent session that one of them starts. A call without a timeout gets the
