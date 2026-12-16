@@ -60,7 +60,7 @@ function recordedModel(value: unknown): string | undefined {
 }
 
 /** pi-subagents records `provider/id[:thinking]`; parent rows use the bare id. */
-function childModel(raw: unknown): string {
+export function childModel(raw: unknown): string {
   const model = recordedModel(raw);
   if (!model) return UNKNOWN_MODEL;
   const slash = model.indexOf("/");
@@ -146,4 +146,159 @@ export function parseUsageRecord(record: unknown): ParsedRecord {
       keyed(top.id, recordedModel(container.model) ?? UNKNOWN_MODEL, own),
     );
   return result;
+}
+
+/** One usage object of a session row, with its identity in that row. */
+export type UsageCandidate = {
+  kind: "own" | "child" | "aggregate";
+  /** For `child`: the index in `results[]`, or in its completion's `results[]`. */
+  childIndex?: number;
+  /** For a child of `completions[]`: the async run ID. */
+  runId?: string;
+  /** The usage object, not checked. */
+  raw: unknown;
+  /** The raw recorded model ID. */
+  model?: string;
+  provider?: string;
+};
+
+type ChildEntry = { entry: unknown; index: number; runId?: string };
+
+function indexedChildEntries(message: Record<string, unknown>): ChildEntry[] {
+  const details = object(message.details);
+  const entries: ChildEntry[] = [];
+  if (Array.isArray(details?.results))
+    for (const [index, entry] of details.results.entries())
+      entries.push({ entry, index });
+  if (Array.isArray(details?.completions))
+    for (const completion of details.completions) {
+      const results = object(completion)?.results;
+      const runId = recordedModel(object(completion)?.runId);
+      if (Array.isArray(results))
+        for (const [index, entry] of results.entries())
+          entries.push({ entry, index, ...(runId ? { runId } : {}) });
+    }
+  return entries;
+}
+
+function hasUsage(entry: unknown): boolean {
+  const child = object(entry);
+  return child !== undefined && "usage" in child;
+}
+
+/**
+ * Lists every usage object of one session row, valid or not. An assistant
+ * message without `usage` gives one `own` candidate with `raw: undefined`. The
+ * aggregate of a subagent tool result is a candidate only when no child entry
+ * has a `usage` key.
+ */
+export function usageCandidates(record: unknown): UsageCandidate[] {
+  const top = object(record);
+  if (!top) return [];
+  const message = object(top.message);
+  if (message && SUBAGENT_TOOLS.has(message.toolName as string)) {
+    const candidates: UsageCandidate[] = [];
+    for (const { entry, index, runId } of indexedChildEntries(message)) {
+      if (!hasUsage(entry)) continue;
+      const child = object(entry)!;
+      const model = recordedModel(child.model);
+      const slash = model?.indexOf("/") ?? -1;
+      const provider = slash > 0 ? model!.slice(0, slash) : undefined;
+      candidates.push({
+        kind: "child",
+        childIndex: index,
+        ...(runId ? { runId } : {}),
+        raw: child.usage,
+        ...(model ? { model } : {}),
+        ...(provider ? { provider } : {}),
+      });
+    }
+    if (candidates.length === 0 && "usage" in message)
+      candidates.push({ kind: "aggregate", raw: message.usage });
+    return candidates;
+  }
+  const container =
+    message && ("usage" in message || message.role === "assistant")
+      ? message
+      : "usage" in top
+        ? top
+        : undefined;
+  if (!container) return [];
+  const model = recordedModel(container.model);
+  const provider = recordedModel(container.provider);
+  return [
+    {
+      kind: "own",
+      raw: container.usage,
+      ...(model ? { model } : {}),
+      ...(provider ? { provider } : {}),
+    },
+  ];
+}
+
+export type UsageAmounts = {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  /** The recorded total. */
+  cost: number;
+};
+
+/**
+ * Reads one usage object strictly. Token counts are checked first. A row whose
+ * four token counts are all 0 records no model work, so its cost is not
+ * checked and reads as 0.
+ */
+export function readUsageAmounts(
+  raw: unknown,
+): UsageAmounts | { fault: "invalid-usage" | "missing-cost" } {
+  const usage = object(raw);
+  if (!usage) return { fault: "invalid-usage" };
+  const { input, output } = usage;
+  const cacheRead = usage.cacheRead ?? 0;
+  const cacheWrite = usage.cacheWrite ?? 0;
+  if (
+    !amount(input) ||
+    !amount(output) ||
+    !amount(cacheRead) ||
+    !amount(cacheWrite)
+  )
+    return { fault: "invalid-usage" };
+  const tokens = { input, output, cacheRead, cacheWrite };
+  if (input + output + cacheRead + cacheWrite === 0)
+    return { ...tokens, cost: 0 };
+  if (usage.cost === undefined) return { fault: "missing-cost" };
+  const cost =
+    typeof usage.cost === "number" ? usage.cost : object(usage.cost)?.total;
+  if (!amount(cost)) return { fault: "invalid-usage" };
+  return { ...tokens, cost };
+}
+
+/** The `asyncId` of a `subagent` tool result that starts a background run. */
+export function asyncLaunch(record: unknown): string | undefined {
+  const message = object(object(record)?.message);
+  if (message?.toolName !== "subagent") return undefined;
+  const asyncId = recordedModel(object(message.details)?.asyncId);
+  if (!asyncId) return undefined;
+  return indexedChildEntries(message).some(({ entry }) => hasUsage(entry))
+    ? undefined
+    : asyncId;
+}
+
+/** The child session files that a `subagent-notify` entry names. */
+export function notifiedChildFiles(
+  record: unknown,
+): { runId: string; sessionFile: string }[] {
+  const top = object(record);
+  if (top?.customType !== "subagent-notify") return [];
+  const runs = object(top.details)?.runs;
+  if (!Array.isArray(runs)) return [];
+  const files: { runId: string; sessionFile: string }[] = [];
+  for (const run of runs) {
+    const runId = recordedModel(object(run)?.runId);
+    const sessionFile = recordedModel(object(run)?.sessionValue);
+    if (runId && sessionFile) files.push({ runId, sessionFile });
+  }
+  return files;
 }

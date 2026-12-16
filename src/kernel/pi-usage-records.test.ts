@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseSessionRows } from "./pi-cost.ts";
+import {
+  asyncLaunch,
+  notifiedChildFiles,
+  readUsageAmounts,
+  usageCandidates,
+} from "./pi-usage-records.ts";
+
+test("parseSessionRows keeps a broken line as an unreadable row", () => {
+  const rows = parseSessionRows(
+    Buffer.from('{"a":1}\n{"b":\n\n{"c":3}\n{"cut":'),
+  );
+  assert.deepEqual(rows, [
+    { line: 1, value: { a: 1 } },
+    { line: 2, error: "unreadable" },
+    { line: 4, value: { c: 3 } },
+    { line: 5, error: "unreadable" },
+  ]);
+});
+
+test("readUsageAmounts reads strict usage", () => {
+  assert.deepEqual(
+    readUsageAmounts({
+      input: 2,
+      output: 91,
+      cacheRead: 5,
+      cacheWrite: 15604,
+      cost: { total: 0 },
+    }),
+    { input: 2, output: 91, cacheRead: 5, cacheWrite: 15604, cost: 0 },
+  );
+  assert.deepEqual(readUsageAmounts({ input: 1, output: 2, cost: 0.5 }), {
+    input: 1,
+    output: 2,
+    cacheRead: 0,
+    cacheWrite: 0,
+    cost: 0.5,
+  });
+  assert.deepEqual(readUsageAmounts({ input: 1, output: 1 }), {
+    fault: "missing-cost",
+  });
+  for (const raw of [
+    { input: "x", output: 1, cost: 1 },
+    { input: 1, output: 1, cost: "x" },
+    { input: 1, output: 1, cost: { total: -1 } },
+    { input: 1, cost: 1 },
+    { input: 1, output: 1, cacheRead: Number.POSITIVE_INFINITY, cost: 1 },
+    undefined,
+  ])
+    assert.deepEqual(readUsageAmounts(raw), { fault: "invalid-usage" });
+});
+
+test("readUsageAmounts reads the No reply row as zero amounts", () => {
+  assert.deepEqual(
+    readUsageAmounts({ input: 0, output: 0, cost: { total: 0 } }),
+    { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
+  );
+});
+
+const child = (model: string, usage: unknown) => ({
+  agent: "reviewer",
+  model,
+  usage,
+  sessionFile: "/x/run-0/session.jsonl",
+});
+
+test("usageCandidates lists child records of a subagent tool result", () => {
+  const record = {
+    type: "message",
+    id: "r1",
+    message: {
+      role: "toolResult",
+      toolName: "subagent",
+      usage: { input: 9, output: 9, cost: { total: 9 } },
+      details: {
+        results: [
+          child("anthropic/claude-opus-5-5:high", {
+            input: 1,
+            output: 2,
+            cost: 0.1,
+          }),
+          child("openai-codex/gpt-6.2-sol", { input: 1, output: 2, cost: 0 }),
+        ],
+      },
+    },
+  };
+  const candidates = usageCandidates(record);
+  assert.deepEqual(
+    candidates.map(({ kind, childIndex, provider, model }) => ({
+      kind,
+      childIndex,
+      provider,
+      model,
+    })),
+    [
+      {
+        kind: "child",
+        childIndex: 0,
+        provider: "anthropic",
+        model: "anthropic/claude-opus-5-5:high",
+      },
+      {
+        kind: "child",
+        childIndex: 1,
+        provider: "openai-codex",
+        model: "openai-codex/gpt-6.2-sol",
+      },
+    ],
+  );
+  record.message.details.results[1]!.usage = { input: "x" } as never;
+  assert.equal(usageCandidates(record).length, 2);
+});
+
+test("usageCandidates gives the aggregate only without child usage", () => {
+  const record = {
+    message: {
+      role: "toolResult",
+      toolName: "subagent",
+      usage: { input: 9, output: 9, cost: { total: 9 } },
+      details: { results: [{ agent: "worker" }] },
+    },
+  };
+  assert.deepEqual(usageCandidates(record), [
+    { kind: "aggregate", raw: { input: 9, output: 9, cost: { total: 9 } } },
+  ]);
+});
+
+test("usageCandidates gives an own candidate for an assistant message", () => {
+  assert.deepEqual(
+    usageCandidates({ message: { role: "assistant", model: "m" } }),
+    [{ kind: "own", raw: undefined, model: "m" }],
+  );
+  assert.deepEqual(
+    usageCandidates({
+      type: "compaction",
+      usage: { input: 1, output: 1, cost: { total: 1 } },
+    }),
+    [{ kind: "own", raw: { input: 1, output: 1, cost: { total: 1 } } }],
+  );
+  assert.deepEqual(usageCandidates({ message: { role: "user" } }), []);
+  assert.deepEqual(usageCandidates({ type: "session" }), []);
+});
+
+test("usageCandidates names the run of a completion child", () => {
+  const usage = { input: 1, output: 1, cost: 1 };
+  const candidates = usageCandidates({
+    message: {
+      role: "toolResult",
+      toolName: "bg_wait",
+      details: {
+        results: [],
+        completions: [{ runId: "r1", results: [child("p/m", usage)] }],
+      },
+    },
+  });
+  assert.deepEqual(candidates, [
+    {
+      kind: "child",
+      childIndex: 0,
+      runId: "r1",
+      raw: usage,
+      model: "p/m",
+      provider: "p",
+    },
+  ]);
+});
+
+test("asyncLaunch and notifiedChildFiles find background runs", () => {
+  assert.equal(
+    asyncLaunch({
+      message: {
+        role: "toolResult",
+        toolName: "subagent",
+        details: { asyncId: "r1", results: [] },
+      },
+    }),
+    "r1",
+  );
+  assert.equal(
+    asyncLaunch({
+      message: {
+        role: "toolResult",
+        toolName: "subagent",
+        details: {
+          asyncId: "r1",
+          results: [child("p/m", { input: 1, output: 1, cost: 1 })],
+        },
+      },
+    }),
+    undefined,
+  );
+  assert.deepEqual(
+    notifiedChildFiles({
+      type: "custom_message",
+      customType: "subagent-notify",
+      details: {
+        runs: [
+          { runId: "r2", sessionValue: "/a/child.jsonl" },
+          { runId: "r3" },
+        ],
+      },
+    }),
+    [{ runId: "r2", sessionFile: "/a/child.jsonl" }],
+  );
+});
