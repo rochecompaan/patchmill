@@ -50,6 +50,7 @@ export async function smokeServe(command, args, options) {
     const port = await freePort();
     const env = { ...process.env, ...options.env };
     delete env.PATCHMILL_SERVE_TOKEN;
+    delete env.PATCHMILL_SERVE_PUBLIC_ORIGIN;
     const child = spawn(
       command,
       [

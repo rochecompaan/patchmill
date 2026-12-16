@@ -13,6 +13,7 @@ import {
 import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
 import { CONTROL_PLANE_FLAGS, parseServeArgs } from "./args.ts";
 import { startControlPlane } from "./control-plane.ts";
+import { parsePublicOrigin } from "../../../web/request-policy.ts";
 export type ServeMainOptions = {
   output?: CliOutput;
   env?: NodeJS.ProcessEnv;
@@ -22,9 +23,10 @@ export type ServeMainOptions = {
   runner?: CommandRunner;
   startControlPlane?: typeof startControlPlane;
 };
-const HELP = `Usage: patchmill serve [--sample] [--host HOST] [--port PORT]
-       patchmill serve [--host HOST] [--port PORT] [--api-host HOST] [--api-port PORT] [--db PATH] [--poll-interval DURATION] [--max-assignments-per-runner N]
-Serve the repository board and its Web sessions. Use --sample for view-only design fixtures without a repository. Defaults: 127.0.0.1:4280. Open the printed token link.
+const HELP = `Usage: patchmill serve [--sample] [--host HOST] [--port PORT] [--public-origin URL]
+       patchmill serve [--host HOST] [--port PORT] [--public-origin URL] [--api-host HOST] [--api-port PORT] [--db PATH] [--poll-interval DURATION] [--max-assignments-per-runner N]
+Serve the repository board and its Web sessions. Use --sample for view-only design fixtures without a repository. Defaults: 127.0.0.1:4280. Open the printed link. With PATCHMILL_SERVE_TOKEN, add ?token=<token> to it.
+Behind a TLS reverse proxy, set --public-origin URL or PATCHMILL_SERVE_PUBLIC_ORIGIN to the proxy's origin, for example https://board.example. The board then also accepts that host and origin, and an https origin gives a Secure cookie.
 With workflow.stateTracking "control-plane", serve also runs the control plane: its API (default 127.0.0.1:4281), its database (default ~/.local/state/patchmill/control-plane.db), an issue download every --poll-interval (default 3m), and at most --max-assignments-per-runner active assignments for each runner (default 3).`;
 export async function main(
   args: string[] = process.argv.slice(2),
@@ -60,6 +62,14 @@ export async function main(
       return 0;
     }
     const env = options.env ?? process.env;
+    const publicOrigin =
+      flags.publicOrigin ??
+      (env.PATCHMILL_SERVE_PUBLIC_ORIGIN
+        ? parsePublicOrigin(
+            env.PATCHMILL_SERVE_PUBLIC_ORIGIN,
+            "PATCHMILL_SERVE_PUBLIC_ORIGIN",
+          )
+        : undefined);
     const repoRoot = options.repoRoot ?? process.cwd();
     const runner = options.runner ?? runCommand;
     // --sample works without a repository, so it reads only an existing config.
@@ -78,7 +88,9 @@ export async function main(
       output.stderr("--sample does not work in control-plane mode.");
       return 1;
     }
-    const auth = createServeAuth(env.PATCHMILL_SERVE_TOKEN);
+    const auth = createServeAuth(env.PATCHMILL_SERVE_TOKEN, {
+      secureCookie: publicOrigin?.scheme === "https",
+    });
     let data: Awaited<ReturnType<typeof createServeSource>>;
     let apiUrl: string | undefined;
     if (mode === "control-plane" && config) {
@@ -108,6 +120,7 @@ export async function main(
       source: data.source,
       ...(data.sessions ? { sessions: data.sessions } : {}),
       ...(data.presence ? { presence: data.presence } : {}),
+      ...(publicOrigin ? { publicOrigin } : {}),
     });
     hasSessions = !!data.sessions;
     process.on("SIGINT", stop);
@@ -117,9 +130,18 @@ export async function main(
         "Warning: the server is available on the network. HTTP does not encrypt content. Use only a trusted network or VPN.",
       );
     if (apiUrl) output.stdout(`Patchmill control-plane API: ${apiUrl}`);
-    output.stdout(
-      `Patchmill ${flags.sample ? "sample data" : "board"}: ${serving.url}`,
-    );
+    const label = `Patchmill ${flags.sample ? "sample data" : "board"}:`;
+    const boardOrigin = publicOrigin?.origin ?? serving.origin;
+    // A configured token is known to the operator, and logs must not keep it.
+    if (auth.configured) {
+      output.stdout(`${label} ${boardOrigin}/`);
+      output.stdout(
+        `Use the token from PATCHMILL_SERVE_TOKEN to log in: ${boardOrigin}/?token=<token>`,
+      );
+    } else
+      output.stdout(
+        `${label} ${boardOrigin}/?token=${encodeURIComponent(auth.token)}`,
+      );
     await serving.closed;
     return 0;
   } catch (error) {

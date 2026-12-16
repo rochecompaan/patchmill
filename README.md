@@ -348,10 +348,48 @@ server stores an HttpOnly cookie and removes the token from the address. Set
 `PATCHMILL_SERVE_TOKEN` to keep a token across restarts. Otherwise, each start
 creates a new random token. Keep the printed link private.
 
+The server prints the token only when it created the token. With
+`PATCHMILL_SERVE_TOKEN`, the startup output has no part of the token:
+
+```text
+Patchmill board: http://127.0.0.1:4280/
+Use the token from PATCHMILL_SERVE_TOKEN to log in: http://127.0.0.1:4280/?token=<token>
+```
+
+Replace `<token>` with your token. URL-encode a token that has characters such
+as spaces, `+` or `&`. Earlier versions printed a configured token. If a
+deployment kept that output in its logs, rotate the token.
+
 Use `--host HOST` and `--port PORT` to change the listener. A non-loopback
 listener is for a trusted network or VPN only. HTTP does not encrypt its content
 or token. With `--sample`, the server only reads data. It never starts or
 changes a run.
+
+### Behind a TLS reverse proxy
+
+A reverse proxy, for example Traefik in Kubernetes, can terminate TLS for its
+own host name and send HTTP to the server. Give the proxy's origin to the server
+with `--public-origin URL` or `PATCHMILL_SERVE_PUBLIC_ORIGIN`. If you set both,
+the flag wins:
+
+```sh
+patchmill serve --host 0.0.0.0 --public-origin https://board.example
+```
+
+The value must be an `http` or `https` origin, with no path, query, fragment or
+user info. With a public origin, the server also accepts:
+
+- the `Host` header of that origin, for example `board.example` or
+  `board.example:443`. A `Host` without a port uses the default port of the
+  scheme: 443 for `https`, 80 for `http`;
+- for a `POST`, the `Origin` header that is equal to the public origin.
+
+An `https` public origin adds `Secure` to the session cookie. The startup line
+shows the public origin instead of the bound address. The server does not trust
+`X-Forwarded-Host`, `X-Forwarded-Proto` or `Forwarded`. Only the explicit
+setting adds a host, so the protection against DNS rebinding stays. With an
+`https` public origin, a browser does not send the cookie over plain HTTP to a
+non-loopback bound address. Use the public origin to log in.
 
 ### Browser regression checks
 
@@ -371,22 +409,22 @@ measurements, set `LAYOUT_EVIDENCE` to a local JSON path.
 
 ## Commands
 
-| Command                                                                    | What it does                                                                                                                                                                                                  |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `patchmill init`                                                           | Write configuration if it is missing, install skills, and set up the Pi agent directory. Safe to run again.                                                                                                   |
-| `patchmill auth`                                                           | Choose a subscription or API key, a provider, and a default model. Save them, test the provider, and return to the shell.                                                                                     |
-| `patchmill doctor [--fix]`                                                 | Readiness checks: host CLI logged in, labels exist, worktree directory ignored, skills present, the managed `reviewer` resolves with `bash`, Pi answers a test prompt. `--fix` restores the managed reviewer. |
-| `patchmill labels setup`                                                   | Create missing labels.                                                                                                                                                                                        |
-| `patchmill triage [--dry-run]`                                             | Run the triage skill for each candidate issue. A dry run prints the labels and comment instead of applying them.                                                                                              |
-| `patchmill run-once [--issue N] [--dry-run] [--plan-only] [--interactive]` | Advance one issue. A dry run prints the selected issue and its next step without a claim and without Pi.                                                                                                      |
-| `patchmill run [--runner NAME]`                                            | Triage and run issues one at a time until stopped. See [Run unattended](#run-unattended).                                                                                                                     |
-| `patchmill control-plane list\|abandon\|pause\|resume`                     | Manage the assignments of control-plane runners. See [Control-plane mode](#control-plane-mode).                                                                                                               |
-| `patchmill release --issue N`                                              | Clear a stale claim after a hard crash.                                                                                                                                                                       |
-| `patchmill status [--all] [--issue N]`                                     | Show workflow status in local state mode. Read blockers of ready and in-progress issues live from the tracker.                                                                                                |
-| `patchmill skills update`                                                  | Update the managed skill pack to the installed Patchmill version. Refuses edited managed files and removes files that the pack dropped.                                                                       |
-| `patchmill serve [--sample] [--host HOST] [--port PORT]`                   | Serve the repository board and its Web sessions, or view-only fixtures with `--sample`.                                                                                                                       |
-| `patchmill version`                                                        | Print the version.                                                                                                                                                                                            |
-| `patchmill setup-test-repo`                                                | Development tool for the end-to-end CI. It is not part of the kernel.                                                                                                                                         |
+| Command                                                                        | What it does                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `patchmill init`                                                               | Write configuration if it is missing, install skills, and set up the Pi agent directory. Safe to run again.                                                                                                   |
+| `patchmill auth`                                                               | Choose a subscription or API key, a provider, and a default model. Save them, test the provider, and return to the shell.                                                                                     |
+| `patchmill doctor [--fix]`                                                     | Readiness checks: host CLI logged in, labels exist, worktree directory ignored, skills present, the managed `reviewer` resolves with `bash`, Pi answers a test prompt. `--fix` restores the managed reviewer. |
+| `patchmill labels setup`                                                       | Create missing labels.                                                                                                                                                                                        |
+| `patchmill triage [--dry-run]`                                                 | Run the triage skill for each candidate issue. A dry run prints the labels and comment instead of applying them.                                                                                              |
+| `patchmill run-once [--issue N] [--dry-run] [--plan-only] [--interactive]`     | Advance one issue. A dry run prints the selected issue and its next step without a claim and without Pi.                                                                                                      |
+| `patchmill run [--runner NAME]`                                                | Triage and run issues one at a time until stopped. See [Run unattended](#run-unattended).                                                                                                                     |
+| `patchmill control-plane list\|abandon\|pause\|resume`                         | Manage the assignments of control-plane runners. See [Control-plane mode](#control-plane-mode).                                                                                                               |
+| `patchmill release --issue N`                                                  | Clear a stale claim after a hard crash.                                                                                                                                                                       |
+| `patchmill status [--all] [--issue N]`                                         | Show workflow status in local state mode. Read blockers of ready and in-progress issues live from the tracker.                                                                                                |
+| `patchmill skills update`                                                      | Update the managed skill pack to the installed Patchmill version. Refuses edited managed files and removes files that the pack dropped.                                                                       |
+| `patchmill serve [--sample] [--host HOST] [--port PORT] [--public-origin URL]` | Serve the repository board and its Web sessions, or view-only fixtures with `--sample`.                                                                                                                       |
+| `patchmill version`                                                            | Print the version.                                                                                                                                                                                            |
+| `patchmill setup-test-repo`                                                    | Development tool for the end-to-end CI. It is not part of the kernel.                                                                                                                                         |
 
 ## Labels and dependencies
 
