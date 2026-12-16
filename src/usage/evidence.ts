@@ -326,12 +326,16 @@ export async function readUsageEvidence(
   const producerPath = join(source.dir, "source.json");
   const producerStamp = await stamp(producerPath, reader.stat);
   let producer: SourceFile = {};
+  // Only a missing producer file attributes nothing. An unreadable or broken
+  // one is a fault, and triage or ranking usage waits for its issue.
+  let producerBroken = false;
   if (!("missing" in producerStamp))
     try {
       const read = await reader.readStable(producerPath);
       producer = parseSourceFile(JSON.parse(read.bytes.toString("utf8")));
     } catch {
-      /* A broken producer file attributes nothing. */
+      producerBroken = true;
+      reader.unreadable("source.json");
     }
   const history =
     source.kind === "run-attempt" ? await readHistory(source.dir) : undefined;
@@ -419,8 +423,9 @@ export async function readUsageEvidence(
     JSON.stringify(producerStamp)
   )
     reader.unstable = true;
+  const attributed = source.kind === "triage" || source.kind === "selection";
   return {
-    facts: reader.sink.facts,
+    facts: producerBroken && attributed ? [] : reader.sink.facts,
     faults: reader.sink.faults,
     skipped: reader.skipped,
     inventory: sortInventory(reader.inventory.values()),

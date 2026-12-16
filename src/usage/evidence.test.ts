@@ -473,7 +473,12 @@ test(
     execFileSync("mkfifo", [join(runs, ATTEMPT_A, "history.jsonl")]);
     const triage = await source(runs, TRIAGE);
     assert.equal(triage.issue, undefined);
-    assert.ok((await readUsageEvidence(triage)).facts.length > 0);
+    const read = await readUsageEvidence(triage);
+    assert.deepEqual(read.facts, []);
+    assert.deepEqual(
+      read.faults.map((fault) => [fault.payload.reason, fault.payload.file]),
+      [["unreadable", "source.json"]],
+    );
     assert.ok((await evidence(runs, ATTEMPT_A)).facts.length > 0);
   },
 );

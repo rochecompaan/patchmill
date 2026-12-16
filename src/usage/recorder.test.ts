@@ -817,3 +817,35 @@ test("recorder: a runs folder that cannot be listed is reported", async (t) => {
   // Readable siblings are still recorded.
   assert.ok((await readMarker(join(s.runs, ATTEMPT_B))) !== undefined);
 });
+
+test("recorder: an unreadable source.json is a fault, not usage without an issue", async (t) => {
+  if (process.getuid?.() === 0) return t.skip("root ignores permissions");
+  const s = await setup(t);
+  const file = join(s.runs, TRIAGE, "source.json");
+  await fs.chmod(file, 0o000);
+  try {
+    await s.recorder().catchUp();
+  } finally {
+    await fs.chmod(file, 0o600);
+  }
+  const triage = async () =>
+    of(await s.events(), "usage.recorded").filter(
+      (event) =>
+        event.type === "usage.recorded" && event.payload.source === TRIAGE,
+    );
+  assert.deepEqual(await triage(), []);
+  assert.ok(
+    of(await s.events(), "usage.faulted").some(
+      (event) =>
+        event.type === "usage.faulted" &&
+        event.payload.source === TRIAGE &&
+        event.payload.file === "source.json",
+    ),
+  );
+  // Access comes back with the same size and time: the next catch-up records.
+  await s.recorder().catchUp();
+  assert.deepEqual(
+    (await triage()).map((event) => event.issue),
+    [7],
+  );
+});
