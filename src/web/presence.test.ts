@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { feedClock } from "../../test-support/feed-clock.ts";
-import { createPresence } from "./presence.ts";
+import { ATTENDANCE_GRACE_MS, createPresence } from "./presence.ts";
 import type { PresencePerson } from "./api-types.ts";
 
 function setup() {
@@ -149,4 +149,89 @@ test("a leave during a send is safe", () => {
   leaveBen = ben.leave;
   assert.doesNotThrow(() => s.join(1, "Cleo"));
   assert.deepEqual(annLists.at(-1), ["Ann", "Cleo"]);
+});
+
+test("attendance grace window, exact connectionId isolation, seq ordering, and reconnect survival", async () => {
+  const s = setup();
+  // Unnamed stream with clientId + connectionId starts in pending grace.
+  const leave1 = s.presence.join(1, null, () => {}, {
+    clientId: "client-1111",
+    connectionId: "conn-1111",
+  });
+  assert.equal(s.presence.hasPendingAttendance(1), true);
+  assert.equal(s.presence.isAttending(1), false);
+
+  // Matching setAttending clears grace and sets isAttending even without display name.
+  assert.equal(
+    s.presence.setAttending(1, "client-1111", "conn-1111", true, 2),
+    true,
+  );
+  assert.equal(s.presence.hasPendingAttendance(1), false);
+  assert.equal(s.presence.isAttending(1), true);
+
+  // Out-of-order seq (< 2) is ignored so newer attendance wins.
+  assert.equal(
+    s.presence.setAttending(1, "client-1111", "conn-1111", false, 1),
+    true,
+  );
+  assert.equal(s.presence.isAttending(1), true);
+
+  // Reconnect joins a second stream with the same clientId and a fresh connectionId.
+  const leave2 = s.presence.join(1, null, () => {}, {
+    clientId: "client-1111",
+    connectionId: "conn-2222",
+  });
+  assert.equal(s.presence.hasPendingAttendance(1), true);
+
+  // A delayed attending: false carrying the old stream's connectionId while both overlap
+  // isolates to conn-1111 and NEVER clears conn-2222's grace window.
+  assert.equal(
+    s.presence.setAttending(1, "client-1111", "conn-1111", false, 3),
+    true,
+  );
+  assert.equal(s.presence.hasPendingAttendance(1), true);
+  assert.equal(s.presence.isAttending(1), false);
+
+  // Replacement stream reports attending: true; old stream leaving does NOT clear it.
+  assert.equal(
+    s.presence.setAttending(1, "client-1111", "conn-2222", true, 4),
+    true,
+  );
+  assert.equal(s.presence.hasPendingAttendance(1), false);
+  assert.equal(s.presence.isAttending(1), true);
+  leave1();
+  assert.equal(s.presence.isAttending(1), true);
+
+  // Delayed report for already-left old connectionId returns false.
+  assert.equal(
+    s.presence.setAttending(1, "client-1111", "conn-1111", false, 5),
+    false,
+  );
+
+  // Multiple clients: isAttending stays true while any one is attending.
+  const leaveOther = s.presence.join(1, "Ben", () => {}, {
+    clientId: "client-9999",
+    connectionId: "conn-9999",
+  });
+  assert.equal(
+    s.presence.setAttending(1, "client-9999", "conn-9999", true, 1),
+    true,
+  );
+  leave2();
+  assert.equal(s.presence.isAttending(1), true);
+  leaveOther();
+  assert.equal(s.presence.isAttending(1), false);
+
+  // Grace timer expires after ATTENDANCE_GRACE_MS if no report arrives.
+  const leave3 = s.presence.join(2, null, () => {}, {
+    clientId: "client-3333",
+    connectionId: "conn-3333",
+  });
+  assert.equal(s.presence.hasPendingAttendance(2), true);
+  await s.clock.advance(ATTENDANCE_GRACE_MS - 1);
+  assert.equal(s.presence.hasPendingAttendance(2), true);
+  await s.clock.advance(1);
+  assert.equal(s.presence.hasPendingAttendance(2), false);
+  leave3();
+  assert.equal(s.timers(), 0);
 });

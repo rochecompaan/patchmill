@@ -25,7 +25,13 @@ function harness(repoRoot: string) {
   let serverOptions: Parameters<
     NonNullable<ServeMainOptions["startServer"]>
   >[0];
-  const presence = { join: () => () => {}, typing: () => false };
+  const presence = {
+    join: () => () => {},
+    typing: () => false,
+    setAttending: () => false,
+    isAttending: () => false,
+    hasPendingAttendance: () => false,
+  };
   const options: ServeMainOptions = {
     repoRoot,
     env: {},

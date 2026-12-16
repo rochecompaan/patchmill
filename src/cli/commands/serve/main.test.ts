@@ -144,7 +144,13 @@ test("help and invalid args are effect free and bind failure prints no link", as
 });
 
 test("live data passes presence to the server", async () => {
-  const presence = { join: () => () => {}, typing: () => false };
+  const presence = {
+    join: () => () => {},
+    typing: () => false,
+    setAttending: () => false,
+    isAttending: () => false,
+    hasPendingAttendance: () => false,
+  };
   let received: unknown;
   const code = await main([], {
     env: {},

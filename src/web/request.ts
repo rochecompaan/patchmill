@@ -12,7 +12,12 @@ import { serveSessionRoute, sessionRoute } from "./session/routes.ts";
 import { issueFilePath, serveIssueFile } from "./issue-file-route.ts";
 import type { SessionHub } from "./session/types.ts";
 import type { Presence } from "./presence.ts";
-import { serveTypingRoute, typingRoute } from "./presence-routes.ts";
+import {
+  attendingRoute,
+  serveAttendingRoute,
+  serveTypingRoute,
+  typingRoute,
+} from "./presence-routes.ts";
 
 type RequestContext = {
   webRoot: string;
@@ -124,6 +129,15 @@ export function createRequestHandler({
           res,
           method,
           rawIssue: typingIssue,
+          presence,
+        });
+      const attendingIssue = attendingRoute(path);
+      if (attendingIssue !== null)
+        return serveAttendingRoute({
+          req,
+          res,
+          method,
+          rawIssue: attendingIssue,
           presence,
         });
       if (method !== "GET" && method !== "HEAD") {

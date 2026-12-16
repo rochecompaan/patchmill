@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { RunDataSource } from "./run-data.ts";
-import type { Presence } from "./presence.ts";
+import { CLIENT_ID_RE, type Presence } from "./presence.ts";
 import { PERSON_NAME_RULE, parsePersonName } from "./person-name.ts";
 
 export function issueEventsPath(path: string): string | null {
@@ -40,10 +41,20 @@ export async function serveIssueEvents(input: {
     fail(400, "invalid_issue", "Use a positive issue number.");
     return;
   }
-  const names = new URLSearchParams(input.query).getAll("name");
+  const params = new URLSearchParams(input.query);
+  const names = params.getAll("name");
   const name = names[0] ? parsePersonName(names[0]) : null;
   if (names.length > 1 || (names[0] && !name)) {
     fail(400, "invalid_author", PERSON_NAME_RULE);
+    return;
+  }
+  const clients = params.getAll("client");
+  const clientId =
+    clients.length === 1 && CLIENT_ID_RE.test(clients[0]!)
+      ? clients[0]!
+      : undefined;
+  if (clients.length > 1 || (clients[0] && !clientId)) {
+    fail(400, "invalid_request", "Invalid client identifier.");
     return;
   }
   const snapshot = await source.snapshot({ issue });
@@ -108,11 +119,23 @@ export async function serveIssueEvents(input: {
     return;
   }
   // Presence events have no id: they never enter the replay log.
-  leave = input.presence?.join(issue, name, (people) =>
-    write(
-      `event: presence\ndata: ${JSON.stringify({ kind: "presence", people })}\n\n`,
-    ),
+  const connectionId = randomUUID();
+  leave = input.presence?.join(
+    issue,
+    name,
+    (people) =>
+      write(
+        `event: presence\ndata: ${JSON.stringify({ kind: "presence", people })}\n\n`,
+      ),
+    clientId ? { clientId, connectionId } : undefined,
   );
   // A write inside join can cut the stream before leave is known.
-  if (stopped) leave?.();
+  if (stopped) {
+    leave?.();
+    return;
+  }
+  if (input.presence)
+    write(
+      `event: stream\ndata: ${JSON.stringify({ kind: "stream", connectionId })}\n\n`,
+    );
 }
