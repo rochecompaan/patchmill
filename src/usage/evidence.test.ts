@@ -460,3 +460,20 @@ test("evidence: two rows with one entry ID and other usage are a conflict", asyn
     [["conflict", rows.length + 2]],
   );
 });
+
+test(
+  "evidence: a FIFO at a metadata path does not block",
+  { timeout: 10_000 },
+  async (t) => {
+    if (process.platform === "win32") return t.skip("no FIFOs");
+    const { runs } = await usageFixture(t);
+    await fs.rm(join(runs, TRIAGE, "source.json"));
+    execFileSync("mkfifo", [join(runs, TRIAGE, "source.json")]);
+    await fs.rm(join(runs, ATTEMPT_A, "history.jsonl"));
+    execFileSync("mkfifo", [join(runs, ATTEMPT_A, "history.jsonl")]);
+    const triage = await source(runs, TRIAGE);
+    assert.equal(triage.issue, undefined);
+    assert.ok((await readUsageEvidence(triage)).facts.length > 0);
+    assert.ok((await evidence(runs, ATTEMPT_A)).facts.length > 0);
+  },
+);

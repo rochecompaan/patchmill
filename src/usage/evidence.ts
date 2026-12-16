@@ -1,4 +1,3 @@
-import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { notifiedChildFiles, object } from "../kernel/pi-usage-records.ts";
@@ -26,6 +25,7 @@ import {
   type UsageFact,
   type UsageFault,
 } from "./session-file.ts";
+import { readRegularFile } from "./read-file.ts";
 import {
   parseSourceFile,
   readJsonFile,
@@ -86,7 +86,7 @@ async function readHistory(dir: string): Promise<History> {
   const history: History = { phases: new Map(), interactive: false };
   let text: string;
   try {
-    text = await fs.readFile(join(dir, "history.jsonl"), "utf8");
+    text = (await readRegularFile(join(dir, "history.jsonl"))).toString("utf8");
   } catch {
     return history;
   }
@@ -155,24 +155,6 @@ type Launch = {
   phase: UsagePhase;
 };
 type ReadFile = FileRead & { file: string; hash: string; phase: UsagePhase };
-
-/**
- * Reads a regular file. The non-blocking open keeps a FIFO or another special
- * file from holding up the recorder; such a file throws.
- */
-async function readRegularFile(path: string): Promise<Buffer> {
-  const handle = await fs.open(
-    path,
-    fsConstants.O_RDONLY | fsConstants.O_NONBLOCK,
-  );
-  try {
-    if (!(await handle.stat()).isFile())
-      throw new Error(`${path} is not a regular file`);
-    return await handle.readFile();
-  } finally {
-    await handle.close();
-  }
-}
 
 class EvidenceReader {
   readonly source: UsageSource;

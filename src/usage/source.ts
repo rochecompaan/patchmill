@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { object } from "../kernel/pi-usage-records.ts";
+import { readRegularFile } from "./read-file.ts";
 
 /** A directory whose Pi sessions make usage: one Run attempt, triage, ranking, or Retro. */
 export type UsageSource = {
@@ -41,7 +42,9 @@ function positive(value: unknown): number | undefined {
 
 export async function readJsonFile(path: string): Promise<unknown> {
   try {
-    return JSON.parse(await fs.readFile(path, "utf8")) as unknown;
+    return JSON.parse(
+      (await readRegularFile(path)).toString("utf8"),
+    ) as unknown;
   } catch {
     return undefined;
   }
