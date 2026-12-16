@@ -35,13 +35,21 @@ export function createPageController({
     issueStreamFailed = false;
   /** @type {AbortController|undefined} */ let active;
   /** @type {(()=>void)|undefined} */ let cancel;
+  /** @type {(()=>void)|undefined} */ let cancelBoardRetry;
+  let boardRetryDelay = 3000;
   let published = "";
   /** @type {EventSourceLike|undefined} */ let stream;
   /** @type {'issue'|'board'|null} */ let streamKind = null;
   /** The name that the open issue stream is listed under. */
   /** @type {string|null} */ let streamName = null;
 
+  function stopBoardRetry() {
+    cancelBoardRetry?.();
+    cancelBoardRetry = undefined;
+  }
+
   function closeStream() {
+    stopBoardRetry();
     const previous = stream;
     const previousKind = streamKind;
     stream = undefined;
@@ -93,10 +101,22 @@ export function createPageController({
     stream = socket;
     streamKind = "board";
     const current = () => !disposed && stream === socket;
+    socket.addEventListener("open", () => {
+      if (current()) boardRetryDelay = 3000;
+    });
     attachWaitListeners(socket, current);
     socket.addEventListener("error", () => {
       if (!current()) return;
-      if (socket.readyState === 2) closeStream();
+      if (socket.readyState === 2) {
+        closeStream();
+        const delay = boardRetryDelay;
+        boardRetryDelay = Math.min(boardRetryDelay * 2, 30000);
+        cancelBoardRetry = clock.after(delay, () => {
+          cancelBoardRetry = undefined;
+          if (!disposed && !stream && state.status !== "unauthorized")
+            connectBoardStream();
+        });
+      }
     });
   }
 

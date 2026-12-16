@@ -172,10 +172,26 @@ function render() {
     });
   openLinkedArtifact(current);
   paintPresence(mount, savedName ?? name, people);
+  if (
+    pendingFocusIssue !== null &&
+    current.status === "ready" &&
+    current.route.view === "issue" &&
+    current.issue?.issue.summary.number === pendingFocusIssue
+  ) {
+    pendingFocusIssue = null;
+    const heading = mount.querySelector("h1");
+    if (heading instanceof HTMLElement) {
+      if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    } else {
+      mount.focus({ preventScroll: true });
+    }
+  }
 }
 const api = createApi();
 const clientId = newRequestId();
 const notifier = createNotifier();
+/** @type {number|null} */ let pendingFocusIssue = null;
 const waitingRoot = document.getElementById("waiting-root");
 const waitingIndicator = waitingRoot
   ? mountWaitingIndicator(waitingRoot, {
@@ -183,6 +199,9 @@ const waitingIndicator = waitingRoot
       onRequestPermission: async () => {
         await notifier.requestPermission();
         waitingIndicator?.refreshPermission();
+      },
+      onSelect: (issue) => {
+        if (location.hash !== `#/issue/${issue}`) pendingFocusIssue = issue;
       },
     })
   : null;

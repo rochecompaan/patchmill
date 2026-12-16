@@ -133,6 +133,7 @@ test("controller owns one EventSource slot across board, sample, 404, unavailabl
   let issueMode: "live" | "sample" | "404" = "live";
   let boardGate: (() => void) | null = null;
   let boardFetches = 0;
+  const scheduled: { ms: number; fn: () => void; cancelled: boolean }[] = [];
 
   const controller = createPageController({
     api: {
@@ -182,7 +183,15 @@ test("controller owns one EventSource slot across board, sample, 404, unavailabl
     onWaits: (issues) => waitsReceived.push(issues),
     onNotify: (event) => notifiesReceived.push(event.issue),
     visible: () => true,
-    clock: { after: () => () => {} },
+    clock: {
+      after: (ms, fn) => {
+        const entry = { ms, fn, cancelled: false };
+        scheduled.push(entry);
+        return () => {
+          entry.cancelled = true;
+        };
+      },
+    },
   });
 
   // 1. Mid-fetch reload() queues a follow-up board load without dropping it.
@@ -313,6 +322,17 @@ test("controller owns one EventSource slot across board, sample, 404, unavailabl
   failingSocket.readyState = 2;
   failingSocket.handlers.get("error")!({});
   await new Promise((r) => setImmediate(r));
+  assert.equal(activeSockets().length, 1);
+  assert.equal(activeSockets()[0]!.url, "/api/events");
+
+  // 8. Terminal /api/events error schedules a single-slot reconnect with backoff.
+  const failingBoardSocket = activeSockets()[0]!;
+  failingBoardSocket.readyState = 2;
+  failingBoardSocket.handlers.get("error")!({});
+  assert.equal(activeSockets().length, 0);
+  const retryEntry = scheduled.findLast((e) => !e.cancelled && e.ms === 3000);
+  assert.ok(retryEntry);
+  retryEntry.fn();
   assert.equal(activeSockets().length, 1);
   assert.equal(activeSockets()[0]!.url, "/api/events");
 
