@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { readRegularFile } from "./read-regular-file.ts";
 import fs from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -61,7 +62,9 @@ export async function endSourceFile(
     const path = join(dir, FILE);
     let current: Record<string, unknown> = {};
     try {
-      const parsed = JSON.parse(await fs.readFile(path, "utf8")) as unknown;
+      const parsed = JSON.parse(
+        (await readRegularFile(path)).toString("utf8"),
+      ) as unknown;
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
         current = parsed as Record<string, unknown>;
     } catch {

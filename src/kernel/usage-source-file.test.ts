@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,3 +44,20 @@ test("writeSourceFile into a read-only folder warns and resolves", async (t) => 
     "Could not mark the usage source as ended.",
   ]);
 });
+
+test(
+  "endSourceFile does not block on a FIFO named source.json",
+  { timeout: 10_000 },
+  async (t) => {
+    if (process.platform === "win32") return t.skip("no FIFOs");
+    const dir = await fs.mkdtemp(join(tmpdir(), "patchmill-source-"));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    execFileSync("mkfifo", [join(dir, "source.json")]);
+    const warnings: string[] = [];
+    await endSourceFile(dir, {
+      now: () => new Date(),
+      warn: (text) => warnings.push(text),
+    });
+    assert.ok(warnings.length <= 1);
+  },
+);

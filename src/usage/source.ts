@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { object } from "../kernel/pi-usage-records.ts";
-import { readRegularFile } from "./read-file.ts";
+import { readRegularFile } from "../kernel/read-regular-file.ts";
 
 /** A directory whose Pi sessions make usage: one Run attempt, triage, ranking, or Retro. */
 export type UsageSource = {

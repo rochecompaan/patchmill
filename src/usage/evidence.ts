@@ -25,7 +25,7 @@ import {
   type UsageFact,
   type UsageFault,
 } from "./session-file.ts";
-import { readRegularFile } from "./read-file.ts";
+import { readRegularFile } from "../kernel/read-regular-file.ts";
 import {
   parseSourceFile,
   readJsonFile,
