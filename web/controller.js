@@ -31,7 +31,8 @@ export function createPageController({
   let generation = 0,
     disposed = false,
     busy = false,
-    pendingReload = false;
+    pendingReload = false,
+    issueStreamFailed = false;
   /** @type {AbortController|undefined} */ let active;
   /** @type {(()=>void)|undefined} */ let cancel;
   let published = "";
@@ -140,6 +141,7 @@ export function createPageController({
     socket.addEventListener("error", () => {
       if (!current()) return;
       if (socket.readyState === 2) {
+        issueStreamFailed = true;
         closeStream();
         connectBoardStream();
         void load();
@@ -210,7 +212,8 @@ export function createPageController({
     if (
       state.status === "ready" &&
       state.route.view === "issue" &&
-      state.issue?.source === "live"
+      state.issue?.source === "live" &&
+      !issueStreamFailed
     ) {
       connectIssueStream();
     } else if (state.status !== "unauthorized") {
@@ -321,6 +324,7 @@ export function createPageController({
       generation++;
       busy = false;
       pendingReload = false;
+      issueStreamFailed = false;
       state = {
         route,
         status: "loading",
@@ -354,6 +358,7 @@ export function createPageController({
       void load();
     },
     async retry() {
+      issueStreamFailed = false;
       await load();
     },
     visibilityChanged() {

@@ -11,8 +11,10 @@ class FakeNode {
   listeners = new Map<string, ((event: unknown) => void)[]>();
   hidden = false;
   href = "";
+  id = "";
   type = "";
   focused = false;
+  onFocus?: (node: FakeNode) => void;
   tagName: string;
   className: string;
   constructor(tagName: string, className = "") {
@@ -55,6 +57,7 @@ class FakeNode {
   }
   focus() {
     this.focused = true;
+    this.onFocus?.(this);
   }
   contains(target: unknown): boolean {
     if (target === this) return true;
@@ -75,8 +78,18 @@ class FakeNode {
 
 function createFakeDom() {
   const docListeners = new Map<string, Set<(event: unknown) => void>>();
+  let activeElement: FakeNode | null = null;
+  const bind = (node: FakeNode) => {
+    node.onFocus = (n) => {
+      activeElement = n;
+    };
+    return node;
+  };
   const doc = {
-    createElement: (tag: string) => new FakeNode(tag),
+    get activeElement() {
+      return activeElement;
+    },
+    createElement: (tag: string) => bind(new FakeNode(tag)),
     createTextNode: (text: string) => {
       const node = new FakeNode("#text");
       node.textContent = text;
@@ -107,9 +120,10 @@ test("waiting indicator renders count, oldest-first list, Terminal tag, and Esca
   let requested = 0;
   let selected: number | null = null;
 
+  let nowMs = Date.parse("2026-12-14T10:10:00Z");
   const indicator = mountWaitingIndicator(root as unknown as HTMLElement, {
     doc: doc as unknown as Document,
-    now: () => Date.parse("2026-12-14T10:10:00Z"),
+    now: () => nowMs,
     permission: () => permission,
     onRequestPermission: () => {
       requested++;
@@ -175,8 +189,10 @@ test("waiting indicator renders count, oldest-first list, Terminal tag, and Esca
   const chip = root.queryAll((n) => n.className.includes("wait-chip"))[0]!;
   assert.match(chip.allText(), /2 waiting/);
   assert.equal(chip.getAttribute("aria-expanded"), "false");
+  assert.equal(chip.getAttribute("aria-controls"), "waiting-menu");
 
   const menu = root.queryAll((n) => n.className.includes("wait-menu"))[0]!;
+  assert.equal(menu.id, "waiting-menu");
   assert.equal(menu.hidden, true);
 
   // Open popover.
@@ -197,8 +213,41 @@ test("waiting indicator renders count, oldest-first list, Terminal tag, and Esca
   assert.equal(menu.hidden, true);
   assert.equal(chip.focused, true);
 
-  // Reopen, click Turn on notifications -> button disappears, shows Notifications on.
+  // Advance clock by 10 minutes and reopen without new SSE frame: age refreshes.
+  nowMs = Date.parse("2026-12-14T10:20:00Z");
   chip.dispatch("click");
+  assert.match(
+    root.queryAll((n) => n.className === "wait-item")[0]!.allText(),
+    /18m/,
+  );
+
+  // Live update while an item is focused preserves focus on that item,
+  // and falls back to the trigger when the focused item disappears.
+  const focusedBefore = root.queryAll((n) => n.className === "wait-item")[0]!;
+  focusedBefore.focus();
+  indicator.update([
+    newer,
+    {
+      ...older,
+      wait: { ...older.wait, reason: "Updated reason" },
+      waits: [{ ...older.wait, reason: "Updated reason" }],
+    },
+  ]);
+  assert.equal(doc.activeElement?.getAttribute("data-wait-issue"), "523");
+  indicator.update([newer]);
+  assert.equal(doc.activeElement?.className, "wait-chip");
+
+  // Outside click closes popover and restores focus to the trigger chip.
+  dispatchDoc("click", { target: new FakeNode("main") });
+  assert.equal(
+    root.queryAll((n) => n.className === "wait-menu")[0]!.hidden,
+    true,
+  );
+  assert.equal(doc.activeElement?.className, "wait-chip");
+
+  // Restore both waits, reopen, click Turn on notifications -> button disappears, shows Notifications on.
+  indicator.update([newer, older]);
+  root.queryAll((n) => n.className === "wait-chip")[0]!.dispatch("click");
   const enableBtn = root.queryAll(
     (n) => n.getAttribute("data-action") === "enable-notifications",
   )[0]!;

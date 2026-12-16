@@ -40,14 +40,24 @@ export function mountWaitingIndicator(root, options) {
   let lastCount = 0;
   /** @type {HTMLButtonElement|null} */ let triggerEl = null;
   /** @type {HTMLElement|null} */ let menuEl = null;
+  /** @type {Map<number, HTMLElement>} */ const ageEls = new Map();
 
   const statusNode = el(doc, "p", "visually-hidden");
   statusNode.setAttribute("role", "status");
+
+  function refreshAges() {
+    const nowMs = now();
+    for (const item of issues) {
+      const node = ageEls.get(item.issue);
+      if (node) node.textContent = formatWaitAge(item.since, nowMs);
+    }
+  }
 
   /** @param {boolean} next @param {boolean} [refocus] */
   function setOpen(next, refocus = false) {
     if (open === next) return;
     open = next;
+    if (open) refreshAges();
     if (triggerEl) triggerEl.setAttribute("aria-expanded", String(open));
     if (menuEl) menuEl.hidden = !open;
     if (!open && refocus) triggerEl?.focus();
@@ -62,22 +72,38 @@ export function mountWaitingIndicator(root, options) {
   function onDocumentClick(event) {
     if (!open) return;
     const target = event.target;
-    if (target instanceof Node && root.contains(target)) return;
     if (
       target &&
       typeof root.contains === "function" &&
       root.contains(/** @type {Node} */ (target))
     )
       return;
-    setOpen(false);
+    setOpen(false, true);
   }
 
   doc.addEventListener("keydown", onKeydown);
   doc.addEventListener("click", onDocumentClick);
 
+  /** @returns {{kind:'item',issue:string}|{kind:'enable'}|{kind:'trigger'}|null} */
+  function captureFocus() {
+    const active = /** @type {HTMLElement|null} */ (doc.activeElement ?? null);
+    if (!active || !root.contains(active)) return null;
+    const issue = active.getAttribute?.("data-wait-issue");
+    if (issue) return { kind: "item", issue };
+    if (active.getAttribute?.("data-action") === "enable-notifications")
+      return { kind: "enable" };
+    if (active === triggerEl) return { kind: "trigger" };
+    return null;
+  }
+
   function render() {
+    const savedFocus = captureFocus();
     triggerEl = null;
     menuEl = null;
+    ageEls.clear();
+    /** @type {Map<string, HTMLElement>} */ const itemLinks = new Map();
+    /** @type {HTMLButtonElement|null} */ let enableEl = null;
+
     const perm = options.permission();
     /** @type {Node[]} */ const children = [statusNode];
 
@@ -92,9 +118,11 @@ export function mountWaitingIndicator(root, options) {
         button.addEventListener("click", () => {
           void options.onRequestPermission();
         });
+        enableEl = button;
         children.push(button);
       }
       root.replaceChildren(...children);
+      if (savedFocus?.kind === "enable") enableEl?.focus();
       return;
     }
 
@@ -104,6 +132,7 @@ export function mountWaitingIndicator(root, options) {
     );
     chip.type = "button";
     chip.setAttribute("aria-haspopup", "dialog");
+    chip.setAttribute("aria-controls", "waiting-menu");
     chip.setAttribute("aria-expanded", String(open));
     const dot = el(doc, "i", "dot dot-wait");
     dot.setAttribute("aria-hidden", "true");
@@ -112,6 +141,7 @@ export function mountWaitingIndicator(root, options) {
     triggerEl = chip;
 
     const menu = el(doc, "div", "wait-menu");
+    menu.id = "waiting-menu";
     menu.setAttribute("role", "dialog");
     menu.setAttribute("aria-label", "Waiting issues");
     menu.hidden = !open;
@@ -130,11 +160,11 @@ export function mountWaitingIndicator(root, options) {
       const li = el(doc, "li");
       const link = /** @type {HTMLAnchorElement} */ (el(doc, "a", "wait-item"));
       link.href = `#/issue/${item.issue}`;
+      link.setAttribute("data-wait-issue", String(item.issue));
       const top = el(doc, "div", "wait-item-top");
-      top.append(
-        el(doc, "span", "", `#${item.issue}`),
-        el(doc, "span", "", formatWaitAge(item.since, nowMs)),
-      );
+      const age = el(doc, "span", "", formatWaitAge(item.since, nowMs));
+      ageEls.set(item.issue, age);
+      top.append(el(doc, "span", "", `#${item.issue}`), age);
       const title = el(
         doc,
         "div",
@@ -150,6 +180,7 @@ export function mountWaitingIndicator(root, options) {
         setOpen(false);
         options.onSelect?.(item.issue);
       });
+      itemLinks.set(String(item.issue), link);
       li.append(link);
       list.append(li);
     }
@@ -167,6 +198,7 @@ export function mountWaitingIndicator(root, options) {
         enable.addEventListener("click", () => {
           void options.onRequestPermission();
         });
+        enableEl = enable;
         foot.append(enable);
       } else if (perm === "granted") {
         foot.append(el(doc, "span", "", "Notifications on"));
@@ -179,6 +211,16 @@ export function mountWaitingIndicator(root, options) {
     wrap.append(chip, menu);
     children.push(wrap);
     root.replaceChildren(...children);
+
+    if (savedFocus) {
+      if (savedFocus.kind === "item") {
+        (itemLinks.get(savedFocus.issue) ?? triggerEl)?.focus();
+      } else if (savedFocus.kind === "enable") {
+        (enableEl ?? triggerEl)?.focus();
+      } else {
+        triggerEl?.focus();
+      }
+    }
   }
 
   return {

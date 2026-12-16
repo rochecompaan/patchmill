@@ -229,6 +229,23 @@ function syncTypingSignal(state) {
   }
   if (number !== null && !typing) newTypingSignal(number);
 }
+/** @param {readonly import('../src/web/api-types.ts').IssueSummary[]} issues */
+function boardWaitingKey(issues) {
+  return JSON.stringify(
+    issues
+      .filter((issue) => issue.status === "waiting")
+      .map((issue) => [issue.number, issue.waitingReason ?? null])
+      .sort((a, b) => Number(a[0]) - Number(b[0])),
+  );
+}
+/** @param {readonly import('../src/web/api-types.ts').WaitingIssue[]} issues */
+function sseWaitingKey(issues) {
+  return JSON.stringify(
+    issues
+      .map((item) => [item.issue, item.wait.reason])
+      .sort((a, b) => Number(a[0]) - Number(b[0])),
+  );
+}
 const controller = createPageController({
   api,
   events: (url) => new EventSource(url),
@@ -241,10 +258,15 @@ const controller = createPageController({
   onWaits: (issues) => {
     waitingIndicator?.update(issues);
     const nextKey = JSON.stringify(issues);
+    const onBoard = current?.route.view === "board";
+    const firstMismatch =
+      lastWaitsKey === null &&
+      onBoard &&
+      Boolean(current?.board) &&
+      boardWaitingKey(current?.board?.issues ?? []) !== sseWaitingKey(issues);
     if (
-      lastWaitsKey !== null &&
-      nextKey !== lastWaitsKey &&
-      current?.route.view === "board"
+      onBoard &&
+      (firstMismatch || (lastWaitsKey !== null && nextKey !== lastWaitsKey))
     )
       controller.reload();
     lastWaitsKey = nextKey;

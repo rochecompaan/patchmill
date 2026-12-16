@@ -305,6 +305,17 @@ test("controller owns one EventSource slot across board, sample, 404, unavailabl
   assert.equal(activeSockets().length, 1);
   assert.equal(activeSockets()[0]!.url, "/api/events");
 
+  // 7. Terminal issue-stream error keeps /api/events active even when issue HTTP refetch succeeds.
+  issueMode = "live";
+  await controller.navigate({ view: "issue", number: 298, artifactId: null });
+  const failingSocket = activeSockets()[0]!;
+  assert.equal(failingSocket.url, "/api/issues/298/events?client=client-abc");
+  failingSocket.readyState = 2;
+  failingSocket.handlers.get("error")!({});
+  await new Promise((r) => setImmediate(r));
+  assert.equal(activeSockets().length, 1);
+  assert.equal(activeSockets()[0]!.url, "/api/events");
+
   controller.dispose();
   assert.equal(activeSockets().length, 0);
 });
