@@ -64,7 +64,9 @@ export function addFault(
     input.line ?? "-",
     input.hash,
   ].join(":");
-  if (sink.faults.some((fault) => fault.base === base)) return;
+  const bases = faultBases(sink.faults);
+  if (bases.has(base)) return;
+  bases.add(base);
   sink.faults.push({
     base,
     payload: {
@@ -75,6 +77,29 @@ export function addFault(
       detail: DETAILS[input.reason],
     },
   });
+}
+
+// Lookups by key, so that a large session file is read in linear time. An
+// index that no longer matches its array is built again.
+const factIndex = new WeakMap<UsageFact[], Map<string, UsageFact>>();
+const faultIndex = new WeakMap<UsageFault[], Set<string>>();
+
+function factsByKey(facts: UsageFact[]): Map<string, UsageFact> {
+  let index = factIndex.get(facts);
+  if (!index || index.size !== facts.length) {
+    index = new Map(facts.map((fact) => [fact.idempotencyKey, fact]));
+    factIndex.set(facts, index);
+  }
+  return index;
+}
+
+function faultBases(faults: UsageFault[]): Set<string> {
+  let index = faultIndex.get(faults);
+  if (!index || index.size !== faults.length) {
+    index = new Set(faults.map((fault) => fault.base));
+    faultIndex.set(faults, index);
+  }
+  return index;
 }
 
 function timestamp(value: unknown): string | undefined {
@@ -171,9 +196,8 @@ export function usageRow(
     return fault("invalid-usage");
   }
   // An exact replay of a row counts once; other usage under its key conflicts.
-  const known = sink.facts.find(
-    (fact) => fact.idempotencyKey === idempotencyKey,
-  );
+  const byKey = factsByKey(sink.facts);
+  const known = byKey.get(idempotencyKey);
   if (known) {
     if (
       known.occurredAt !== context.occurredAt ||
@@ -182,13 +206,15 @@ export function usageRow(
       fault("conflict");
     return;
   }
-  sink.facts.push({
+  const fact: UsageFact = {
     idempotencyKey,
     occurredAt: context.occurredAt,
     payload,
     line: context.line,
     fileHash: context.hash,
-  });
+  };
+  byKey.set(idempotencyKey, fact);
+  sink.facts.push(fact);
 }
 
 export type Completion = {
