@@ -475,8 +475,13 @@ main:focus-visible {
     padding: 0 14px;
   }
   .brand-word,
-  .tb-sep {
+  .tb-sep,
+  .tb-status {
     display: none;
+  }
+  .wait-chip {
+    padding: 0 9px;
+    gap: 6px;
   }
   .wait-menu {
     position: fixed;

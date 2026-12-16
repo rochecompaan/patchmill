@@ -199,9 +199,27 @@ session per issue, its input queue and its open question. _Avoid_: Session
 manager
 
 **Presence**: The names of the people who have an issue page open in one
-`patchmill serve` process, taken from the open event streams of that issue. Each
-name counts once. A name is a label, not an identity. Presence is not stored,
-and a presence update is not an Issue update. _Avoid_: Viewers, online users
+`patchmill serve` process, taken from the open event streams of that issue,
+together with per-stream Attendance. Each name counts once. A name is a label,
+not an identity. Presence is not stored, and a presence update is not an Issue
+update. _Avoid_: Viewers, online users
+
+**Attendance**: Whether a browser tab with an open live issue event stream is
+currently visible and focused on that issue. Reported per stream connection and
+used to suppress desktop notifications while the maintainer is already looking
+at the issue. _Avoid_: Focus state, read receipt
+
+**Run wait**: An open wait for human input recorded on an active Interactive
+Issue run in `progress.json` (`question`, `guidance`, `gate`, `review`,
+`supervisor`, or `dialog`), with a short plain reason, start time, and whether
+only the terminal console can answer it. Removed when the wait ends or the run
+exits. _Avoid_: Pending prompt, alert
+
+**Board event stream**: The server-sent event stream (`GET /api/events`) that
+pushes wait-list changes (`waits`) and delayed notification triggers (`notify`)
+to web pages that do not hold a live issue event stream. Live issue pages
+receive the same events multiplexed onto `/api/issues/:n/events`. _Avoid_:
+Global stream, notification socket
 
 **Typing signal**: A short-lived note from a browser that a named person types
 in the issue page composer. It ends when the message is sent, after a few
