@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseSessionRows } from "./pi-cost.ts";
 import {
+  parseUsageRecord,
   asyncLaunch,
   notifiedChildFiles,
   readUsageAmounts,
@@ -219,4 +220,16 @@ test("readUsageAmounts: only an omitted cache count reads as 0", () => {
     assert.deepEqual(readUsageAmounts({ ...base, [field]: null }), {
       fault: "invalid-usage",
     });
+});
+
+test("parseUsageRecord keeps reading a null cache count as 0", () => {
+  const parsed = parseUsageRecord({
+    id: "a1",
+    message: {
+      role: "assistant",
+      model: "m",
+      usage: { input: 1, output: 2, cacheRead: null, cacheWrite: null },
+    },
+  });
+  assert.equal(parsed.own.length, 1);
 });
