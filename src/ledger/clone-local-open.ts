@@ -9,7 +9,8 @@ import { EventLedgerError } from "./types.ts";
 /** The database schema version that this Patchmill reads and writes. */
 export const LEDGER_SCHEMA_VERSION = 1;
 
-const BUSY_TIMEOUT_MS = 5000;
+/** How long the open and the reads wait for a SQLite lock. */
+export const BUSY_TIMEOUT_MS = 5000;
 
 const SCHEMA = `
 CREATE TABLE meta (
@@ -118,7 +119,8 @@ class SwitchBusy extends Error {
   }
 }
 
-function isBusy(error: unknown): boolean {
+/** True when SQLite reports `SQLITE_BUSY`. */
+export function isBusy(error: unknown): boolean {
   const code = (error as { errcode?: unknown }).errcode;
   return typeof code === "number" && (code & 0xff) === 5; // SQLITE_BUSY
 }

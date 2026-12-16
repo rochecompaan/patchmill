@@ -11,6 +11,7 @@ import {
   isDamage,
   openCheckedLedger,
 } from "./clone-local-open.ts";
+import { inWriteTransaction } from "./clone-local-write-lock.ts";
 import { EVENT_CATALOG } from "./events.ts";
 import {
   DEFAULT_READ_LIMIT,
@@ -49,6 +50,24 @@ type EventRow = {
   causation_id: string | null;
   payload: string;
 };
+
+/** A validated new event and its catalog schema version. */
+type ValidEvent = { event: NewLedgerEvent; version: number };
+
+/**
+ * A validated event, taken when `append` is called. The stored JSON and the
+ * replay fingerprint are fixed then, so later changes by the caller cannot
+ * reach the ledger. `event` keeps the catalog form for the result.
+ */
+type QueuedEvent = ValidEvent & { payloadJson: string; fingerprint: string };
+
+function capture(valid: ValidEvent): QueuedEvent {
+  return {
+    ...valid,
+    payloadJson: JSON.stringify(valid.event.payload),
+    fingerprint: replayFingerprint(valid.event),
+  };
+}
 
 const LIFECYCLE_TYPES = [
   "runner.started",
@@ -90,6 +109,8 @@ class CloneLocalLedger implements EventLedger {
   readonly #now: () => Date;
   readonly #catalog: EventCatalog;
   #closed = false;
+  /** Settles when the last queued append settles; holds no result. */
+  #appendChain: Promise<void> = Promise.resolve();
 
   constructor(
     db: DatabaseSync,
@@ -105,28 +126,48 @@ class CloneLocalLedger implements EventLedger {
     this.#catalog = catalog;
   }
 
-  async append(events: readonly NewLedgerEvent[]): Promise<AppendedEvent[]> {
-    return this.#guard(() => {
-      const valid = events.map((event) =>
-        validateNewEvent(this.#catalog, event),
+  /**
+   * Appends run one at a time per handle, in call order. Each starts after
+   * the previous one settles, also when the previous one failed.
+   */
+  append(events: readonly NewLedgerEvent[]): Promise<AppendedEvent[]> {
+    // A closed handle reads no input.
+    if (this.#closed) return this.#guardAsync(async () => []);
+    // Take the queue slot before the input is read: a getter or a catalog
+    // parser can call `append` again, and that call must go after this one.
+    const previous = this.#appendChain;
+    let settle!: () => void;
+    this.#appendChain = new Promise<void>((resolve) => (settle = resolve));
+    // Capture the batch now: the caller can reuse its objects while the
+    // append waits. A validation error waits for its turn, too.
+    let batch: QueuedEvent[] | undefined;
+    let invalid: unknown;
+    try {
+      batch = events.map((event) =>
+        capture(validateNewEvent(this.#catalog, event)),
       );
-      if (valid.length === 0) return [];
-      const db = this.#db;
-      db.exec("BEGIN IMMEDIATE");
-      try {
-        const results = this.#appendInTransaction(valid);
-        db.exec("COMMIT");
-        return results;
-      } catch (error) {
-        if (db.isTransaction) db.exec("ROLLBACK");
-        throw error;
-      }
-    });
+    } catch (error) {
+      invalid = error;
+    }
+    const result = previous.then(() =>
+      this.#guardAsync(() => {
+        if (batch === undefined) throw invalid;
+        return this.#appendNow(batch);
+      }),
+    );
+    void result.then(settle, settle);
+    return result;
   }
 
-  #appendInTransaction(
-    valid: { event: NewLedgerEvent; version: number }[],
-  ): AppendedEvent[] {
+  async #appendNow(batch: QueuedEvent[]): Promise<AppendedEvent[]> {
+    if (batch.length === 0) return [];
+    const checkOpen = () => this.#checkOpen();
+    return inWriteTransaction(this.#db, { path: this.#path, checkOpen }, () =>
+      this.#appendInTransaction(batch),
+    );
+  }
+
+  #appendInTransaction(batch: QueuedEvent[]): AppendedEvent[] {
     const db = this.#db;
     const find = db.prepare("SELECT * FROM events WHERE idempotency_key = ?");
     const insert = db.prepare(
@@ -138,14 +179,14 @@ class CloneLocalLedger implements EventLedger {
     );
     let head = this.#head();
     const recordedAt = this.#now().toISOString();
-    return valid.map(({ event, version }) => {
+    return batch.map(({ event, version, payloadJson, fingerprint }) => {
       const key = event.idempotencyKey;
       // The lookup also sees rows that this transaction inserted, so a key
       // repeated inside the batch replays the same way as across batches.
       const row = find.get(key) as EventRow | undefined;
       if (row) {
         const stored = this.#toEvent(row);
-        if (replayFingerprint(stored) !== replayFingerprint(event))
+        if (replayFingerprint(stored) !== fingerprint)
           throw new EventLedgerError(
             "idempotency-conflict",
             `The idempotency key ${key} already holds other content (position ${stored.position}).`,
@@ -175,7 +216,7 @@ class CloneLocalLedger implements EventLedger {
         appended.runAttemptId ?? null,
         appended.correlationId ?? null,
         appended.causationId ?? null,
-        JSON.stringify(appended.payload),
+        payloadJson,
       ];
       insert.run(...values);
       return { event: appended, replayed: false };
@@ -320,18 +361,37 @@ class CloneLocalLedger implements EventLedger {
 
   /** Runs `work` on an open handle and maps SQLite damage to `corrupt`. */
   #guard<T>(work: () => T): T {
-    if (this.#closed)
-      throw new EventLedgerError("closed", "The Event ledger is closed.");
+    this.#checkOpen();
     try {
       return work();
     } catch (error) {
-      if (!(error instanceof EventLedgerError) && isDamage(error))
-        throw new EventLedgerError(
-          "corrupt",
-          `SQLite reports damage in the Event ledger: ${(error as Error).message}`,
-          { path: this.#path, cause: error },
-        );
-      throw error;
+      throw this.#mapDamage(error);
     }
+  }
+
+  /** `#guard` for async work; awaits inside the `try`. */
+  async #guardAsync<T>(work: () => Promise<T>): Promise<T> {
+    this.#checkOpen();
+    try {
+      return await work();
+    } catch (error) {
+      throw this.#mapDamage(error);
+    }
+  }
+
+  #checkOpen(): void {
+    if (this.#closed)
+      throw new EventLedgerError("closed", "The Event ledger is closed.");
+  }
+
+  /** SQLite damage becomes `corrupt`; other errors stay unchanged. */
+  #mapDamage(error: unknown): unknown {
+    if (!(error instanceof EventLedgerError) && isDamage(error))
+      return new EventLedgerError(
+        "corrupt",
+        `SQLite reports damage in the Event ledger: ${(error as Error).message}`,
+        { path: this.#path, cause: error },
+      );
+    return error;
   }
 }

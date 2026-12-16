@@ -7,9 +7,14 @@ import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { Worker } from "node:worker_threads";
 import { eventLedgerContract } from "../../test-support/event-ledger-contract.ts";
-import type { EventCatalog } from "./catalog.ts";
+import { eventCatalog, type EventCatalog } from "./catalog.ts";
 import { openCloneLocalLedger } from "./clone-local.ts";
-import { EventLedgerError, type EventLedgerErrorCode } from "./types.ts";
+import {
+  EventLedgerError,
+  type AppendedEvent,
+  type EventLedgerErrorCode,
+  type NewLedgerEvent,
+} from "./types.ts";
 
 const now = () => new Date("2026-12-12T10:00:00.000Z");
 
@@ -340,4 +345,194 @@ test("clone-local: concurrent first opens all succeed", async (t) => {
         }),
     ),
   );
+});
+
+/** A plain connection on `path` that holds the SQLite write lock. */
+function holdWriteLock(t: TestContext, path: string): DatabaseSync {
+  const holder = new DatabaseSync(path);
+  holder.exec("BEGIN IMMEDIATE");
+  t.after(() => {
+    if (holder.isOpen) holder.close();
+  });
+  return holder;
+}
+
+function startedEvent(key: string): NewLedgerEvent {
+  return {
+    type: "run-attempt.started",
+    occurredAt: now().toISOString(),
+    runner: { name: "test", instanceId: "test" },
+    issue: 1,
+    runAttemptId: key,
+    payload: {},
+    idempotencyKey: key,
+  };
+}
+
+test("clone-local: append waits for a write lock held past the old busy timeout", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  t.after(() => ledger.close());
+  const holder = holdWriteLock(t, path);
+  const release = setTimeout(() => holder.exec("COMMIT"), 5500);
+  t.after(() => clearTimeout(release));
+  const started = performance.now();
+  const [appended] = await ledger.append([startedEvent("a")]);
+  assert.equal(appended?.event.position, 1);
+  assert.ok(performance.now() - started >= 5400);
+});
+
+test("clone-local: appends on one handle keep call order while they wait", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  t.after(() => ledger.close());
+  const holder = holdWriteLock(t, path);
+  const a = ledger.append([startedEvent("a")]);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const b = rejectsWith(
+    ledger.append([{ ...startedEvent("b"), type: "no-such-type" }]),
+    "invalid-event",
+  );
+  // In one turn: `a` cannot resume here, so without the queue `c` wins.
+  holder.exec("COMMIT");
+  const c = ledger.append([startedEvent("c")]);
+  const [[first], , [last]] = await Promise.all([a, b, c]);
+  assert.equal(first?.event.position, 1);
+  assert.equal(last?.event.position, 2);
+});
+
+test("clone-local: close during the wait rejects the append", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  const holder = holdWriteLock(t, path);
+  const rejected = rejectsWith(ledger.append([startedEvent("a")]), "closed");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await ledger.close();
+  holder.exec("COMMIT");
+  await rejected;
+  const reopened = await openCloneLocalLedger({ path, now });
+  t.after(() => reopened.close());
+  assert.equal((await reopened.summary()).position, 0);
+});
+
+test("clone-local: append takes the batch when it is called", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  t.after(() => ledger.close());
+  const holder = holdWriteLock(t, path);
+  const event = startedEvent("a");
+  const batch = [event];
+  const appended = ledger.append(batch);
+  // The caller reuses its array and event while the append waits.
+  batch.length = 0;
+  event.idempotencyKey = "changed";
+  event.runner.name = "changed";
+  holder.exec("COMMIT");
+  const [result] = await appended;
+  assert.equal(result?.event.position, 1);
+  assert.equal(result?.event.idempotencyKey, "a");
+  assert.equal(result?.event.runner.name, "test");
+  const [stored] = await ledger.readAfter(0);
+  assert.equal(stored?.idempotencyKey, "a");
+  assert.equal(stored?.runner.name, "test");
+});
+
+test("clone-local: an append made while an append reads its input goes after it", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  t.after(() => ledger.close());
+  let inner: Promise<AppendedEvent[]> | undefined;
+  const event = startedEvent("outer");
+  Object.defineProperty(event, "idempotencyKey", {
+    get() {
+      inner ??= ledger.append([startedEvent("inner")]);
+      return "outer";
+    },
+  });
+  const [outer] = await ledger.append([event]);
+  assert.ok(inner);
+  const [nested] = await inner;
+  assert.equal(outer?.event.position, 1);
+  assert.equal(nested?.event.position, 2);
+});
+
+test("clone-local: a payload that is JSON but cannot be cloned is stored", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const catalog = eventCatalog([
+    {
+      type: "test.proxy",
+      version: 1,
+      oldestVersion: 1,
+      envelope: { issue: false, runAttemptId: false },
+      parse: (payload) => new Proxy({ ...(payload as object) }, {}),
+      upcast: {},
+    },
+  ]);
+  const ledger = await openCloneLocalLedger({ path, now, catalog });
+  t.after(() => ledger.close());
+  const [appended] = await ledger.append([
+    { ...startedEvent("proxy"), type: "test.proxy", payload: { a: 1 } },
+  ]);
+  assert.equal(appended?.event.position, 1);
+  const [stored] = await ledger.readAfter(0);
+  assert.deepEqual(stored?.payload, { a: 1 });
+});
+
+/** A payload class whose stored JSON form differs from its own fields. */
+class Point {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+  toJSON(): { wireValue: number } {
+    return { wireValue: this.value };
+  }
+}
+
+test("clone-local: a payload whose JSON form differs keeps its catalog form and replays", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const catalog = eventCatalog([
+    {
+      type: "test.point",
+      version: 1,
+      oldestVersion: 1,
+      envelope: { issue: false, runAttemptId: false },
+      parse: (payload) => {
+        const record = payload as { value?: number; wireValue?: number };
+        return new Point(record.value ?? record.wireValue ?? 0);
+      },
+      upcast: {},
+    },
+  ]);
+  const ledger = await openCloneLocalLedger({ path, now, catalog });
+  t.after(() => ledger.close());
+  const event = {
+    ...startedEvent("point"),
+    type: "test.point",
+    payload: { value: 3 },
+  };
+  const [first] = await ledger.append([event]);
+  assert.ok(first?.event.payload instanceof Point);
+  const [stored] = await ledger.readAfter(0);
+  assert.ok(stored?.payload instanceof Point);
+  assert.equal(stored.payload.value, 3);
+  const [again] = await ledger.append([event]);
+  assert.equal(again?.replayed, true);
+  assert.equal(again?.event.position, 1);
+});
+
+test("clone-local: an append on a closed ledger does not read its input", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  await ledger.close();
+  let reads = 0;
+  const event = startedEvent("closed");
+  Object.defineProperty(event, "payload", {
+    get() {
+      reads += 1;
+      return {};
+    },
+  });
+  await rejectsWith(ledger.append([event]), "closed");
+  assert.equal(reads, 0);
 });
