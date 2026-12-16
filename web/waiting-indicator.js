@@ -138,6 +138,11 @@ export function mountWaitingIndicator(root, options) {
   doc.addEventListener("click", onDocumentClick);
   doc.addEventListener("focusin", onFocusIn);
 
+  function scrollContainer() {
+    if (menuEl && menuEl.scrollHeight > menuEl.clientHeight) return menuEl;
+    return listEl ?? menuEl;
+  }
+
   /** @returns {{kind:'item',issue:string,visible:boolean}|{kind:'enable'}|{kind:'trigger'}|null} */
   function captureFocus() {
     const active = /** @type {HTMLElement|null} */ (doc.activeElement ?? null);
@@ -145,15 +150,16 @@ export function mountWaitingIndicator(root, options) {
     const issue = active.getAttribute?.("data-wait-issue");
     if (issue) {
       let visible = false;
+      const container = scrollContainer();
       if (
         open &&
-        listEl &&
+        container &&
         typeof active.getBoundingClientRect === "function" &&
-        typeof listEl.getBoundingClientRect === "function"
+        typeof container.getBoundingClientRect === "function"
       ) {
         const r = active.getBoundingClientRect();
-        const lr = listEl.getBoundingClientRect();
-        visible = r.bottom > lr.top && r.top < lr.bottom;
+        const cr = container.getBoundingClientRect();
+        visible = r.bottom > cr.top && r.top < cr.bottom;
       }
       return { kind: "item", issue, visible };
     }
@@ -165,7 +171,8 @@ export function mountWaitingIndicator(root, options) {
 
   function render() {
     const savedFocus = captureFocus();
-    const savedScrollTop = open && listEl ? listEl.scrollTop : 0;
+    const savedMenuScrollTop = open && menuEl ? menuEl.scrollTop : 0;
+    const savedListScrollTop = open && listEl ? listEl.scrollTop : 0;
     triggerEl = null;
     menuEl = null;
     listEl = null;
@@ -311,19 +318,22 @@ export function mountWaitingIndicator(root, options) {
             : triggerEl;
       focusTarget?.focus({ preventScroll: true });
     }
-    if (open && listEl) {
-      listEl.scrollTop = savedScrollTop;
+    if (open) {
+      if (menuEl) menuEl.scrollTop = savedMenuScrollTop;
+      if (listEl) listEl.scrollTop = savedListScrollTop;
+      const container = scrollContainer();
       if (
         savedFocus?.kind === "item" &&
         savedFocus.visible &&
         focusTarget &&
         focusTarget !== triggerEl &&
+        container &&
         typeof focusTarget.getBoundingClientRect === "function" &&
-        typeof listEl.getBoundingClientRect === "function"
+        typeof container.getBoundingClientRect === "function"
       ) {
         const tr = focusTarget.getBoundingClientRect();
-        const lr = listEl.getBoundingClientRect();
-        if (tr.top < lr.top || tr.bottom > lr.bottom)
+        const cr = container.getBoundingClientRect();
+        if (tr.top < cr.top || tr.bottom > cr.bottom)
           focusTarget.scrollIntoView?.({ block: "nearest" });
       }
     }
