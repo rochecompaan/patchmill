@@ -10,6 +10,7 @@ import { fakeExtensionApi } from "../../test-support/fake-extension-api.ts";
 import { fakeSubagents } from "../../test-support/fake-subagents.ts";
 import type { HumanChannel } from "../kernel/human-channel.ts";
 import type { PhaseLaunch } from "../kernel/launch.ts";
+import type { RunWait, WaitTracker } from "../kernel/run-snapshot.ts";
 const sessionDir = await fs.mkdtemp(join(tmpdir(), "console-planning-test-"));
 after(() => fs.rm(sessionDir, { recursive: true, force: true }));
 for (const args of [
@@ -414,4 +415,99 @@ test("session_start passes ui.select to the controller", async (t) => {
     "Mark ready for review",
     "Keep as draft",
   ]);
+});
+
+test("extension wires dialog waits, question waits, and leaves post-run retro unwrapped", async (t) => {
+  const api = fakeExtensionApi();
+  const opened: RunWait[] = [];
+  const open = new Map<string, RunWait>();
+  const tracker: WaitTracker = {
+    runId: "20261114-120000-eeee",
+    open(wait) {
+      opened.push(wait);
+      open.set(wait.id, wait);
+    },
+    close(id) {
+      open.delete(id);
+    },
+  };
+  let channel: HumanChannel | undefined;
+  let releaseRun!: () => void;
+  await createPatchmillExtension({
+    firstIssue: 9,
+    terminalOnlyConsole: false,
+    client: (events) => new SubagentsClient(events),
+    startRun: async (_issue, human) => {
+      channel = human;
+      human.setWaitTracker?.(tracker);
+      const planning = human.runPlanning(launch);
+      await new Promise<void>((resolve) => {
+        releaseRun = resolve;
+      });
+      await planning;
+      human.setWaitTracker?.(undefined);
+      return { status: "completed", issue: 9 };
+    },
+  })(api);
+  t.after(() => api.fire("session_shutdown"));
+  await api.fire("session_start");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(channel);
+  assert.equal(channel.terminalOnly, false);
+
+  // Spec explainer dialog opens and closes a dialog wait.
+  await api.callTool("patchmill_ask_spec_explainer", {}, { confirm: false });
+  assert.ok(
+    opened.some(
+      (w) =>
+        w.kind === "dialog" &&
+        w.reason === "Spec explainer?" &&
+        !w.terminalOnly,
+    ),
+  );
+  assert.equal(open.size, 0);
+
+  // agent_settled during planning opens a question wait; before_agent_start closes it.
+  await api.fire("agent_end", {
+    messages: [{ role: "assistant", stopReason: "stop" }],
+  });
+  await api.fire("agent_settled", { aborted: false });
+  assert.equal(open.size, 1);
+  assert.equal([...open.values()][0]!.kind, "question");
+  await api.fire("before_agent_start", {});
+  assert.equal(open.size, 0);
+
+  // Confirm block guidance dialog opens and closes a dialog wait.
+  await api.callTool(
+    "patchmill_confirm_block_guidance",
+    { guidance: "Try again" },
+    { confirm: false },
+  );
+  assert.ok(
+    opened.some((w) => w.kind === "dialog" && w.reason === "Confirm guidance"),
+  );
+  assert.equal(open.size, 0);
+
+  // Submit planning result dialog opens and closes a dialog wait.
+  await api.callTool(
+    "patchmill_submit_planning_result",
+    {
+      status: "done",
+      summary: "Planned",
+      highlights: ["First decision", "Second decision"],
+    },
+    { select: "Approve and continue" },
+  );
+  assert.ok(
+    opened.some((w) => w.kind === "dialog" && w.reason === "Approve planning"),
+  );
+  assert.equal(open.size, 0);
+
+  releaseRun();
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // Post-run retro dialog does NOT open any Run wait.
+  const countBeforeRetro = opened.length;
+  await api.callTool("patchmill_offer_retro", {});
+  assert.equal(opened.length, countBeforeRetro);
 });

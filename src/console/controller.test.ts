@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConsoleController, type StartRun } from "./controller.ts";
 import type { PhaseLaunch, PhaseRun } from "../kernel/launch.ts";
-import type { RunSnapshot } from "../kernel/run-snapshot.ts";
+import type {
+  RunSnapshot,
+  RunWait,
+  WaitTracker,
+} from "../kernel/run-snapshot.ts";
+import { createSupervisorRequestReader } from "./supervisor-requests.ts";
 import type { RunOnceOutcome } from "../kernel/run-once.ts";
 import { fakeExtensionApi } from "../../test-support/fake-extension-api.ts";
 import type { StatusLine } from "./run-status.ts";
@@ -675,4 +680,302 @@ test("shutdown during a pending readiness dialog keeps the draft and settles", a
     await controller.choosePullRequestReadiness(readiness(false)),
     "draft",
   );
+});
+
+function recordingTracker(runId = "20261114-120000-abcd") {
+  const opened: RunWait[] = [];
+  const closed: string[] = [];
+  const open = new Map<string, RunWait>();
+  const tracker: WaitTracker = {
+    runId,
+    open(wait) {
+      opened.push(wait);
+      open.set(wait.id, wait);
+    },
+    close(id) {
+      closed.push(id);
+      open.delete(id);
+    },
+  };
+  return { tracker, opened, closed, open };
+}
+
+test("withDialogWait opens an attempt-qualified dialog wait matching terminalOnly and closes on resolve/throw", async () => {
+  for (const terminalOnly of [true, false]) {
+    const pi = fakeExtensionApi();
+    const workers = {
+      run: async () => result,
+      resume: async () => result,
+      active: () => undefined,
+      stopActive: async () => {},
+    };
+    const controller = new ConsoleController({
+      pi,
+      workers,
+      startRun: async () => ({ status: "no-work" }),
+      terminalOnly,
+      now: () => new Date("2026-11-14T12:00:05.000Z"),
+    });
+    const rec = recordingTracker("20261114-120000-aaaa");
+    controller.setWaitTracker(rec.tracker);
+
+    const value = await controller.withDialogWait(
+      "Approve planning",
+      async () => {
+        assert.equal(rec.open.size, 1);
+        const [w] = [...rec.open.values()];
+        assert.equal(w!.kind, "dialog");
+        assert.equal(w!.reason, "Approve planning");
+        assert.equal(w!.terminalOnly, terminalOnly);
+        assert.equal(w!.id, "20261114-120000-aaaa:dialog:1");
+        return "ok";
+      },
+    );
+    assert.equal(value, "ok");
+    assert.equal(rec.open.size, 0);
+
+    await assert.rejects(
+      () =>
+        controller.withDialogWait("Confirm guidance", async () => {
+          assert.equal(rec.open.size, 1);
+          throw new Error("dialog cancelled");
+        }),
+      /dialog cancelled/,
+    );
+    assert.equal(rec.open.size, 0);
+  }
+});
+
+test("choosePullRequestReadiness opens and closes a dialog wait", async () => {
+  const pi = fakeExtensionApi();
+  const workers = {
+    run: async () => result,
+    resume: async () => result,
+    active: () => undefined,
+    stopActive: async () => {},
+  };
+  const rec = recordingTracker();
+  let sawOpen = false;
+  const controller = new ConsoleController({
+    pi,
+    workers,
+    startRun: async () => ({ status: "no-work" }),
+    terminalOnly: false,
+    select: async () => {
+      sawOpen =
+        rec.open.size === 1 &&
+        [...rec.open.values()][0]!.reason === "Mark PR ready?";
+      return "Mark ready for review";
+    },
+  });
+  controller.setWaitTracker(rec.tracker);
+  assert.equal(
+    await controller.choosePullRequestReadiness(readiness(false)),
+    "ready",
+  );
+  assert.equal(sawOpen, true);
+  assert.equal(rec.open.size, 0);
+});
+
+test("agent_settled opens a question wait only on settled non-error planning turns", async () => {
+  const { controller } = setup();
+  const rec = recordingTracker("20261114-120000-bbbb");
+  controller.setWaitTracker(rec.tracker);
+
+  // Outside planning: no wait.
+  controller.onAgentEnd([{ role: "assistant", stopReason: "stop" }]);
+  controller.onAgentSettled({ aborted: false });
+  assert.equal(rec.opened.length, 0);
+
+  // Start planning conversation.
+  const planningPromise = controller.runPlanning(launch);
+
+  // Error or aborted assistant stopReason -> no wait.
+  for (const stopReason of ["error", "aborted"]) {
+    controller.onAgentStart();
+    controller.onAgentEnd([{ role: "assistant", stopReason }]);
+    controller.onAgentSettled({ aborted: false });
+    assert.equal(rec.opened.length, 0);
+  }
+
+  // agent_settled({ aborted: true }) after a normal assistant stop -> no wait.
+  controller.onAgentStart();
+  controller.onAgentEnd([{ role: "assistant", stopReason: "stop" }]);
+  controller.onAgentSettled({ aborted: true });
+  assert.equal(rec.opened.length, 0);
+
+  // agent_end alone (without agent_settled, e.g., queued continuation/retry) -> no wait.
+  controller.onAgentStart();
+  controller.onAgentEnd([{ role: "assistant", stopReason: "stop" }]);
+  assert.equal(rec.opened.length, 0);
+
+  // Settled non-aborted normal turn opens question wait.
+  controller.onAgentSettled({ aborted: false });
+  assert.equal(rec.opened.length, 1);
+  assert.equal(rec.opened[0]!.kind, "question");
+  assert.equal(rec.opened[0]!.reason, "Question");
+  assert.equal(rec.open.size, 1);
+
+  // onAgentStart closes it.
+  controller.onAgentStart();
+  assert.equal(rec.open.size, 0);
+
+  // Accepted planning.submit clears planning.launch so agent_settled causes no openWait.
+  await controller.submitPlanning({ status: "done", summary: "done" }, "no-pr");
+  await planningPromise;
+  controller.onAgentEnd([{ role: "assistant", stopReason: "stop" }]);
+  controller.onAgentSettled({ aborted: false });
+  assert.equal(rec.opened.length, 1);
+});
+
+test("supervisor waits: fast path, real read-only directory scan, expiry, and stale-scan guards", async (t) => {
+  const channelRoot = await fs.mkdtemp(join(tmpdir(), "supervisor-channels-"));
+  t.after(() => fs.rm(channelRoot, { recursive: true, force: true }));
+
+  let nowMs = Date.parse("2026-11-14T12:00:00.000Z");
+  let activeWorker: { id: string; state: string } | undefined = {
+    id: "worker-async-42",
+    state: "running",
+  };
+  const reader = createSupervisorRequestReader({
+    channelRoot,
+    now: () => nowMs,
+  });
+
+  const pi = fakeExtensionApi();
+  const workers = {
+    run: async () => result,
+    resume: async () => result,
+    active: () => activeWorker,
+    stopActive: async () => {},
+  };
+  const controller = new ConsoleController({
+    pi,
+    workers,
+    startRun: async () => ({ status: "no-work" }),
+    terminalOnly: false,
+    now: () => new Date(nowMs),
+    listPendingSupervisorRequests: reader,
+  });
+  const rec = recordingTracker("20261114-120000-cccc");
+  controller.setWaitTracker(rec.tracker);
+
+  // Fast path ignores expectsReply: false and wrong worker runId.
+  controller.onSupervisorRequest({
+    id: "req-progress",
+    runId: "worker-async-42",
+    expectsReply: false,
+  });
+  controller.onSupervisorRequest({
+    id: "req-other",
+    runId: "other-worker-99",
+    expectsReply: true,
+  });
+  assert.equal(rec.opened.length, 0);
+
+  // Fast path opens for active worker with attempt-qualified ID.
+  controller.onSupervisorRequest({
+    requestId: "req-fast",
+    runId: "worker-async-42",
+    expectsReply: true,
+  });
+  assert.equal(rec.open.has("20261114-120000-cccc:supervisor:req-fast"), true);
+
+  // Error tool_result does NOT close it.
+  controller.onSupervisorToolResult({
+    toolName: "subagent_supervisor",
+    isError: true,
+    details: { replyTo: "req-fast" },
+  });
+  assert.equal(rec.open.has("20261114-120000-cccc:supervisor:req-fast"), true);
+
+  // Successful tool_result closes it.
+  controller.onSupervisorToolResult({
+    toolName: "subagent_supervisor",
+    isError: false,
+    details: { replyTo: "req-fast" },
+  });
+  assert.equal(rec.open.size, 0);
+
+  // Write a real pending request file for worker-async-42 (distinct from attempt runId).
+  const workerChannel = join(channelRoot, "worker-async-42-patchmill-worker-0");
+  await fs.mkdir(join(workerChannel, "requests"), { recursive: true });
+  await fs.mkdir(join(workerChannel, "replies"), { recursive: true });
+  const reqFile = join(workerChannel, "requests", "req-disk.json");
+  await fs.writeFile(
+    reqFile,
+    JSON.stringify({
+      type: "subagent.supervisor.request",
+      id: "req-disk",
+      createdAt: nowMs,
+      expiresAt: nowMs + 10_000,
+      reason: "need_decision",
+      message: "Should we proceed?",
+      expectsReply: true,
+      runId: "worker-async-42",
+      agent: "patchmill-worker",
+      childIndex: 0,
+    }),
+  );
+
+  // Periodic scan discovers request without message_start.
+  await controller.reconcileSupervisorRequests();
+  assert.equal(rec.open.has("20261114-120000-cccc:supervisor:req-disk"), true);
+
+  // Expiry closes request with NO tool call while worker remains live.
+  nowMs += 20_000;
+  await controller.reconcileSupervisorRequests();
+  assert.equal(rec.open.size, 0);
+
+  // Stale deferred scan completing after a reply or worker replacement cannot reopen.
+  let releaseScan!: (
+    value: readonly { id: string; startedAt: string }[],
+  ) => void;
+  const deferredController = new ConsoleController({
+    pi,
+    workers,
+    startRun: async () => ({ status: "no-work" }),
+    listPendingSupervisorRequests: () =>
+      new Promise((resolve) => {
+        releaseScan = resolve;
+      }),
+  });
+  const rec2 = recordingTracker("20261114-120000-dddd");
+  deferredController.setWaitTracker(rec2.tracker);
+  deferredController.onSupervisorRequest({
+    requestId: "req-race",
+    runId: "worker-async-42",
+    expectsReply: true,
+  });
+  const scanPromise = deferredController.reconcileSupervisorRequests();
+  deferredController.onSupervisorToolResult({
+    toolName: "subagent_supervisor",
+    isError: false,
+    details: { replyTo: "req-race" },
+  });
+  releaseScan([{ id: "req-race", startedAt: "2026-11-14T12:00:00.000Z" }]);
+  await scanPromise;
+  assert.equal(rec2.open.size, 0);
+
+  // Replacing worker invalidates late scan too.
+  activeWorker = { id: "worker-async-43", state: "running" };
+  const scanPromise2 = deferredController.reconcileSupervisorRequests();
+  activeWorker = { id: "worker-async-44", state: "running" };
+  deferredController.onSupervisorRequest({
+    requestId: "req-new",
+    runId: "worker-async-44",
+    expectsReply: true,
+  });
+  releaseScan([
+    { id: "req-old-worker", startedAt: "2026-11-14T12:00:00.000Z" },
+  ]);
+  await scanPromise2;
+  assert.deepEqual(
+    [...rec2.open.keys()],
+    ["20261114-120000-dddd:supervisor:req-new"],
+  );
+
+  // shutdown() closes all console-opened waits.
+  await deferredController.shutdown();
+  assert.equal(rec2.open.size, 0);
 });
