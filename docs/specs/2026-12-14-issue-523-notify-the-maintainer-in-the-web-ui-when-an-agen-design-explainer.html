@@ -1,0 +1,1717 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Issue #523 · change explainer · Web UI waiting notifications</title>
+    <style>
+      /*
+ * Shared styles for change explainers. assemble.mjs inlines this file.
+ * System fonts only: a page must not load font files.
+ */
+      :root {
+        color-scheme: dark;
+        --bg: #08090b;
+        --bg-raise: #0d0f12;
+        --panel: #121418;
+        --panel-2: #181b20;
+        --line: #262a31;
+        --line-soft: #1a1d22;
+        --text: #e4e4e4;
+        --dim: #a39e98;
+        --faint: #6f6a65;
+        --brass: #c4a882;
+        --add: #39c96b;
+        --del: #ff4c4c;
+        --del-text: #ff8a8a;
+        --same: #9a9590;
+        --font-ui:
+          "Atkinson Hyperlegible Next", system-ui, "Noto Sans", "Segoe UI",
+          sans-serif;
+        --font-mono:
+          "Atkinson Hyperlegible Mono", ui-monospace, "DejaVu Sans Mono", Menlo,
+          Consolas, monospace;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          color-scheme: light;
+          --bg: #f3f0ea;
+          --bg-raise: #f9f7f3;
+          --panel: #fffefb;
+          --panel-2: #ece7df;
+          --line: #dcd5ca;
+          --line-soft: #e7e1d7;
+          --text: #1c1a17;
+          --dim: #5c564f;
+          --faint: #847c73;
+          --brass: #7f6038;
+          --add: #187a41;
+          --del: #c42b2b;
+          --del-text: #a82020;
+          --same: #8a847c;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 16px/1.55 var(--font-ui);
+      }
+      main {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 40px 20px 80px;
+      }
+      code,
+      pre,
+      .mono {
+        font-family: var(--font-mono);
+        font-size: 0.88em;
+      }
+      a {
+        color: var(--brass);
+      }
+      .eyebrow {
+        font: 600 0.78rem/1 var(--font-mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--brass);
+      }
+      h1 {
+        font-size: clamp(1.6rem, 3.4vw, 2.3rem);
+        line-height: 1.15;
+        margin: 0.5rem 0 0.8rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+      .lead {
+        font-size: 1.1rem;
+        color: var(--text);
+        max-width: 62ch;
+        margin: 0 0 1rem;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 0 0 2.5rem;
+      }
+      .chip {
+        font: 600 0.75rem/1 var(--font-mono);
+        padding: 6px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        color: var(--dim);
+        background: var(--panel);
+      }
+      .chip.add {
+        color: var(--add);
+        border-color: color-mix(in srgb, var(--add) 40%, var(--line));
+      }
+      .chip.chg {
+        color: var(--brass);
+        border-color: color-mix(in srgb, var(--brass) 40%, var(--line));
+      }
+      section {
+        margin: 0 0 3.2rem;
+      }
+      .sh {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        border-top: 1px solid var(--line);
+        padding-top: 18px;
+        margin-bottom: 6px;
+      }
+      .sh .n {
+        font: 700 0.8rem var(--font-mono);
+        color: var(--brass);
+      }
+      .sh h2 {
+        margin: 0;
+        font-size: 1.3rem;
+      }
+      .why {
+        color: var(--dim);
+        margin: 0 0 18px 34px;
+        max-width: 64ch;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 18px;
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        margin-bottom: 16px;
+      }
+      .seg button {
+        font: 600 0.85rem var(--font-ui);
+        background: transparent;
+        color: var(--dim);
+        border: 0;
+        padding: 8px 14px;
+        cursor: pointer;
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--brass);
+        color: #15110b;
+      }
+      .seg button:focus-visible {
+        outline: 2px solid var(--brass);
+        outline-offset: -2px;
+      }
+      /* code listings: <pre><span class="l">…</span> with .hl .add .del .meta */
+      pre {
+        margin: 0;
+        background: var(--bg-raise);
+        border: 1px solid var(--line-soft);
+        border-radius: 8px;
+        padding: 12px 0;
+        overflow: auto;
+        line-height: 1.6;
+      }
+      pre .l {
+        display: block;
+        padding: 0 14px;
+        white-space: pre;
+      }
+      pre .l.hl {
+        background: color-mix(in srgb, var(--brass) 16%, transparent);
+        box-shadow: 3px 0 0 var(--brass) inset;
+      }
+      pre .l.add {
+        background: color-mix(in srgb, var(--add) 10%, transparent);
+        color: color-mix(in srgb, var(--add) 70%, var(--text));
+      }
+      pre .l.del {
+        background: color-mix(in srgb, var(--del) 9%, transparent);
+        color: var(--del-text);
+      }
+      pre .l.meta {
+        color: var(--faint);
+      }
+      .k {
+        color: var(--brass);
+      }
+      .s {
+        color: color-mix(in srgb, var(--add) 65%, var(--text));
+      }
+      .c {
+        color: var(--faint);
+      }
+      .label {
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin: 14px 0 6px;
+      }
+      /* before / after comparison grid */
+      .cmp {
+        display: grid;
+        grid-template-columns: auto 1fr 1fr;
+        gap: 1px;
+        background: var(--line);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        font-size: 0.88rem;
+      }
+      .cmp > div {
+        background: var(--panel);
+        padding: 8px 10px;
+      }
+      .cmp .h {
+        background: var(--panel-2);
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+      }
+      /* ripple cards and tags */
+      .rip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+      }
+      .rip .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px;
+      }
+      .rip .card h3 {
+        margin: 0 0 4px;
+        font-size: 0.95rem;
+      }
+      .rip .card p {
+        margin: 6px 0 0;
+        color: var(--dim);
+        font-size: 0.9rem;
+      }
+      .tag {
+        font: 600 0.68rem var(--font-mono);
+        padding: 3px 7px;
+        border-radius: 999px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .tag.fix {
+        background: color-mix(in srgb, var(--add) 15%, transparent);
+        color: var(--add);
+      }
+      .tag.shift {
+        background: color-mix(in srgb, var(--brass) 18%, transparent);
+        color: var(--brass);
+      }
+      .tag.none {
+        background: var(--panel-2);
+        color: var(--same);
+      }
+      /* tables, verdicts, footer */
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+      }
+      td,
+      th {
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        font: 600 0.72rem var(--font-mono);
+        color: var(--faint);
+        text-transform: uppercase;
+      }
+      .verdict {
+        margin-top: 14px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-size: 0.95rem;
+      }
+      .verdict.bad {
+        background: color-mix(in srgb, var(--del) 10%, transparent);
+        color: var(--del-text);
+      }
+      .verdict.good {
+        background: color-mix(in srgb, var(--add) 12%, transparent);
+        color: var(--add);
+      }
+      .foot {
+        color: var(--faint);
+        font-size: 0.85rem;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      @media (max-width: 760px) {
+        main {
+          padding: 28px 14px 60px;
+        }
+        .why {
+          margin-left: 0;
+        }
+      }
+    </style>
+    <style>
+      .flow-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .step-card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 0.88rem;
+      }
+      .step-card strong {
+        display: block;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        color: var(--dim);
+        margin-bottom: 4px;
+      }
+      .step-card.is-changed {
+        border-color: var(--brass);
+        background: color-mix(in srgb, var(--brass) 10%, var(--panel));
+      }
+      .step-card.is-broken {
+        border-color: var(--del);
+        background: color-mix(in srgb, var(--del) 8%, var(--panel));
+      }
+      .step-card.is-faded {
+        opacity: 0.42;
+      }
+      .sim-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 14px;
+        margin-top: 12px;
+      }
+      .sim-box {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px;
+      }
+      .sim-box h3 {
+        margin: 0 0 10px;
+        font-size: 0.95rem;
+      }
+      .sim-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin: 8px 0;
+        font-size: 0.88rem;
+      }
+      .sim-row select,
+      .sim-row input[type="range"] {
+        font: inherit;
+      }
+      .sim-out {
+        margin-top: 12px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: var(--bg-raise);
+        border: 1px solid var(--line-soft);
+        font-size: 0.88rem;
+      }
+      .sim-out code {
+        color: var(--text);
+      }
+      .preset-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      .preset-bar button {
+        font: 600 0.78rem var(--font-ui);
+        padding: 5px 9px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--bg-raise);
+        color: var(--text);
+        cursor: pointer;
+      }
+      .preset-bar button:hover,
+      .preset-bar button:focus-visible {
+        border-color: var(--brass);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">
+        Issue #523 · Change explainer · New feature (cross-layer)
+      </div>
+      <h1>
+        Patchmill notifies the maintainer in the web UI whenever any interactive
+        issue waits for input
+      </h1>
+      <p class="lead">
+        Today, an issue waiting for human input only shows up if you already
+        have that issue's page open, and a blocked worker waiting for guidance
+        lands in the Blocked column. This change records all six wait kinds in
+        <code>progress.json</code>, keeps waiting cards in their phase column,
+        adds a top-bar <code>N waiting</code> menu on every view, and sends one
+        browser notification after 30 seconds unless a client is already looking
+        at that issue. Explains
+        <a
+          href="2026-12-14-issue-523-notify-the-maintainer-in-the-web-ui-when-an-agen-design.md"
+          >2026-12-14-issue-523-notify-the-maintainer-in-the-web-ui-when-an-agen-design.md</a
+        >.
+      </p>
+      <div class="chips">
+        <span class="chip add">new · src/web/wait-feed.ts</span>
+        <span class="chip add">new · src/console/supervisor-requests.ts</span>
+        <span class="chip add">new · web/waiting-indicator.js</span>
+        <span class="chip add">new · web/notifications.js</span>
+        <span class="chip chg"
+          >changed · kernel, console, web server &amp; UI</span
+        >
+        <span class="chip">Event ledger: deferred (Option A)</span>
+        <span class="chip">not built · base e6ba10b</span>
+      </div>
+
+      <section id="structure-section">
+        <div class="sh">
+          <span class="n">01</span>
+          <h2>Shape of the change</h2>
+        </div>
+        <p class="why">
+          Reflects base commit <code>e6ba10b</code> (Today) next to the proposed
+          design. Start by clicking <code>runSnapshot</code> (single writer of
+          <code>progress.json</code>) or <code>WaitFeed</code> (30-second
+          notification scheduler and oldest-first wait stream).
+        </p>
+        <div id="structure"></div>
+      </section>
+
+      <section id="before-after">
+        <div class="sh">
+          <span class="n">02</span>
+          <h2>Before / after: blocked worker waiting for guidance</h2>
+        </div>
+        <p class="why">
+          Toggle between today's behavior and the proposed flow when an
+          implementation worker calls <code>awaitGuidance</code> while the
+          maintainer is on the board or another tab.
+        </p>
+        <div class="seg" role="group" aria-label="Flow comparison">
+          <button id="flow-before" type="button" aria-pressed="false">
+            Today
+          </button>
+          <button id="flow-after" type="button" aria-pressed="true">
+            Proposed
+          </button>
+        </div>
+        <div id="flow-steps" class="flow-grid" aria-live="polite"></div>
+        <div id="flow-verdict" class="verdict good" aria-live="polite"></div>
+      </section>
+
+      <section id="simulator">
+        <div class="sh">
+          <span class="n">03</span>
+          <h2>Try it: notification timer and card projection rules</h2>
+        </div>
+        <p class="why">
+          Explore the two decision rules the spec introduces: when
+          <code>WaitFeed</code> emits, suppresses, or retries a 30-second
+          notification, and how <code>projectBoardIssue</code> places a live
+          waiting card when the host PR cache is still warm.
+        </p>
+        <div class="sim-grid">
+          <div class="sim-box">
+            <h3>Notification deadline decision (WaitFeed)</h3>
+            <div class="preset-bar">
+              <button type="button" data-n-preset="notify">
+                Unattended after 30s
+              </button>
+              <button type="button" data-n-preset="attending">
+                Attending issue
+              </button>
+              <button type="button" data-n-preset="zero-subs">
+                Stream switching (0 tabs)
+              </button>
+              <button type="button" data-n-preset="terminal">
+                Terminal-only dialog
+              </button>
+            </div>
+            <label class="sim-row">
+              <span
+                >Elapsed since first seen (<strong id="sim-sec-val">30</strong
+                >s)</span
+              >
+              <input id="sim-sec" type="range" min="0" max="60" value="30" />
+            </label>
+            <label class="sim-row">
+              <span>Wait still open on fresh read</span>
+              <input id="sim-open" type="checkbox" checked />
+            </label>
+            <label class="sim-row">
+              <span>Client attending this issue</span>
+              <input id="sim-attending" type="checkbox" />
+            </label>
+            <label class="sim-row">
+              <span>Subscribers connected (&gt; 0)</span>
+              <input id="sim-subs" type="checkbox" checked />
+            </label>
+            <label class="sim-row">
+              <span>Pending initial attendance (2s grace)</span>
+              <input id="sim-pending" type="checkbox" />
+            </label>
+            <label class="sim-row">
+              <span>Already handled in this server</span>
+              <input id="sim-handled" type="checkbox" />
+            </label>
+            <label class="sim-row">
+              <span>Terminal-only wait</span>
+              <input id="sim-term" type="checkbox" />
+            </label>
+            <div id="sim-notif-out" class="sim-out" aria-live="polite"></div>
+          </div>
+
+          <div class="sim-box">
+            <h3>Board card projection (projectBoardIssue)</h3>
+            <div class="preset-bar">
+              <button type="button" data-p-preset="guidance">
+                Guidance wait
+              </button>
+              <button type="button" data-p-preset="gate-warm">
+                Gate wait (warm PR cache)
+              </button>
+              <button type="button" data-p-preset="review-warm">
+                Review wait (warm PR cache)
+              </button>
+              <button type="button" data-p-preset="stopped">
+                Stopped needs-info
+              </button>
+            </div>
+            <label class="sim-row">
+              <span>Issue lock live</span>
+              <input id="sim-live" type="checkbox" checked />
+            </label>
+            <label class="sim-row">
+              <span>Run state</span>
+              <select id="sim-state">
+                <option value="blocked" selected>blocked</option>
+                <option value="gate-wait">gate-wait</option>
+                <option value="review-wait">review-wait</option>
+                <option value="deriving">deriving</option>
+                <option value="planning">planning</option>
+                <option value="ended-needs-info">ended (needsInfo)</option>
+                <option value="ended-completed">ended (completed)</option>
+              </select>
+            </label>
+            <label class="sim-row">
+              <span>Run phase / stage</span>
+              <select id="sim-phase">
+                <option value="implementation" selected>implementation</option>
+                <option value="spec">planning (spec)</option>
+                <option value="plan">planning (plan)</option>
+              </select>
+            </label>
+            <label class="sim-row">
+              <span>Active wait kind</span>
+              <select id="sim-wait-kind">
+                <option value="guidance" selected>guidance</option>
+                <option value="gate">gate</option>
+                <option value="review">review</option>
+                <option value="question">question</option>
+                <option value="none">none</option>
+              </select>
+            </label>
+            <div id="sim-proj-out" class="sim-out" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="paths">
+        <div class="sh">
+          <span class="n">04</span>
+          <h2>Who does what on key paths</h2>
+        </div>
+        <p class="why">
+          How responsibility splits across modules without duplicating lock
+          checks, host caches, or SSE connections.
+        </p>
+        <table>
+          <tr>
+            <th>Path</th>
+            <th>Kernel / Console</th>
+            <th>Web server</th>
+            <th>Browser tab</th>
+          </tr>
+          <tr>
+            <td><strong>Normal wait + 30s alert</strong></td>
+            <td>
+              Rendezvous opens attempt-qualified <code>RunWait</code> via
+              <code>runSnapshot</code> (serialized write to
+              <code>progress.json</code>).
+            </td>
+            <td>
+              <code>WaitFeed</code> polls lock-first, pushes
+              <code>event: waits</code>, waits 30s, fresh-reads, checks
+              <code>!Presence.isAttending(issue)</code>, emits
+              <code>event: notify</code> once.
+            </td>
+            <td>
+              Single <code>EventSource</code> updates <code>N waiting</code>,
+              reloads board (queued if busy), and creates
+              <code>Notification</code> with tag <code>issue-N-wait-id</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Attended issue</strong></td>
+            <td>Same wait recorded; opening the issue never clears it.</td>
+            <td>
+              <code>Presence</code> tracks per-stream attendance with monotonic
+              <code>seq</code>; at 30s <code>WaitFeed</code> marks the wait
+              handled and suppresses <code>notify</code> permanently.
+            </td>
+            <td>
+              Resends <code>POST /api/issues/N/attending</code> bound to the
+              server-issued <code>connectionId</code> on every
+              <code>event: stream</code> frame (initial connect and reconnect)
+              and on focus/visibility changes.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Merged PR during Review wait</strong></td>
+            <td>
+              <code>reviewWait</code> keeps the Issue lock and
+              <code>review</code> wait open until the maintainer tells the
+              Console agent to continue.
+            </td>
+            <td>
+              Shared eligibility resolver keeps the closed issue visible on the
+              board, HTTP detail, <code>WaitFeed</code>, and live issue stream;
+              after continue ends the wait, admission ends while an
+              already-retained stream keeps reprojecting from run files through
+              completion and Web session end.
+            </td>
+            <td>
+              Maintainer clicks the waiting item, opens the issue page, tells
+              the agent to continue, and sees the final thread and ended state.
+            </td>
+          </tr>
+        </table>
+      </section>
+
+      <section id="proof">
+        <div class="sh">
+          <span class="n">05</span>
+          <h2>Proof: how we know it works</h2>
+        </div>
+        <p class="why">
+          This spec is not built yet. The table lists the planned automated
+          tests required by the implementation plan, plus what requires manual
+          browser checking.
+        </p>
+        <table>
+          <tr>
+            <th>Criterion</th>
+            <th>Planned verification</th>
+          </tr>
+          <tr>
+            <td>
+              Serialized <code>runSnapshot</code> waits,
+              <code>clearWaits</code>, <code>flush</code>, legacy
+              <code>progress.json</code>
+            </td>
+            <td>
+              <code>src/kernel/run-snapshot.test.ts</code>,
+              <code>src/kernel/run-progress.test.ts</code> (planned)
+            </td>
+          </tr>
+          <tr>
+            <td>
+              Kernel waits (<code>gate</code> across rechecks,
+              <code>review</code>, <code>guidance</code>), lock-safe cleanup on
+              throw
+            </td>
+            <td>
+              <code>src/kernel/interactive-waits.test.ts</code>,
+              <code>src/kernel/interactive-block.test.ts</code> (planned)
+            </td>
+          </tr>
+          <tr>
+            <td>
+              Console waits (<code>agent_settled</code> with
+              <code>!aborted</code>, worker-keyed supervisor discovery/expiry,
+              in-run dialogs, no Retro wait)
+            </td>
+            <td>
+              <code>src/console/controller.test.ts</code>,
+              <code>src/console/extension.test.ts</code> (planned)
+            </td>
+          </tr>
+          <tr>
+            <td>
+              Waiting cards stay in phase column (guidance &rarr; implementing,
+              warm-cache gate/review)
+            </td>
+            <td>
+              <code>src/web/board-projection.test.ts</code>,
+              <code>src/web/file-run-observations.test.ts</code> (planned)
+            </td>
+          </tr>
+          <tr>
+            <td>
+              Per-stream attendance with <code>seq</code>, reconnect safety,
+              HTTP/SSE shared registration
+            </td>
+            <td>
+              <code>src/web/presence.test.ts</code>,
+              <code>src/web/presence-routes.test.ts</code>,
+              <code>src/web/server-presence.test.ts</code> (planned)
+            </td>
+          </tr>
+          <tr>
+            <td>
+              30s delay, fresh read, omission/error retry, 0-subscriber handoff,
+              closed-issue <code>review-wait</code> &amp; retained stream,
+              bounded 6-socket pool
+            </td>
+            <td>
+              <code>src/web/wait-feed.test.ts</code>,
+              <code>src/web/server-events.test.ts</code>,
+              <code>src/web/file-live-feed.test.ts</code>,
+              <code>src/cli/commands/serve/main.test.ts</code> (planned)
+            </td>
+          </tr>
+          <tr>
+            <td>
+              Header indicator, oldest-first menu, permission-on-click, tag,
+              single SSE slot fallback, queued board reload
+            </td>
+            <td>
+              <code>src/web/browser-waiting-indicator.test.ts</code>,
+              <code>src/web/browser-notifications.test.ts</code>,
+              <code>src/web/browser-client.test.ts</code>,
+              <code>src/web/browser-presentation.test.ts</code> (planned)
+            </td>
+          </tr>
+          <tr>
+            <td>
+              OS-level desktop notification coalescing across real browser tabs
+            </td>
+            <td>
+              Not automated; verify manually in Chromium/Firefox after build.
+            </td>
+          </tr>
+        </table>
+      </section>
+
+      <p class="foot">
+        Sources:
+        <code
+          >docs/specs/2026-12-14-issue-523-notify-the-maintainer-in-the-web-ui-when-an-agen-design.md</code
+        >, Issue #523, base commit
+        <code>e6ba10b0286b2cacf4bc0fac4aa8044fcc5f484a</code>.
+      </p>
+    </main>
+    <script>
+      /*
+       * Structure diagram for change explainers.
+       *
+       * Shows only the classes, modules, functions, and types that a spec touches,
+       * and the relations between them. Three views:
+       *   before  — the code before the change (new parts shown as empty outlines)
+       *   after   — the code after the change
+       *   changes — both, coloured: new (green), changed (brass), removed (red)
+       *
+       * Usage: StructureDiagram.mount(element, data). Data:
+       *   width, height, label                           canvas size and accessible name
+       *   start?: before | after | changes               first view (default changes)
+       *   views?: { before?, after?, changes? }          button names, e.g. for an
+       *                                                   unbuilt spec: Today / Proposed
+       *   hint?                                          text shown before a box is picked
+       *   lanes: [{ x, w, label }]                       optional column backdrops
+       *   nodes: [{ id, kind, name, file, x, y, s, note, members: [
+       *            { t, k?, s?, b?, note? } ] }]          s: new | changed | same | removed
+       *                                                   b: text before the change
+       *   edges: [{ from, fm?, to, tm?, kind, s?, label?, b? }]
+       *            kind: call | impl | data | provide; fm/tm: member key or "@head"
+       *
+       * Edges use lx / ly to nudge a label. assemble.mjs inlines this file.
+       */
+      (function () {
+        const HEAD = 42,
+          ROW = 19,
+          PAD = 8,
+          CH = 6.7;
+        const CSS = `
+.sd-bar{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-bottom:12px}
+.sd-seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.sd-seg button{font:600 .82rem var(--font-ui);background:transparent;color:var(--dim);border:0;padding:7px 12px;cursor:pointer}
+.sd-seg button[aria-pressed=true]{background:var(--brass);color:#15110b}
+.sd-seg button:focus-visible{outline:2px solid var(--brass);outline-offset:-2px}
+.sd-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.76rem;color:var(--faint)}
+.sd-legend span{display:inline-flex;align-items:center;gap:5px}
+.sd-scroll{overflow-x:auto;border:1px solid var(--line-soft);border-radius:10px;background:var(--bg-raise)}
+svg.sd-canvas{display:block;width:100%;min-width:900px;height:auto}
+.sd-lane rect{fill:color-mix(in srgb,var(--panel) 35%,transparent);stroke:var(--line);stroke-dasharray:3 5}
+.sd-lane text{font:600 10px var(--font-mono);fill:var(--faint);letter-spacing:.08em}
+.sd-node{cursor:pointer;outline:none;transition:opacity .2s}
+.sd-box{fill:var(--panel);stroke:var(--line-hover,#3b4048);stroke-width:1.2}
+.sd-headbg{fill:var(--panel-2)}
+.sd-name{font:700 12.5px var(--font-mono);fill:var(--text)}
+.sd-file{font:10px var(--font-mono);fill:var(--faint)}
+.sd-kind{font:600 9.5px var(--font-mono);fill:var(--faint);letter-spacing:.06em}
+.sd-badge{font:700 9.5px var(--font-mono);letter-spacing:.06em}
+.sd-m{font:11px var(--font-mono);fill:var(--dim)}
+.sd-mbg{fill:transparent}
+.sd-node:focus-visible .sd-box,.sd-node.sel .sd-box{stroke:var(--text);stroke-width:2.2}
+.mode-changes .s-new .sd-box{stroke:var(--add);stroke-width:1.8}
+.mode-changes .s-changed .sd-box{stroke:var(--brass);stroke-width:1.8}
+.mode-changes .s-new .sd-badge{fill:var(--add)}
+.mode-changes .s-changed .sd-badge{fill:var(--brass)}
+.mode-changes .ms-new .sd-mbg{fill:color-mix(in srgb,var(--add) 14%,transparent)}
+.mode-changes .ms-new .sd-m{fill:color-mix(in srgb,var(--add) 75%,var(--text))}
+.mode-changes .ms-changed .sd-mbg{fill:color-mix(in srgb,var(--brass) 15%,transparent)}
+.mode-changes .ms-changed .sd-m{fill:var(--text)}
+.mode-changes .ms-removed .sd-mbg{fill:color-mix(in srgb,var(--del) 10%,transparent)}
+.mode-changes .ms-removed .sd-m{fill:var(--del-text);text-decoration:line-through}
+.sd-ghost .sd-box{fill:none;stroke-dasharray:4 4;stroke:var(--line)}
+.sd-ghost .sd-headbg{fill:none}
+.sd-ghost text{opacity:.35}
+.sd-e{transition:opacity .2s}
+.sd-e path{fill:none;stroke:var(--faint);stroke-width:1.3}
+.sd-e.k-impl path{stroke-dasharray:7 4}
+.sd-e.k-data path{stroke-dasharray:2 3}
+.sd-e.k-provide path{stroke-dasharray:9 3 2 3}
+.mode-changes .sd-e.s-new path{stroke:var(--add);stroke-width:1.9}
+.mode-changes .sd-e.s-changed path{stroke:var(--brass);stroke-width:1.9}
+.mode-changes .sd-e.s-removed path{stroke:var(--del);stroke-width:1.9}
+.sd-el{font:10px var(--font-mono);fill:var(--dim);paint-order:stroke;stroke:var(--bg-raise);stroke-width:4px;stroke-linejoin:round}
+.mode-changes .sd-e.s-new .sd-el{fill:var(--add)}
+.mode-changes .sd-e.s-changed .sd-el{fill:var(--brass)}
+.mode-changes .sd-e.s-removed .sd-el{fill:var(--del-text);font-style:italic}
+.has-sel .sd-node:not(.hl),.has-sel .sd-e:not(.hl){opacity:.14}
+.sd-detail{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:78px;font-size:.92rem}
+.sd-detail h4{margin:0;font:700 .95rem var(--font-mono)}
+.sd-detail .f{font:.76rem var(--font-mono);color:var(--faint);margin-left:8px}
+.sd-detail p{margin:6px 0 0;color:var(--dim)}
+.sd-detail ul{margin:8px 0 0;padding-left:18px;color:var(--dim);font-size:.88rem}
+.sd-detail li code{color:var(--text)}
+.sd-detail .hint{color:var(--faint);margin:0}
+`;
+        const esc = (s) =>
+          String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        const keyOf = (m) => m.k ?? (m.t.match(/^[A-Za-z_.$]+/) || [m.t])[0];
+        const COLORS = {
+          same: "var(--faint)",
+          new: "var(--add)",
+          changed: "var(--brass)",
+          removed: "var(--del)",
+        };
+        let uid = 0;
+
+        function injectCss() {
+          if (document.getElementById("sd-css")) return;
+          const s = document.createElement("style");
+          s.id = "sd-css";
+          s.textContent = CSS;
+          document.head.appendChild(s);
+        }
+
+        function rowsFor(n, mode) {
+          const out = [];
+          for (const m of n.members || []) {
+            const s = m.s || "same";
+            if (mode === "before") {
+              if (s === "new") continue;
+              out.push({ ...m, t: m.b ?? m.t, s: "same", k: keyOf(m) });
+            } else if (mode === "after") {
+              if (s === "removed") continue;
+              out.push({ ...m, s: "same", k: keyOf(m) });
+            } else {
+              if (m.b) out.push({ t: m.b, s: "removed", k: "__before" });
+              out.push({ ...m, s, k: keyOf(m) });
+            }
+          }
+          return out;
+        }
+
+        let ctx;
+        function textWidth(text, font) {
+          ctx ||= document.createElement("canvas").getContext("2d");
+          const mono =
+            getComputedStyle(document.documentElement)
+              .getPropertyValue("--font-mono")
+              .trim() || "monospace";
+          ctx.font = `${font} ${mono}`;
+          return ctx.measureText(text).width;
+        }
+
+        function widthOf(n) {
+          if (n.w) return n.w;
+          const texts = (n.members || []).flatMap((m) => [m.t, m.b || ""]);
+          return Math.ceil(
+            Math.max(
+              150,
+              textWidth(n.name, "700 12.5px") + 92,
+              textWidth(n.file || "", "10px") + 88,
+              ...texts.map((t) => textWidth("~ " + t, "11px") + 24),
+            ),
+          );
+        }
+
+        function anchor(N, mk, O) {
+          let y = N.y + N.h / 2,
+            member = false;
+          if (mk === "@head") {
+            y = N.y + 21;
+            member = true;
+          } else if (mk) {
+            const i = N.rows.findIndex((r) => r.k === mk);
+            if (i >= 0) {
+              y = N.y + HEAD + i * ROW + ROW / 2;
+              member = true;
+            }
+          }
+          const right = N.x + N.w;
+          if (O.x >= right + 12) return { x: right, y, dx: 1, dy: 0 };
+          if (O.x + O.w <= N.x - 12) return { x: N.x, y, dx: -1, dy: 0 };
+          if (member) return { x: right, y, dx: 1, dy: 0 };
+          return O.y > N.y
+            ? { x: N.x + N.w / 2, y: N.y + N.h, dx: 0, dy: 1 }
+            : { x: N.x + N.w / 2, y: N.y, dx: 0, dy: -1 };
+        }
+
+        function bez(a, b) {
+          const d = Math.hypot(b.x - a.x, b.y - a.y);
+          const k = Math.max(34, Math.min(170, d * 0.45));
+          const c1 = { x: a.x + a.dx * k, y: a.y + a.dy * k };
+          const c2 = { x: b.x + b.dx * k, y: b.y + b.dy * k };
+          const at = (t) => {
+            const u = 1 - t;
+            return {
+              x:
+                u * u * u * a.x +
+                3 * u * u * t * c1.x +
+                3 * u * t * t * c2.x +
+                t * t * t * b.x,
+              y:
+                u * u * u * a.y +
+                3 * u * u * t * c1.y +
+                3 * u * t * t * c2.y +
+                t * t * t * b.y,
+            };
+          };
+          return {
+            d: `M${a.x},${a.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${b.x},${b.y}`,
+            mid: at(0.5),
+          };
+        }
+
+        function mount(el, data) {
+          injectCss();
+          const id = "sd" + ++uid;
+          let mode = data.start || "changes",
+            sel = null;
+          el.classList.add("sd");
+          el.innerHTML = `
+      <div class="sd-bar">
+        <div class="sd-seg" role="group" aria-label="Diagram view">
+          ${["before", "after", "changes"].map((m) => `<button data-m="${m}">${esc(data.views?.[m] ?? m[0].toUpperCase() + m.slice(1))}</button>`).join("")}
+        </div>
+        <div class="sd-legend">
+          <span><svg width="14" height="10"><rect x="1" y="1" width="12" height="8" rx="2" fill="none" stroke="var(--add)" stroke-width="1.8"/></svg>new</span>
+          <span><svg width="14" height="10"><rect x="1" y="1" width="12" height="8" rx="2" fill="none" stroke="var(--brass)" stroke-width="1.8"/></svg>changed</span>
+          <span><svg width="14" height="10"><rect x="1" y="1" width="12" height="8" rx="2" fill="none" stroke="var(--del)" stroke-width="1.8"/></svg>removed</span>
+          <span><svg width="26" height="10"><path d="M1 5H20" stroke="var(--faint)" stroke-width="1.4"/><path d="M19 1L25 5L19 9Z" fill="var(--faint)"/></svg>calls</span>
+          <span><svg width="26" height="10"><path d="M1 5H18" stroke="var(--faint)" stroke-width="1.4" stroke-dasharray="7 4"/><path d="M18 1L25 5L18 9Z" fill="var(--bg-raise)" stroke="var(--faint)"/></svg>implements</span>
+          <span><svg width="26" height="10"><path d="M1 5H20" stroke="var(--faint)" stroke-width="1.4" stroke-dasharray="2 3"/><path d="M19 1L25 5L19 9Z" fill="var(--faint)"/></svg>reads / returns</span>
+          <span><svg width="26" height="10"><path d="M1 5H20" stroke="var(--faint)" stroke-width="1.4" stroke-dasharray="9 3 2 3"/><path d="M19 1L25 5L19 9Z" fill="var(--faint)"/></svg>provides</span>
+        </div>
+      </div>
+      <div class="sd-scroll"><svg class="sd-canvas" viewBox="0 0 ${data.width} ${data.height}" role="group" aria-label="${esc(data.label || "Structure diagram")}"></svg></div>
+      <div class="sd-detail" aria-live="polite"></div>`;
+          const svg = el.querySelector("svg.sd-canvas");
+          const detail = el.querySelector(".sd-detail");
+          const byId = Object.fromEntries(
+            data.nodes.map((n) => [n.id, { ...n }]),
+          );
+
+          function markers() {
+            return `<defs>${Object.entries(COLORS)
+              .map(
+                ([s, c]) => `
+        <marker id="${id}-a-${s}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:${c}"/></marker>
+        <marker id="${id}-t-${s}" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M1,1L11,6L1,11z" style="fill:var(--bg-raise);stroke:${c};stroke-width:1.3"/></marker>`,
+              )
+              .join("")}</defs>`;
+          }
+
+          function render() {
+            el.classList.toggle("mode-changes", mode === "changes");
+            el.querySelectorAll(".sd-seg button").forEach((b) =>
+              b.setAttribute("aria-pressed", b.dataset.m === mode),
+            );
+            const ghost = new Set();
+            for (const n of Object.values(byId)) {
+              n.w = widthOf(n);
+              n.ghost = mode === "before" && n.s === "new";
+              n.hidden = mode === "after" && n.s === "removed";
+              if (n.ghost || n.hidden) ghost.add(n.id);
+              n.rows = n.ghost ? [] : rowsFor(n, mode);
+              n.h = HEAD + n.rows.length * ROW + (n.rows.length ? PAD : 0);
+            }
+            const edges = data.edges.filter((e) => {
+              const s = e.s || "same";
+              if (mode === "before" && s === "new") return false;
+              if (mode === "after" && s === "removed") return false;
+              return !ghost.has(e.from) && !ghost.has(e.to);
+            });
+            const near = new Set(sel ? [sel] : []);
+            edges.forEach((e) => {
+              if (e.from === sel) near.add(e.to);
+              if (e.to === sel) near.add(e.from);
+            });
+
+            let h = markers(),
+              labels = "";
+            for (const l of data.lanes || [])
+              h += `<g class="sd-lane"><rect x="${l.x}" y="8" width="${l.w}" height="${data.height - 16}" rx="10"/><text x="${l.x + 12}" y="26">${esc(l.label.toUpperCase())}</text></g>`;
+
+            for (const e of edges) {
+              const A = byId[e.from],
+                B = byId[e.to];
+              const a = anchor(A, e.fm, B),
+                b = anchor(B, e.tm, A);
+              const { d, mid } = bez(a, b);
+              const s = mode === "changes" ? e.s || "same" : "same";
+              const mk = `${id}-${e.kind === "impl" ? "t" : "a"}-${s}`;
+              const label = mode === "before" ? (e.b ?? e.label) : e.label;
+              const hl = sel && (e.from === sel || e.to === sel) ? "hl" : "";
+              const ec = `sd-e k-${e.kind || "call"} s-${e.s || "same"} ${hl}`;
+              h += `<g class="${ec}"><path d="${d}" marker-end="url(#${mk})"/></g>`;
+              if (label)
+                labels += `<g class="${ec}"><text class="sd-el" x="${mid.x + (e.lx || 0)}" y="${mid.y + (e.ly || 0) - 3}" text-anchor="middle">${esc(label)}</text></g>`;
+            }
+
+            for (const n of Object.values(byId)) {
+              if (n.hidden) continue;
+              const cls = [
+                "sd-node",
+                `s-${n.s || "same"}`,
+                n.ghost ? "sd-ghost" : "",
+                sel === n.id ? "sel" : "",
+                near.has(n.id) ? "hl" : "",
+              ].join(" ");
+              const badge =
+                mode === "changes" && (n.s === "new" || n.s === "changed")
+                  ? n.s.toUpperCase()
+                  : n.ghost
+                    ? "NOT YET"
+                    : "";
+              h += `<g class="${cls}" data-id="${n.id}" tabindex="0" role="button" aria-pressed="${sel === n.id}" aria-label="${esc(n.kind + " " + n.name)}">
+          <rect class="sd-box" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8"/>
+          <path class="sd-headbg" d="M${n.x + 1},${n.y + 8} q0,-7 7,-7 h${n.w - 16} q7,0 7,7 v${HEAD - 9} h${-(n.w - 2)}z"/>
+          <text class="sd-name" x="${n.x + 10}" y="${n.y + 18}">${esc(n.name)}</text>
+          <text class="sd-file" x="${n.x + 10}" y="${n.y + 33}">${esc(n.file || "")}</text>
+          <text class="sd-kind" x="${n.x + n.w - 10}" y="${n.y + 16}" text-anchor="end">${esc(n.kind.toUpperCase())}</text>
+          ${badge ? `<text class="sd-badge" x="${n.x + n.w - 10}" y="${n.y + 32}" text-anchor="end" style="fill:${n.ghost ? "var(--faint)" : ""}">${badge}</text>` : ""}
+          ${n.rows
+            .map((r, i) => {
+              const y = n.y + HEAD + i * ROW;
+              const mark =
+                mode === "changes"
+                  ? { new: "+", changed: "~", removed: "−" }[r.s] || " "
+                  : " ";
+              return `<g class="ms-${r.s}"><rect class="sd-mbg" x="${n.x + 2}" y="${y + 1}" width="${n.w - 4}" height="${ROW - 2}"/><text class="sd-m" x="${n.x + 10}" y="${y + 13.5}">${mark} ${esc(r.t)}</text></g>`;
+            })
+            .join("")}
+        </g>`;
+            }
+            svg.innerHTML = h + labels;
+            el.classList.toggle("has-sel", !!sel);
+            showDetail();
+          }
+
+          function showDetail() {
+            if (!sel) {
+              detail.innerHTML = `<p class="hint">${esc(data.hint || "Click a box to see what it does in this change and to highlight its relations. Click the background to clear.")}</p>`;
+              return;
+            }
+            const n = byId[sel];
+            const notes = (n.members || []).filter((m) => m.note);
+            const state = {
+              new: "new",
+              changed: "changed",
+              same: "unchanged",
+              removed: "removed",
+            }[n.s || "same"];
+            detail.innerHTML = `<h4>${esc(n.name)}<span class="f">${esc(n.kind)} · ${esc(n.file || "")} · ${state}</span></h4>
+        ${n.note ? `<p>${esc(n.note)}</p>` : ""}
+        ${notes.length ? `<ul>${notes.map((m) => `<li><code>${esc(m.t)}</code>: ${esc(m.note)}</li>`).join("")}</ul>` : ""}`;
+          }
+
+          el.querySelector(".sd-seg").addEventListener("click", (e) => {
+            const b = e.target.closest("button");
+            if (b) {
+              mode = b.dataset.m;
+              render();
+            }
+          });
+          svg.addEventListener("click", (e) => {
+            const g = e.target.closest(".sd-node");
+            sel = g && g.dataset.id !== sel ? g.dataset.id : null;
+            render();
+          });
+          svg.addEventListener("keydown", (e) => {
+            const g = e.target.closest(".sd-node");
+            if (g && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              sel = g.dataset.id !== sel ? g.dataset.id : null;
+              render();
+              svg
+                .querySelector(`.sd-node[data-id="${sel || g.dataset.id}"]`)
+                ?.focus();
+            }
+          });
+          render();
+          document.fonts?.ready.then(render);
+          return {
+            setMode: (m) => {
+              mode = m;
+              render();
+            },
+            select: (s) => {
+              sel = s;
+              render();
+            },
+          };
+        }
+
+        window.StructureDiagram = { mount };
+      })();
+    </script>
+    <script>
+      StructureDiagram.mount(document.getElementById("structure"), {
+        width: 1380,
+        height: 680,
+        label:
+          "Proposed modules and data flow for Issue #523 waiting notifications",
+        views: { before: "Today", after: "Proposed" },
+        hint: "Click any box to see its role in Issue #523.",
+        lanes: [
+          { x: 10, w: 320, label: "KERNEL & CONSOLE" },
+          { x: 345, w: 280, label: "RUN SNAPSHOT" },
+          { x: 640, w: 360, label: "WEB SERVER & FEEDS" },
+          { x: 1015, w: 355, label: "BROWSER UI" },
+        ],
+        nodes: [
+          {
+            id: "run-once",
+            kind: "fn",
+            name: "runOneIssue / rendezvous",
+            file: "src/kernel/run-once.ts",
+            x: 24,
+            y: 44,
+            s: "changed",
+            note: "Owns the Issue lock, attaches an invalidatable WaitTracker inside try, opens gate/review/guidance waits, and clears + flushes before unlocking.",
+            members: [
+              {
+                t: "+ setWaitTracker(tracker)",
+                s: "new",
+                note: "Attached inside the lock-protected try block.",
+              },
+              {
+                t: "+ gate / review / guidance waits",
+                s: "new",
+                note: "Attempt-qualified IDs; gate ID persists across rechecks.",
+              },
+              {
+                t: "+ clearWaits() + flush()",
+                s: "new",
+                note: "Runs in finally before lock.release() on every exit.",
+              },
+            ],
+          },
+          {
+            id: "controller",
+            kind: "class",
+            name: "ConsoleController",
+            file: "src/console/controller.ts",
+            x: 24,
+            y: 254,
+            s: "changed",
+            note: "Captures console-side waits (question on agent_settled with !aborted, supervisor requests, and in-run dialogs via withDialogWait) and excludes post-run Retro.",
+            members: [
+              { t: "+ withDialogWait(reason, fn)", s: "new" },
+              {
+                t: "+ onAgentSettled(event)",
+                s: "new",
+                note: "Requires !event.aborted and active planning.launch.",
+              },
+              {
+                t: "+ onSupervisorRequest / Reply",
+                s: "new",
+                note: "Matches active worker asyncId + scanEpoch.",
+              },
+            ],
+          },
+          {
+            id: "sup-req",
+            kind: "mod",
+            name: "supervisor-requests",
+            file: "src/console/supervisor-requests.ts",
+            x: 24,
+            y: 468,
+            s: "new",
+            note: "Read-only adapter resolving the pinned pi-subagents package root to discover and reconcile pending supervisor requests by worker asyncId.",
+            members: [{ t: "+ listPendingSupervisorRequests(id)", s: "new" }],
+          },
+          {
+            id: "snapshot",
+            kind: "fn",
+            name: "runSnapshot & RunProgress",
+            file: "src/kernel/run-snapshot.ts",
+            x: 360,
+            y: 130,
+            s: "changed",
+            note: "Sole serialized writer of progress.json. Captures each snapshot per queued write, starts the first write synchronously, and clears waits on ended().",
+            members: [
+              { t: "+ openWait / closeWait", s: "new" },
+              { t: "+ clearWaits / flush", s: "new" },
+              {
+                t: "+ title & waits[] in progress.json",
+                s: "new",
+                note: "Legacy progress.json without waits parses as [].",
+              },
+            ],
+          },
+          {
+            id: "board-proj",
+            kind: "mod",
+            name: "file-run-data & projection",
+            file: "src/web/file-run-data.ts",
+            x: 655,
+            y: 44,
+            s: "changed",
+            note: "Shared eligibility resolver keeps active review-wait merged issues visible across board, HTTP detail, documentFile, and live issue feed; projectBoardIssue keeps waiting cards in phase columns.",
+            members: [
+              { t: "+ shared eligibility resolver", s: "new" },
+              {
+                t: "projectBoardIssue()",
+                s: "changed",
+                b: "blocked -> Blocked col",
+              },
+              {
+                t: "+ final retained projection",
+                s: "new",
+                note: "Updates terminal header & final thread on issue-feed.ts.",
+              },
+            ],
+          },
+          {
+            id: "wait-feed",
+            kind: "mod",
+            name: "WaitFeed",
+            file: "src/web/wait-feed.ts",
+            x: 655,
+            y: 256,
+            s: "new",
+            note: "Lock-first poller of active waits, oldest-first sorter, and 30-second fresh-read notification scheduler with retry on error/omission and 0-subscriber handoff.",
+            members: [
+              { t: "+ readActiveWaits()", s: "new" },
+              { t: "+ 30s timer + fresh read", s: "new" },
+              { t: "+ server-lifetime handled set", s: "new" },
+            ],
+          },
+          {
+            id: "presence",
+            kind: "mod",
+            name: "Presence & routes",
+            file: "src/web/presence.ts",
+            x: 655,
+            y: 468,
+            s: "changed",
+            note: "Tracks per-stream page attendance with monotonic seq so reconnects and closing old streams never corrupt attending state.",
+            members: [
+              {
+                t: "+ setAttending(issue, client, connId, flag, seq)",
+                s: "new",
+              },
+              { t: "+ isAttending / hasPendingAttendance", s: "new" },
+              { t: "+ POST /api/issues/:n/attending", s: "new" },
+            ],
+          },
+          {
+            id: "sse",
+            kind: "mod",
+            name: "event-stream & serve/main",
+            file: "src/web/event-stream.ts",
+            x: 1030,
+            y: 44,
+            s: "changed",
+            note: "Wires shared BoardState, Presence, and WaitFeed through serve/source.ts and serve/main.ts; serves /api/events and multiplexes waits/notify onto /api/issues/:n/events.",
+            members: [
+              { t: "+ GET /api/events", s: "new" },
+              {
+                t: "serveIssueEvents()",
+                s: "changed",
+                b: "issue updates only",
+              },
+            ],
+          },
+          {
+            id: "page-ctrl",
+            kind: "mod",
+            name: "controller.js & app.js",
+            file: "web/controller.js",
+            x: 1030,
+            y: 250,
+            s: "changed",
+            note: "Owns one single EventSource slot per tab (issue SSE or /api/events fallback), resends attendance on every open/reconnect, and queues board reloads while busy.",
+            members: [
+              { t: "+ single EventSource slot", s: "new" },
+              { t: "+ pendingReload when busy", s: "new" },
+              { t: "+ event: stream -> connectionId", s: "new" },
+            ],
+          },
+          {
+            id: "ui-mods",
+            kind: "mod",
+            name: "indicator & notifications",
+            file: "web/waiting-indicator.js",
+            x: 1030,
+            y: 468,
+            s: "new",
+            note: "Renders the top-bar N waiting pill, oldest-first popover, and Turn on notifications control; creates tagged Notifications on event: notify.",
+            members: [
+              { t: "+ mountWaitingIndicator()", s: "new" },
+              {
+                t: "+ createNotifications()",
+                s: "new",
+                note: "Tag issue-N-wait-id; click focuses & opens issue.",
+              },
+            ],
+          },
+        ],
+        edges: [
+          {
+            from: "run-once",
+            to: "snapshot",
+            kind: "call",
+            s: "new",
+            label: "open/close/flush",
+          },
+          {
+            from: "controller",
+            to: "snapshot",
+            kind: "call",
+            s: "new",
+            label: "WaitTracker",
+          },
+          {
+            from: "controller",
+            to: "sup-req",
+            kind: "call",
+            s: "new",
+            label: "worker asyncId",
+          },
+          {
+            from: "wait-feed",
+            to: "snapshot",
+            kind: "data",
+            s: "new",
+            label: "poll progress.json",
+          },
+          {
+            from: "wait-feed",
+            to: "board-proj",
+            kind: "call",
+            s: "new",
+            label: "eligible issues",
+          },
+          {
+            from: "wait-feed",
+            to: "presence",
+            kind: "call",
+            s: "new",
+            label: "isAttending?",
+          },
+          {
+            from: "wait-feed",
+            to: "sse",
+            kind: "provide",
+            s: "new",
+            label: "waits + notify",
+          },
+          {
+            from: "sse",
+            to: "page-ctrl",
+            kind: "data",
+            s: "changed",
+            label: "1 SSE / tab",
+          },
+          {
+            from: "page-ctrl",
+            to: "presence",
+            kind: "call",
+            s: "new",
+            label: "POST /attending",
+          },
+          {
+            from: "page-ctrl",
+            to: "ui-mods",
+            kind: "call",
+            s: "new",
+            label: "render & alert",
+          },
+        ],
+      });
+
+      // Section 02: Before / after toggle
+      const flowData = {
+        before: {
+          steps: [
+            {
+              t: "1. Worker blocks",
+              d: "runOneIssue calls snapshot.wait('blocked') and awaitGuidance().",
+              cls: "",
+            },
+            {
+              t: "2. Board projection",
+              d: "projectBoardIssue moves the card to the Blocked column.",
+              cls: "is-broken",
+            },
+            {
+              t: "3. Board refresh",
+              d: "Board waits up to 15 seconds to poll /api/board.",
+              cls: "is-faded",
+            },
+            {
+              t: "4. Maintainer alert",
+              d: "No header count and no browser notification.",
+              cls: "is-faded",
+            },
+          ],
+          verdict:
+            "Today: the maintainer does not know a worker needs guidance unless they inspect the Blocked column or open that issue.",
+          bad: true,
+        },
+        after: {
+          steps: [
+            {
+              t: "1. Worker blocks",
+              d: "workerGuidance opens RunWait(guidance, 'Needs your guidance') in progress.json.",
+              cls: "is-changed",
+            },
+            {
+              t: "2. Board projection",
+              d: "Card stays in Implementing with brass is-waiting border and 'Needs your guidance'.",
+              cls: "is-changed",
+            },
+            {
+              t: "3. Live stream",
+              d: "WaitFeed pushes event: waits immediately; header shows '1 waiting' and board reloads.",
+              cls: "is-changed",
+            },
+            {
+              t: "4. 30s notification",
+              d: "After 30s, if still open and no tab is attending, WaitFeed emits notify once.",
+              cls: "is-changed",
+            },
+          ],
+          verdict:
+            "Proposed: the maintainer sees '1 waiting' immediately and gets one tagged notification after 30 seconds if not already looking at the issue.",
+          bad: false,
+        },
+      };
+      const flowBefore = document.getElementById("flow-before");
+      const flowAfter = document.getElementById("flow-after");
+      const flowSteps = document.getElementById("flow-steps");
+      const flowVerdict = document.getElementById("flow-verdict");
+      function renderFlow(mode) {
+        flowBefore.setAttribute("aria-pressed", String(mode === "before"));
+        flowAfter.setAttribute("aria-pressed", String(mode === "after"));
+        const d = flowData[mode];
+        flowSteps.innerHTML = d.steps
+          .map(
+            (s) =>
+              `<div class="step-card ${s.cls}"><strong>${s.t}</strong>${s.d}</div>`,
+          )
+          .join("");
+        flowVerdict.className = "verdict " + (d.bad ? "bad" : "good");
+        flowVerdict.textContent = d.verdict;
+      }
+      flowBefore.addEventListener("click", () => renderFlow("before"));
+      flowAfter.addEventListener("click", () => renderFlow("after"));
+      renderFlow("after");
+
+      // Section 03: Pure rule simulators (models planned WaitFeed & projectBoardIssue)
+      function decideNotification(input) {
+        if (input.alreadyHandled)
+          return {
+            action: "No-op (already handled)",
+            detail: "Handled IDs stay in memory for the server lifetime.",
+          };
+        if (input.elapsedSeconds < 30)
+          return {
+            action: `Waiting (${30 - input.elapsedSeconds}s left)`,
+            detail: "Timer has not reached the 30-second delay yet.",
+          };
+        if (!input.openOnFreshRead)
+          return {
+            action: "Retire token, stay unhandled",
+            detail:
+              "If omitted only on the deadline read, reappearing on a later poll triggers an immediate check.",
+          };
+        if (input.attending)
+          return {
+            action: "Suppress permanently",
+            detail:
+              "A client has this issue visible and focused. Mark handled so blurring later will not alert for this wait.",
+          };
+        if (!input.hasSubscribers)
+          return {
+            action: "Keep due (0 subscribers)",
+            detail:
+              "Do not consume the notification during a stream switch; recheck when the next subscriber connects.",
+          };
+        if (input.pendingAttendance)
+          return {
+            action: "Defer within 2s grace window",
+            detail:
+              "A matching issue stream just connected and has not yet sent its connectionId-bound POST /attending.",
+          };
+        const body = input.terminalOnly
+          ? "Title — Answer in the terminal console."
+          : "Title";
+        return {
+          action: "Emit event: notify once",
+          detail: `Mark handled for server lifetime. Browser shows tag issue-523-wait-<runId>:<kind>:1 (${body}).`,
+        };
+      }
+      function projectCard(input) {
+        const waiting = input.live && input.waitKind !== "none";
+        if (!input.live && input.state === "ended-needs-info")
+          return {
+            column: "blocked",
+            phase: "none",
+            status: "blocked",
+            reason: "Stopped run (needsInfo)",
+          };
+        if (!input.live && input.state === "ended-completed")
+          return {
+            column: "code",
+            phase: "code-review",
+            status: "done",
+            reason: "—",
+          };
+        if (input.live && input.state === "blocked" && waiting)
+          return {
+            column:
+              input.phase === "implementation" ? "implementing" : "planning",
+            phase: input.phase === "implementation" ? "implement" : input.phase,
+            status: "waiting",
+            reason: "Needs your guidance",
+          };
+        if (
+          input.live &&
+          (input.state === "gate-wait" || input.waitKind === "gate")
+        )
+          return {
+            column: "review",
+            phase: input.phase === "plan" ? "plan-review" : "spec-review",
+            status: waiting ? "waiting" : "idle",
+            reason: waiting
+              ? input.phase === "plan"
+                ? "Merge the plan PR"
+                : "Merge the spec PR"
+              : "—",
+          };
+        if (input.live && input.state === "review-wait")
+          return {
+            column: "code",
+            phase: "code-review",
+            status: waiting ? "waiting" : "idle",
+            reason: waiting ? "Merge the PR" : "—",
+          };
+        return {
+          column:
+            input.phase === "implementation" ? "implementing" : "planning",
+          phase: input.phase === "implementation" ? "implement" : input.phase,
+          status: waiting ? "waiting" : input.live ? "working" : "none",
+          reason: waiting ? "Question" : "—",
+        };
+      }
+
+      const simSec = document.getElementById("sim-sec");
+      const simSecVal = document.getElementById("sim-sec-val");
+      const simOpen = document.getElementById("sim-open");
+      const simAtt = document.getElementById("sim-attending");
+      const simSubs = document.getElementById("sim-subs");
+      const simPending = document.getElementById("sim-pending");
+      const simHandled = document.getElementById("sim-handled");
+      const simTerm = document.getElementById("sim-term");
+      const simNotifOut = document.getElementById("sim-notif-out");
+      function updateNotifSim() {
+        simSecVal.textContent = simSec.value;
+        const r = decideNotification({
+          elapsedSeconds: Number(simSec.value),
+          openOnFreshRead: simOpen.checked,
+          attending: simAtt.checked,
+          hasSubscribers: simSubs.checked,
+          pendingAttendance: simPending.checked,
+          alreadyHandled: simHandled.checked,
+          terminalOnly: simTerm.checked,
+        });
+        simNotifOut.innerHTML = `<strong>${r.action}</strong><br/>${r.detail}`;
+      }
+      [
+        simSec,
+        simOpen,
+        simAtt,
+        simSubs,
+        simPending,
+        simHandled,
+        simTerm,
+      ].forEach((el) => el.addEventListener("input", updateNotifSim));
+      document.querySelectorAll("[data-n-preset]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const p = btn.dataset.nPreset;
+          simSec.value = "30";
+          simOpen.checked = true;
+          simHandled.checked = false;
+          simAtt.checked = p === "attending";
+          simSubs.checked = p !== "zero-subs";
+          simPending.checked = false;
+          simTerm.checked = p === "terminal";
+          updateNotifSim();
+        }),
+      );
+      updateNotifSim();
+
+      const simLive = document.getElementById("sim-live");
+      const simState = document.getElementById("sim-state");
+      const simPhase = document.getElementById("sim-phase");
+      const simWaitKind = document.getElementById("sim-wait-kind");
+      const simProjOut = document.getElementById("sim-proj-out");
+      function updateProjSim() {
+        const r = projectCard({
+          live: simLive.checked,
+          state: simState.value,
+          phase: simPhase.value,
+          waitKind: simWaitKind.value,
+        });
+        simProjOut.innerHTML = `Column: <code>${r.column}</code> · Phase: <code>${r.phase}</code><br/>Status: <code>${r.status}</code> · Reason: <code>${r.reason}</code>`;
+      }
+      [simLive, simState, simPhase, simWaitKind].forEach((el) =>
+        el.addEventListener("change", updateProjSim),
+      );
+      document.querySelectorAll("[data-p-preset]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const p = btn.dataset.pPreset;
+          if (p === "guidance") {
+            simLive.checked = true;
+            simState.value = "blocked";
+            simPhase.value = "implementation";
+            simWaitKind.value = "guidance";
+          } else if (p === "gate-warm") {
+            simLive.checked = true;
+            simState.value = "deriving";
+            simPhase.value = "spec";
+            simWaitKind.value = "gate";
+          } else if (p === "review-warm") {
+            simLive.checked = true;
+            simState.value = "review-wait";
+            simPhase.value = "implementation";
+            simWaitKind.value = "review";
+          } else {
+            simLive.checked = false;
+            simState.value = "ended-needs-info";
+            simPhase.value = "implementation";
+            simWaitKind.value = "none";
+          }
+          updateProjSim();
+        }),
+      );
+      updateProjSim();
+    </script>
+  </body>
+</html>

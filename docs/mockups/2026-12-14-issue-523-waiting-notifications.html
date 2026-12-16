@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      Mockup — Waiting notifications &amp; header indicator (Issue #523 ·
+      2026-12-14-issue-523-notify-the-maintainer-in-the-web-ui-when-an-agen-design.md)
+    </title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #08090b;
+        --bg-raise: #0d0f12;
+        --panel: #121418;
+        --panel-2: #181b20;
+        --line: #262a31;
+        --line-soft: #1a1d22;
+        --line-hover: #3b4048;
+        --text: #e4e4e4;
+        --dim: #a39e98;
+        --faint: #6f6a65;
+        --brass: #c4a882;
+        --brass-soft: rgba(196, 168, 130, 0.14);
+        --brass-line: rgba(196, 168, 130, 0.45);
+        --live: #39c96b;
+        --live-soft: rgba(57, 201, 107, 0.12);
+        --stop: #ff4c4c;
+        --stop-soft: rgba(255, 76, 76, 0.1);
+        --stop-text: #ff8a8a;
+        --font-ui:
+          "Atkinson Hyperlegible Next", "Noto Sans", system-ui, sans-serif;
+        --font-mono:
+          "Atkinson Hyperlegible Mono", "DejaVu Sans Mono", ui-monospace,
+          monospace;
+        --r-s: 4px;
+        --r-m: 8px;
+        --r-l: 12px;
+        --topbar-h: 56px;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bg: #f3f0ea;
+        --bg-raise: #f9f7f3;
+        --panel: #fffefb;
+        --panel-2: #ece7df;
+        --line: #dcd5ca;
+        --line-soft: #e7e1d7;
+        --line-hover: #c2b9ab;
+        --text: #1c1a17;
+        --dim: #5c564f;
+        --faint: #847c73;
+        --brass: #7f6038;
+        --brass-soft: rgba(127, 96, 56, 0.12);
+        --brass-line: rgba(127, 96, 56, 0.45);
+        --live: #187a41;
+        --live-soft: rgba(24, 122, 65, 0.12);
+        --stop: #c42b2b;
+        --stop-soft: rgba(196, 43, 43, 0.1);
+        --stop-text: #a82020;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(
+            1200px 500px at 85% -10%,
+            rgba(196, 168, 130, 0.08),
+            transparent 60%
+          ),
+          var(--bg);
+        color: var(--text);
+        font: 15px/1.55 var(--font-ui);
+      }
+      :focus-visible {
+        outline: 2px solid var(--brass);
+        outline-offset: 2px;
+      }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        height: var(--topbar-h);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 20px;
+        background: var(--bg);
+        border-bottom: 1px solid var(--line-soft);
+        font-size: 13px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--text);
+      }
+      .brand-mark {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: 2px solid var(--brass);
+        display: inline-block;
+      }
+      .brand-word {
+        font-family: var(--font-mono);
+        font-weight: 500;
+        letter-spacing: 0.3em;
+        font-size: 13px;
+      }
+      .tb-sep {
+        width: 1px;
+        height: 20px;
+        background: var(--line);
+      }
+      .tb-repo {
+        font-family: var(--font-mono);
+        color: var(--dim);
+      }
+      .tb-spacer {
+        flex: 1;
+      }
+      .tb-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--dim);
+        font-family: var(--font-mono);
+        font-size: 12px;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+        flex: none;
+      }
+      .dot-live {
+        background: var(--live);
+        box-shadow: 0 0 0 3px var(--live-soft);
+      }
+      .dot-wait {
+        background: var(--brass);
+        box-shadow: 0 0 0 3px var(--brass-soft);
+      }
+      .wait-wrap {
+        position: relative;
+      }
+      .wait-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: 1px solid var(--brass-line);
+        background: var(--brass-soft);
+        color: var(--brass);
+        font: 600 12.5px/1 var(--font-ui);
+        cursor: pointer;
+      }
+      .wait-chip:hover {
+        border-color: var(--brass);
+      }
+      .wait-menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 8px);
+        width: min(360px, calc(100vw - 24px));
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--r-m);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+        overflow: hidden;
+        z-index: 20;
+      }
+      .wait-menu[hidden] {
+        display: none;
+      }
+      .wait-menu-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--line-soft);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--dim);
+      }
+      .wait-list {
+        list-style: none;
+        margin: 0;
+        padding: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .wait-item {
+        display: block;
+        width: 100%;
+        text-align: left;
+        text-decoration: none;
+        color: var(--text);
+        padding: 9px 10px;
+        border-radius: var(--r-s);
+        border: 1px solid transparent;
+        background: transparent;
+      }
+      .wait-item:hover,
+      .wait-item:focus-visible {
+        background: var(--panel-2);
+        border-color: var(--line);
+      }
+      .wait-item-top {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        color: var(--dim);
+      }
+      .wait-item-title {
+        margin-top: 2px;
+        font-size: 13.5px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .wait-item-meta {
+        margin-top: 5px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--brass);
+      }
+      .wait-menu-foot {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-top: 1px solid var(--line-soft);
+        background: var(--bg-raise);
+        font-size: 12px;
+        color: var(--dim);
+      }
+      .btn-mini {
+        padding: 5px 10px;
+        border-radius: var(--r-s);
+        border: 1px solid var(--brass-line);
+        background: var(--brass-soft);
+        color: var(--brass);
+        font: 600 12px/1 var(--font-ui);
+        cursor: pointer;
+      }
+      .chip-btn {
+        height: 30px;
+        padding: 0 11px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--text);
+        font: inherit;
+        cursor: pointer;
+      }
+      .mockup-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        padding: 10px 20px;
+        background: var(--bg-raise);
+        border-bottom: 1px solid var(--line-soft);
+        font-size: 12.5px;
+        color: var(--dim);
+      }
+      .board {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(268px, 1fr);
+        gap: 12px;
+        overflow-x: auto;
+        padding: 22px 20px 28px;
+        align-items: start;
+      }
+      .col {
+        background: var(--bg-raise);
+        border: 1px solid var(--line-soft);
+        border-radius: var(--r-l);
+      }
+      .col-head {
+        padding: 13px 14px 11px;
+        border-bottom: 1px solid var(--line-soft);
+      }
+      .col-title {
+        display: flex;
+        justify-content: space-between;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+      .col-desc {
+        margin-top: 3px;
+        font-size: 12px;
+        color: var(--faint);
+      }
+      .cards {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--r-m);
+        padding: 11px 12px 12px;
+      }
+      .card.is-live {
+        box-shadow: inset 2px 0 0 var(--live);
+      }
+      .card.is-waiting {
+        box-shadow: inset 2px 0 0 var(--brass);
+      }
+      .card-num {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--faint);
+      }
+      .card-title {
+        margin-top: 2px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .card-step {
+        margin-top: 6px;
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        color: var(--dim);
+      }
+      .card-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 9px;
+        align-items: center;
+      }
+      .mk {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+      .mk i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .mk-live {
+        color: var(--live);
+        background: var(--live-soft);
+      }
+      .mk-wait {
+        color: var(--brass);
+        background: var(--brass-soft);
+      }
+      .mk-term {
+        color: var(--dim);
+        background: var(--panel-2);
+        font-weight: 600;
+      }
+      .notif-preview {
+        margin: 0 20px 28px;
+        padding: 14px 16px;
+        max-width: 440px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-left: 3px solid var(--brass);
+        border-radius: var(--r-m);
+      }
+      .notif-preview h2 {
+        margin: 0 0 4px;
+        font-size: 13px;
+        font-family: var(--font-mono);
+        color: var(--dim);
+      }
+      .notif-preview strong {
+        display: block;
+        font-size: 14px;
+      }
+      .notif-preview p {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: var(--dim);
+      }
+      @media (max-width: 760px) {
+        .tb-repo,
+        .tb-status {
+          display: none;
+        }
+      }
+      @media (max-width: 520px) {
+        .topbar {
+          padding: 0 12px;
+          gap: 8px;
+        }
+        .brand-word,
+        .tb-sep {
+          display: none;
+        }
+        .wait-menu {
+          position: fixed;
+          left: 12px;
+          right: 12px;
+          top: calc(var(--topbar-h) + 6px);
+          width: auto;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#board">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-word">PATCHMILL</span>
+      </a>
+      <span class="tb-sep"></span>
+      <span class="tb-repo">rochecompaan/patchmill</span>
+      <span class="tb-spacer"></span>
+      <span class="tb-status"><i class="dot dot-live"></i>127.0.0.1:4280</span>
+
+      <div class="wait-wrap">
+        <button
+          id="wait-trigger"
+          class="wait-chip"
+          type="button"
+          aria-expanded="true"
+          aria-haspopup="true"
+          aria-controls="wait-menu"
+        >
+          <i class="dot dot-wait" aria-hidden="true"></i>
+          <span>3 waiting</span>
+        </button>
+
+        <div
+          id="wait-menu"
+          class="wait-menu"
+          role="region"
+          aria-label="Waiting issues"
+        >
+          <div class="wait-menu-head">
+            <span>Waiting for you</span>
+            <span>Oldest first</span>
+          </div>
+          <ul class="wait-list">
+            <li>
+              <a class="wait-item" href="#issue-521">
+                <div class="wait-item-top">
+                  <span>#521</span><span>6m</span>
+                </div>
+                <div class="wait-item-title">
+                  Expose blocked worker guidance wait in console status
+                </div>
+                <div class="wait-item-meta">
+                  <span class="mk mk-wait"><i></i>Needs your guidance</span>
+                </div>
+              </a>
+            </li>
+            <li>
+              <a class="wait-item" href="#issue-523">
+                <div class="wait-item-top">
+                  <span>#523</span><span>2m</span>
+                </div>
+                <div class="wait-item-title">
+                  Notify the maintainer in the web UI when an agent is waiting
+                </div>
+                <div class="wait-item-meta">
+                  <span class="mk mk-wait"><i></i>Approve planning</span>
+                  <span class="mk mk-term">Terminal</span>
+                </div>
+              </a>
+            </li>
+            <li>
+              <a class="wait-item" href="#issue-518">
+                <div class="wait-item-top">
+                  <span>#518</span><span>45s</span>
+                </div>
+                <div class="wait-item-title">
+                  Use configured reviewer model in reviewer dispatches
+                </div>
+                <div class="wait-item-meta">
+                  <span class="mk mk-wait"><i></i>Merge the PR</span>
+                </div>
+              </a>
+            </li>
+          </ul>
+          <div class="wait-menu-foot">
+            <span id="notif-state">Browser alerts are off</span>
+            <button id="notif-btn" class="btn-mini" type="button">
+              Turn on notifications
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <button id="theme-btn" class="chip-btn" type="button">Light theme</button>
+      <button class="chip-btn" type="button">Roche</button>
+    </header>
+
+    <div class="mockup-bar">
+      <span
+        >Mockup for Issue #523 (spec:
+        <code
+          >2026-12-14-issue-523-notify-the-maintainer-in-the-web-ui-when-an-agen-design.md</code
+        >) — toggle the waiting menu, theme, and notification state:</span
+      >
+      <button id="toggle-menu" class="chip-btn" type="button">
+        Toggle waiting menu
+      </button>
+    </div>
+
+    <main id="board">
+      <section class="board" aria-label="Issues">
+        <section class="col">
+          <header class="col-head">
+            <div class="col-title"><span>Planning</span><span>1</span></div>
+            <div class="col-desc">Brainstorm, spec or plan in progress</div>
+          </header>
+          <div class="cards">
+            <article id="issue-523" class="card is-waiting">
+              <div class="card-num">#523</div>
+              <div class="card-title">
+                Notify the maintainer in the web UI when an agent is waiting
+              </div>
+              <div class="card-step">Spec</div>
+              <div class="card-row">
+                <span class="mk mk-wait"><i></i>Approve planning</span>
+                <span class="mk mk-term">Terminal</span>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="col">
+          <header class="col-head">
+            <div class="col-title"><span>Implementing</span><span>2</span></div>
+            <div class="col-desc">Implementation step running</div>
+          </header>
+          <div class="cards">
+            <article id="issue-521" class="card is-waiting">
+              <div class="card-num">#521</div>
+              <div class="card-title">
+                Expose blocked worker guidance wait in console status
+              </div>
+              <div class="card-step">Implementation</div>
+              <div class="card-row">
+                <span class="mk mk-wait"><i></i>Needs your guidance</span>
+              </div>
+            </article>
+            <article class="card is-live">
+              <div class="card-num">#236</div>
+              <div class="card-title">
+                Apply the Selection gate and record run events in the runner
+                loop
+              </div>
+              <div class="card-step">Implementation</div>
+              <div class="card-row">
+                <span class="mk mk-live"><i></i>Live</span>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="col">
+          <header class="col-head">
+            <div class="col-title"><span>Code review</span><span>1</span></div>
+            <div class="col-desc">Implementation pull request open</div>
+          </header>
+          <div class="cards">
+            <article id="issue-518" class="card is-waiting">
+              <div class="card-num">#518</div>
+              <div class="card-title">
+                Use configured reviewer model in reviewer dispatches
+              </div>
+              <div class="card-step">PR #520</div>
+              <div class="card-row">
+                <span class="mk mk-wait"><i></i>Merge the PR</span>
+              </div>
+            </article>
+          </div>
+        </section>
+      </section>
+
+      <aside class="notif-preview" aria-label="Browser notification preview">
+        <h2>
+          Browser notification (tag:
+          issue-523-wait-20261214-115457-1333:dialog:1)
+        </h2>
+        <strong>#523 · Approve planning</strong>
+        <p>
+          Notify the maintainer in the web UI when an agent is waiting — Answer
+          in the terminal console.
+        </p>
+      </aside>
+    </main>
+
+    <script>
+      const trigger = document.getElementById("wait-trigger");
+      const menu = document.getElementById("wait-menu");
+      const toggleBtn = document.getElementById("toggle-menu");
+      const themeBtn = document.getElementById("theme-btn");
+      const notifBtn = document.getElementById("notif-btn");
+      const notifState = document.getElementById("notif-state");
+
+      function setOpen(open) {
+        menu.hidden = !open;
+        trigger.setAttribute("aria-expanded", String(open));
+      }
+      trigger.addEventListener("click", () => setOpen(menu.hidden));
+      toggleBtn.addEventListener("click", () => setOpen(menu.hidden));
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !menu.hidden) {
+          setOpen(false);
+          trigger.focus();
+        }
+      });
+      themeBtn.addEventListener("click", () => {
+        const light = document.documentElement.dataset.theme === "light";
+        if (light) {
+          delete document.documentElement.dataset.theme;
+          themeBtn.textContent = "Light theme";
+        } else {
+          document.documentElement.dataset.theme = "light";
+          themeBtn.textContent = "Dark theme";
+        }
+      });
+      notifBtn.addEventListener("click", () => {
+        notifState.textContent = "Notifications on";
+        notifBtn.hidden = true;
+      });
+    </script>
+  </body>
+</html>
