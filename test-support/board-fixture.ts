@@ -52,6 +52,7 @@ export function boardObservation(
     summary: null,
     interactive: null,
     pullRequest: null,
+    waits: [],
     ...overrides,
   };
 }

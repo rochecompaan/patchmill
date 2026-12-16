@@ -82,6 +82,14 @@ export function projectBoardIssue(input: {
   const { issue, roles, run, pullRequests, documentLinks } = input;
   if (roles.includes("unsuitable")) return null;
   const open = pullRequests.filter((pr) => pr.state === "open");
+  const waits = run.live ? run.waits : [];
+  const hasWait = waits.length > 0;
+  const newestWait = hasWait ? waits[waits.length - 1]! : null;
+  const activeGateWait = waits.some((w) => w.kind === "gate");
+  const activeReviewWait = waits.some((w) => w.kind === "review");
+  const activeGuidanceWait = waits.some((w) => w.kind === "guidance");
+  const liveGuidanceBlocked =
+    run.live && run.state === "blocked" && activeGuidanceWait;
   let column: ColumnId = "triage";
   if (roles.includes("ready")) column = "ready";
   if (
@@ -89,20 +97,36 @@ export function projectBoardIssue(input: {
     (run.live && ["deriving", "planning"].includes(run.state ?? ""))
   )
     column = "planning";
-  if (open.some((pr) => pr.kind !== "implementation")) column = "review";
-  if (run.live && run.state === "implementation") column = "implementing";
+  if (
+    open.some((pr) => pr.kind !== "implementation") ||
+    (run.live && (run.state === "gate-wait" || activeGateWait))
+  )
+    column = "review";
+  if (
+    run.live &&
+    (run.state === "implementation" ||
+      (liveGuidanceBlocked && run.phase === "implementation"))
+  )
+    column = "implementing";
   const paused = !run.live && !!run.paused;
   if (paused && run.phase === "implementation") column = "implementing";
   const done = roles.includes("done");
-  if (done || open.some((pr) => pr.kind === "implementation")) column = "code";
+  if (
+    done ||
+    open.some((pr) => pr.kind === "implementation") ||
+    (run.live && (run.state === "review-wait" || activeReviewWait))
+  )
+    column = "code";
   if (
     run.incomplete ||
-    run.state === "blocked" ||
+    (run.state === "blocked" && !liveGuidanceBlocked) ||
     run.outcomeRole === "needsInfo"
   )
     column = "blocked";
   let phase: PhaseId | null =
-    run.live && run.state === "implementation"
+    run.live &&
+    (run.state === "implementation" ||
+      (liveGuidanceBlocked && run.phase === "implementation"))
       ? "implement"
       : run.live &&
           ["deriving", "planning"].includes(run.state ?? "") &&
@@ -114,22 +138,25 @@ export function projectBoardIssue(input: {
           ? "plan"
           : null;
   if (column === "review")
-    phase = open.some((pr) => pr.kind === "plan")
-      ? "plan-review"
-      : "spec-review";
+    phase =
+      open.some((pr) => pr.kind === "plan") || run.stage === "plan"
+        ? "plan-review"
+        : "spec-review";
   if (column === "code") phase = "code-review";
   const status =
     column === "blocked"
       ? "blocked"
-      : done
-        ? "done"
-        : run.live
-          ? ["planning", "implementation"].includes(run.state ?? "")
-            ? "working"
-            : "idle"
-          : paused
-            ? "paused"
-            : "none";
+      : hasWait
+        ? "waiting"
+        : done
+          ? "done"
+          : run.live
+            ? ["planning", "implementation"].includes(run.state ?? "")
+              ? "working"
+              : "idle"
+            : paused
+              ? "paused"
+              : "none";
   const names = input.labels ?? DEFAULT_CONFIG.labels;
   return {
     number: issue.number,
@@ -156,6 +183,8 @@ export function projectBoardIssue(input: {
           ? "Run ended before recording a result."
           : "The run needs attention."
         : null,
+    waitingReason: hasWait ? newestWait!.reason : null,
+    waits: hasWait ? waits : [],
     labels: issue.labels.map((name) => ({
       name,
       tone:

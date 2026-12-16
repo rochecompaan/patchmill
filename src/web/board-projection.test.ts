@@ -222,3 +222,131 @@ test("a paused run shows as paused in its phase's column, not as blocked", () =>
     assert.equal(summary.blockedReason, null);
   }
 });
+
+test("waiting issues stay in their phase column with newest wait reason", () => {
+  const w1 = {
+    id: "r:question:1",
+    kind: "question" as const,
+    reason: "Question",
+    startedAt: "2026-11-14T12:00:01.000Z",
+    terminalOnly: false,
+  };
+  const w2 = {
+    id: "r:dialog:2",
+    kind: "dialog" as const,
+    reason: "Approve planning",
+    startedAt: "2026-11-14T12:00:05.000Z",
+    terminalOnly: false,
+  };
+  // Multiple waits: newest wait reason wins.
+  const planning = projectBoardIssue(
+    input(
+      ["inProgress"],
+      boardObservation({
+        live: true,
+        state: "planning",
+        phase: "planning",
+        stage: "spec",
+        waits: [w1, w2],
+      }),
+    ),
+  )!;
+  assert.equal(planning.column, "planning");
+  assert.equal(planning.phase, "spec");
+  assert.equal(planning.status, "waiting");
+  assert.equal(planning.waitingReason, "Approve planning");
+  assert.deepEqual(planning.waits, [w1, w2]);
+
+  // Live blocked guidance wait stays in implementing, not blocked.
+  const guidance = projectBoardIssue(
+    input(
+      ["inProgress"],
+      boardObservation({
+        live: true,
+        state: "blocked",
+        phase: "implementation",
+        waits: [
+          {
+            id: "r:guidance:1",
+            kind: "guidance",
+            reason: "Needs your guidance",
+            startedAt: "2026-11-14T12:00:10.000Z",
+            terminalOnly: false,
+          },
+        ],
+      }),
+    ),
+  )!;
+  assert.equal(guidance.column, "implementing");
+  assert.equal(guidance.phase, "implement");
+  assert.equal(guidance.status, "waiting");
+  assert.equal(guidance.waitingReason, "Needs your guidance");
+  assert.equal(guidance.blockedReason, null);
+
+  // Warm-cache gate-wait AND suspended gate recheck (state: deriving with open gate wait) project to review.
+  for (const state of ["gate-wait", "deriving"] as const) {
+    const gate = projectBoardIssue(
+      input(
+        ["inProgress"],
+        boardObservation({
+          live: true,
+          state,
+          stage: "plan",
+          waits: [
+            {
+              id: "r:gate:1",
+              kind: "gate",
+              reason: "Merge the plan PR",
+              startedAt: "2026-11-14T12:00:10.000Z",
+              terminalOnly: false,
+            },
+          ],
+        }),
+      ),
+    )!;
+    assert.equal(gate.column, "review");
+    assert.equal(gate.phase, "plan-review");
+    assert.equal(gate.status, "waiting");
+    assert.equal(gate.waitingReason, "Merge the plan PR");
+  }
+
+  // Warm-cache review-wait (empty cached pullRequests, inProgress role) projects to code / code-review.
+  const review = projectBoardIssue(
+    input(
+      ["inProgress"],
+      boardObservation({
+        live: true,
+        state: "review-wait",
+        waits: [
+          {
+            id: "r:review:1",
+            kind: "review",
+            reason: "Merge the PR",
+            startedAt: "2026-11-14T12:00:20.000Z",
+            terminalOnly: false,
+          },
+        ],
+      }),
+    ),
+  )!;
+  assert.equal(review.column, "code");
+  assert.equal(review.phase, "code-review");
+  assert.equal(review.status, "waiting");
+  assert.equal(review.waitingReason, "Merge the PR");
+
+  // Unattended blocked run (no guidance wait) still maps to blocked column.
+  const unattendedBlocked = projectBoardIssue(
+    input(
+      ["inProgress"],
+      boardObservation({
+        live: true,
+        state: "blocked",
+        phase: "implementation",
+        waits: [],
+      }),
+    ),
+  )!;
+  assert.equal(unattendedBlocked.column, "blocked");
+  assert.equal(unattendedBlocked.status, "blocked");
+  assert.equal(unattendedBlocked.waitingReason, null);
+});
