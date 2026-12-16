@@ -65,6 +65,8 @@ export async function reviewWait(input: {
   restart: boolean;
   refresh: () => Promise<Facts>;
   publish: () => Promise<void>;
+  onWait?: () => void | Promise<void>;
+  onWaitEnd?: () => void | Promise<void>;
   update: (
     facts: Facts,
     label: "done" | "needsInfo",
@@ -76,39 +78,44 @@ export async function reviewWait(input: {
   if (input.restart) await workflow.setStatus(issue, { status: "done" });
   else await input.publish();
   await input.update(facts, "done", "The pull request was verified.");
-  let recheck = false;
-  while (
-    (await human.awaitContinue({
-      kind: "review",
-      message: reviewWaitMessage({
-        url: facts.pullRequest!.url,
-        issue,
-        recheck,
-        draft: facts.pullRequest!.draft,
-      }),
-    })) === "continue"
-  ) {
-    recheck = true;
-    facts = await input.refresh();
-    const repository = await host.repository();
-    const decision = derivePhase(facts);
-    if (
-      decision.kind === "stop" &&
-      decision.label === "done" &&
-      facts.pullRequest &&
-      closesIssue(facts.pullRequest.body, issue, repository)
+  await input.onWait?.();
+  try {
+    let recheck = false;
+    while (
+      (await human.awaitContinue({
+        kind: "review",
+        message: reviewWaitMessage({
+          url: facts.pullRequest!.url,
+          issue,
+          recheck,
+          draft: facts.pullRequest!.draft,
+        }),
+      })) === "continue"
     ) {
-      await input.update(facts, "done", "The pull request is merged.");
+      recheck = true;
+      facts = await input.refresh();
+      const repository = await host.repository();
+      const decision = derivePhase(facts);
+      if (
+        decision.kind === "stop" &&
+        decision.label === "done" &&
+        facts.pullRequest &&
+        closesIssue(facts.pullRequest.body, issue, repository)
+      ) {
+        await input.update(facts, "done", "The pull request is merged.");
+        return;
+      }
+      if (isReviewWait(facts, issue, repository)) continue;
+      await input.update(
+        facts,
+        "needsInfo",
+        `The pull request no longer proves implementation completion for issue #${issue}.`,
+      );
+      await input.publish();
       return;
     }
-    if (isReviewWait(facts, issue, repository)) continue;
-    await input.update(
-      facts,
-      "needsInfo",
-      `The pull request no longer proves implementation completion for issue #${issue}.`,
-    );
-    await input.publish();
-    return;
+  } finally {
+    await input.onWaitEnd?.();
   }
 }
 
