@@ -879,3 +879,23 @@ test("recorder: an unreadable Console log is a fault and is read again", async (
   await s.recorder().catchUp();
   assert.equal((await r4()).length, 2);
 });
+
+test("recorder: a later attempt that waits for an earlier attempt's run adds nothing", async (t) => {
+  const s = await setup(t);
+  await s.recorder().catchUp();
+  const r2 = async () =>
+    of(await s.events(), "usage.recorded").filter(
+      (event) =>
+        event.type === "usage.recorded" &&
+        event.payload.file.startsWith(`async/${R2}/`),
+    );
+  const before = await r2();
+  assert.ok(before.length > 0);
+  const folder = join(s.runs, ATTEMPT_B, "sessions", "2");
+  const [name] = await fs.readdir(folder);
+  await editRows(join(folder, name!), (rows) => {
+    rows.push(completion(R2, "2026-12-12T13:01:00.000Z") as never);
+  });
+  await s.recorder().catchUp();
+  assert.deepEqual(await r2(), before);
+});

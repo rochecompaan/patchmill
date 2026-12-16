@@ -142,6 +142,9 @@ export function createUsageRecorder(input: UsageRecorderInput): UsageRecorder {
       skipped: [...evidence.skipped],
     };
     for (const forms of evidence.asyncForms) {
+      // An async run ID is unique: the source that recorded it first owns it,
+      // so a later attempt that waits for the same run adds nothing.
+      if (index.heldElsewhere(source.key, forms.asyncId)) continue;
       const held = index.heldForm(source.key, forms.asyncId);
       const form = held ? forms[held] : (forms.completion ?? forms.file);
       if (!form) {

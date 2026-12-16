@@ -35,6 +35,8 @@ export class LedgerIndex {
   readonly #cleared = new Set<string>();
   /** `<source>\n<asyncId>` → the form of its recorded facts. */
   readonly #held = new Map<string, AsyncFormName>();
+  /** asyncId → the sources that recorded its usage. */
+  readonly #holders = new Map<string, Set<string>>();
 
   constructor(ledger: EventLedger) {
     this.#ledger = ledger;
@@ -63,11 +65,15 @@ export class LedgerIndex {
       this.#cleared.add(event.payload.faultKey);
     } else if (event.type === "usage.recorded") {
       const match = ASYNC_FILE.exec(event.payload.file);
-      if (match)
+      if (match) {
         this.#held.set(
           `${event.payload.source}\n${match[1]}`,
           match[2] as AsyncFormName,
         );
+        const holders = this.#holders.get(match[1]!) ?? new Set<string>();
+        holders.add(event.payload.source);
+        this.#holders.set(match[1]!, holders);
+      }
     }
   }
 
@@ -90,5 +96,12 @@ export class LedgerIndex {
 
   heldForm(source: string, asyncId: string): AsyncFormName | undefined {
     return this.#held.get(`${source}\n${asyncId}`);
+  }
+
+  /** True when a source other than `source` recorded the async run's usage. */
+  heldElsewhere(source: string, asyncId: string): boolean {
+    return [...(this.#holders.get(asyncId) ?? [])].some(
+      (holder) => holder !== source,
+    );
   }
 }
