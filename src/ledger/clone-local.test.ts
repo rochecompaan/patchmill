@@ -477,3 +477,62 @@ test("clone-local: a payload that is JSON but cannot be cloned is stored", async
   const [stored] = await ledger.readAfter(0);
   assert.deepEqual(stored?.payload, { a: 1 });
 });
+
+/** A payload class whose stored JSON form differs from its own fields. */
+class Point {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+  toJSON(): { wireValue: number } {
+    return { wireValue: this.value };
+  }
+}
+
+test("clone-local: a payload whose JSON form differs keeps its catalog form and replays", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const catalog = eventCatalog([
+    {
+      type: "test.point",
+      version: 1,
+      oldestVersion: 1,
+      envelope: { issue: false, runAttemptId: false },
+      parse: (payload) => {
+        const record = payload as { value?: number; wireValue?: number };
+        return new Point(record.value ?? record.wireValue ?? 0);
+      },
+      upcast: {},
+    },
+  ]);
+  const ledger = await openCloneLocalLedger({ path, now, catalog });
+  t.after(() => ledger.close());
+  const event = {
+    ...startedEvent("point"),
+    type: "test.point",
+    payload: { value: 3 },
+  };
+  const [first] = await ledger.append([event]);
+  assert.ok(first?.event.payload instanceof Point);
+  const [stored] = await ledger.readAfter(0);
+  assert.ok(stored?.payload instanceof Point);
+  assert.equal(stored.payload.value, 3);
+  const [again] = await ledger.append([event]);
+  assert.equal(again?.replayed, true);
+  assert.equal(again?.event.position, 1);
+});
+
+test("clone-local: an append on a closed ledger does not read its input", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  await ledger.close();
+  let reads = 0;
+  const event = startedEvent("closed");
+  Object.defineProperty(event, "payload", {
+    get() {
+      reads += 1;
+      return {};
+    },
+  });
+  await rejectsWith(ledger.append([event]), "closed");
+  assert.equal(reads, 0);
+});

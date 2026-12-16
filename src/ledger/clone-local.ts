@@ -55,14 +55,18 @@ type EventRow = {
 type ValidEvent = { event: NewLedgerEvent; version: number };
 
 /**
- * Validation builds a new envelope and runner. The payload comes from the
- * catalog parser, so take a copy in the stored JSON form.
+ * A validated event, taken when `append` is called. The stored JSON and the
+ * replay fingerprint are fixed then, so later changes by the caller cannot
+ * reach the ledger. `event` keeps the catalog form for the result.
  */
-function detach({ event, version }: ValidEvent): ValidEvent {
-  const json = JSON.stringify(event.payload);
-  const payload: unknown =
-    json === undefined ? event.payload : JSON.parse(json);
-  return { event: { ...event, payload } as NewLedgerEvent, version };
+type QueuedEvent = ValidEvent & { payloadJson: string; fingerprint: string };
+
+function capture(valid: ValidEvent): QueuedEvent {
+  return {
+    ...valid,
+    payloadJson: JSON.stringify(valid.event.payload),
+    fingerprint: replayFingerprint(valid.event),
+  };
 }
 
 const LIFECYCLE_TYPES = [
@@ -127,18 +131,20 @@ class CloneLocalLedger implements EventLedger {
    * the previous one settles, also when the previous one failed.
    */
   append(events: readonly NewLedgerEvent[]): Promise<AppendedEvent[]> {
+    // A closed handle reads no input.
+    if (this.#closed) return this.#guardAsync(async () => []);
     // Take the queue slot before the input is read: a getter or a catalog
     // parser can call `append` again, and that call must go after this one.
     const previous = this.#appendChain;
     let settle!: () => void;
     this.#appendChain = new Promise<void>((resolve) => (settle = resolve));
-    // Take a detached copy now: the caller can reuse its objects while the
+    // Capture the batch now: the caller can reuse its objects while the
     // append waits. A validation error waits for its turn, too.
-    let batch: ValidEvent[] | undefined;
+    let batch: QueuedEvent[] | undefined;
     let invalid: unknown;
     try {
       batch = events.map((event) =>
-        detach(validateNewEvent(this.#catalog, event)),
+        capture(validateNewEvent(this.#catalog, event)),
       );
     } catch (error) {
       invalid = error;
@@ -153,15 +159,15 @@ class CloneLocalLedger implements EventLedger {
     return result;
   }
 
-  async #appendNow(valid: ValidEvent[]): Promise<AppendedEvent[]> {
-    if (valid.length === 0) return [];
+  async #appendNow(batch: QueuedEvent[]): Promise<AppendedEvent[]> {
+    if (batch.length === 0) return [];
     const checkOpen = () => this.#checkOpen();
     return inWriteTransaction(this.#db, { path: this.#path, checkOpen }, () =>
-      this.#appendInTransaction(valid),
+      this.#appendInTransaction(batch),
     );
   }
 
-  #appendInTransaction(valid: ValidEvent[]): AppendedEvent[] {
+  #appendInTransaction(batch: QueuedEvent[]): AppendedEvent[] {
     const db = this.#db;
     const find = db.prepare("SELECT * FROM events WHERE idempotency_key = ?");
     const insert = db.prepare(
@@ -173,14 +179,14 @@ class CloneLocalLedger implements EventLedger {
     );
     let head = this.#head();
     const recordedAt = this.#now().toISOString();
-    return valid.map(({ event, version }) => {
+    return batch.map(({ event, version, payloadJson, fingerprint }) => {
       const key = event.idempotencyKey;
       // The lookup also sees rows that this transaction inserted, so a key
       // repeated inside the batch replays the same way as across batches.
       const row = find.get(key) as EventRow | undefined;
       if (row) {
         const stored = this.#toEvent(row);
-        if (replayFingerprint(stored) !== replayFingerprint(event))
+        if (replayFingerprint(stored) !== fingerprint)
           throw new EventLedgerError(
             "idempotency-conflict",
             `The idempotency key ${key} already holds other content (position ${stored.position}).`,
@@ -210,7 +216,7 @@ class CloneLocalLedger implements EventLedger {
         appended.runAttemptId ?? null,
         appended.correlationId ?? null,
         appended.causationId ?? null,
-        JSON.stringify(appended.payload),
+        payloadJson,
       ];
       insert.run(...values);
       return { event: appended, replayed: false };
