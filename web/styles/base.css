@@ -186,6 +186,10 @@ code {
   background: var(--line);
 }
 .tb-repo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--font-mono);
   color: var(--dim);
 }
@@ -468,11 +472,18 @@ main:focus-visible {
 .who-5 {
   --who: var(--who-5);
 }
-@media (max-width: 760px) {
+@media (max-width: 1100px) {
+  .tb-status.faint {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
   .tb-repo,
   .tb-status {
     display: none;
   }
+}
+@media (max-width: 760px) {
   .wait-menu {
     position: fixed;
     right: 12px;

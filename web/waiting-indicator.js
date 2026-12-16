@@ -46,6 +46,8 @@ export function mountWaitingIndicator(root, options) {
 
   const statusNode = el(doc, "p", "visually-hidden");
   statusNode.setAttribute("role", "status");
+  const controlsHost = el(doc, "div", "wait-controls");
+  root.replaceChildren(statusNode, controlsHost);
 
   function refreshAges() {
     const nowMs = now();
@@ -118,12 +120,25 @@ export function mountWaitingIndicator(root, options) {
   doc.addEventListener("click", onDocumentClick);
   doc.addEventListener("focusin", onFocusIn);
 
-  /** @returns {{kind:'item',issue:string}|{kind:'enable'}|{kind:'trigger'}|null} */
+  /** @returns {{kind:'item',issue:string,visible:boolean}|{kind:'enable'}|{kind:'trigger'}|null} */
   function captureFocus() {
     const active = /** @type {HTMLElement|null} */ (doc.activeElement ?? null);
     if (!active || !root.contains(active)) return null;
     const issue = active.getAttribute?.("data-wait-issue");
-    if (issue) return { kind: "item", issue };
+    if (issue) {
+      let visible = false;
+      if (
+        open &&
+        listEl &&
+        typeof active.getBoundingClientRect === "function" &&
+        typeof listEl.getBoundingClientRect === "function"
+      ) {
+        const r = active.getBoundingClientRect();
+        const lr = listEl.getBoundingClientRect();
+        visible = r.bottom > lr.top && r.top < lr.bottom;
+      }
+      return { kind: "item", issue, visible };
+    }
     if (active.getAttribute?.("data-action") === "enable-notifications")
       return { kind: "enable" };
     if (active === triggerEl) return { kind: "trigger" };
@@ -141,7 +156,7 @@ export function mountWaitingIndicator(root, options) {
     /** @type {HTMLButtonElement|null} */ let enableEl = null;
 
     const perm = options.permission();
-    /** @type {Node[]} */ const children = [statusNode];
+    /** @type {Node[]} */ const children = [];
 
     if (issues.length === 0) {
       open = false;
@@ -157,7 +172,7 @@ export function mountWaitingIndicator(root, options) {
         enableEl = button;
         children.push(button);
       }
-      root.replaceChildren(...children);
+      controlsHost.replaceChildren(...children);
       if (savedFocus) {
         if (enableEl) {
           enableEl.focus();
@@ -261,10 +276,11 @@ export function mountWaitingIndicator(root, options) {
 
     wrap.append(chip, menu);
     children.push(wrap);
-    root.replaceChildren(...children);
+    controlsHost.replaceChildren(...children);
 
+    /** @type {HTMLElement|null} */ let focusTarget = null;
     if (savedFocus) {
-      const target =
+      focusTarget =
         savedFocus.kind === "item"
           ? open
             ? (itemLinks.get(savedFocus.issue) ?? triggerEl)
@@ -274,9 +290,24 @@ export function mountWaitingIndicator(root, options) {
               ? enableEl
               : triggerEl
             : triggerEl;
-      target?.focus({ preventScroll: true });
+      focusTarget?.focus({ preventScroll: true });
     }
-    if (open && listEl) listEl.scrollTop = savedScrollTop;
+    if (open && listEl) {
+      listEl.scrollTop = savedScrollTop;
+      if (
+        savedFocus?.kind === "item" &&
+        savedFocus.visible &&
+        focusTarget &&
+        focusTarget !== triggerEl &&
+        typeof focusTarget.getBoundingClientRect === "function" &&
+        typeof listEl.getBoundingClientRect === "function"
+      ) {
+        const tr = focusTarget.getBoundingClientRect();
+        const lr = listEl.getBoundingClientRect();
+        if (tr.top < lr.top || tr.bottom > lr.bottom)
+          focusTarget.scrollIntoView?.({ block: "nearest" });
+      }
+    }
   }
 
   return {
