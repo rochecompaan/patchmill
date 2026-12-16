@@ -51,6 +51,9 @@ type EventRow = {
   payload: string;
 };
 
+/** A validated new event and its catalog schema version. */
+type ValidEvent = { event: NewLedgerEvent; version: number };
+
 const LIFECYCLE_TYPES = [
   "runner.started",
   "runner.stopped",
@@ -91,7 +94,8 @@ class CloneLocalLedger implements EventLedger {
   readonly #now: () => Date;
   readonly #catalog: EventCatalog;
   #closed = false;
-  #appendChain: Promise<unknown> = Promise.resolve();
+  /** Settles when the last queued append settles; holds no result. */
+  #appendChain: Promise<void> = Promise.resolve();
 
   constructor(
     db: DatabaseSync,
@@ -112,17 +116,31 @@ class CloneLocalLedger implements EventLedger {
    * the previous one settles, also when the previous one failed.
    */
   append(events: readonly NewLedgerEvent[]): Promise<AppendedEvent[]> {
+    // Take a detached copy now: the caller can reuse its objects while the
+    // append waits. A validation error waits for its turn, too.
+    let batch: ValidEvent[] | undefined;
+    let invalid: unknown;
+    try {
+      batch = structuredClone(
+        events.map((event) => validateNewEvent(this.#catalog, event)),
+      );
+    } catch (error) {
+      invalid = error;
+    }
     const result = this.#appendChain.then(() =>
-      this.#guardAsync(() => this.#appendNow(events)),
+      this.#guardAsync(() => {
+        if (batch === undefined) throw invalid;
+        return this.#appendNow(batch);
+      }),
     );
-    this.#appendChain = result.catch(() => {});
+    this.#appendChain = result.then(
+      () => {},
+      () => {},
+    );
     return result;
   }
 
-  async #appendNow(
-    events: readonly NewLedgerEvent[],
-  ): Promise<AppendedEvent[]> {
-    const valid = events.map((event) => validateNewEvent(this.#catalog, event));
+  async #appendNow(valid: ValidEvent[]): Promise<AppendedEvent[]> {
     if (valid.length === 0) return [];
     const checkOpen = () => this.#checkOpen();
     return inWriteTransaction(this.#db, { path: this.#path, checkOpen }, () =>
@@ -130,9 +148,7 @@ class CloneLocalLedger implements EventLedger {
     );
   }
 
-  #appendInTransaction(
-    valid: { event: NewLedgerEvent; version: number }[],
-  ): AppendedEvent[] {
+  #appendInTransaction(valid: ValidEvent[]): AppendedEvent[] {
     const db = this.#db;
     const find = db.prepare("SELECT * FROM events WHERE idempotency_key = ?");
     const insert = db.prepare(

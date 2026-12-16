@@ -413,3 +413,25 @@ test("clone-local: close during the wait rejects the append", async (t) => {
   t.after(() => reopened.close());
   assert.equal((await reopened.summary()).position, 0);
 });
+
+test("clone-local: append takes the batch when it is called", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  t.after(() => ledger.close());
+  const holder = holdWriteLock(t, path);
+  const event = startedEvent("a");
+  const batch = [event];
+  const appended = ledger.append(batch);
+  // The caller reuses its array and event while the append waits.
+  batch.length = 0;
+  event.idempotencyKey = "changed";
+  event.runner.name = "changed";
+  holder.exec("COMMIT");
+  const [result] = await appended;
+  assert.equal(result?.event.position, 1);
+  assert.equal(result?.event.idempotencyKey, "a");
+  assert.equal(result?.event.runner.name, "test");
+  const [stored] = await ledger.readAfter(0);
+  assert.equal(stored?.idempotencyKey, "a");
+  assert.equal(stored?.runner.name, "test");
+});
