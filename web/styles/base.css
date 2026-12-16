@@ -513,6 +513,15 @@ main:focus-visible {
     width: auto;
   }
 }
+@media (max-height: 320px) {
+  .wait-menu {
+    overflow-y: auto;
+  }
+  .wait-list {
+    flex: none;
+    overflow-y: visible;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .wait-chip,
   .wait-menu,

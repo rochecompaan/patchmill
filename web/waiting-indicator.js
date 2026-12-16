@@ -43,11 +43,24 @@ export function mountWaitingIndicator(root, options) {
   /** @type {HTMLElement|null} */ let menuEl = null;
   /** @type {HTMLElement|null} */ let listEl = null;
   /** @type {Map<number, HTMLElement>} */ const ageEls = new Map();
+  /** @type {ReturnType<typeof setInterval>|null} */ let ageTimer = null;
 
   const statusNode = el(doc, "p", "visually-hidden");
   statusNode.setAttribute("role", "status");
   const controlsHost = el(doc, "div", "wait-controls");
   root.replaceChildren(statusNode, controlsHost);
+
+  function stopAgeTimer() {
+    if (ageTimer !== null) {
+      clearInterval(ageTimer);
+      ageTimer = null;
+    }
+  }
+
+  function startAgeTimer() {
+    stopAgeTimer();
+    ageTimer = setInterval(refreshAges, 1000);
+  }
 
   function refreshAges() {
     const nowMs = now();
@@ -61,7 +74,12 @@ export function mountWaitingIndicator(root, options) {
   function setOpen(next, refocus = false) {
     if (open === next) return;
     open = next;
-    if (open) refreshAges();
+    if (open) {
+      refreshAges();
+      startAgeTimer();
+    } else {
+      stopAgeTimer();
+    }
     if (triggerEl) triggerEl.setAttribute("aria-expanded", String(open));
     if (menuEl) menuEl.hidden = !open;
     if (!open && refocus) triggerEl?.focus();
@@ -160,6 +178,7 @@ export function mountWaitingIndicator(root, options) {
 
     if (issues.length === 0) {
       open = false;
+      stopAgeTimer();
       if (perm === "default") {
         const button = /** @type {HTMLButtonElement} */ (
           el(doc, "button", "btn-mini wait-notify-btn", "Turn on notifications")
@@ -329,6 +348,7 @@ export function mountWaitingIndicator(root, options) {
       render();
     },
     dispose() {
+      stopAgeTimer();
       doc.removeEventListener("keydown", onKeydown);
       doc.removeEventListener("pointerdown", onPointerDown, true);
       doc.removeEventListener("click", onDocumentClick);
