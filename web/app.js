@@ -1,4 +1,4 @@
-import { createApi } from "./api.js";
+import { createApi, newRequestId } from "./api.js";
 import { createPageController } from "./controller.js";
 import { parseRoute, createDraftStore } from "./state.js";
 import { renderPage } from "./page.js";
@@ -11,6 +11,8 @@ import { elapsed } from "./dom.js";
 import { createTypingSignal } from "./typing.js";
 import { paintPresence, presenceChanges } from "./presence-view.js";
 import { createProjectIdentity } from "./project-identity.js";
+import { createNotifier } from "./notifications.js";
+import { mountWaitingIndicator } from "./waiting-indicator.js";
 const mount = /** @type {HTMLElement} */ (document.getElementById("app"));
 const notice = /** @type {HTMLElement} */ (document.getElementById("notice"));
 const nameDialog = /** @type {HTMLDialogElement} */ (
@@ -136,6 +138,38 @@ function render() {
   paintPresence(mount, savedName ?? name, people);
 }
 const api = createApi();
+const clientId = newRequestId();
+const notifier = createNotifier();
+const waitingRoot = document.getElementById("waiting-root");
+const waitingIndicator = waitingRoot
+  ? mountWaitingIndicator(waitingRoot, {
+      permission: () => notifier.permission(),
+      onRequestPermission: async () => {
+        await notifier.requestPermission();
+        waitingIndicator?.refreshPermission();
+      },
+    })
+  : null;
+waitingIndicator?.update([]);
+/** @type {{issue:number,connectionId:string}|null} */ let activeStream = null;
+let attendanceSeq = 0;
+/** @type {string|null} */ let lastWaitsKey = null;
+function isAttendingNow() {
+  return !document.hidden && document.hasFocus();
+}
+/** @param {boolean} attending @param {boolean} [keepalive] */
+function sendAttendance(attending, keepalive = false) {
+  if (!activeStream) return;
+  attendanceSeq += 1;
+  void api.attending(
+    activeStream.issue,
+    clientId,
+    activeStream.connectionId,
+    attending,
+    attendanceSeq,
+    keepalive,
+  );
+}
 /**
  * Send one Web session input as the saved name. Without a saved name, the
  * name dialog opens first.
@@ -199,6 +233,25 @@ const controller = createPageController({
   api,
   events: (url) => new EventSource(url),
   name: () => savedName,
+  clientId: () => clientId,
+  onStreamOpen: (issue, connectionId) => {
+    activeStream = { issue, connectionId };
+    sendAttendance(isAttendingNow());
+  },
+  onWaits: (issues) => {
+    waitingIndicator?.update(issues);
+    const nextKey = JSON.stringify(issues);
+    if (
+      lastWaitsKey !== null &&
+      nextKey !== lastWaitsKey &&
+      current?.route.view === "board"
+    )
+      controller.reload();
+    lastWaitsKey = nextKey;
+  },
+  onNotify: (event) => {
+    notifier.notify(event);
+  },
   onPresence: (next) => {
     const lines = presenceChanges(people, next ?? [], savedName ?? name);
     if (next && lines.length) presenceStatus.textContent = lines.join(" ");
@@ -207,6 +260,12 @@ const controller = createPageController({
   },
   onState: (state) => {
     syncTypingSignal(state);
+    if (
+      state.connection === null ||
+      state.route.view !== "issue" ||
+      (activeStream && state.issue?.issue.summary.number !== activeStream.issue)
+    )
+      activeStream = null;
     const previousBoard = current?.board;
     const wasActive = current?.issue?.issue.run?.outcome === "active";
     current = state;
@@ -255,11 +314,20 @@ function route() {
   void controller.navigate(parseRoute(location.hash));
 }
 window.addEventListener("hashchange", route);
-document.addEventListener("visibilitychange", () =>
-  controller.visibilityChanged(),
-);
+document.addEventListener("visibilitychange", () => {
+  controller.visibilityChanged();
+  if (activeStream) sendAttendance(isAttendingNow());
+});
+window.addEventListener("focus", () => {
+  if (activeStream) sendAttendance(isAttendingNow());
+});
+window.addEventListener("blur", () => {
+  if (activeStream) sendAttendance(false);
+});
 window.addEventListener("pagehide", () => {
+  if (activeStream) sendAttendance(false, true);
   controller.dispose();
+  waitingIndicator?.dispose();
   typing?.signal.dispose();
   window.clearInterval(elapsedTimer);
   syncStatus.dispose();

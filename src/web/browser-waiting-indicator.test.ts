@@ -1,0 +1,227 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mountWaitingIndicator } from "../../web/waiting-indicator.js";
+import type { WaitingIssue } from "./api-types.ts";
+
+class FakeNode {
+  textContent = "";
+  children: FakeNode[] = [];
+  parentNode: FakeNode | null = null;
+  attributes = new Map<string, string>();
+  listeners = new Map<string, ((event: unknown) => void)[]>();
+  hidden = false;
+  href = "";
+  type = "";
+  focused = false;
+  tagName: string;
+  className: string;
+  constructor(tagName: string, className = "") {
+    this.tagName = tagName;
+    this.className = className;
+  }
+  append(...nodes: (FakeNode | string)[]) {
+    for (const node of nodes) {
+      if (typeof node === "string") {
+        this.textContent += node;
+      } else {
+        node.parentNode = this;
+        this.children.push(node);
+      }
+    }
+  }
+  replaceChildren(...nodes: (FakeNode | string)[]) {
+    this.children = [];
+    this.textContent = "";
+    this.append(...nodes);
+  }
+  setAttribute(name: string, value: string) {
+    this.attributes.set(name, value);
+    if (name === "hidden") this.hidden = true;
+  }
+  getAttribute(name: string) {
+    return this.attributes.get(name) ?? null;
+  }
+  removeAttribute(name: string) {
+    this.attributes.delete(name);
+    if (name === "hidden") this.hidden = false;
+  }
+  addEventListener(type: string, fn: (event: unknown) => void) {
+    const list = this.listeners.get(type) ?? [];
+    list.push(fn);
+    this.listeners.set(type, list);
+  }
+  dispatch(type: string, event: Record<string, unknown> = {}) {
+    for (const fn of this.listeners.get(type) ?? []) fn(event);
+  }
+  focus() {
+    this.focused = true;
+  }
+  contains(target: unknown): boolean {
+    if (target === this) return true;
+    return this.children.some((child) => child.contains(target));
+  }
+  queryAll(predicate: (node: FakeNode) => boolean): FakeNode[] {
+    const out: FakeNode[] = [];
+    if (predicate(this)) out.push(this);
+    for (const child of this.children) out.push(...child.queryAll(predicate));
+    return out;
+  }
+  allText(): string {
+    return (
+      this.textContent + this.children.map((child) => child.allText()).join(" ")
+    );
+  }
+}
+
+function createFakeDom() {
+  const docListeners = new Map<string, Set<(event: unknown) => void>>();
+  const doc = {
+    createElement: (tag: string) => new FakeNode(tag),
+    createTextNode: (text: string) => {
+      const node = new FakeNode("#text");
+      node.textContent = text;
+      return node;
+    },
+    addEventListener: (type: string, fn: (event: unknown) => void) => {
+      let set = docListeners.get(type);
+      if (!set) {
+        set = new Set();
+        docListeners.set(type, set);
+      }
+      set.add(fn);
+    },
+    removeEventListener: (type: string, fn: (event: unknown) => void) => {
+      docListeners.get(type)?.delete(fn);
+    },
+  };
+  const root = new FakeNode("div");
+  const dispatchDoc = (type: string, event: Record<string, unknown>) => {
+    for (const fn of docListeners.get(type) ?? []) fn(event);
+  };
+  return { doc, root, dispatchDoc };
+}
+
+test("waiting indicator renders count, oldest-first list, Terminal tag, and Escape/select closing", () => {
+  const { doc, root, dispatchDoc } = createFakeDom();
+  let permission: "unsupported" | "default" | "granted" | "denied" = "default";
+  let requested = 0;
+  let selected: number | null = null;
+
+  const indicator = mountWaitingIndicator(root as unknown as HTMLElement, {
+    doc: doc as unknown as Document,
+    now: () => Date.parse("2026-12-14T10:10:00Z"),
+    permission: () => permission,
+    onRequestPermission: () => {
+      requested++;
+      permission = "granted";
+      indicator.refreshPermission();
+    },
+    onSelect: (issue) => {
+      selected = issue;
+    },
+  });
+
+  // When empty and permission is default, shows quiet Turn on notifications button.
+  indicator.update([]);
+  const emptyButtons = root.queryAll((n) => n.tagName === "button");
+  assert.equal(emptyButtons.length, 1);
+  assert.match(emptyButtons[0]!.allText(), /Turn on notifications/);
+
+  const newer: WaitingIssue = {
+    issue: 530,
+    title: "Newer issue",
+    since: "2026-12-14T10:08:00Z",
+    wait: {
+      id: "r1:question:1",
+      kind: "question",
+      reason: "Question",
+      startedAt: "2026-12-14T10:08:00Z",
+      terminalOnly: false,
+    },
+    waits: [
+      {
+        id: "r1:question:1",
+        kind: "question",
+        reason: "Question",
+        startedAt: "2026-12-14T10:08:00Z",
+        terminalOnly: false,
+      },
+    ],
+  };
+  const older: WaitingIssue = {
+    issue: 523,
+    title: "Older terminal dialog",
+    since: "2026-12-14T10:02:00Z",
+    wait: {
+      id: "r2:dialog:1",
+      kind: "dialog",
+      reason: "Answer dialog",
+      startedAt: "2026-12-14T10:02:00Z",
+      terminalOnly: true,
+    },
+    waits: [
+      {
+        id: "r2:dialog:1",
+        kind: "dialog",
+        reason: "Answer dialog",
+        startedAt: "2026-12-14T10:02:00Z",
+        terminalOnly: true,
+      },
+    ],
+  };
+  // Pass out of order to verify oldest-first sorting.
+  indicator.update([newer, older]);
+
+  const chip = root.queryAll((n) => n.className.includes("wait-chip"))[0]!;
+  assert.match(chip.allText(), /2 waiting/);
+  assert.equal(chip.getAttribute("aria-expanded"), "false");
+
+  const menu = root.queryAll((n) => n.className.includes("wait-menu"))[0]!;
+  assert.equal(menu.hidden, true);
+
+  // Open popover.
+  chip.dispatch("click");
+  assert.equal(menu.hidden, false);
+  assert.equal(chip.getAttribute("aria-expanded"), "true");
+
+  // Items are ordered oldest first, and terminalOnly shows Terminal tag.
+  const items = root.queryAll((n) => n.className === "wait-item");
+  assert.equal(items.length, 2);
+  assert.equal(items[0]!.href, "#/issue/523");
+  assert.match(items[0]!.allText(), /Terminal/);
+  assert.equal(items[1]!.href, "#/issue/530");
+  assert.doesNotMatch(items[1]!.allText(), /Terminal/);
+
+  // Escape closes popover and returns focus to the trigger chip.
+  dispatchDoc("keydown", { key: "Escape" });
+  assert.equal(menu.hidden, true);
+  assert.equal(chip.focused, true);
+
+  // Reopen, click Turn on notifications -> button disappears, shows Notifications on.
+  chip.dispatch("click");
+  const enableBtn = root.queryAll(
+    (n) => n.getAttribute("data-action") === "enable-notifications",
+  )[0]!;
+  enableBtn.dispatch("click");
+  assert.equal(requested, 1);
+  assert.equal(
+    root.queryAll(
+      (n) => n.getAttribute("data-action") === "enable-notifications",
+    ).length,
+    0,
+  );
+  assert.match(root.allText(), /Notifications on/);
+
+  // Selecting an item closes popover and invokes onSelect.
+  const firstItem = root.queryAll((n) => n.className === "wait-item")[0]!;
+  firstItem.dispatch("click");
+  assert.equal(selected, 523);
+  const menuAfterSelect = root.queryAll((n) => n.className === "wait-menu")[0]!;
+  assert.equal(menuAfterSelect.hidden, true);
+
+  // When empty and permission is granted, renders no visible button or chip.
+  indicator.update([]);
+  assert.equal(root.queryAll((n) => n.tagName === "button").length, 0);
+
+  indicator.dispose();
+});

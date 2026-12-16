@@ -24,6 +24,8 @@ const publicFiles = new Set([
   "project-identity.js",
   "typing.js",
   "presence-view.js",
+  "waiting-indicator.js",
+  "notifications.js",
   "theme-init.js",
   "links.js",
   "styles/base.css",

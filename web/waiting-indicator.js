@@ -1,0 +1,207 @@
+import { el, elapsed } from "./dom.js";
+/** @typedef {import('../src/web/api-types.ts').WaitingIssue} WaitingIssue */
+/** @typedef {import('./notifications.js').NotificationState} NotificationState */
+
+/**
+ * Format how long ago a wait started.
+ * @param {string} since
+ * @param {number} nowMs
+ */
+function formatWaitAge(since, nowMs) {
+  const started = Date.parse(since);
+  if (!Number.isFinite(started)) return "";
+  const seconds = Math.max(0, Math.floor((nowMs - started) / 1000));
+  return `${elapsed(seconds)} ago`;
+}
+
+/**
+ * Sort waiting issues oldest first, breaking ties by issue number.
+ * @param {readonly WaitingIssue[]} issues
+ * @returns {WaitingIssue[]}
+ */
+function sortOldestFirst(issues) {
+  return [...issues].sort((a, b) => {
+    const diff = Date.parse(a.since) - Date.parse(b.since);
+    if (Number.isFinite(diff) && diff !== 0) return diff;
+    return a.issue - b.issue;
+  });
+}
+
+/**
+ * Mount the top-bar waiting indicator and notification controls.
+ * @param {HTMLElement} root
+ * @param {{doc?:Document,now?:()=>number,permission:()=>NotificationState,onRequestPermission:()=>void|Promise<void>,onSelect?:(issue:number)=>void}} options
+ */
+export function mountWaitingIndicator(root, options) {
+  const doc = options.doc ?? root.ownerDocument ?? document;
+  const now = options.now ?? (() => Date.now());
+  /** @type {WaitingIssue[]} */ let issues = [];
+  let open = false;
+  let lastCount = 0;
+  /** @type {HTMLButtonElement|null} */ let triggerEl = null;
+  /** @type {HTMLElement|null} */ let menuEl = null;
+
+  const statusNode = el(doc, "p", "visually-hidden");
+  statusNode.setAttribute("role", "status");
+
+  /** @param {boolean} next @param {boolean} [refocus] */
+  function setOpen(next, refocus = false) {
+    if (open === next) return;
+    open = next;
+    if (triggerEl) triggerEl.setAttribute("aria-expanded", String(open));
+    if (menuEl) menuEl.hidden = !open;
+    if (!open && refocus) triggerEl?.focus();
+  }
+
+  /** @param {KeyboardEvent} event */
+  function onKeydown(event) {
+    if (open && event.key === "Escape") setOpen(false, true);
+  }
+
+  /** @param {MouseEvent} event */
+  function onDocumentClick(event) {
+    if (!open) return;
+    const target = event.target;
+    if (target instanceof Node && root.contains(target)) return;
+    if (
+      target &&
+      typeof root.contains === "function" &&
+      root.contains(/** @type {Node} */ (target))
+    )
+      return;
+    setOpen(false);
+  }
+
+  doc.addEventListener("keydown", onKeydown);
+  doc.addEventListener("click", onDocumentClick);
+
+  function render() {
+    triggerEl = null;
+    menuEl = null;
+    const perm = options.permission();
+    /** @type {Node[]} */ const children = [statusNode];
+
+    if (issues.length === 0) {
+      open = false;
+      if (perm === "default") {
+        const button = /** @type {HTMLButtonElement} */ (
+          el(doc, "button", "btn-mini wait-notify-btn", "Turn on notifications")
+        );
+        button.type = "button";
+        button.setAttribute("data-action", "enable-notifications");
+        button.addEventListener("click", () => {
+          void options.onRequestPermission();
+        });
+        children.push(button);
+      }
+      root.replaceChildren(...children);
+      return;
+    }
+
+    const wrap = el(doc, "div", "wait-wrap");
+    const chip = /** @type {HTMLButtonElement} */ (
+      el(doc, "button", "wait-chip")
+    );
+    chip.type = "button";
+    chip.setAttribute("aria-haspopup", "dialog");
+    chip.setAttribute("aria-expanded", String(open));
+    const dot = el(doc, "i", "dot dot-wait");
+    dot.setAttribute("aria-hidden", "true");
+    chip.append(dot, el(doc, "span", "", `${issues.length} waiting`));
+    chip.addEventListener("click", () => setOpen(!open));
+    triggerEl = chip;
+
+    const menu = el(doc, "div", "wait-menu");
+    menu.setAttribute("role", "dialog");
+    menu.setAttribute("aria-label", "Waiting issues");
+    menu.hidden = !open;
+    menuEl = menu;
+
+    const head = el(doc, "div", "wait-menu-head");
+    head.append(
+      el(doc, "span", "", "Waiting for you"),
+      el(doc, "span", "", "oldest first"),
+    );
+    menu.append(head);
+
+    const list = el(doc, "ul", "wait-list");
+    const nowMs = now();
+    for (const item of issues) {
+      const li = el(doc, "li");
+      const link = /** @type {HTMLAnchorElement} */ (el(doc, "a", "wait-item"));
+      link.href = `#/issue/${item.issue}`;
+      const top = el(doc, "div", "wait-item-top");
+      top.append(
+        el(doc, "span", "", `#${item.issue}`),
+        el(doc, "span", "", formatWaitAge(item.since, nowMs)),
+      );
+      const title = el(
+        doc,
+        "div",
+        "wait-item-title",
+        item.title ?? `Issue #${item.issue}`,
+      );
+      const meta = el(doc, "div", "wait-item-meta");
+      meta.append(el(doc, "span", "", item.wait.reason));
+      if (item.wait.terminalOnly)
+        meta.append(el(doc, "span", "mk mk-term", "Terminal"));
+      link.append(top, title, meta);
+      link.addEventListener("click", () => {
+        setOpen(false);
+        options.onSelect?.(item.issue);
+      });
+      li.append(link);
+      list.append(li);
+    }
+    menu.append(list);
+
+    if (perm !== "unsupported") {
+      const foot = el(doc, "div", "wait-menu-foot");
+      if (perm === "default") {
+        foot.append(el(doc, "span", "", "Desktop alerts"));
+        const enable = /** @type {HTMLButtonElement} */ (
+          el(doc, "button", "btn-mini", "Turn on notifications")
+        );
+        enable.type = "button";
+        enable.setAttribute("data-action", "enable-notifications");
+        enable.addEventListener("click", () => {
+          void options.onRequestPermission();
+        });
+        foot.append(enable);
+      } else if (perm === "granted") {
+        foot.append(el(doc, "span", "", "Notifications on"));
+      } else {
+        foot.append(el(doc, "span", "", "Notifications blocked in browser"));
+      }
+      menu.append(foot);
+    }
+
+    wrap.append(chip, menu);
+    children.push(wrap);
+    root.replaceChildren(...children);
+  }
+
+  return {
+    /** @param {readonly WaitingIssue[]} next */
+    update(next) {
+      issues = sortOldestFirst(next);
+      if (issues.length !== lastCount) {
+        statusNode.textContent =
+          issues.length === 0
+            ? "No issues waiting"
+            : issues.length === 1
+              ? "1 issue waiting"
+              : `${issues.length} issues waiting`;
+        lastCount = issues.length;
+      }
+      render();
+    },
+    refreshPermission() {
+      render();
+    },
+    dispose() {
+      doc.removeEventListener("keydown", onKeydown);
+      doc.removeEventListener("click", onDocumentClick);
+    },
+  };
+}
