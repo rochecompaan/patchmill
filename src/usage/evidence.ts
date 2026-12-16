@@ -4,6 +4,7 @@ import { notifiedChildFiles, object } from "../kernel/pi-usage-records.ts";
 import { parseSessionRows } from "../kernel/pi-cost.ts";
 import type { UsagePhase } from "../ledger/types.ts";
 import {
+  consoleDir,
   consoleFiles,
   defaultStat,
   folderFiles,
@@ -273,8 +274,11 @@ async function resolveLaunches(
         entry: `async/${launch.asyncId}`,
         why: "async-usage-not-found",
       });
-      if (searchedConsole && console)
+      // The Console folder itself is an input, so a first log changes it.
+      if (searchedConsole && console) {
+        await reader.addStamp(consoleDir(reader.source));
         for (const path of console.paths) await reader.addStamp(path);
+      }
     }
     reader.asyncForms.push(forms);
   }

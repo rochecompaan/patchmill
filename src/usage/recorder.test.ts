@@ -14,6 +14,7 @@ import {
   LOST_PROJECTION,
   R2,
   R3,
+  R4,
   readRows,
   SELECTION,
   TRIAGE,
@@ -681,4 +682,48 @@ test("recorder: a completion whose launch row is gone keeps the held file form",
     [],
   );
   assert.equal(events.length, before);
+});
+
+test("recorder: the first Console log of an unresolved planning launch is read", async (t) => {
+  const s = await setup(t);
+  const console = join(s.runs, "issue-7", "console");
+  const aside = join(s.root, "console-aside");
+  await fs.rename(console, aside);
+  const recorder = s.recorder();
+  await recorder.catchUp();
+  const r4 = async () =>
+    of(await s.events(), "usage.recorded").filter(
+      (event) =>
+        event.type === "usage.recorded" &&
+        event.payload.file === `async/${R4}/file`,
+    );
+  assert.deepEqual(await r4(), []);
+  await fs.mkdir(console);
+  await recorder.catchUp();
+  assert.deepEqual(await r4(), []);
+  for (const name of await fs.readdir(aside))
+    await fs.copyFile(join(aside, name), join(console, name));
+  await recorder.catchUp();
+  assert.equal((await r4()).length, 2);
+});
+
+test("isUsageRecorded: a folder that cannot be listed is not recorded", async (t) => {
+  if (process.getuid?.() === 0) return t.skip("root ignores permissions");
+  const s = await setup(t);
+  await s.recorder().catchUp();
+  const folder = join(s.runs, ATTEMPT_B, "sessions", "2");
+  assert.equal(
+    await isUsageRecorded(join(s.runs, ATTEMPT_B), s.ledger.ledgerId),
+    true,
+  );
+  await fs.writeFile(join(folder, "late.jsonl"), "");
+  await fs.chmod(folder, 0o300);
+  try {
+    assert.equal(
+      await isUsageRecorded(join(s.runs, ATTEMPT_B), s.ledger.ledgerId),
+      false,
+    );
+  } finally {
+    await fs.chmod(folder, 0o700);
+  }
 });

@@ -76,10 +76,8 @@ export async function markerIsCurrent(
 ): Promise<boolean> {
   if (!marker || marker.ledgerId !== ledgerId || marker.status !== "recorded")
     return false;
-  return sameInventory(
-    marker.inventory,
-    await currentInventory(source, marker.inventory),
-  );
+  const current = await currentInventory(source, marker.inventory);
+  return current !== undefined && sameInventory(marker.inventory, current);
 }
 
 /**

@@ -100,12 +100,13 @@ export async function stamp(
 /**
  * The inputs of a source now. It lists the source files and session folders
  * again, and stats every path of the previous inventory, so that a new,
- * changed, missing, or restored file differs.
+ * changed, missing, or restored file differs. It is undefined when a folder
+ * cannot be listed, because then a new file could be missed.
  */
 export async function currentInventory(
   source: UsageSource,
   previous: readonly FileStamp[],
-): Promise<FileStamp[]> {
+): Promise<FileStamp[] | undefined> {
   const paths = new Set(previous.map((entry) => entry.path));
   for (const name of SOURCE_FILES) {
     const path = join(source.dir, name);
@@ -116,10 +117,14 @@ export async function currentInventory(
       for (const name of await folderFiles(folder.dir))
         paths.add(join(folder.dir, name));
   } catch {
-    /* An unreadable folder is in the previous read as a fault. */
+    return undefined;
   }
   const console = consoleDir(source);
-  if (previous.some((entry) => entry.path.startsWith(`${console}/`)))
+  if (
+    previous.some(
+      (entry) => entry.path === console || entry.path.startsWith(`${console}/`),
+    )
+  )
     for (const path of await consoleFiles(source)) paths.add(path);
   const stamps: FileStamp[] = [];
   for (const path of paths) stamps.push(await stamp(path));
