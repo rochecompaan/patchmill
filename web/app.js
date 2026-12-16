@@ -109,6 +109,15 @@ function openLinkedArtifact(state) {
 function render() {
   if (!current) return;
   const saved = viewState.capture();
+  const prevBoard =
+    current.route.view === "board" ? mount.querySelector(".board") : null;
+  const boardScrollLeft = prevBoard ? prevBoard.scrollLeft : null;
+  const activeInBoard =
+    prevBoard &&
+    document.activeElement instanceof HTMLAnchorElement &&
+    prevBoard.contains(document.activeElement)
+      ? document.activeElement.getAttribute("href")
+      : null;
   const sameIssue =
     saved.issue !== null &&
     current.issue?.issue.summary.number === Number(saved.issue);
@@ -129,6 +138,18 @@ function render() {
   identity.show(repository?.name);
   (mount.querySelector(".composer") ?? mount).prepend(notice);
   viewState.restore(saved, { keepScroll: sameIssue });
+  if (boardScrollLeft !== null) {
+    const nextBoard = mount.querySelector(".board");
+    if (nextBoard) {
+      nextBoard.scrollLeft = boardScrollLeft;
+      if (activeInBoard) {
+        const match = [...nextBoard.querySelectorAll("a")].find(
+          (a) => a.getAttribute("href") === activeInBoard,
+        );
+        match?.focus({ preventScroll: true });
+      }
+    }
+  }
   if (sameIssue)
     window.scrollTo({
       top: follow ? document.documentElement.scrollHeight : scrollY,

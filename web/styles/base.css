@@ -313,9 +313,9 @@ code {
   border-color: var(--brass);
 }
 .wait-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
+  position: fixed;
+  right: 12px;
+  top: calc(var(--topbar-h) + 8px);
   width: min(360px, calc(100vw - 24px));
   max-height: calc(100dvh - var(--topbar-h) - 16px);
   display: flex;
@@ -491,10 +491,8 @@ main:focus-visible {
 }
 @media (max-width: 520px) {
   .wait-menu {
-    position: fixed;
     left: 12px;
     right: 12px;
-    top: calc(var(--topbar-h) + 8px);
     width: auto;
   }
 }

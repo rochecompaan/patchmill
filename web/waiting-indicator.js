@@ -38,8 +38,10 @@ export function mountWaitingIndicator(root, options) {
   /** @type {WaitingIssue[]} */ let issues = [];
   let open = false;
   let lastCount = 0;
+  let pointerDismissing = false;
   /** @type {HTMLButtonElement|null} */ let triggerEl = null;
   /** @type {HTMLElement|null} */ let menuEl = null;
+  /** @type {HTMLElement|null} */ let listEl = null;
   /** @type {Map<number, HTMLElement>} */ const ageEls = new Map();
 
   const statusNode = el(doc, "p", "visually-hidden");
@@ -65,11 +67,28 @@ export function mountWaitingIndicator(root, options) {
 
   /** @param {KeyboardEvent} event */
   function onKeydown(event) {
+    pointerDismissing = false;
     if (open && event.key === "Escape") setOpen(false, true);
+  }
+
+  /** @param {Event} event */
+  function onPointerDown(event) {
+    if (!open) {
+      pointerDismissing = false;
+      return;
+    }
+    const target = event.target;
+    pointerDismissing = !(
+      target &&
+      typeof root.contains === "function" &&
+      root.contains(/** @type {Node} */ (target))
+    );
   }
 
   /** @param {MouseEvent} event */
   function onDocumentClick(event) {
+    const wasPointerDismiss = pointerDismissing;
+    pointerDismissing = false;
     if (!open) return;
     const target = event.target;
     if (
@@ -78,12 +97,12 @@ export function mountWaitingIndicator(root, options) {
       root.contains(/** @type {Node} */ (target))
     )
       return;
-    setOpen(false, true);
+    if (wasPointerDismiss || open) setOpen(false, true);
   }
 
   /** @param {FocusEvent} event */
   function onFocusIn(event) {
-    if (!open) return;
+    if (!open || pointerDismissing) return;
     const target = event.target;
     if (
       target &&
@@ -95,6 +114,7 @@ export function mountWaitingIndicator(root, options) {
   }
 
   doc.addEventListener("keydown", onKeydown);
+  doc.addEventListener("pointerdown", onPointerDown, true);
   doc.addEventListener("click", onDocumentClick);
   doc.addEventListener("focusin", onFocusIn);
 
@@ -112,8 +132,10 @@ export function mountWaitingIndicator(root, options) {
 
   function render() {
     const savedFocus = captureFocus();
+    const savedScrollTop = open && listEl ? listEl.scrollTop : 0;
     triggerEl = null;
     menuEl = null;
+    listEl = null;
     ageEls.clear();
     /** @type {Map<string, HTMLElement>} */ const itemLinks = new Map();
     /** @type {HTMLButtonElement|null} */ let enableEl = null;
@@ -180,6 +202,7 @@ export function mountWaitingIndicator(root, options) {
     menu.append(head);
 
     const list = el(doc, "ul", "wait-list");
+    listEl = list;
     const nowMs = now();
     for (const item of issues) {
       const li = el(doc, "li");
@@ -239,6 +262,7 @@ export function mountWaitingIndicator(root, options) {
     wrap.append(chip, menu);
     children.push(wrap);
     root.replaceChildren(...children);
+    if (open && listEl) listEl.scrollTop = savedScrollTop;
 
     if (savedFocus) {
       if (savedFocus.kind === "item") {
@@ -274,6 +298,7 @@ export function mountWaitingIndicator(root, options) {
     },
     dispose() {
       doc.removeEventListener("keydown", onKeydown);
+      doc.removeEventListener("pointerdown", onPointerDown, true);
       doc.removeEventListener("click", onDocumentClick);
       doc.removeEventListener("focusin", onFocusIn);
     },

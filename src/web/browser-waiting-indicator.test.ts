@@ -13,6 +13,7 @@ class FakeNode {
   href = "";
   id = "";
   type = "";
+  scrollTop = 0;
   focused = false;
   onFocus?: (node: FakeNode) => void;
   tagName: string;
@@ -227,8 +228,11 @@ test("waiting indicator renders count, oldest-first list, Terminal tag, and Esca
     /18m/,
   );
 
-  // Live update while an item is focused preserves focus on that item,
+  // Live update while an item is focused preserves focus on that item
+  // and preserves scrollTop on the open list,
   // and falls back to the trigger when the focused item disappears.
+  const listBefore = root.queryAll((n) => n.className === "wait-list")[0]!;
+  listBefore.scrollTop = 420;
   const focusedBefore = root.queryAll((n) => n.className === "wait-item")[0]!;
   focusedBefore.focus();
   indicator.update([
@@ -240,11 +244,23 @@ test("waiting indicator renders count, oldest-first list, Terminal tag, and Esca
     },
   ]);
   assert.equal(doc.activeElement?.getAttribute("data-wait-issue"), "523");
+  assert.equal(
+    root.queryAll((n) => n.className === "wait-list")[0]!.scrollTop,
+    420,
+  );
   indicator.update([newer]);
   assert.equal(doc.activeElement?.className, "wait-chip");
 
-  // Outside click closes popover and restores focus to the trigger chip.
-  dispatchDoc("click", { target: new FakeNode("main") });
+  // Pointer-clicking a focusable outside control closes popover and restores trigger focus
+  // (focusin during pointerdown does not swallow the click dismissal).
+  const outsideBtn = new FakeNode("button", "theme-switch");
+  dispatchDoc("pointerdown", { target: outsideBtn });
+  dispatchDoc("focusin", { target: outsideBtn });
+  assert.equal(
+    root.queryAll((n) => n.className === "wait-menu")[0]!.hidden,
+    false,
+  );
+  dispatchDoc("click", { target: outsideBtn });
   assert.equal(
     root.queryAll((n) => n.className === "wait-menu")[0]!.hidden,
     true,
