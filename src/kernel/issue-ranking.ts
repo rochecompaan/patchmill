@@ -5,6 +5,7 @@ import { renderSelectionEnvelope } from "./envelope.ts";
 import { probeIssueLock } from "./lock.ts";
 import { newRunId } from "./names.ts";
 import { supervisePi } from "./pi-supervisor.ts";
+import { endUsageSource, writeSourceFile } from "./usage-source-file.ts";
 import {
   lastProviderFailure,
   providerFailureNotice,
@@ -26,7 +27,7 @@ const REASON_LIMIT = 200;
 
 export type RankingDeps = Pick<
   RunOnceDeps,
-  "host" | "piCommand" | "repoRoot" | "now"
+  "host" | "piCommand" | "repoRoot" | "now" | "usage"
 >;
 
 export type RankingInput = {
@@ -112,6 +113,7 @@ async function runSession(input: RankingInput): Promise<SessionOutcome> {
     newRunId(deps.now()),
   );
   await fs.mkdir(runDir, { recursive: true });
+  await writeSourceFile(runDir, { warn: input.warn });
   const promptPath = join(runDir, "prompt.md");
   await fs.writeFile(
     promptPath,
@@ -123,19 +125,28 @@ async function runSession(input: RankingInput): Promise<SessionOutcome> {
     }),
   );
   const sessionDir = join(runDir, "sessions", "1");
-  const session = await supervisePi({
-    command: deps.piCommand,
-    cwd: deps.repoRoot,
-    agentDir: resolve(deps.repoRoot, config.pi.agentDir),
-    sessionDir,
-    skillPath,
-    promptPath,
-    logPath: join(runDir, "session-1.log"),
-    onOutput: () => {},
-    extensionPaths: [],
-    timeoutMs: selectionTimeoutMs(config.pi.timeoutMinutes),
-    ...(signal ? { signal } : {}),
-  });
+  let session: Awaited<ReturnType<typeof supervisePi>>;
+  try {
+    session = await supervisePi({
+      command: deps.piCommand,
+      cwd: deps.repoRoot,
+      agentDir: resolve(deps.repoRoot, config.pi.agentDir),
+      sessionDir,
+      skillPath,
+      promptPath,
+      logPath: join(runDir, "session-1.log"),
+      onOutput: () => {},
+      extensionPaths: [],
+      timeoutMs: selectionTimeoutMs(config.pi.timeoutMinutes),
+      ...(signal ? { signal } : {}),
+    });
+  } finally {
+    await endUsageSource(runDir, {
+      ...(deps.usage ? { usage: deps.usage } : {}),
+      now: deps.now,
+      warn: input.warn,
+    });
+  }
   if (session.aborted || signal?.aborted) return { kind: "aborted" };
   if (session.timedOut)
     return { kind: "failed", reason: "the session timed out" };

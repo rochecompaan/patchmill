@@ -382,3 +382,39 @@ test("escapes boundary markers in titles and labels", async (t) => {
   assert.equal(unescaped(UNTRUSTED_BEGIN), 1);
   assert.equal(unescaped(UNTRUSTED_END), 1);
 });
+
+for (const mode of ["ranked", "failed"] as const) {
+  test(`a ${mode} ranking session ends its usage source`, async (t) => {
+    const f = await setup(t, [order([[11, "first"]])]);
+    if (mode === "failed") {
+      const script = join(f.root, "fail.mjs");
+      await fs.writeFile(script, "process.exitCode=1;");
+      f.deps.piCommand.argsPrefix = [script];
+    }
+    const ended: { dir: string; source: Record<string, unknown> }[] = [];
+    Object.assign(f.deps, {
+      usage: {
+        async sourceEnded(dir: string) {
+          ended.push({
+            dir,
+            source: JSON.parse(
+              await fs.readFile(join(dir, "source.json"), "utf8"),
+            ) as Record<string, unknown>,
+          });
+        },
+        async beforeSelection() {},
+      },
+    });
+    await f.rank();
+    const dir = join(f.root, ".patchmill/runs/selection");
+    const [run] = await fs.readdir(dir);
+    assert.equal(ended.length, 1);
+    assert.equal(ended[0]!.dir, join(dir, run!));
+    assert.equal(ended[0]!.source.issue, undefined);
+    assert.equal(ended[0]!.source.pid, process.pid);
+    assert.equal(
+      ended[0]!.source.endedAt,
+      new Date(2026, 10, 29, 12).toISOString(),
+    );
+  });
+}

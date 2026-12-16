@@ -989,3 +989,62 @@ test("triage without candidates reads no pull requests", async (t) => {
   assert.equal(calls.includes("listOpenPullRequests"), false);
   assert.equal(calls.includes("pushRepository"), false);
 });
+
+/** A fake recorder that reads `source.json` when a source ends. */
+function fakeUsage() {
+  const ended: { dir: string; source: Record<string, unknown> }[] = [];
+  return {
+    ended,
+    usage: {
+      async sourceEnded(dir: string) {
+        ended.push({
+          dir,
+          source: JSON.parse(
+            await fs.readFile(join(dir, "source.json"), "utf8"),
+          ) as Record<string, unknown>,
+        });
+      },
+      async beforeSelection() {},
+    },
+  };
+}
+
+for (const mode of ["done", "failed"] as const) {
+  test(`a ${mode} triage session ends its usage source`, async (t) => {
+    const f = await setup(t, [block()]);
+    if (mode === "failed") {
+      const script = join(f.root, "fail.mjs");
+      await fs.writeFile(script, "process.exitCode=1;");
+      f.deps.piCommand.argsPrefix = [script];
+    }
+    const fake = fakeUsage();
+    Object.assign(f.deps, { usage: fake.usage });
+    await f.run();
+    const dir = join(f.root, ".patchmill/runs/triage");
+    const [run] = await fs.readdir(dir);
+    assert.equal(fake.ended.length, 1);
+    assert.equal(fake.ended[0]!.dir, join(dir, run!));
+    assert.equal(fake.ended[0]!.source.issue, 9);
+    assert.equal(fake.ended[0]!.source.pid, process.pid);
+    assert.equal(typeof fake.ended[0]!.source.host, "string");
+    assert.equal(
+      fake.ended[0]!.source.endedAt,
+      new Date(2026, 9, 15, 12).toISOString(),
+    );
+  });
+}
+
+test("triage still starts Pi when source.json cannot be written", async (t) => {
+  const f = await setup(t, [block()]);
+  const rename = fs.rename.bind(fs);
+  t.mock.method(fs, "rename", (from: string, to: string) =>
+    to.endsWith("source.json")
+      ? Promise.reject(new Error("read-only"))
+      : rename(from, to),
+  );
+  assert.deepEqual(await f.run(), [
+    { issue: 9, status: "ready", applied: true },
+  ]);
+  assert.ok((await fs.readFile(join(f.root, "launches"), "utf8")).length > 0);
+  assert.match(f.stderr.join("\n"), /Could not write the usage source file/);
+});

@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import { probeIssueLock as probeLock } from "../kernel/lock.ts";
 import {
   EventLedgerError,
@@ -65,6 +66,14 @@ function processAlive(pid: number): boolean {
     return true;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+async function isDirectory(path: string): Promise<boolean> {
+  try {
+    return (await fs.stat(path)).isDirectory();
+  } catch {
+    return false;
   }
 }
 
@@ -297,7 +306,8 @@ export function createUsageRecorder(input: UsageRecorderInput): UsageRecorder {
     sourceEnded(dir) {
       return queue(async () => {
         const source = await sourceAt(input.runsDir, dir);
-        if (!source) return;
+        // An attempt that stopped before its directory existed made no usage.
+        if (!source || !(await isDirectory(source.dir))) return;
         confirmed.add(source.dir);
         await recordSafely(source);
       });

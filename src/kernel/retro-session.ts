@@ -14,10 +14,11 @@ import {
 import { collectRetroSources, renderRetroSourceMap } from "./retro-sources.ts";
 import type { RunOnceDeps } from "./run-once.ts";
 import { triageTimeoutMs } from "./triage.ts";
+import { endUsageSource, writeSourceFile } from "./usage-source-file.ts";
 
 export type RetroSessionDeps = Pick<
   RunOnceDeps,
-  "host" | "piCommand" | "repoRoot" | "now" | "output"
+  "host" | "piCommand" | "repoRoot" | "now" | "output" | "usage"
 >;
 
 type RetroResult = { status: "done" | "failed"; summary: string };
@@ -88,6 +89,7 @@ export async function runUnattendedRetro(
     const issueDir = issueRunsDir(config, deps.repoRoot, input.issue);
     scope = await claimRetro({ issueDir, end: input.end, mode, now: deps.now });
     if (!scope) return;
+    await writeSourceFile(scope.dir, { issue: input.issue, warn });
     const promptPath = join(scope.dir, "prompt.md");
     const logPath = join(scope.dir, "session.log");
     const sessionDir = join(scope.dir, "sessions");
@@ -149,5 +151,12 @@ export async function runUnattendedRetro(
         () => {},
       );
     warn(`failed: ${message(error)}`);
+  } finally {
+    if (scope)
+      await endUsageSource(scope.dir, {
+        ...(deps.usage ? { usage: deps.usage } : {}),
+        now: deps.now,
+        warn,
+      });
   }
 }

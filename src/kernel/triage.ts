@@ -11,6 +11,7 @@ import { closesDependencyLoop } from "./dependency-loop.ts";
 import { renderTriageEnvelope } from "./envelope.ts";
 import { stateTrackingMode } from "./state-tracking-mode.ts";
 import { newRunId } from "./names.ts";
+import { endUsageSource, writeSourceFile } from "./usage-source-file.ts";
 import { supervisePi } from "./pi-supervisor.ts";
 import {
   lastProviderFailure,
@@ -36,7 +37,7 @@ export type TriageResult = {
 };
 export type TriageDeps = Pick<
   RunOnceDeps,
-  "workflow" | "host" | "piCommand" | "repoRoot" | "now" | "output"
+  "workflow" | "host" | "piCommand" | "repoRoot" | "now" | "output" | "usage"
 >;
 export type TriageProgressEvent =
   | { type: "selected"; total: number }
@@ -221,6 +222,7 @@ export async function runTriage(
   const trusted = trustedAuthors(config, (await host.checkCli()).login);
   const warn = (issue: number, message: string) =>
     output.stderr(`Warning: Issue #${issue}: ${message}`);
+  const usageWarn = (message: string) => output.stderr(`Warning: ${message}`);
   const guard = async () => {
     try {
       await options.beforeWrite?.();
@@ -274,6 +276,7 @@ export async function runTriage(
         newRunId(deps.now()),
       );
       await fs.mkdir(runDir, { recursive: true });
+      await writeSourceFile(runDir, { issue: number, warn: usageWarn });
       const promptPath = join(runDir, "prompt.md");
       const skill = {
         name: "triage",
@@ -293,20 +296,29 @@ export async function runTriage(
       const logPath = join(runDir, "session-1.log");
       const sessionDir = join(runDir, "sessions", "1");
       options.onProgress?.({ type: "started", issue, logPath });
-      const session = await supervisePi({
-        command: deps.piCommand,
-        cwd: repoRoot,
-        agentDir: resolve(repoRoot, config.pi.agentDir),
-        sessionDir,
-        skillPath: skill.path,
-        promptPath,
-        logPath,
-        // Keep raw model output in the session log, not in the CLI display.
-        onOutput: () => {},
-        extensionPaths: [],
-        timeoutMs: triageTimeoutMs(config.pi.timeoutMinutes),
-        ...(options.signal ? { signal: options.signal } : {}),
-      });
+      let session: Awaited<ReturnType<typeof supervisePi>>;
+      try {
+        session = await supervisePi({
+          command: deps.piCommand,
+          cwd: repoRoot,
+          agentDir: resolve(repoRoot, config.pi.agentDir),
+          sessionDir,
+          skillPath: skill.path,
+          promptPath,
+          logPath,
+          // Keep raw model output in the session log, not in the CLI display.
+          onOutput: () => {},
+          extensionPaths: [],
+          timeoutMs: triageTimeoutMs(config.pi.timeoutMinutes),
+          ...(options.signal ? { signal: options.signal } : {}),
+        });
+      } finally {
+        await endUsageSource(runDir, {
+          ...(deps.usage ? { usage: deps.usage } : {}),
+          now: deps.now,
+          warn: usageWarn,
+        });
+      }
       const interrupted =
         session.aborted || options.signal?.aborted || session.timedOut;
       if (interrupted || session.exitCode !== 0) {
