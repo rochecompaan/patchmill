@@ -5,6 +5,9 @@ import { BUSY_TIMEOUT_MS, isBusy } from "./clone-local-open.ts";
 /** The total time that an append tries to get the write lock. */
 export const WRITE_LOCK_DEADLINE_MS = 60_000;
 
+/** A result that is not a promise, so `work` cannot yield in a transaction. */
+type Synchronous<T> = T extends PromiseLike<unknown> ? never : T;
+
 const FIRST_STEP_MS = 5;
 const MAX_STEP_MS = 100;
 
@@ -25,7 +28,7 @@ export async function inWriteTransaction<T>(
     checkOpen: () => void;
     deadlineMs?: number;
   },
-  work: () => T,
+  work: () => Synchronous<T>,
 ): Promise<T> {
   const deadlineMs = input.deadlineMs ?? WRITE_LOCK_DEADLINE_MS;
   const started = performance.now();
@@ -67,6 +70,9 @@ function beginImmediate(db: DatabaseSync): void {
 function runAndCommit<T>(db: DatabaseSync, work: () => T): T {
   try {
     const result = work();
+    // The type refuses async work; this also catches an `any` callback.
+    if (typeof (result as { then?: unknown } | null)?.then === "function")
+      throw new Error("The write transaction work must be synchronous.");
     db.exec("COMMIT");
     return result;
   } catch (error) {

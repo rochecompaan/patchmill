@@ -169,3 +169,21 @@ test("inWriteTransaction: no try starts after the deadline", async (t) => {
   assert.equal(calls, 0);
   assert.equal(db.isTransaction, false);
 });
+
+test("inWriteTransaction: async work is refused and rolled back", async (t) => {
+  const { path, db } = await setup(t);
+  const asyncWork = async () => {
+    db.exec("DELETE FROM meta");
+    return 1;
+  };
+  await assert.rejects(
+    // @ts-expect-error -- `work` must be synchronous.
+    inWriteTransaction(db, { path, checkOpen: () => {} }, asyncWork),
+    /synchronous/,
+  );
+  assert.equal(db.isTransaction, false);
+  assert.equal(
+    Number(db.prepare("SELECT COUNT(*) AS n FROM meta").get()?.n),
+    1,
+  );
+});
