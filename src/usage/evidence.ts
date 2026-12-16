@@ -1,3 +1,4 @@
+import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { notifiedChildFiles, object } from "../kernel/pi-usage-records.ts";
@@ -155,6 +156,24 @@ type Launch = {
 };
 type ReadFile = FileRead & { file: string; hash: string; phase: UsagePhase };
 
+/**
+ * Reads a regular file. The non-blocking open keeps a FIFO or another special
+ * file from holding up the recorder; such a file throws.
+ */
+async function readRegularFile(path: string): Promise<Buffer> {
+  const handle = await fs.open(
+    path,
+    fsConstants.O_RDONLY | fsConstants.O_NONBLOCK,
+  );
+  try {
+    if (!(await handle.stat()).isFile())
+      throw new Error(`${path} is not a regular file`);
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+}
+
 class EvidenceReader {
   readonly source: UsageSource;
   readonly stat: StatFn;
@@ -172,7 +191,7 @@ class EvidenceReader {
   /** Reads a file once, with a stat before and after. */
   async readStable(path: string): Promise<{ bytes: Buffer; hash: string }> {
     const before = await this.stat(path);
-    const bytes = await fs.readFile(path);
+    const bytes = await readRegularFile(path);
     const after = await this.stat(path);
     if (before.size !== after.size || before.mtimeMs !== after.mtimeMs)
       this.unstable = true;
@@ -209,7 +228,7 @@ async function consoleNotices(
   for (const path of paths) {
     let bytes: Buffer;
     try {
-      bytes = await fs.readFile(path);
+      bytes = await readRegularFile(path);
     } catch {
       continue;
     }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -427,4 +428,16 @@ test("isFinished: Run attempts, triage, Retros, and ranking", async (t) => {
   const selection = await source(runs, SELECTION);
   await touch(selection.dir, new Date(now.getTime() - 2 * HOUR));
   assert.equal(await isFinished(selection, input(false)), true);
+});
+
+test("evidence: a FIFO in a session folder is unreadable and does not block", async (t) => {
+  if (process.platform === "win32") return t.skip("no FIFOs");
+  const { runs } = await usageFixture(t);
+  const fifo = join(runs, ATTEMPT_A, "sessions", "2", "pipe.jsonl");
+  execFileSync("mkfifo", [fifo]);
+  const result = await evidence(runs, ATTEMPT_A);
+  assert.deepEqual(
+    result.faults.map((fault) => [fault.payload.reason, fault.payload.file]),
+    [["unreadable", "sessions/2/pipe.jsonl"]],
+  );
 });
