@@ -13,12 +13,67 @@ export type RunAttemptFinishedPayload =
   | { status: "paused" }
   | { status: "stopped"; label: OutcomeLabel };
 
+/** The phase of the session that made a usage row. */
+export type UsagePhase =
+  | "planning"
+  | "implementation"
+  | "triage"
+  | "selection"
+  | "retro";
+
+/** One Pi usage row, recorded once. */
+export type UsageRecordedPayload = {
+  /** The source key, relative to `paths.runsDir`. */
+  source: string;
+  /** The session file, relative to the source directory. */
+  file: string;
+  phase: UsagePhase;
+  provider?: string;
+  model?: string;
+  /** Without cache tokens. */
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  /** Pi's estimate. */
+  costUsd: number;
+  /** True exactly when `costUsd` is 0. */
+  unpriced: boolean;
+};
+
+export type UsageFaultReason =
+  /** A file or folder cannot be read, or a line is not JSON. */
+  | "unreadable"
+  /** A usage row, its tokens, cost, or time is not valid. */
+  | "invalid-usage"
+  /** A usage row has tokens but no cost. */
+  | "missing-cost"
+  /** An idempotency key exists with other content. */
+  | "conflict";
+
+/** A Usage-data fault. */
+export type UsageFaultedPayload = {
+  source: string;
+  reason: UsageFaultReason;
+  /** Relative to the source directory. */
+  file?: string;
+  /** 1-based. */
+  line?: number;
+  /** A fixed text for the reason; never log content. */
+  detail: string;
+};
+
+export type UsageFaultClearedPayload = { source: string; faultKey: string };
+
 /** The payload of each event type, at its current version. */
 export type LedgerPayloads = {
   "runner.started": RunnerStartedPayload;
   "runner.stopped": RunnerStoppedPayload;
   "run-attempt.started": RunAttemptStartedPayload;
   "run-attempt.finished": RunAttemptFinishedPayload;
+  "usage.recorded": UsageRecordedPayload;
+  "usage.faulted": UsageFaultedPayload;
+  "usage.fault-cleared": UsageFaultClearedPayload;
 };
 
 export type LedgerEventType = keyof LedgerPayloads;
