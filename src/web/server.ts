@@ -2,7 +2,11 @@ import { createServer, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import { networkInterfaces } from "node:os";
 import { isIP } from "node:net";
-import { createRequestPolicy, isLoopback } from "./request-policy.ts";
+import {
+  createRequestPolicy,
+  isLoopback,
+  type PublicOrigin,
+} from "./request-policy.ts";
 import { resolveWebRoot } from "./assets.ts";
 import { createRequestHandler } from "./request.ts";
 import type { RunDataSource } from "./run-data.ts";
@@ -20,6 +24,12 @@ export type ServeOptions = {
   sessions?: SessionHub;
   /** Live data only. `--sample` has no presence. */
   presence?: Presence;
+  /**
+   * The origin of a TLS reverse proxy, from parsePublicOrigin. A caller with
+   * an `https` public origin must create `auth` with `secureCookie: true`.
+   * `Serving.origin` and `Serving.url` stay the bound address.
+   */
+  publicOrigin?: PublicOrigin;
 };
 export type Serving = {
   origin: string;
@@ -66,6 +76,7 @@ export async function startServeServer(
       interfaces: Object.values(networkInterfaces()).flatMap(
         (items) => items?.map((i) => i.address) ?? [],
       ),
+      ...(options.publicOrigin ? { publicOrigin: options.publicOrigin } : {}),
     });
     const host = ["0.0.0.0", "::"].includes(options.host)
       ? address.family === "IPv6"
