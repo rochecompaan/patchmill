@@ -151,22 +151,34 @@ export function usageRow(
         : null,
   ];
   const idempotencyKey = `usage:${context.source}:${sha256(JSON.stringify(identity))}`;
-  if (sink.facts.some((fact) => fact.idempotencyKey === idempotencyKey)) return;
+  const payload: UsageRecordedPayload = {
+    source: context.source,
+    file: context.keyFile,
+    phase: context.phase,
+    ...modelOf(candidate, context.inherited),
+    inputTokens: input,
+    outputTokens: output,
+    cacheReadTokens: cacheRead,
+    cacheWriteTokens: cacheWrite,
+    costUsd: cost,
+    unpriced: cost === 0,
+  };
+  // An exact replay of a row counts once; other usage under its key conflicts.
+  const known = sink.facts.find(
+    (fact) => fact.idempotencyKey === idempotencyKey,
+  );
+  if (known) {
+    if (
+      known.occurredAt !== context.occurredAt ||
+      JSON.stringify(known.payload) !== JSON.stringify(payload)
+    )
+      fault("conflict");
+    return;
+  }
   sink.facts.push({
     idempotencyKey,
     occurredAt: context.occurredAt,
-    payload: {
-      source: context.source,
-      file: context.keyFile,
-      phase: context.phase,
-      ...modelOf(candidate, context.inherited),
-      inputTokens: input,
-      outputTokens: output,
-      cacheReadTokens: cacheRead,
-      cacheWriteTokens: cacheWrite,
-      costUsd: cost,
-      unpriced: cost === 0,
-    },
+    payload,
     line: context.line,
     fileHash: context.hash,
   });

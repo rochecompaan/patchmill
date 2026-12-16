@@ -441,3 +441,22 @@ test("evidence: a FIFO in a session folder is unreadable and does not block", as
     [["unreadable", "sessions/2/pipe.jsonl"]],
   );
 });
+
+test("evidence: two rows with one entry ID and other usage are a conflict", async (t) => {
+  const { runs } = await usageFixture(t);
+  const path = join(runs, ATTEMPT_A, S1);
+  const rows = (await readRows(path)) as Row[];
+  const replay = structuredClone(rows[2]!);
+  const changed = structuredClone(rows[2]!);
+  (changed.message.usage!.output as number) += 1;
+  await writeRows(path, [...rows, replay, changed]);
+  const result = await evidence(runs, ATTEMPT_A);
+  assert.deepEqual(
+    where(result, S1).map((fact) => fact.line),
+    [3, 4, 6, 7],
+  );
+  assert.deepEqual(
+    result.faults.map((fault) => [fault.payload.reason, fault.payload.line]),
+    [["conflict", rows.length + 2]],
+  );
+});
