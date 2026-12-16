@@ -81,8 +81,22 @@ export function mountWaitingIndicator(root, options) {
     setOpen(false, true);
   }
 
+  /** @param {FocusEvent} event */
+  function onFocusIn(event) {
+    if (!open) return;
+    const target = event.target;
+    if (
+      target &&
+      typeof root.contains === "function" &&
+      root.contains(/** @type {Node} */ (target))
+    )
+      return;
+    setOpen(false);
+  }
+
   doc.addEventListener("keydown", onKeydown);
   doc.addEventListener("click", onDocumentClick);
+  doc.addEventListener("focusin", onFocusIn);
 
   /** @returns {{kind:'item',issue:string}|{kind:'enable'}|{kind:'trigger'}|null} */
   function captureFocus() {
@@ -188,7 +202,10 @@ export function mountWaitingIndicator(root, options) {
         meta.append(el(doc, "span", "mk mk-term", "Terminal"));
       link.append(top, title, meta);
       link.addEventListener("click", () => {
-        setOpen(false);
+        const sameRoute =
+          typeof globalThis.location?.hash === "string" &&
+          globalThis.location.hash === `#/issue/${item.issue}`;
+        setOpen(false, sameRoute);
         options.onSelect?.(item.issue);
       });
       itemLinks.set(String(item.issue), link);
@@ -258,6 +275,7 @@ export function mountWaitingIndicator(root, options) {
     dispose() {
       doc.removeEventListener("keydown", onKeydown);
       doc.removeEventListener("click", onDocumentClick);
+      doc.removeEventListener("focusin", onFocusIn);
     },
   };
 }

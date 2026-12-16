@@ -470,25 +470,26 @@ main:focus-visible {
 }
 @media (max-width: 760px) {
   .tb-repo,
-  .tb-status.faint {
+  .tb-status {
     display: none;
   }
 }
-/* Phones: the wheel alone stands for the brand. */
-@media (max-width: 520px) {
+/* Narrow viewports: the wheel alone stands for the brand so controls never overflow. */
+@media (max-width: 640px) {
   .topbar {
     gap: 10px;
     padding: 0 14px;
   }
   .brand-word,
-  .tb-sep,
-  .tb-status {
+  .tb-sep {
     display: none;
   }
   .wait-chip {
     padding: 0 9px;
     gap: 6px;
   }
+}
+@media (max-width: 520px) {
   .wait-menu {
     position: fixed;
     left: 12px;

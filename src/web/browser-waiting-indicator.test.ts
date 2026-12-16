@@ -251,6 +251,18 @@ test("waiting indicator renders count, oldest-first list, Terminal tag, and Esca
   );
   assert.equal(doc.activeElement?.className, "wait-chip");
 
+  // Tabbing focus outside the indicator closes popover without stealing focus back.
+  root.queryAll((n) => n.className === "wait-chip")[0]!.dispatch("click");
+  const outsideCard = new FakeNode("a", "card-main");
+  outsideCard.onFocus = (n) => {
+    void n;
+  };
+  dispatchDoc("focusin", { target: outsideCard });
+  assert.equal(
+    root.queryAll((n) => n.className === "wait-menu")[0]!.hidden,
+    true,
+  );
+
   // Restore both waits, reopen, click Turn on notifications -> button disappears, shows Notifications on.
   indicator.update([newer, older]);
   root.queryAll((n) => n.className === "wait-chip")[0]!.dispatch("click");
