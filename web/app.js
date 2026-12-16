@@ -128,6 +128,10 @@ function render() {
   const sameIssue =
     saved.issue !== null &&
     current.issue?.issue.summary.number === Number(saved.issue);
+  const headingWasFocused =
+    document.activeElement instanceof HTMLElement &&
+    document.activeElement.tagName === "H1" &&
+    mount.contains(document.activeElement);
   const scrollY = window.scrollY;
   const follow =
     window.innerHeight + scrollY >= document.documentElement.scrollHeight - 120;
@@ -172,14 +176,21 @@ function render() {
     });
   openLinkedArtifact(current);
   paintPresence(mount, savedName ?? name, people);
+  const focusHeadingNow =
+    (sameIssue && headingWasFocused) ||
+    (pendingFocusIssue !== null &&
+      current.status !== "loading" &&
+      current.route.view === "issue" &&
+      current.route.number === pendingFocusIssue);
   if (
     pendingFocusIssue !== null &&
-    current.status === "ready" &&
+    current.status !== "loading" &&
     current.route.view === "issue" &&
-    current.issue?.issue.summary.number === pendingFocusIssue
-  ) {
+    current.route.number === pendingFocusIssue
+  )
     pendingFocusIssue = null;
-    const heading = mount.querySelector("h1");
+  if (focusHeadingNow) {
+    const heading = mount.querySelector("h1, h2");
     if (heading instanceof HTMLElement) {
       if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
