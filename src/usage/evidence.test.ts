@@ -482,3 +482,22 @@ test(
     assert.ok((await evidence(runs, ATTEMPT_A)).facts.length > 0);
   },
 );
+
+test("evidence: a model name the ledger cannot store is invalid usage", async (t) => {
+  const { runs } = await usageFixture(t);
+  const path = join(runs, ATTEMPT_A, S1);
+  const rows = (await readRows(path)) as Row[];
+  const bad = structuredClone(rows[2]!);
+  bad.id = "bad00001";
+  (bad.message as Record<string, unknown>).provider = "\ud800";
+  await writeRows(path, [...rows, bad]);
+  const result = await evidence(runs, ATTEMPT_A);
+  assert.equal(
+    where(result, S1).some((fact) => fact.line === rows.length + 1),
+    false,
+  );
+  assert.deepEqual(
+    result.faults.map((fault) => [fault.payload.reason, fault.payload.line]),
+    [["invalid-usage", rows.length + 1]],
+  );
+});

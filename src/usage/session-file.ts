@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { parseUsageRecorded } from "../ledger/usage-events.ts";
 import { parseSessionRows } from "../kernel/pi-cost.ts";
 import {
   asyncLaunch,
@@ -163,6 +164,12 @@ export function usageRow(
     costUsd: cost,
     unpriced: cost === 0,
   };
+  // A field that the ledger would refuse makes the row invalid, not the batch.
+  try {
+    parseUsageRecorded(payload);
+  } catch {
+    return fault("invalid-usage");
+  }
   // An exact replay of a row counts once; other usage under its key conflicts.
   const known = sink.facts.find(
     (fact) => fact.idempotencyKey === idempotencyKey,
