@@ -214,6 +214,11 @@ _Avoid_: Issue lock
 session per issue, its input queue and its open question. _Avoid_: Session
 manager
 
+**Public origin**: The one `http` or `https` origin, set with `--public-origin`
+or `PATCHMILL_SERVE_PUBLIC_ORIGIN`, where people open a `patchmill serve` board
+through a reverse proxy. The board accepts it in addition to its bound
+addresses. It has no path. _Avoid_: External URL, root URL, forwarded host
+
 **Presence**: The names of the people who have an issue page open in one
 `patchmill serve` process, taken from the open event streams of that issue. Each
 name counts once. A name is a label, not an identity. Presence is not stored,

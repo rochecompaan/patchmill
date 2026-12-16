@@ -5,12 +5,17 @@ export type TokenExchange =
   | { kind: "redirect"; location: string; cookie: string };
 export interface ServeAuth {
   readonly token: string;
+  /** True when the token came from PATCHMILL_SERVE_TOKEN. */
+  readonly configured: boolean;
   authenticated(cookieHeader: string | undefined): boolean;
   exchange(method: string, rawTarget: string): TokenExchange;
 }
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
-export function createServeAuth(environmentToken?: string): ServeAuth {
+export function createServeAuth(
+  environmentToken?: string,
+  options: { secureCookie?: boolean } = {},
+): ServeAuth {
   if (
     environmentToken !== undefined &&
     (Buffer.byteLength(environmentToken) === 0 ||
@@ -23,8 +28,12 @@ export function createServeAuth(environmentToken?: string): ServeAuth {
   const expected = digest(token);
   const matches = (candidate: string) =>
     timingSafeEqual(digest(candidate), expected);
+  const attributes = options.secureCookie
+    ? "HttpOnly; Secure; SameSite=Strict; Path=/"
+    : "HttpOnly; SameSite=Strict; Path=/";
   return {
     token,
+    configured: environmentToken !== undefined,
     authenticated(header) {
       const values = (header ?? "")
         .split(";")
@@ -59,7 +68,7 @@ export function createServeAuth(environmentToken?: string): ServeAuth {
       return {
         kind: "redirect",
         location: "/" + (remaining ? "?" + remaining : ""),
-        cookie: `patchmill_serve=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/`,
+        cookie: `patchmill_serve=${encodeURIComponent(token)}; ${attributes}`,
       };
     },
   };

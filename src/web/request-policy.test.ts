@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createRequestPolicy, isLoopback } from "./request-policy.ts";
+import {
+  createRequestPolicy,
+  isLoopback,
+  parsePublicOrigin,
+} from "./request-policy.ts";
 
 test("mapped IPv6 authorities retain valid embedded IPv4 notation", () => {
   const policy = createRequestPolicy({
@@ -115,4 +119,145 @@ test("wildcard listeners trust startup IPs but not wildcard authorities or arbit
     assert.equal(p.authority(["Host", host]), host);
   for (const host of ["[::]:4280", "0.0.0.0:4280", "office.test:4280"])
     assert.equal(p.authority(["Host", host]), null);
+});
+const originError =
+  /^--public-origin must be an http or https origin such as https:\/\/board\.example, with no path, query, fragment or user info\.$/;
+test("parsePublicOrigin accepts only an http or https origin", () => {
+  const expected = {
+    origin: "https://board.example",
+    scheme: "https",
+    authority: "board.example:443",
+  };
+  for (const value of [
+    "https://board.example",
+    "https://board.example/",
+    "HTTPS://Board.Example:443/",
+  ])
+    assert.deepEqual(parsePublicOrigin(value, "--public-origin"), expected);
+  assert.deepEqual(
+    parsePublicOrigin("http://board.example:8080", "--public-origin"),
+    {
+      origin: "http://board.example:8080",
+      scheme: "http",
+      authority: "board.example:8080",
+    },
+  );
+  assert.equal(
+    parsePublicOrigin("https://[::1]:8443", "--public-origin").authority,
+    "[::1]:8443",
+  );
+  for (const value of [
+    "ftp://board.example",
+    "https://board.example/path",
+    "https://board.example?x",
+    "https://board.example#x",
+    "https://user@board.example",
+    "board.example",
+    "",
+    "https://board.example:0",
+  ])
+    assert.throws(
+      () => parsePublicOrigin(value, "--public-origin"),
+      { message: originError },
+      value,
+    );
+});
+const publicBinding = {
+  ...binding,
+  publicOrigin: parsePublicOrigin("https://board.example", "x"),
+};
+test("a public origin adds one exact authority", () => {
+  const p = createRequestPolicy(publicBinding);
+  for (const host of ["board.example", "board.example:443", "BOARD.example"])
+    assert.equal(p.authority(["Host", host]), "board.example:443", host);
+  for (const host of [
+    "board.example:80",
+    "board.example:8443",
+    "evil.example",
+    "board.example.evil",
+  ])
+    assert.equal(p.authority(["Host", host]), null, host);
+  for (const host of ["127.0.0.1:4280", "localhost:4280"])
+    assert.equal(p.authority(["Host", host]), host);
+  const http = createRequestPolicy({
+    ...binding,
+    publicOrigin: parsePublicOrigin("http://board.example", "x"),
+  });
+  for (const host of ["board.example", "board.example:80"])
+    assert.equal(http.authority(["Host", host]), "board.example:80", host);
+});
+test("a public host name that is also bound keeps the bound rules", () => {
+  const p = createRequestPolicy({
+    host: "board.example",
+    address: "127.0.0.1",
+    port: 80,
+    interfaces: [],
+    publicOrigin: parsePublicOrigin("https://board.example", "x"),
+  });
+  for (const host of ["board.example", "board.example:443"])
+    assert.equal(p.authority(["Host", host]), "board.example:443", host);
+  assert.equal(p.authority(["Host", "board.example:80"]), "board.example:80");
+  assert.equal(
+    p.originAllowed(
+      "POST",
+      ["Origin", "http://board.example"],
+      "board.example:80",
+    ),
+    true,
+  );
+});
+test("an identical public and bound authority accepts both origin rules", () => {
+  const p = createRequestPolicy({
+    ...binding,
+    publicOrigin: parsePublicOrigin("https://127.0.0.1:4280", "x"),
+  });
+  assert.equal(p.authority(["Host", "127.0.0.1:4280"]), "127.0.0.1:4280");
+  for (const [origin, allowed] of [
+    ["https://127.0.0.1:4280", true],
+    ["http://127.0.0.1:4280", true],
+    ["https://evil.example", false],
+  ] as const)
+    assert.equal(
+      p.originAllowed("POST", ["Origin", origin], "127.0.0.1:4280"),
+      allowed,
+      origin,
+    );
+});
+test("a public origin is accepted for unsafe methods", () => {
+  const p = createRequestPolicy(publicBinding);
+  for (const host of ["board.example:443", "127.0.0.1:4280"])
+    assert.equal(
+      p.originAllowed("POST", ["Origin", "https://board.example"], host),
+      true,
+      host,
+    );
+  assert.equal(
+    p.originAllowed(
+      "POST",
+      ["Origin", "https://board.example:443"],
+      "board.example:443",
+    ),
+    true,
+  );
+  for (const origin of [
+    "http://board.example",
+    "http://board.example:443",
+    "https://board.example:8443",
+    "https://board.example/",
+    "https://evil.example",
+    "null",
+  ])
+    assert.equal(
+      p.originAllowed("POST", ["Origin", origin], "board.example:443"),
+      false,
+      origin,
+    );
+  assert.equal(
+    p.originAllowed(
+      "POST",
+      ["Origin", "http://127.0.0.1:4280"],
+      "127.0.0.1:4280",
+    ),
+    true,
+  );
 });
