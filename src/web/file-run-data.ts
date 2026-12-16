@@ -1,6 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
+import fs from "node:fs/promises";
+import { join, resolve } from "node:path";
 import type { PatchmillConfig } from "../config/config.ts";
 import type { Host, Issue, PullRequest } from "../host/types.ts";
+import { probeIssueLock } from "../kernel/lock.ts";
 import type { CommandRunner } from "../process/command.ts";
 import { stateDir, StateStore } from "../state/store.ts";
 import type { WorkflowStatus } from "../kernel/workflow-state.ts";
@@ -55,7 +58,7 @@ export type BoardState = {
 };
 
 /** Today's board state: the host board cache, labels or local state, and run files. */
-function createFileBoardState(input: {
+export function createFileBoardState(input: {
   repoRoot: string;
   config: PatchmillConfig;
   host: Pick<Host, "listOpenIssues" | "listOpenPullRequests">;
@@ -131,6 +134,134 @@ export function withLiveSession(
     return !(duplicate && entry.at !== null && Date.parse(entry.at) >= since);
   });
   return { ...detail, thread, session };
+}
+
+export function createEligibleIssueResolver(input: {
+  repoRoot: string;
+  config: PatchmillConfig;
+  metadata: BoardRepository;
+  board: BoardState;
+  warn: (message: string) => void;
+}) {
+  const { repoRoot, config, metadata, board, warn } = input;
+  const runsRoot = resolve(repoRoot, config.paths.runsDir);
+  const isOpen = (issue: Issue) =>
+    issue.state === "open" &&
+    Number.isSafeInteger(issue.number) &&
+    issue.number > 0;
+  const synthesize = (
+    number: number,
+    title: string | null | undefined,
+    startedAt: string | null | undefined,
+  ): Issue => ({
+    number,
+    title: title ?? `Issue #${number}`,
+    body: "",
+    labels: [],
+    state: "closed",
+    url: `${metadata.repository.url}/issues/${number}`,
+    author: "",
+    createdAt: startedAt ?? new Date(0).toISOString(),
+    comments: [],
+  });
+  const isUnsuitable = async (issue: Issue): Promise<boolean> => {
+    try {
+      return (await board.roles(issue)).includes("unsuitable");
+    } catch {
+      warn(`Could not read workflow role for issue #${issue.number}.`);
+      return false;
+    }
+  };
+  async function reviewWaitIssue(number: number): Promise<Issue | null> {
+    if (!board.readsRunFiles) return null;
+    try {
+      if (!(await probeIssueLock(join(runsRoot, `issue-${number}`, "lock"))))
+        return null;
+    } catch {
+      return null;
+    }
+    const obs = await readIssueObservation({
+      repoRoot,
+      config,
+      issue: number,
+      warn,
+    });
+    if (!obs.live || !obs.waits.some((w) => w.kind === "review")) return null;
+    const candidate = synthesize(number, obs.title, obs.startedAt);
+    return (await isUnsuitable(candidate)) ? null : candidate;
+  }
+  async function retainedIssue(number: number): Promise<Issue | null> {
+    if (!board.readsRunFiles) return null;
+    const obs = await readIssueObservation({
+      repoRoot,
+      config,
+      issue: number,
+      warn,
+    });
+    if (!obs.live && !(obs.records?.length ?? 0)) return null;
+    const candidate = synthesize(number, obs.title, obs.startedAt);
+    return (await isUnsuitable(candidate)) ? null : candidate;
+  }
+  async function listEligible(
+    hostIssues: readonly Issue[],
+  ): Promise<readonly Issue[]> {
+    const unique = new Map<number, Issue>();
+    for (const issue of hostIssues) {
+      if (isOpen(issue)) unique.set(issue.number, issue);
+    }
+    if (board.readsRunFiles) {
+      let entries: import("node:fs").Dirent[] = [];
+      try {
+        entries = await fs.readdir(runsRoot, { withFileTypes: true });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const match = /^issue-([1-9]\d*)$/.exec(entry.name);
+        if (!match) continue;
+        const number = Number(match[1]);
+        if (!Number.isSafeInteger(number) || unique.has(number)) continue;
+        const extra = await reviewWaitIssue(number);
+        if (extra) unique.set(number, extra);
+      }
+    }
+    return [...unique.values()].sort((a, b) => a.number - b.number);
+  }
+  async function resolveOne(
+    hostIssues: readonly Issue[],
+    number: number,
+    options?: { retained?: boolean; hasLiveSession?: boolean },
+  ): Promise<Issue | null> {
+    const open = hostIssues.find((i) => i.number === number && isOpen(i));
+    if (open) return open;
+    const review = await reviewWaitIssue(number);
+    if (review) return review;
+    if (options?.retained) {
+      const retained = await retainedIssue(number);
+      if (retained) return retained;
+      if (options.hasLiveSession) {
+        const candidate = synthesize(number, null, null);
+        return (await isUnsuitable(candidate)) ? null : candidate;
+      }
+    }
+    return null;
+  }
+  async function readEligibleIssues(): Promise<
+    readonly { readonly number: number; readonly title: string | null }[]
+  > {
+    await board.checkRepository();
+    const host = await board.read();
+    const all = await listEligible(host.issues);
+    const result: { readonly number: number; readonly title: string | null }[] =
+      [];
+    for (const issue of all) {
+      if (await isUnsuitable(issue)) continue;
+      result.push({ number: issue.number, title: issue.title || null });
+    }
+    return result;
+  }
+  return { listEligible, resolveOne, readEligibleIssues };
 }
 
 export function createFileRunDataSource(input: {
@@ -236,10 +367,13 @@ export function createFileRunDataSource(input: {
       }),
     };
   }
-  const eligible = (issue: Issue) =>
-    issue.state === "open" &&
-    Number.isSafeInteger(issue.number) &&
-    issue.number > 0;
+  const resolver = createEligibleIssueResolver({
+    repoRoot: input.repoRoot,
+    config,
+    metadata,
+    board,
+    warn,
+  });
   async function snapshot(selection?: {
     issue: number;
   }): Promise<RunDataSnapshot> {
@@ -248,12 +382,8 @@ export function createFileRunDataSource(input: {
       links = documents();
     const issues: IssueSummary[] = [],
       details: Record<string, IssueDetail> = {};
-    const unique = new Map(
-      host.issues.filter(eligible).map((i) => [i.number, i]),
-    );
-    for (const issue of [...unique.values()].sort(
-      (a, b) => a.number - b.number,
-    )) {
+    const eligibleIssues = await resolver.listEligible(host.issues);
+    for (const issue of eligibleIssues) {
       const projected = await projectIssue(
         issue,
         host.pullRequests,
@@ -296,10 +426,13 @@ export function createFileRunDataSource(input: {
         issue,
         baseBranch: metadata.baseBranch,
       })),
-    async project(number) {
+    async project(number, options) {
       await checkRepository();
       const host = await cache.read();
-      const issue = host.issues.find((i) => i.number === number && eligible(i));
+      const issue = await resolver.resolveOne(host.issues, number, {
+        ...(options?.retained ? { retained: true } : {}),
+        ...(live(number) ? { hasLiveSession: true } : {}),
+      });
       if (!issue) return null;
       const projected = await projectIssue(
         issue,
@@ -339,7 +472,7 @@ export function createFileRunDataSource(input: {
     async documentFile(number, id) {
       await checkRepository();
       const host = await cache.read();
-      const issue = host.issues.find((i) => i.number === number && eligible(i));
+      const issue = await resolver.resolveOne(host.issues, number);
       const observed = issue && (await observeIssue(issue, host.pullRequests));
       if (!observed) return null;
       try {

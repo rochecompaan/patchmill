@@ -4,7 +4,13 @@ import { readWebAsset, publicPath } from "./assets.ts";
 import { serveMermaidFrame } from "./mermaid-frame.ts";
 import { dirname } from "node:path";
 import { apiResponse } from "./api.ts";
-import { issueEventsPath, serveIssueEvents } from "./event-stream.ts";
+import {
+  boardEventsPath,
+  issueEventsPath,
+  serveBoardEvents,
+  serveIssueEvents,
+} from "./event-stream.ts";
+import type { WaitFeed } from "./wait-feed.ts";
 import type { RunDataSource } from "./run-data.ts";
 import type { ServeAuth } from "./auth.ts";
 import type { RequestPolicy } from "./request-policy.ts";
@@ -31,6 +37,8 @@ type RequestContext = {
   sessions?: SessionHub;
   /** Absent for `--sample`: no presence events and no typing route. */
   presence?: Presence;
+  /** Board-wide wait feed for `/api/events` and multiplexed issue streams. */
+  waitFeed?: WaitFeed;
 };
 function send(
   res: ServerResponse,
@@ -56,6 +64,7 @@ export function createRequestHandler({
   keepAliveMs,
   sessions,
   presence,
+  waitFeed,
 }: RequestContext) {
   return (req: IncomingMessage, res: ServerResponse) => {
     const method = req.method ?? "GET",
@@ -88,6 +97,16 @@ export function createRequestHandler({
         );
       const path = publicPath(target);
       if (path === null) return send(res, method, 404, "Not found.");
+      if (boardEventsPath(path))
+        return serveBoardEvents({
+          req,
+          res,
+          method,
+          ...(waitFeed ? { waitFeed } : {}),
+          streams,
+          closing,
+          keepAliveMs,
+        });
       const rawNumber = issueEventsPath(path);
       if (rawNumber !== null)
         return serveIssueEvents({
@@ -100,6 +119,7 @@ export function createRequestHandler({
             : "",
           source,
           ...(presence ? { presence } : {}),
+          ...(waitFeed ? { waitFeed } : {}),
           streams,
           closing,
           keepAliveMs,

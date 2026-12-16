@@ -9,6 +9,7 @@ import type { RunDataSource } from "./run-data.ts";
 import type { ServeAuth } from "./auth.ts";
 import type { SessionHub } from "./session/types.ts";
 import type { Presence } from "./presence.ts";
+import type { WaitFeed } from "./wait-feed.ts";
 export type ServeOptions = {
   host: string;
   port: number;
@@ -20,6 +21,8 @@ export type ServeOptions = {
   sessions?: SessionHub;
   /** Live data only. `--sample` has no presence. */
   presence?: Presence;
+  /** Board-wide wait feed. Closed when the server closes. */
+  waitFeed?: WaitFeed;
 };
 export type Serving = {
   origin: string;
@@ -49,7 +52,8 @@ export async function startServeServer(
       } catch (error) {
         failure = error;
       }
-      // Stop every Web session and its Pi process before the server is done.
+      // Stop wait feed and every Web session before the server is done.
+      options.waitFeed?.close();
       await options.sessions?.close();
       if (failure) throw failure;
     })());
@@ -87,6 +91,7 @@ export async function startServeServer(
         keepAliveMs: options.keepAliveMs ?? 15000,
         ...(options.sessions ? { sessions: options.sessions } : {}),
         ...(options.presence ? { presence: options.presence } : {}),
+        ...(options.waitFeed ? { waitFeed: options.waitFeed } : {}),
       }),
     );
     server.on("upgrade", (_req, socket) => socket.destroy());

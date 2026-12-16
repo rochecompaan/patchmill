@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import { test } from "node:test";
 import { startWebFixture } from "../../test-support/web-fixture.ts";
 import { createSampleRunDataSource } from "./sample-data.ts";
 import { createIssueFeed } from "./issue-feed.ts";
+import { createPresence } from "./presence.ts";
+import { createStaticWaitFeed } from "./wait-feed.ts";
 import { feedClock } from "../../test-support/feed-clock.ts";
-import type { IssueResponse, IssueUpdate } from "./api-types.ts";
+import type {
+  BoardEvent,
+  IssueResponse,
+  IssueUpdate,
+  WaitingIssue,
+} from "./api-types.ts";
 
 async function stream(origin: string, cookie: string, id?: string) {
   const controller = new AbortController();
@@ -169,4 +177,189 @@ test("the event stream writes session updates with their kind", async (t) => {
     /^id: 00000000-3\nevent: session-entries\ndata: .*web:s1:1/,
   );
   s.close();
+});
+
+test("GET /api/events and multiplexed issue streams deliver waits and notify, and 3 issue tabs share a 6-socket agent", async (t) => {
+  const listeners = new Set<(event: BoardEvent) => void>();
+  const sampleWait: WaitingIssue = {
+    issue: 227,
+    title: "PR run-cost report",
+    since: "2026-11-14T12:00:00.000Z",
+    wait: {
+      id: "r:question:1",
+      kind: "question",
+      reason: "Question",
+      startedAt: "2026-11-14T12:00:00.000Z",
+      terminalOnly: false,
+    },
+    waits: [
+      {
+        id: "r:question:1",
+        kind: "question",
+        reason: "Question",
+        startedAt: "2026-11-14T12:00:00.000Z",
+        terminalOnly: false,
+      },
+    ],
+  };
+  let closed = false;
+  const waitFeed = {
+    snapshot: () => [sampleWait],
+    subscribe(listener: (event: BoardEvent) => void) {
+      listeners.add(listener);
+      listener({ kind: "waits", issues: [sampleWait] });
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    close() {
+      closed = true;
+    },
+  };
+  const presence = createPresence({ clock: feedClock() });
+  const f = await startWebFixture(t, { presence, waitFeed });
+
+  // 1. GET /api/events streams waits and notify.
+  const boardAbort = new AbortController();
+  const boardRes = await fetch(f.origin + "/api/events", {
+    headers: { Cookie: f.cookie },
+    signal: boardAbort.signal,
+  });
+  assert.equal(boardRes.status, 200);
+  const reader = boardRes.body!.getReader();
+  let buf = "";
+  const nextBoard = async () => {
+    while (!buf.includes("\n\n")) {
+      const { value, done } = await reader.read();
+      if (done) return null;
+      buf += new TextDecoder().decode(value);
+    }
+    const idx = buf.indexOf("\n\n");
+    const frame = buf.slice(0, idx);
+    buf = buf.slice(idx + 2);
+    return frame;
+  };
+  assert.equal(await nextBoard(), "retry: 3000");
+  const initialWaits = (await nextBoard())!;
+  assert.match(initialWaits, /^event: waits\ndata: /);
+  assert.match(initialWaits, /"issue":227/);
+
+  // 2. Three open multiplexed issue streams + attendance POST share one 6-socket HTTP agent.
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 6 });
+  t.after(() => agent.destroy());
+  const openIssueSse = (issueNum: number, clientId: string) =>
+    new Promise<{
+      connectionId: string;
+      sawWaits: boolean;
+      close: () => void;
+    }>((resolve, reject) => {
+      const req = http.get(
+        `${f.origin}/api/issues/${issueNum}/events?client=${clientId}`,
+        { agent, headers: { Cookie: f.cookie } },
+        (res) => {
+          let sBuf = "";
+          let connectionId = "";
+          let sawWaits = false;
+          res.on("data", (chunk: Buffer) => {
+            sBuf += chunk.toString("utf8");
+            while (sBuf.includes("\n\n")) {
+              const i = sBuf.indexOf("\n\n");
+              const frame = sBuf.slice(0, i);
+              sBuf = sBuf.slice(i + 2);
+              if (frame.startsWith("event: stream\n")) {
+                const payload = JSON.parse(
+                  frame.slice(frame.indexOf("data: ") + 6),
+                ) as { connectionId: string };
+                connectionId = payload.connectionId;
+              }
+              if (frame.startsWith("event: waits\n")) sawWaits = true;
+              if (connectionId && sawWaits) {
+                resolve({
+                  connectionId,
+                  sawWaits,
+                  close: () => req.destroy(),
+                });
+              }
+            }
+          });
+        },
+      );
+      req.on("error", reject);
+    });
+
+  const tabs = await Promise.all([
+    openIssueSse(227, "client-tab-1111"),
+    openIssueSse(298, "client-tab-2222"),
+    openIssueSse(282, "client-tab-3333"),
+  ]);
+  t.after(() => tabs.forEach((tab) => tab.close()));
+  assert.ok(tabs.every((tab) => tab.sawWaits && tab.connectionId.length > 0));
+
+  // Attendance POST over the same 6-socket agent succeeds without starvation.
+  const postStatus = await new Promise<number>((resolve, reject) => {
+    const req = http.request(
+      `${f.origin}/api/issues/227/attending`,
+      {
+        agent,
+        method: "POST",
+        headers: {
+          Cookie: f.cookie,
+          Origin: f.origin,
+          "Content-Type": "application/json",
+        },
+      },
+      (res) => {
+        res.resume();
+        res.on("end", () => resolve(res.statusCode!));
+      },
+    );
+    req.on("error", reject);
+    req.end(
+      JSON.stringify({
+        clientId: "client-tab-1111",
+        connectionId: tabs[0]!.connectionId,
+        attending: true,
+        seq: 1,
+      }),
+    );
+  });
+  assert.equal(postStatus, 202);
+  assert.equal(presence.isAttending(227), true);
+
+  // Notify event broadcasts to /api/events.
+  for (const listener of listeners) {
+    listener({
+      kind: "notify",
+      issue: 227,
+      title: "PR run-cost report",
+      wait: sampleWait.wait,
+    });
+  }
+  const notifyFrame = (await nextBoard())!;
+  assert.match(notifyFrame, /^event: notify\ndata: /);
+
+  boardAbort.abort();
+  await f.close();
+  assert.equal(closed, true);
+
+  // Control-plane mode (no waitFeed): /api/events streams an empty waits list.
+  const fNoFeed = await startWebFixture(t, {
+    waitFeed: undefined,
+  });
+  const emptyAbort = new AbortController();
+  const emptyRes = await fetch(fNoFeed.origin + "/api/events", {
+    headers: { Cookie: fNoFeed.cookie },
+    signal: emptyAbort.signal,
+  });
+  assert.equal(emptyRes.status, 200);
+  const r2 = emptyRes.body!.getReader();
+  let b2 = "";
+  while (!b2.includes('"issues":[]')) {
+    const { value, done } = await r2.read();
+    if (done) break;
+    b2 += new TextDecoder().decode(value);
+  }
+  assert.match(b2, /event: waits\ndata: \{"kind":"waits","issues":\[\]\}/);
+  emptyAbort.abort();
+  assert.equal(createStaticWaitFeed([]).snapshot().length, 0);
 });
