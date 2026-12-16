@@ -14,16 +14,21 @@ export async function recordPlanningUsage(
 ): Promise<PhaseRun> {
   const start = session?.getEntries().length ?? 0;
   const run = await plan();
-  const entries =
-    session
-      ?.getEntries()
-      .slice(start)
-      .filter(
-        (entry) =>
-          entry.type === "message" &&
-          ["user", "assistant", "toolResult"].includes(entry.message.role),
-      ) ?? [];
+  const all = session?.getEntries() ?? [];
+  const entries = all
+    .slice(start)
+    .filter(
+      (entry) =>
+        (entry.type === "message" &&
+          ["user", "assistant", "toolResult"].includes(entry.message.role)) ||
+        entry.type === "model_change" ||
+        isSummaryUsage(entry),
+    );
+  // A summary row takes its model from the model in use before it.
+  const context = modelContext(all.slice(0, start));
   const records: unknown[] = entries.map((entry) => {
+    if (isSummaryUsage(entry)) return summaryUsage(entry);
+    if (entry.type === "model_change") return modelContext([entry]);
     if (entry.type !== "message" || !("content" in entry.message)) return entry;
     const content = entry.message.content;
     const text =
@@ -51,9 +56,12 @@ export async function recordPlanningUsage(
       },
     };
   });
+  if (context && entries.some(isSummaryUsage)) records.unshift(context);
   if (
     !entries.some(
-      (entry) => entry.type === "message" && entry.message.role === "assistant",
+      (entry) =>
+        (entry.type === "message" && entry.message.role === "assistant") ||
+        isSummaryUsage(entry),
     )
   )
     records.push({
@@ -77,4 +85,49 @@ export async function recordPlanningUsage(
     }
   }
   return run;
+}
+
+type Entry = ReturnType<SessionManager["getEntries"]>[number];
+
+/** A compaction or branch summary whose model call recorded usage. */
+function isSummaryUsage(entry: Entry): boolean {
+  return (
+    (entry.type === "compaction" || entry.type === "branch_summary") &&
+    "usage" in entry &&
+    entry.usage !== undefined
+  );
+}
+
+/** The usage row of a summary entry, without the summary text. */
+function summaryUsage(entry: Entry): unknown {
+  return {
+    type: entry.type,
+    id: entry.id,
+    parentId: entry.parentId,
+    timestamp: entry.timestamp,
+    usage: (entry as { usage?: unknown }).usage,
+  };
+}
+
+/** The last model in use among `entries`, as a `model_change` row. */
+function modelContext(entries: Entry[]): unknown {
+  for (const entry of [...entries].reverse()) {
+    if (entry.type === "model_change")
+      return {
+        type: "model_change",
+        id: entry.id,
+        timestamp: entry.timestamp,
+        provider: entry.provider,
+        modelId: entry.modelId,
+      };
+    if (entry.type === "message" && entry.message.role === "assistant")
+      return {
+        type: "model_change",
+        id: entry.id,
+        timestamp: entry.timestamp,
+        provider: entry.message.provider,
+        modelId: entry.message.model,
+      };
+  }
+  return undefined;
 }
