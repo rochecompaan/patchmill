@@ -360,17 +360,21 @@ export async function readUsageEvidence(
     }
   }
   await resolveLaunches(reader, files, launches);
-  // A completion without a launch in its file still counts, once per run ID.
+  // A completion without a launch row is a completion form too, once per run
+  // ID, so that the recorder keeps the form that the ledger holds.
   for (const read of files)
-    for (const [runId, completion] of read.completions)
-      if (!launches.some((launch) => launch.asyncId === runId))
-        completionRows(reader.sink, completion, {
-          source: source.key,
-          phase: read.phase,
-          asyncId: runId,
-          file: read.file,
-          hash: read.hash,
-        });
+    for (const [runId, completion] of read.completions) {
+      if (reader.asyncForms.some((forms) => forms.asyncId === runId)) continue;
+      const form: AsyncForm = { facts: [], faults: [] };
+      completionRows(form, completion, {
+        source: source.key,
+        phase: read.phase,
+        asyncId: runId,
+        file: read.file,
+        hash: read.hash,
+      });
+      reader.asyncForms.push({ asyncId: runId, completion: form });
+    }
   return {
     facts: reader.sink.facts,
     faults: reader.sink.faults,

@@ -656,3 +656,29 @@ test("recorder: a new recorder finds an open fault after many events", async (t)
   await s.recorder().catchUp();
   assert.equal(of(await s.events(), "usage.faulted").length, 1);
 });
+
+test("recorder: a completion whose launch row is gone keeps the held file form", async (t) => {
+  const s = await setup(t);
+  await s.recorder().catchUp();
+  const path = join(s.runs, ATTEMPT_A, S2);
+  const before = (await s.events()).length;
+  await editRows(path, (rows) => {
+    rows.splice(
+      rows.findIndex((row) => row.id === "3c84960f"),
+      1,
+    );
+    rows.push(completion(R2, "2026-12-12T13:01:00.000Z") as never);
+  });
+  await removeMarkers(s.runs);
+  await s.recorder().catchUp();
+  const events = await s.events();
+  assert.deepEqual(
+    events.filter(
+      (event) =>
+        event.type === "usage.recorded" &&
+        event.payload.file === `async/${R2}/completion`,
+    ),
+    [],
+  );
+  assert.equal(events.length, before);
+});
