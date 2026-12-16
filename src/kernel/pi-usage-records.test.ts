@@ -205,3 +205,18 @@ test("asyncLaunch and notifiedChildFiles find background runs", () => {
     [{ runId: "r2", sessionFile: "/a/child.jsonl" }],
   );
 });
+
+test("readUsageAmounts: only an omitted cache count reads as 0", () => {
+  const base = { input: 1, output: 2, cost: 0.1 };
+  assert.deepEqual(readUsageAmounts(base), {
+    input: 1,
+    output: 2,
+    cacheRead: 0,
+    cacheWrite: 0,
+    cost: 0.1,
+  });
+  for (const field of ["cacheRead", "cacheWrite"])
+    assert.deepEqual(readUsageAmounts({ ...base, [field]: null }), {
+      fault: "invalid-usage",
+    });
+});

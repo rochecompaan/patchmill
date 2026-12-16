@@ -37,8 +37,9 @@ export function amount(value: unknown): value is number {
 function parseUsage(raw: unknown): PiUsage | undefined {
   const usage = object(raw);
   if (!usage || !amount(usage.input) || !amount(usage.output)) return undefined;
-  const cacheRead = usage.cacheRead ?? 0;
-  const cacheWrite = usage.cacheWrite ?? 0;
+  // Only an omitted cache count reads as 0; an explicit null is invalid.
+  const cacheRead = usage.cacheRead === undefined ? 0 : usage.cacheRead;
+  const cacheWrite = usage.cacheWrite === undefined ? 0 : usage.cacheWrite;
   if (!amount(cacheRead) || !amount(cacheWrite)) return undefined;
   const inputTokens = usage.input + cacheRead + cacheWrite;
   if (!amount(inputTokens)) return undefined;
@@ -256,8 +257,9 @@ export function readUsageAmounts(
   const usage = object(raw);
   if (!usage) return { fault: "invalid-usage" };
   const { input, output } = usage;
-  const cacheRead = usage.cacheRead ?? 0;
-  const cacheWrite = usage.cacheWrite ?? 0;
+  // Only an omitted cache count reads as 0; an explicit null is invalid.
+  const cacheRead = usage.cacheRead === undefined ? 0 : usage.cacheRead;
+  const cacheWrite = usage.cacheWrite === undefined ? 0 : usage.cacheWrite;
   if (
     !amount(input) ||
     !amount(output) ||
