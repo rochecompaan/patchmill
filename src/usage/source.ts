@@ -1,5 +1,5 @@
 import fs from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { object } from "../kernel/pi-usage-records.ts";
 
 /** A directory whose Pi sessions make usage: one Run attempt, triage, ranking, or Retro. */
@@ -128,7 +128,10 @@ export async function listSources(runsDir: string): Promise<UsageSource[]> {
   return sources.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
-/** The latest modification time of any file or folder in `dir`. */
+/** The marker that the recorder writes; it is no change of the producer. */
+export const MARKER = "usage-recorded.json";
+
+/** The latest modification time of any file in `dir`, apart from markers. */
 async function lastChange(dir: string): Promise<number> {
   let latest = 0;
   async function walk(path: string): Promise<void> {
@@ -138,8 +141,11 @@ async function lastChange(dir: string): Promise<number> {
     } catch {
       return;
     }
-    latest = Math.max(latest, stat.mtimeMs);
-    if (!stat.isDirectory()) return;
+    if (!stat.isDirectory()) {
+      if (!basename(path).startsWith(MARKER))
+        latest = Math.max(latest, stat.mtimeMs);
+      return;
+    }
     let names: string[];
     try {
       names = await fs.readdir(path);
