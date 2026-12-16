@@ -795,3 +795,25 @@ test("recorder: a Console notice appended during the read is not missed", async 
   );
   assert.equal(r4.length, 2);
 });
+
+test("recorder: a runs folder that cannot be listed is reported", async (t) => {
+  if (process.getuid?.() === 0) return t.skip("root ignores permissions");
+  const s = await setup(t);
+  const triage = join(s.runs, "triage");
+  await fs.chmod(triage, 0o300);
+  try {
+    await s.recorder().catchUp();
+  } finally {
+    await fs.chmod(triage, 0o700);
+  }
+  assert.ok(
+    s.logs.some(
+      (line) =>
+        line.startsWith("patchmill run: cannot list usage sources in ") &&
+        line.includes(triage),
+    ),
+    s.logs.join("\n"),
+  );
+  // Readable siblings are still recorded.
+  assert.ok((await readMarker(join(s.runs, ATTEMPT_B))) !== undefined);
+});

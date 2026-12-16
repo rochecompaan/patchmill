@@ -324,7 +324,10 @@ export function createUsageRecorder(input: UsageRecorderInput): UsageRecorder {
     },
     catchUp() {
       return queue(async () => {
-        for (const source of await listSources(input.runsDir)) {
+        const sources = await listSources(input.runsDir, (dir, error) =>
+          log(`cannot list usage sources in ${dir}: ${message(error)}`),
+        );
+        for (const source of sources) {
           try {
             const marker = await readMarker(source.dir);
             if (await markerIsCurrent(source, marker, input.ledger.ledgerId))

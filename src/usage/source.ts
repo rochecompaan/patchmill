@@ -100,30 +100,41 @@ export async function sourceAt(
   return undefined;
 }
 
-async function directories(dir: string): Promise<string[]> {
+async function directories(
+  dir: string,
+  report: (dir: string, error: unknown) => void,
+): Promise<string[]> {
   try {
     const entries = await fs.readdir(dir, { withFileTypes: true });
     return entries
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
       .sort();
-  } catch {
+  } catch (error) {
+    // Only a missing folder is empty; any other failure is reported.
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") report(dir, error);
     return [];
   }
 }
 
-/** Every usage source below `runsDir`, in key order. */
-export async function listSources(runsDir: string): Promise<UsageSource[]> {
+/**
+ * Every usage source below `runsDir`, in key order. A folder that cannot be
+ * listed goes to `report`, and the readable folders are still listed.
+ */
+export async function listSources(
+  runsDir: string,
+  report: (dir: string, error: unknown) => void = () => {},
+): Promise<UsageSource[]> {
   const root = resolve(runsDir);
   const dirs: string[] = [];
-  for (const top of await directories(root)) {
+  for (const top of await directories(root, report)) {
     if (top === "triage" || top === "selection") {
-      for (const id of await directories(join(root, top)))
+      for (const id of await directories(join(root, top), report))
         dirs.push(join(root, top, id));
     } else if (ISSUE_DIR.test(top)) {
-      for (const id of await directories(join(root, top)))
+      for (const id of await directories(join(root, top), report))
         dirs.push(join(root, top, id));
-      for (const id of await directories(join(root, top, "retros")))
+      for (const id of await directories(join(root, top, "retros"), report))
         dirs.push(join(root, top, "retros", id));
     }
   }
