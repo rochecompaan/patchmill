@@ -25,7 +25,12 @@ import {
   type UsageFact,
   type UsageFault,
 } from "./session-file.ts";
-import { readJsonFile, readSourceFile, type UsageSource } from "./source.ts";
+import {
+  parseSourceFile,
+  readJsonFile,
+  type SourceFile,
+  type UsageSource,
+} from "./source.ts";
 
 export type { UsageFact, UsageFault } from "./session-file.ts";
 export type { FileStamp } from "./inventory.ts";
@@ -60,6 +65,8 @@ export type UsageEvidence = {
   stopped: boolean;
   /** A file changed during the read. */
   unstable: boolean;
+  /** The one read of `source.json`; empty when it is missing. */
+  producer: SourceFile;
   /** The recorder chooses one form for each launch. */
   asyncForms: AsyncForms[];
 };
@@ -123,14 +130,17 @@ const FIXED_PHASE: Record<
   retro: "retro",
 };
 
-async function isStopped(source: UsageSource): Promise<boolean> {
+async function isStopped(
+  source: UsageSource,
+  producer: SourceFile,
+): Promise<boolean> {
   try {
     await fs.access(join(source.dir, "result.json"));
     return true;
   } catch {
     /* Not ended by a result. */
   }
-  if ((await readSourceFile(source.dir)).endedAt !== undefined) return true;
+  if (producer.endedAt !== undefined) return true;
   const status = object(
     await readJsonFile(join(source.dir, "retro.json")),
   )?.status;
@@ -299,6 +309,17 @@ export async function readUsageEvidence(
     if ("missing" in (await stamp(path, reader.stat))) continue;
     await reader.addStamp(path);
   }
+  // One read of the producer file gives the attribution and the end.
+  const producerPath = join(source.dir, "source.json");
+  const producerStamp = await stamp(producerPath, reader.stat);
+  let producer: SourceFile = {};
+  if (!("missing" in producerStamp))
+    try {
+      const read = await reader.readStable(producerPath);
+      producer = parseSourceFile(JSON.parse(read.bytes.toString("utf8")));
+    } catch {
+      /* A broken producer file attributes nothing. */
+    }
   const history =
     source.kind === "run-attempt" ? await readHistory(source.dir) : undefined;
   const fromResult =
@@ -379,12 +400,19 @@ export async function readUsageEvidence(
       });
       reader.asyncForms.push({ asyncId: runId, completion: form });
     }
+  // A producer file that appeared, changed, or went away during the read.
+  if (
+    JSON.stringify(await stamp(producerPath, reader.stat)) !==
+    JSON.stringify(producerStamp)
+  )
+    reader.unstable = true;
   return {
     facts: reader.sink.facts,
     faults: reader.sink.faults,
     skipped: reader.skipped,
     inventory: sortInventory(reader.inventory.values()),
-    stopped: await isStopped(source),
+    producer,
+    stopped: await isStopped(source, producer),
     unstable: reader.unstable,
     asyncForms: reader.asyncForms,
   };

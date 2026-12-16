@@ -727,3 +727,35 @@ test("isUsageRecorded: a folder that cannot be listed is not recorded", async (t
     await fs.chmod(folder, 0o700);
   }
 });
+
+test("recorder: a source.json that appears during the read is read again", async (t) => {
+  const s = await setup(t);
+  const dir = join(s.runs, TRIAGE);
+  const sourceFile = join(dir, "source.json");
+  const content = await fs.readFile(sourceFile, "utf8");
+  await fs.rm(sourceFile);
+  let written = false;
+  await s
+    .recorder({
+      async stat(path) {
+        if (!written && path.startsWith(join(dir, "sessions"))) {
+          written = true;
+          await fs.writeFile(sourceFile, content);
+        }
+        return fs.stat(path);
+      },
+    })
+    .catchUp();
+  const triage = async () =>
+    of(await s.events(), "usage.recorded").filter(
+      (event) =>
+        event.type === "usage.recorded" && event.payload.source === TRIAGE,
+    );
+  assert.ok(written);
+  assert.deepEqual(await triage(), []);
+  await s.recorder().catchUp();
+  assert.deepEqual(
+    (await triage()).map((event) => event.issue),
+    [7],
+  );
+});

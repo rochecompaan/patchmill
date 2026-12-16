@@ -48,7 +48,11 @@ export async function readJsonFile(path: string): Promise<unknown> {
 }
 
 export async function readSourceFile(dir: string): Promise<SourceFile> {
-  const value = object(await readJsonFile(join(dir, "source.json")));
+  return parseSourceFile(await readJsonFile(join(dir, "source.json")));
+}
+
+export function parseSourceFile(json: unknown): SourceFile {
+  const value = object(json);
   if (!value) return {};
   const issue = positive(value.issue);
   const pid = positive(value.pid);

@@ -267,6 +267,16 @@ export function createUsageRecorder(input: UsageRecorderInput): UsageRecorder {
     );
     // A file that changed during the read is read again at the next catch-up.
     if (evidence.unstable) return false;
+    // Triage and Issue ranking take their issue from the same read.
+    if (source.kind === "triage" || source.kind === "selection") {
+      const { issue: _discovered, ...rest } = source;
+      source = {
+        ...rest,
+        ...(evidence.producer.issue !== undefined
+          ? { issue: evidence.producer.issue }
+          : {}),
+      };
+    }
     await index.refresh();
     const chosen = choose(source, evidence);
     const previous = await readMarker(source.dir);
