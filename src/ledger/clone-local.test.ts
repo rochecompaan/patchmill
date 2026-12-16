@@ -7,10 +7,11 @@ import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { Worker } from "node:worker_threads";
 import { eventLedgerContract } from "../../test-support/event-ledger-contract.ts";
-import type { EventCatalog } from "./catalog.ts";
+import { eventCatalog, type EventCatalog } from "./catalog.ts";
 import { openCloneLocalLedger } from "./clone-local.ts";
 import {
   EventLedgerError,
+  type AppendedEvent,
   type EventLedgerErrorCode,
   type NewLedgerEvent,
 } from "./types.ts";
@@ -434,4 +435,45 @@ test("clone-local: append takes the batch when it is called", async (t) => {
   const [stored] = await ledger.readAfter(0);
   assert.equal(stored?.idempotencyKey, "a");
   assert.equal(stored?.runner.name, "test");
+});
+
+test("clone-local: an append made while an append reads its input goes after it", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  t.after(() => ledger.close());
+  let inner: Promise<AppendedEvent[]> | undefined;
+  const event = startedEvent("outer");
+  Object.defineProperty(event, "idempotencyKey", {
+    get() {
+      inner ??= ledger.append([startedEvent("inner")]);
+      return "outer";
+    },
+  });
+  const [outer] = await ledger.append([event]);
+  assert.ok(inner);
+  const [nested] = await inner;
+  assert.equal(outer?.event.position, 1);
+  assert.equal(nested?.event.position, 2);
+});
+
+test("clone-local: a payload that is JSON but cannot be cloned is stored", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const catalog = eventCatalog([
+    {
+      type: "test.proxy",
+      version: 1,
+      oldestVersion: 1,
+      envelope: { issue: false, runAttemptId: false },
+      parse: (payload) => new Proxy({ ...(payload as object) }, {}),
+      upcast: {},
+    },
+  ]);
+  const ledger = await openCloneLocalLedger({ path, now, catalog });
+  t.after(() => ledger.close());
+  const [appended] = await ledger.append([
+    { ...startedEvent("proxy"), type: "test.proxy", payload: { a: 1 } },
+  ]);
+  assert.equal(appended?.event.position, 1);
+  const [stored] = await ledger.readAfter(0);
+  assert.deepEqual(stored?.payload, { a: 1 });
 });

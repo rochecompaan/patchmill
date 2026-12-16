@@ -54,6 +54,17 @@ type EventRow = {
 /** A validated new event and its catalog schema version. */
 type ValidEvent = { event: NewLedgerEvent; version: number };
 
+/**
+ * Validation builds a new envelope and runner. The payload comes from the
+ * catalog parser, so take a copy in the stored JSON form.
+ */
+function detach({ event, version }: ValidEvent): ValidEvent {
+  const json = JSON.stringify(event.payload);
+  const payload: unknown =
+    json === undefined ? event.payload : JSON.parse(json);
+  return { event: { ...event, payload } as NewLedgerEvent, version };
+}
+
 const LIFECYCLE_TYPES = [
   "runner.started",
   "runner.stopped",
@@ -116,27 +127,29 @@ class CloneLocalLedger implements EventLedger {
    * the previous one settles, also when the previous one failed.
    */
   append(events: readonly NewLedgerEvent[]): Promise<AppendedEvent[]> {
+    // Take the queue slot before the input is read: a getter or a catalog
+    // parser can call `append` again, and that call must go after this one.
+    const previous = this.#appendChain;
+    let settle!: () => void;
+    this.#appendChain = new Promise<void>((resolve) => (settle = resolve));
     // Take a detached copy now: the caller can reuse its objects while the
     // append waits. A validation error waits for its turn, too.
     let batch: ValidEvent[] | undefined;
     let invalid: unknown;
     try {
-      batch = structuredClone(
-        events.map((event) => validateNewEvent(this.#catalog, event)),
+      batch = events.map((event) =>
+        detach(validateNewEvent(this.#catalog, event)),
       );
     } catch (error) {
       invalid = error;
     }
-    const result = this.#appendChain.then(() =>
+    const result = previous.then(() =>
       this.#guardAsync(() => {
         if (batch === undefined) throw invalid;
         return this.#appendNow(batch);
       }),
     );
-    this.#appendChain = result.then(
-      () => {},
-      () => {},
-    );
+    void result.then(settle, settle);
     return result;
   }
 
