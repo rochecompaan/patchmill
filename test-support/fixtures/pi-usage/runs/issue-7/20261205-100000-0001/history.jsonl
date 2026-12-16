@@ -1,0 +1,2 @@
+{"schemaVersion":1,"issue":7,"runId":"20261205-100000-0001","sequence":1,"at":"2026-12-01T10:00:01.000Z","kind":"snapshot","progress":{"interactive":true}}
+{"schemaVersion":1,"issue":7,"runId":"20261205-100000-0001","sequence":2,"at":"2026-12-01T10:00:02.000Z","kind":"session","number":1,"phase":"planning","stage":"implementation"}
