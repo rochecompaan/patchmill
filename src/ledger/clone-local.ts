@@ -11,6 +11,7 @@ import {
   isDamage,
   openCheckedLedger,
 } from "./clone-local-open.ts";
+import { inWriteTransaction } from "./clone-local-write-lock.ts";
 import { EVENT_CATALOG } from "./events.ts";
 import {
   DEFAULT_READ_LIMIT,
@@ -90,6 +91,7 @@ class CloneLocalLedger implements EventLedger {
   readonly #now: () => Date;
   readonly #catalog: EventCatalog;
   #closed = false;
+  #appendChain: Promise<unknown> = Promise.resolve();
 
   constructor(
     db: DatabaseSync,
@@ -105,23 +107,27 @@ class CloneLocalLedger implements EventLedger {
     this.#catalog = catalog;
   }
 
-  async append(events: readonly NewLedgerEvent[]): Promise<AppendedEvent[]> {
-    return this.#guard(() => {
-      const valid = events.map((event) =>
-        validateNewEvent(this.#catalog, event),
-      );
-      if (valid.length === 0) return [];
-      const db = this.#db;
-      db.exec("BEGIN IMMEDIATE");
-      try {
-        const results = this.#appendInTransaction(valid);
-        db.exec("COMMIT");
-        return results;
-      } catch (error) {
-        if (db.isTransaction) db.exec("ROLLBACK");
-        throw error;
-      }
-    });
+  /**
+   * Appends run one at a time per handle, in call order. Each starts after
+   * the previous one settles, also when the previous one failed.
+   */
+  append(events: readonly NewLedgerEvent[]): Promise<AppendedEvent[]> {
+    const result = this.#appendChain.then(() =>
+      this.#guardAsync(() => this.#appendNow(events)),
+    );
+    this.#appendChain = result.catch(() => {});
+    return result;
+  }
+
+  async #appendNow(
+    events: readonly NewLedgerEvent[],
+  ): Promise<AppendedEvent[]> {
+    const valid = events.map((event) => validateNewEvent(this.#catalog, event));
+    if (valid.length === 0) return [];
+    const checkOpen = () => this.#checkOpen();
+    return inWriteTransaction(this.#db, { path: this.#path, checkOpen }, () =>
+      this.#appendInTransaction(valid),
+    );
   }
 
   #appendInTransaction(
@@ -320,18 +326,37 @@ class CloneLocalLedger implements EventLedger {
 
   /** Runs `work` on an open handle and maps SQLite damage to `corrupt`. */
   #guard<T>(work: () => T): T {
-    if (this.#closed)
-      throw new EventLedgerError("closed", "The Event ledger is closed.");
+    this.#checkOpen();
     try {
       return work();
     } catch (error) {
-      if (!(error instanceof EventLedgerError) && isDamage(error))
-        throw new EventLedgerError(
-          "corrupt",
-          `SQLite reports damage in the Event ledger: ${(error as Error).message}`,
-          { path: this.#path, cause: error },
-        );
-      throw error;
+      throw this.#mapDamage(error);
     }
+  }
+
+  /** `#guard` for async work; awaits inside the `try`. */
+  async #guardAsync<T>(work: () => Promise<T>): Promise<T> {
+    this.#checkOpen();
+    try {
+      return await work();
+    } catch (error) {
+      throw this.#mapDamage(error);
+    }
+  }
+
+  #checkOpen(): void {
+    if (this.#closed)
+      throw new EventLedgerError("closed", "The Event ledger is closed.");
+  }
+
+  /** SQLite damage becomes `corrupt`; other errors stay unchanged. */
+  #mapDamage(error: unknown): unknown {
+    if (!(error instanceof EventLedgerError) && isDamage(error))
+      return new EventLedgerError(
+        "corrupt",
+        `SQLite reports damage in the Event ledger: ${(error as Error).message}`,
+        { path: this.#path, cause: error },
+      );
+    return error;
   }
 }

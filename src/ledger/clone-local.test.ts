@@ -9,7 +9,11 @@ import { Worker } from "node:worker_threads";
 import { eventLedgerContract } from "../../test-support/event-ledger-contract.ts";
 import type { EventCatalog } from "./catalog.ts";
 import { openCloneLocalLedger } from "./clone-local.ts";
-import { EventLedgerError, type EventLedgerErrorCode } from "./types.ts";
+import {
+  EventLedgerError,
+  type EventLedgerErrorCode,
+  type NewLedgerEvent,
+} from "./types.ts";
 
 const now = () => new Date("2026-12-12T10:00:00.000Z");
 
@@ -340,4 +344,72 @@ test("clone-local: concurrent first opens all succeed", async (t) => {
         }),
     ),
   );
+});
+
+/** A plain connection on `path` that holds the SQLite write lock. */
+function holdWriteLock(t: TestContext, path: string): DatabaseSync {
+  const holder = new DatabaseSync(path);
+  holder.exec("BEGIN IMMEDIATE");
+  t.after(() => {
+    if (holder.isOpen) holder.close();
+  });
+  return holder;
+}
+
+function startedEvent(key: string): NewLedgerEvent {
+  return {
+    type: "run-attempt.started",
+    occurredAt: now().toISOString(),
+    runner: { name: "test", instanceId: "test" },
+    issue: 1,
+    runAttemptId: key,
+    payload: {},
+    idempotencyKey: key,
+  };
+}
+
+test("clone-local: append waits for a write lock held past the old busy timeout", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  t.after(() => ledger.close());
+  const holder = holdWriteLock(t, path);
+  const release = setTimeout(() => holder.exec("COMMIT"), 5500);
+  t.after(() => clearTimeout(release));
+  const started = performance.now();
+  const [appended] = await ledger.append([startedEvent("a")]);
+  assert.equal(appended?.event.position, 1);
+  assert.ok(performance.now() - started >= 5400);
+});
+
+test("clone-local: appends on one handle keep call order while they wait", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  t.after(() => ledger.close());
+  const holder = holdWriteLock(t, path);
+  const a = ledger.append([startedEvent("a")]);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const b = rejectsWith(
+    ledger.append([{ ...startedEvent("b"), type: "no-such-type" }]),
+    "invalid-event",
+  );
+  // In one turn: `a` cannot resume here, so without the queue `c` wins.
+  holder.exec("COMMIT");
+  const c = ledger.append([startedEvent("c")]);
+  const [[first], , [last]] = await Promise.all([a, b, c]);
+  assert.equal(first?.event.position, 1);
+  assert.equal(last?.event.position, 2);
+});
+
+test("clone-local: close during the wait rejects the append", async (t) => {
+  const path = join(await tempDir(t), "ledger.sqlite");
+  const ledger = await openCloneLocalLedger({ path, now });
+  const holder = holdWriteLock(t, path);
+  const rejected = rejectsWith(ledger.append([startedEvent("a")]), "closed");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await ledger.close();
+  holder.exec("COMMIT");
+  await rejected;
+  const reopened = await openCloneLocalLedger({ path, now });
+  t.after(() => reopened.close());
+  assert.equal((await reopened.summary()).position, 0);
 });
