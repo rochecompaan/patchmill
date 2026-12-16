@@ -1,0 +1,23 @@
+{
+  "runId": "20261201-100000-aaaa",
+  "issue": 7,
+  "startedAt": "2026-12-01T10:00:00.000Z",
+  "finishedAt": "2026-12-01T12:00:00.000Z",
+  "outcome": {
+    "status": "completed"
+  },
+  "sessions": [
+    {
+      "phase": "planning",
+      "exitCode": 0,
+      "timedOut": false,
+      "status": "done"
+    },
+    {
+      "phase": "implementation",
+      "exitCode": 0,
+      "timedOut": false,
+      "status": "done"
+    }
+  ]
+}

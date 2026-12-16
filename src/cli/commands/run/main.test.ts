@@ -17,7 +17,10 @@ import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
 import { openCloneLocalLedger } from "../../../ledger/clone-local.ts";
 import type { CommandRunner } from "../../../process/command.ts";
 import type { EventLedger } from "../../../ledger/types.ts";
+import type { createUsageRecorder } from "../../../usage/recorder.ts";
 import { main } from "./main.ts";
+
+type RecorderInput = Parameters<typeof createUsageRecorder>[0];
 
 const gh: CommandRunner = async () => ({ code: 0, stdout: "", stderr: "" });
 
@@ -408,4 +411,81 @@ test("a clean stop closes the ledger before the lock is released", async (t) => 
   const h = await harness(t);
   assert.equal(await main([], h.options), 0);
   assert.deepEqual(h.order, ["close", "release"]);
+});
+
+/** A fake usage recorder that records its input and its calls. */
+function fakeRecorder(order: string[]) {
+  const made: RecorderInput[] = [];
+  const ended: string[] = [];
+  return {
+    made,
+    ended,
+    createUsageRecorder: (input: RecorderInput) => {
+      made.push(input);
+      return {
+        async catchUp() {
+          order.push("catchUp");
+        },
+        async sourceEnded(dir: string) {
+          ended.push(dir);
+        },
+      };
+    },
+  };
+}
+
+test("with a ledger, usage is caught up before the shell and reaches the runs", async (t) => {
+  const h = await harness(t);
+  const fake = fakeRecorder(h.order);
+  let runUsage: unknown;
+  let triageUsage: unknown;
+  const code = await main([], {
+    ...h.options,
+    createUsageRecorder: fake.createUsageRecorder,
+    runOneIssue: async (_config, deps) => {
+      runUsage = deps.usage;
+      return { status: "no-work" };
+    },
+    runTriage: async (_config, deps) => {
+      triageUsage = deps.usage;
+      return [];
+    },
+    runRunnerShell: async (input) => {
+      h.order.push("shell");
+      await input.workSource.pass(new AbortController().signal);
+      await input.triage(
+        { release: async () => {} },
+        new AbortController().signal,
+      );
+      return { kind: "stopped" };
+    },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(h.order.slice(0, 2), ["catchUp", "shell"]);
+  assert.equal(fake.made.length, 1);
+  const input = fake.made[0]!;
+  assert.deepEqual(input.runner, { name: "h", instanceId: "i-1" });
+  assert.equal(input.host, "h");
+  assert.equal(input.runsDir, join(h.root, ".patchmill/runs"));
+  assert.ok(runUsage);
+  assert.equal(triageUsage, runUsage);
+  const usage = runUsage as {
+    beforeSelection(): Promise<void>;
+    sourceEnded(dir: string): Promise<void>;
+  };
+  await usage.beforeSelection();
+  assert.equal(h.order.filter((entry) => entry === "catchUp").length, 2);
+  await usage.sourceEnded("/x");
+  assert.deepEqual(fake.ended, ["/x"]);
+});
+
+test("without a ledger, no usage recorder is made", async (t) => {
+  const h = await controlPlane(t);
+  const fake = fakeRecorder(h.order);
+  const code = await main(["--runner", "local-0"], {
+    ...h.options,
+    createUsageRecorder: fake.createUsageRecorder,
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(fake.made, []);
 });

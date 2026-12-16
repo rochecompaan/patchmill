@@ -176,9 +176,9 @@ its next status write fails, and the runner stops for operator action.
 
 In label mode and in local state mode, the runner opens the Event ledger of the
 clone after the lock, at `<git common directory>/patchmill/ledger.sqlite`. All
-worktrees of the clone share this file. Separate clones do not. The runner does
-not record events yet. Later releases record runner, Run attempt, usage, and
-budget events in it.
+worktrees of the clone share this file. Separate clones do not. The runner
+records Pi usage in it. Later releases also record runner, Run attempt, and
+budget events.
 
 - When the file does not exist, the runner creates it and prints
   `patchmill run: created a new Event ledger <path> (ledger <id>)`.
@@ -187,6 +187,26 @@ budget events in it.
   ledger, move the file aside.
 - When a newer Patchmill wrote the file, the runner exits with code 1. Use a
   newer Patchmill.
+
+### Pi usage
+
+The runner records one `usage.recorded` event for each Pi model call of a Run
+attempt, triage, Issue ranking, or Retro session. The event has the tokens, the
+estimated cost, the issue, the Run attempt, and the phase. The runner records
+the usage of a run directory when its session ends. It also records unrecorded
+usage when it starts and before each Issue selection. Recording a directory
+again adds no events.
+
+When usage evidence is missing, malformed, or in conflict with a recorded event,
+the runner records a Usage-data fault and prints
+`patchmill run: usage-data fault in <source>: <reason> <file>:<line>`. A fault
+never becomes usage with zero cost. When you repair the file, the next recording
+clears the fault.
+
+Each recorded directory gets a `usage-recorded.json` marker. Keep a run
+directory unless its marker has the status `recorded` for the current ledger,
+lists no skipped entries, and has the same files as the directory now. Its
+producer must also have stopped, or the marker must be at least 7 days old.
 
 ## Stop and exit codes
 

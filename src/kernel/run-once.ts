@@ -70,6 +70,7 @@ import {
   type ConflictCandidate,
 } from "./merge-conflicts.ts";
 import { errorMessage } from "./errors.ts";
+import type { UsageHooks } from "./usage-source-file.ts";
 import { createWorktreeSetup, setupTimeoutMinutes } from "./worktree-setup.ts";
 
 export const MAX_SESSIONS_WITHOUT_HUMAN = 3;
@@ -96,6 +97,8 @@ export type RunOnceDeps = {
   repoRoot: string;
   now: () => Date;
   output: CliOutput;
+  /** Usage recording; only `patchmill run` supplies it. */
+  usage?: UsageHooks;
 };
 export type RunOnceOutcome =
   | { status: "no-work" }
@@ -161,6 +164,8 @@ export async function runOneIssue(
     });
   }
   await workflow.sync(options.issue);
+  // Usage of earlier attempts is recorded before the next Issue selection.
+  if (options.issue === undefined) await deps.usage?.beforeSelection();
   const issueDirOf = (n: number) =>
     resolve(repoRoot, config.paths.runsDir, `issue-${n}`);
   // Unattended runs resolve a conflicting done pull request before new work.
@@ -846,6 +851,8 @@ export async function runOneIssue(
       });
     return outcome;
   } finally {
+    // The lock is still held, so no catch-up reads the attempt meanwhile.
+    await deps.usage?.sourceEnded(runDir).catch(() => undefined);
     if (lock !== heldLock) await lock.release();
   }
 }
