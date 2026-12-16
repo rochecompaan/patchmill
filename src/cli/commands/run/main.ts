@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { loadConfig } from "../../../config/config.ts";
 import { errorMessage } from "../../../kernel/errors.ts";
@@ -13,6 +14,7 @@ import {
 } from "../../../kernel/state-tracking-mode.ts";
 import { runTriage } from "../../../kernel/triage.ts";
 import { EventLedgerError, type EventLedger } from "../../../ledger/types.ts";
+import { createUsageRecorder } from "../../../usage/recorder.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
 import { DEFAULT_OUTPUT, type CliOutput } from "../../output.ts";
 import { createRunOnceDeps } from "../run-once/deps.ts";
@@ -39,6 +41,7 @@ type Options = {
   acquireLifetimeLock?: typeof acquireLifetimeLock;
   stateTrackingMode?: typeof stateTrackingMode;
   openEventLedger?: StateTrackingMode["openEventLedger"];
+  createUsageRecorder?: typeof createUsageRecorder;
   exit?: (code: number) => void;
   env?: NodeJS.ProcessEnv;
 };
@@ -183,6 +186,25 @@ export async function main(
       output.stderr(
         `${PREFIX} started (${runnerName !== undefined ? `runner ${runnerName}, ` : ""}instance ${lock.record.instanceId}, lock ${lock.path})`,
       );
+      if (ledger) {
+        const recorder = (options.createUsageRecorder ?? createUsageRecorder)({
+          ledger,
+          runsDir: resolve(repoRoot, config.paths.runsDir),
+          runner: {
+            name: lock.record.host,
+            instanceId: lock.record.instanceId,
+          },
+          host: lock.record.host,
+          now,
+          log: output.stderr,
+        });
+        deps.usage = {
+          sourceEnded: (dir) => recorder.sourceEnded(dir),
+          beforeSelection: () => recorder.catchUp(),
+        };
+        // Usage of earlier runs that is not in the ledger yet.
+        await recorder.catchUp();
+      }
       const triage = options.runTriage ?? runTriage;
       const result = await (options.runRunnerShell ?? runRunnerShell)({
         workSource: mode.run.createWorkSource({
