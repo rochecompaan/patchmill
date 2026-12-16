@@ -222,23 +222,35 @@ class EvidenceReader {
 /** The child files that the issue's Console notices name, and the files read. */
 async function consoleNotices(
   reader: EvidenceReader,
-): Promise<{ notices: Map<string, string>; paths: string[] }> {
+): Promise<{ notices: Map<string, string>; stamps: FileStamp[] }> {
   const notices = new Map<string, string>();
-  const paths = await consoleFiles(reader.source);
-  for (const path of paths) {
+  const dir = consoleDir(reader.source);
+  // Stamps taken before each read, so a later append changes the inventory.
+  const stamps: FileStamp[] = [await stamp(dir, reader.stat)];
+  for (const path of await consoleFiles(reader.source)) {
+    const before = await stamp(path, reader.stat);
+    stamps.push(before);
     let bytes: Buffer;
     try {
       bytes = await readRegularFile(path);
     } catch {
       continue;
     }
+    if (
+      JSON.stringify(await stamp(path, reader.stat)) !== JSON.stringify(before)
+    )
+      reader.unstable = true;
     // Console usage never counts; only its notices do.
     for (const row of parseSessionRows(bytes))
       if ("value" in row)
         for (const { runId, sessionFile } of notifiedChildFiles(row.value))
           if (!notices.has(runId)) notices.set(runId, sessionFile);
   }
-  return { notices, paths };
+  if (
+    JSON.stringify(await stamp(dir, reader.stat)) !== JSON.stringify(stamps[0])
+  )
+    reader.unstable = true;
+  return { notices, stamps };
 }
 
 /** Finds the completion form and the file form of each async launch. */
@@ -305,8 +317,8 @@ async function resolveLaunches(
       });
       // The Console folder itself is an input, so a first log changes it.
       if (searchedConsole && console) {
-        await reader.addStamp(consoleDir(reader.source));
-        for (const path of console.paths) await reader.addStamp(path);
+        for (const entry of console.stamps)
+          reader.inventory.set(entry.path, entry);
       }
     }
     reader.asyncForms.push(forms);

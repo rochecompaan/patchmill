@@ -759,3 +759,39 @@ test("recorder: a source.json that appears during the read is read again", async
     [7],
   );
 });
+
+test("recorder: a Console notice appended during the read is not missed", async (t) => {
+  const s = await setup(t);
+  const console = join(s.runs, "issue-7", "console");
+  const [name] = await fs.readdir(console);
+  const log = join(console, name!);
+  const rows = (await readRows(log)) as { customType?: string }[];
+  const index = rows.findIndex(
+    (row) =>
+      row.customType === "subagent-notify" && JSON.stringify(row).includes(R4),
+  );
+  assert.ok(index >= 0);
+  const [notice] = rows.splice(index, 1);
+  await writeRows(log, rows);
+  let appended = false;
+  await s
+    .recorder({
+      async stat(path) {
+        // The append lands after the Console read and before its first stat.
+        if (!appended && path === log) {
+          appended = true;
+          await fs.appendFile(log, JSON.stringify(notice) + "\n");
+        }
+        return fs.stat(path);
+      },
+    })
+    .catchUp();
+  assert.ok(appended);
+  await s.recorder().catchUp();
+  const r4 = of(await s.events(), "usage.recorded").filter(
+    (event) =>
+      event.type === "usage.recorded" &&
+      event.payload.file === `async/${R4}/file`,
+  );
+  assert.equal(r4.length, 2);
+});
