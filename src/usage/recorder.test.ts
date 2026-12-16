@@ -849,3 +849,33 @@ test("recorder: an unreadable source.json is a fault, not usage without an issue
     [7],
   );
 });
+
+test("recorder: an unreadable Console log is a fault and is read again", async (t) => {
+  if (process.getuid?.() === 0) return t.skip("root ignores permissions");
+  const s = await setup(t);
+  const console = join(s.runs, "issue-7", "console");
+  const [name] = await fs.readdir(console);
+  const log = join(console, name!);
+  await fs.chmod(log, 0o000);
+  try {
+    await s.recorder().catchUp();
+  } finally {
+    await fs.chmod(log, 0o600);
+  }
+  const r4 = async () =>
+    of(await s.events(), "usage.recorded").filter(
+      (event) =>
+        event.type === "usage.recorded" &&
+        event.payload.file === `async/${R4}/file`,
+    );
+  assert.deepEqual(await r4(), []);
+  assert.ok(
+    of(await s.events(), "usage.faulted").some(
+      (event) =>
+        event.type === "usage.faulted" &&
+        event.payload.file === `async/${R4}/file`,
+    ),
+  );
+  await s.recorder().catchUp();
+  assert.equal((await r4()).length, 2);
+});

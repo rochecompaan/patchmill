@@ -202,20 +202,31 @@ class EvidenceReader {
 }
 
 /** The child files that the issue's Console notices name, and the files read. */
-async function consoleNotices(
-  reader: EvidenceReader,
-): Promise<{ notices: Map<string, string>; stamps: FileStamp[] }> {
+async function consoleNotices(reader: EvidenceReader): Promise<{
+  notices: Map<string, string>;
+  stamps: FileStamp[];
+  /** A Console log or the folder could not be read. */
+  failed: boolean;
+}> {
   const notices = new Map<string, string>();
   const dir = consoleDir(reader.source);
   // Stamps taken before each read, so a later append changes the inventory.
   const stamps: FileStamp[] = [await stamp(dir, reader.stat)];
-  for (const path of await consoleFiles(reader.source)) {
+  let failed = false;
+  let paths: string[] = [];
+  try {
+    paths = await consoleFiles(reader.source);
+  } catch {
+    failed = true;
+  }
+  for (const path of paths) {
     const before = await stamp(path, reader.stat);
     stamps.push(before);
     let bytes: Buffer;
     try {
       bytes = await readRegularFile(path);
     } catch {
+      failed = true;
       continue;
     }
     if (
@@ -232,7 +243,7 @@ async function consoleNotices(
     JSON.stringify(await stamp(dir, reader.stat)) !== JSON.stringify(stamps[0])
   )
     reader.unstable = true;
-  return { notices, stamps };
+  return { notices, stamps, failed };
 }
 
 /** Finds the completion form and the file form of each async launch. */
@@ -292,17 +303,19 @@ async function resolveLaunches(
         }
       }
     }
-    if (!forms.completion && !forms.file) {
+    // The Console folder and its logs are inputs whenever they were searched,
+    // so a first log, a new notice, or a repaired log changes the inventory.
+    if (searchedConsole && console)
+      for (const entry of console.stamps)
+        reader.inventory.set(entry.path, entry);
+    if (!forms.file && searchedConsole && console?.failed)
+      // A notice can be in the log that failed; read the source again later.
+      reader.unreadable(`async/${launch.asyncId}/file`);
+    else if (!forms.completion && !forms.file)
       reader.skipped.push({
         entry: `async/${launch.asyncId}`,
         why: "async-usage-not-found",
       });
-      // The Console folder itself is an input, so a first log changes it.
-      if (searchedConsole && console) {
-        for (const entry of console.stamps)
-          reader.inventory.set(entry.path, entry);
-      }
-    }
     reader.asyncForms.push(forms);
   }
 }

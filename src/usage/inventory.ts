@@ -74,14 +74,18 @@ export function consoleDir(source: UsageSource): string {
   return join(source.dir, "..", "console");
 }
 
-/** The top-level `*.jsonl` files of the issue's Console folder. */
+/**
+ * The top-level `*.jsonl` files of the issue's Console folder. A missing
+ * folder has none; any other listing failure throws.
+ */
 export async function consoleFiles(source: UsageSource): Promise<string[]> {
   try {
     return (await folderFiles(consoleDir(source)))
       .filter((name) => name.endsWith(".jsonl"))
       .map((name) => join(consoleDir(source), name));
-  } catch {
-    return [];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
   }
 }
 
@@ -125,7 +129,11 @@ export async function currentInventory(
       (entry) => entry.path === console || entry.path.startsWith(`${console}/`),
     )
   )
-    for (const path of await consoleFiles(source)) paths.add(path);
+    try {
+      for (const path of await consoleFiles(source)) paths.add(path);
+    } catch {
+      return undefined;
+    }
   const stamps: FileStamp[] = [];
   for (const path of paths) stamps.push(await stamp(path));
   return sortInventory(stamps);
