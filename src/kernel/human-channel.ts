@@ -1,10 +1,15 @@
 import type { PhaseLaunch, PhaseRun } from "./launch.ts";
+import type { WaitTracker } from "./run-snapshot.ts";
 
 export type Wait =
   | { kind: "gate"; message: string }
   | { kind: "review"; message: string };
 export type BlockAnswer = { kind: "guidance"; text: string } | { kind: "quit" };
 export type HumanChannel = {
+  /** Whether chat replies and dialogs require the terminal console. */
+  readonly terminalOnly?: boolean;
+  /** Attaches or clears the active RunSnapshot wait tracker during a run. */
+  setWaitTracker?(tracker: WaitTracker | undefined): void;
   /** Runs planning in the Console session. Resolves with the confirmed
    * result, or `session.aborted` when the console quits. `feedback` holds the
    * reasons the previous submission failed verification. */

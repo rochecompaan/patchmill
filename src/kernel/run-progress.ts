@@ -6,12 +6,15 @@ import type { PullRequest } from "../host/types.ts";
 import type {
   RunSnapshot,
   RunState,
+  RunWait,
+  RunWaitKind,
   ObservedRunOutcome,
 } from "./run-snapshot.ts";
 
 export type RunProgress = {
   schemaVersion: 1;
   issue: number;
+  title: string | null;
   runId: string;
   startedAt: string;
   updatedAt: string;
@@ -30,7 +33,16 @@ export type RunProgress = {
   } | null;
   summary: string | null;
   outcome: ObservedRunOutcome | null;
+  waits: readonly RunWait[];
 };
+const WAIT_KINDS: ReadonlySet<string> = new Set<RunWaitKind>([
+  "question",
+  "guidance",
+  "gate",
+  "review",
+  "supervisor",
+  "dialog",
+]);
 const object = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const timestamp = (v: unknown): v is string =>
@@ -69,6 +81,34 @@ function pullRequest(v: unknown): boolean {
   );
 }
 
+function parseWaits(v: unknown): readonly RunWait[] | undefined {
+  if (v === undefined) return [];
+  if (!Array.isArray(v)) return undefined;
+  const result: RunWait[] = [];
+  for (const item of v) {
+    if (
+      !object(item) ||
+      typeof item.id !== "string" ||
+      item.id.length === 0 ||
+      typeof item.kind !== "string" ||
+      !WAIT_KINDS.has(item.kind) ||
+      typeof item.reason !== "string" ||
+      item.reason.length === 0 ||
+      !timestamp(item.startedAt) ||
+      typeof item.terminalOnly !== "boolean"
+    )
+      return undefined;
+    result.push({
+      id: item.id,
+      kind: item.kind as RunWaitKind,
+      reason: item.reason,
+      startedAt: item.startedAt,
+      terminalOnly: item.terminalOnly,
+    });
+  }
+  return result;
+}
+
 /** Reject damaged observations; disk records never drive kernel decisions. */
 export function parseRunProgress(
   value: unknown,
@@ -80,6 +120,11 @@ export function parseRunProgress(
     value.issue !== issue ||
     !Number.isSafeInteger(issue) ||
     issue < 1 ||
+    !(
+      value.title === undefined ||
+      value.title === null ||
+      typeof value.title === "string"
+    ) ||
     typeof value.runId !== "string" ||
     !/^\d{8}-\d{6}-[a-f0-9]{4}$/.test(value.runId) ||
     !timestamp(value.startedAt) ||
@@ -100,6 +145,8 @@ export function parseRunProgress(
     !(value.summary === null || typeof value.summary === "string")
   )
     return undefined;
+  const waits = parseWaits(value.waits);
+  if (!waits) return undefined;
   const f = value.facts;
   if (
     f !== null &&
@@ -125,6 +172,7 @@ export function parseRunProgress(
   return {
     schemaVersion: 1,
     issue,
+    title: value.title === undefined ? null : value.title,
     runId: value.runId,
     startedAt: value.startedAt,
     updatedAt: value.updatedAt,
@@ -146,6 +194,7 @@ export function parseRunProgress(
           } as RunProgress["facts"]),
     summary: value.summary,
     outcome: o as RunProgress["outcome"],
+    waits,
   };
 }
 
@@ -158,6 +207,7 @@ export function projectRunProgress(
   return {
     schemaVersion: 1,
     issue: snapshot.issue,
+    title: snapshot.title ?? null,
     runId: snapshot.runId,
     startedAt: snapshot.startedAt,
     updatedAt: now.toISOString(),
@@ -178,6 +228,7 @@ export function projectRunProgress(
       : null,
     summary: snapshot.summary ?? null,
     outcome: snapshot.outcome ?? null,
+    waits: snapshot.waits ? [...snapshot.waits] : [],
   };
 }
 
