@@ -262,20 +262,21 @@ export function mountWaitingIndicator(root, options) {
     wrap.append(chip, menu);
     children.push(wrap);
     root.replaceChildren(...children);
-    if (open && listEl) listEl.scrollTop = savedScrollTop;
 
     if (savedFocus) {
-      if (savedFocus.kind === "item") {
-        (open
-          ? (itemLinks.get(savedFocus.issue) ?? triggerEl)
-          : triggerEl
-        )?.focus();
-      } else if (savedFocus.kind === "enable") {
-        (open && enableEl ? enableEl : triggerEl)?.focus();
-      } else {
-        triggerEl?.focus();
-      }
+      const target =
+        savedFocus.kind === "item"
+          ? open
+            ? (itemLinks.get(savedFocus.issue) ?? triggerEl)
+            : triggerEl
+          : savedFocus.kind === "enable"
+            ? open && enableEl
+              ? enableEl
+              : triggerEl
+            : triggerEl;
+      target?.focus({ preventScroll: true });
     }
+    if (open && listEl) listEl.scrollTop = savedScrollTop;
   }
 
   return {

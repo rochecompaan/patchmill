@@ -313,9 +313,9 @@ code {
   border-color: var(--brass);
 }
 .wait-menu {
-  position: fixed;
-  right: 12px;
-  top: calc(var(--topbar-h) + 8px);
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
   width: min(360px, calc(100vw - 24px));
   max-height: calc(100dvh - var(--topbar-h) - 16px);
   display: flex;
@@ -472,6 +472,12 @@ main:focus-visible {
   .tb-repo,
   .tb-status {
     display: none;
+  }
+  .wait-menu {
+    position: fixed;
+    right: 12px;
+    top: calc(var(--topbar-h) + 8px);
+    width: min(360px, calc(100vw - 24px));
   }
 }
 /* Narrow viewports: the wheel alone stands for the brand so controls never overflow. */

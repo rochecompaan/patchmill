@@ -112,12 +112,19 @@ function render() {
   const prevBoard =
     current.route.view === "board" ? mount.querySelector(".board") : null;
   const boardScrollLeft = prevBoard ? prevBoard.scrollLeft : null;
-  const activeInBoard =
+  const activeEl =
     prevBoard &&
     document.activeElement instanceof HTMLAnchorElement &&
     prevBoard.contains(document.activeElement)
-      ? document.activeElement.getAttribute("href")
+      ? document.activeElement
       : null;
+  const activeInBoard = activeEl?.getAttribute("href") ?? null;
+  const activeWasVisible = (() => {
+    if (!activeEl || !prevBoard) return false;
+    const r = activeEl.getBoundingClientRect();
+    const br = prevBoard.getBoundingClientRect();
+    return r.right > br.left && r.left < br.right;
+  })();
   const sameIssue =
     saved.issue !== null &&
     current.issue?.issue.summary.number === Number(saved.issue);
@@ -146,7 +153,15 @@ function render() {
         const match = [...nextBoard.querySelectorAll("a")].find(
           (a) => a.getAttribute("href") === activeInBoard,
         );
-        match?.focus({ preventScroll: true });
+        if (match) {
+          match.focus({ preventScroll: true });
+          if (activeWasVisible) {
+            const mr = match.getBoundingClientRect();
+            const nbr = nextBoard.getBoundingClientRect();
+            if (mr.left < nbr.left || mr.right > nbr.right)
+              match.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        }
       }
     }
   }
@@ -175,6 +190,8 @@ waitingIndicator?.update([]);
 /** @type {{issue:number,connectionId:string}|null} */ let activeStream = null;
 let attendanceSeq = 0;
 /** @type {string|null} */ let lastWaitsKey = null;
+/** @type {string|null} */ let latestSseWaitsKey = null;
+/** @type {string|null} */ let reconciledSseKey = null;
 function isAttendingNow() {
   return !document.hidden && document.hasFocus();
 }
@@ -279,17 +296,21 @@ const controller = createPageController({
   onWaits: (issues) => {
     waitingIndicator?.update(issues);
     const nextKey = JSON.stringify(issues);
+    const nextSseKey = sseWaitingKey(issues);
+    latestSseWaitsKey = nextSseKey;
     const onBoard = current?.route.view === "board";
     const firstMismatch =
       lastWaitsKey === null &&
       onBoard &&
       Boolean(current?.board) &&
-      boardWaitingKey(current?.board?.issues ?? []) !== sseWaitingKey(issues);
+      boardWaitingKey(current?.board?.issues ?? []) !== nextSseKey;
     if (
       onBoard &&
       (firstMismatch || (lastWaitsKey !== null && nextKey !== lastWaitsKey))
-    )
+    ) {
+      reconciledSseKey = nextSseKey;
       controller.reload();
+    }
     lastWaitsKey = nextKey;
   },
   onNotify: (event) => {
@@ -312,6 +333,17 @@ const controller = createPageController({
     const previousBoard = current?.board;
     const wasActive = current?.issue?.issue.run?.outcome === "active";
     current = state;
+    if (
+      state.route.view === "board" &&
+      state.status === "ready" &&
+      state.board &&
+      latestSseWaitsKey !== null &&
+      reconciledSseKey !== latestSseWaitsKey &&
+      boardWaitingKey(state.board.issues) !== latestSseWaitsKey
+    ) {
+      reconciledSseKey = latestSseWaitsKey;
+      controller.reload();
+    }
     if (
       wasActive &&
       state.issue?.issue.run &&
