@@ -88,16 +88,9 @@ function keyed(
   };
 }
 
+/** The child entries in one flat list; the legacy reader keys by this position. */
 function childEntries(message: Record<string, unknown>): unknown[] {
-  const details = object(message.details);
-  const entries: unknown[] = [];
-  if (Array.isArray(details?.results)) entries.push(...details.results);
-  if (Array.isArray(details?.completions))
-    for (const completion of details.completions) {
-      const results = object(completion)?.results;
-      if (Array.isArray(results)) entries.push(...results);
-    }
-  return entries;
+  return indexedChildEntries(message).map(({ entry }) => entry);
 }
 
 function filesOf(child: Record<string, unknown> | undefined): ChildFiles {
@@ -165,6 +158,7 @@ export type UsageCandidate = {
 
 type ChildEntry = { entry: unknown; index: number; runId?: string };
 
+/** The one walk of `details.results` and `details.completions[].results`. */
 function indexedChildEntries(message: Record<string, unknown>): ChildEntry[] {
   const details = object(message.details);
   const entries: ChildEntry[] = [];
