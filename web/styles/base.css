@@ -317,6 +317,9 @@ code {
   right: 0;
   top: calc(100% + 8px);
   width: min(360px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--topbar-h) - 16px);
+  display: flex;
+  flex-direction: column;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-m);
@@ -328,6 +331,7 @@ code {
   display: none;
 }
 .wait-menu-head {
+  flex: none;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -338,13 +342,14 @@ code {
   color: var(--dim);
 }
 .wait-list {
+  flex: 1 1 auto;
+  min-height: 0;
   list-style: none;
   margin: 0;
   padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: min(60vh, 420px);
   overflow-y: auto;
 }
 .wait-item {
@@ -391,6 +396,7 @@ code {
   color: var(--brass);
 }
 .wait-menu-foot {
+  flex: none;
   display: flex;
   justify-content: space-between;
   align-items: center;

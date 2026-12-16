@@ -107,7 +107,10 @@ test("controller owns EventSource lifecycle, reconnection state and one final fe
       },
     },
     events: (url) => {
-      assert.equal(url, "/api/issues/298/events");
+      assert.ok(
+        url === "/api/issues/298/events" || url === "/api/events",
+        `unexpected stream URL: ${url}`,
+      );
       return socket;
     },
     onState: (s) => states.push(s),
@@ -139,7 +142,7 @@ test("controller owns EventSource lifecycle, reconnection state and one final fe
   });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(calls, 2);
-  assert.equal(closes, 1);
+  assert.equal(closes, 2);
   assert.equal(states.at(-1)?.issue?.issue.thread[0]?.id, "final");
   controller.dispose();
 });

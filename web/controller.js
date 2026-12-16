@@ -196,7 +196,7 @@ export function createPageController({
             state.issue?.issue.run?.outcome !== "active" &&
             !state.issue?.issue.session
           ) {
-            closeStream();
+            connectBoardStream();
             publish();
             void load({ preserveOnNotFound: true });
           } else publish();
@@ -319,7 +319,7 @@ export function createPageController({
   return {
     /** @param {Route} route */ async navigate(route) {
       stopTimer();
-      closeStream();
+      if (streamKind === "issue") connectBoardStream();
       active?.abort();
       generation++;
       busy = false;

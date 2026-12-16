@@ -85,10 +85,13 @@ function createFakeDom() {
     };
     return node;
   };
+  const themeSwitch = bind(new FakeNode("button", "theme-switch"));
   const doc = {
     get activeElement() {
       return activeElement;
     },
+    getElementById: (id: string) =>
+      id === "theme-switch" ? themeSwitch : null,
     createElement: (tag: string) => bind(new FakeNode(tag)),
     createTextNode: (text: string) => {
       const node = new FakeNode("#text");
@@ -140,6 +143,8 @@ test("waiting indicator renders count, oldest-first list, Terminal tag, and Esca
   const emptyButtons = root.queryAll((n) => n.tagName === "button");
   assert.equal(emptyButtons.length, 1);
   assert.match(emptyButtons[0]!.allText(), /Turn on notifications/);
+  // Focusing the quiet button before the first wait arrives moves focus to the visible chip.
+  emptyButtons[0]!.focus();
 
   const newer: WaitingIssue = {
     issue: 530,
@@ -187,6 +192,7 @@ test("waiting indicator renders count, oldest-first list, Terminal tag, and Esca
   indicator.update([newer, older]);
 
   const chip = root.queryAll((n) => n.className.includes("wait-chip"))[0]!;
+  assert.equal(doc.activeElement, chip);
   assert.match(chip.allText(), /2 waiting/);
   assert.equal(chip.getAttribute("aria-expanded"), "false");
   assert.equal(chip.getAttribute("aria-controls"), "waiting-menu");
@@ -268,9 +274,12 @@ test("waiting indicator renders count, oldest-first list, Terminal tag, and Esca
   const menuAfterSelect = root.queryAll((n) => n.className === "wait-menu")[0]!;
   assert.equal(menuAfterSelect.hidden, true);
 
-  // When empty and permission is granted, renders no visible button or chip.
+  // When empty and permission is granted while focused in the indicator,
+  // focus falls back to the adjacent stable header control (#theme-switch).
+  root.queryAll((n) => n.className === "wait-chip")[0]!.focus();
   indicator.update([]);
   assert.equal(root.queryAll((n) => n.tagName === "button").length, 0);
+  assert.equal(doc.activeElement?.className, "theme-switch");
 
   indicator.dispose();
 });

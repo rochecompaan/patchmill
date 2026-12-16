@@ -122,7 +122,18 @@ export function mountWaitingIndicator(root, options) {
         children.push(button);
       }
       root.replaceChildren(...children);
-      if (savedFocus?.kind === "enable") enableEl?.focus();
+      if (savedFocus) {
+        if (enableEl) {
+          enableEl.focus();
+        } else {
+          const fallback = /** @type {HTMLElement|null} */ (
+            doc.getElementById?.("theme-switch") ??
+              doc.querySelector?.(".topbar button, .topbar a") ??
+              null
+          );
+          fallback?.focus();
+        }
+      }
       return;
     }
 
@@ -214,9 +225,12 @@ export function mountWaitingIndicator(root, options) {
 
     if (savedFocus) {
       if (savedFocus.kind === "item") {
-        (itemLinks.get(savedFocus.issue) ?? triggerEl)?.focus();
+        (open
+          ? (itemLinks.get(savedFocus.issue) ?? triggerEl)
+          : triggerEl
+        )?.focus();
       } else if (savedFocus.kind === "enable") {
-        (enableEl ?? triggerEl)?.focus();
+        (open && enableEl ? enableEl : triggerEl)?.focus();
       } else {
         triggerEl?.focus();
       }
