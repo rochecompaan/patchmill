@@ -30,7 +30,10 @@ function headerValues(headers: readonly string[], name: string): string[] {
   return values;
 }
 const defaultPorts = { http: 80, https: 443 } as const;
-function authority(value: string, defaultPort = 80): string | null {
+type Scheme = keyof typeof defaultPorts;
+/** A canonical host with the port only when the raw value names one. */
+type Authority = { host: string; port: number | undefined };
+function parseAuthority(value: string): Authority | null {
   if (!/^(?:\[[0-9a-fA-F:.]+\]|[a-zA-Z0-9.-]+)(?::[0-9]+)?$/.test(value))
     return null;
   try {
@@ -47,33 +50,45 @@ function authority(value: string, defaultPort = 80): string | null {
       return null;
     // new URL drops an explicit :80, so read an explicit port from the raw value.
     const rawPort = value.slice(rawHost.length + 1);
-    const port = rawPort ? Number(rawPort) : defaultPort;
-    if (port < 1 || port > 65535) return null;
-    return `${parsed.hostname.toLowerCase()}:${port}`;
+    const port = rawPort ? Number(rawPort) : undefined;
+    if (port !== undefined && (port < 1 || port > 65535)) return null;
+    return { host: parsed.hostname.toLowerCase(), port };
   } catch {
     return null;
   }
 }
-function parseOrigin(value: string, pattern: RegExp): PublicOrigin | null {
-  const match = pattern.exec(value);
-  if (!match) return null;
-  const scheme = match[1]!.toLowerCase() as PublicOrigin["scheme"];
-  const defaultPort = defaultPorts[scheme];
-  const canonical = authority(match[2]!, defaultPort);
-  if (!canonical) return null;
-  const suffix = `:${defaultPort}`;
-  const host = canonical.endsWith(suffix)
-    ? canonical.slice(0, -suffix.length)
-    : canonical;
-  return { origin: `${scheme}://${host}`, scheme, authority: canonical };
+const withPort = (value: Authority, defaultPort: number) =>
+  `${value.host}:${value.port ?? defaultPort}`;
+function authority(value: string): string | null {
+  const parsed = parseAuthority(value);
+  return parsed && withPort(parsed, 80);
+}
+/** Parses a serialized origin, `scheme://host[:port]`, with no path. */
+function parseOrigin(
+  value: string,
+): { scheme: Scheme; authority: Authority } | null {
+  const match = /^(https?):\/\/([^/?#@]+)$/i.exec(value);
+  const parsed = match && parseAuthority(match[2]!);
+  if (!match || !parsed) return null;
+  return { scheme: match[1]!.toLowerCase() as Scheme, authority: parsed };
 }
 export function parsePublicOrigin(value: string, name: string): PublicOrigin {
-  const parsed = parseOrigin(value, /^(https?):\/\/([^/?#@]+)\/?$/i);
+  const parsed = parseOrigin(value.endsWith("/") ? value.slice(0, -1) : value);
   if (!parsed)
     throw new Error(
       `${name} must be an http or https origin such as https://board.example, with no path, query, fragment or user info.`,
     );
-  return parsed;
+  const { scheme } = parsed;
+  const port = parsed.authority.port ?? defaultPorts[scheme];
+  const host =
+    port === defaultPorts[scheme]
+      ? parsed.authority.host
+      : `${parsed.authority.host}:${port}`;
+  return {
+    origin: `${scheme}://${host}`,
+    scheme,
+    authority: withPort(parsed.authority, defaultPorts[scheme]),
+  };
 }
 const ipHost = (host: string) => (isIP(host) === 6 ? `[${host}]` : host);
 export function isLoopback(host: string): boolean {
@@ -109,32 +124,38 @@ export function createRequestPolicy(binding: Binding): RequestPolicy {
   return {
     authority(headers) {
       const values = headerValues(headers, "host");
-      if (values.length !== 1) return null;
+      const parsed = values.length === 1 ? parseAuthority(values[0]!) : null;
+      if (!parsed) return null;
+      // The public authority comes first, with the default port of its scheme.
       if (
         publicOrigin &&
-        authority(values[0]!, defaultPorts[publicOrigin.scheme]) ===
+        withPort(parsed, defaultPorts[publicOrigin.scheme]) ===
           publicOrigin.authority
       )
         return publicOrigin.authority;
-      const canonical = authority(values[0]!);
-      return canonical && allowed.has(canonical) ? canonical : null;
+      const bound = withPort(parsed, 80);
+      return allowed.has(bound) ? bound : null;
     },
     originAllowed(method, headers, host) {
       if (method === "GET" || method === "HEAD") return true;
       const values = headerValues(headers, "origin");
       if (values.length !== 1) return false;
       const value = values[0]!;
-      if (publicOrigin) {
-        const candidate = parseOrigin(value, /^(https?):\/\/([^/?#@]+)$/i);
-        if (
-          candidate?.scheme === publicOrigin.scheme &&
-          candidate.authority === publicOrigin.authority
-        )
-          return true;
-      }
-      if (!allowed.has(host) || !value.startsWith("http://")) return false;
-      const candidate = authority(value.slice(7));
-      return candidate !== null && candidate === host;
+      const parsed = parseOrigin(value);
+      if (!parsed) return false;
+      if (
+        publicOrigin &&
+        parsed.scheme === publicOrigin.scheme &&
+        withPort(parsed.authority, defaultPorts[parsed.scheme]) ===
+          publicOrigin.authority
+      )
+        return true;
+      // The bound rule: a lowercase http:// origin of a bound request authority.
+      return (
+        allowed.has(host) &&
+        value.startsWith("http://") &&
+        withPort(parsed.authority, 80) === host
+      );
     },
   };
 }
