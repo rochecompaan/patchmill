@@ -34,25 +34,24 @@ type Scheme = keyof typeof defaultPorts;
 /** A canonical host with the port only when the raw value names one. */
 type Authority = { host: string; port: number | undefined };
 function parseAuthority(value: string): Authority | null {
-  if (!/^(?:\[[0-9a-fA-F:.]+\]|[a-zA-Z0-9.-]+)(?::[0-9]+)?$/.test(value))
-    return null;
+  const match = /^(\[[0-9a-fA-F:.]+\]|[a-zA-Z0-9.-]+)(?::([0-9]+))?$/.exec(
+    value,
+  );
+  if (!match) return null;
+  const [, rawHost, rawPort] = match;
   try {
-    const parsed = new URL("http://" + value);
-    const rawHost = value.startsWith("[")
-      ? value.slice(0, value.indexOf("]") + 1)
-      : value.split(":")[0]!;
+    const { hostname } = new URL("http://" + rawHost);
     // Reject alternate numeric IP spellings instead of treating them as DNS names.
     if (
-      parsed.hostname[0] !== "[" &&
-      isIP(parsed.hostname) &&
-      parsed.hostname !== rawHost.toLowerCase()
+      hostname[0] !== "[" &&
+      isIP(hostname) &&
+      hostname !== rawHost!.toLowerCase()
     )
       return null;
-    // new URL drops an explicit :80, so read an explicit port from the raw value.
-    const rawPort = value.slice(rawHost.length + 1);
-    const port = rawPort ? Number(rawPort) : undefined;
+    // new URL drops an explicit :80, so keep the explicit port from the raw value.
+    const port = rawPort === undefined ? undefined : Number(rawPort);
     if (port !== undefined && (port < 1 || port > 65535)) return null;
-    return { host: parsed.hostname.toLowerCase(), port };
+    return { host: hostname.toLowerCase(), port };
   } catch {
     return null;
   }
