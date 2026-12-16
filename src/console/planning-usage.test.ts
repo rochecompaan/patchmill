@@ -330,6 +330,11 @@ test("planning copies keep compaction usage and its model for the ledger", async
     "utf8",
   );
   assert.equal(text.includes("private"), false);
+  // The legacy cost reports do not count the summary row.
+  assert.deepEqual(
+    (await readSessionUsage(sessionDir))?.map((record) => record.model),
+    ["No reply"],
+  );
   const source = await sourceAt(runs, join(runs, ATTEMPT_B));
   const result = await readUsageEvidence(source!);
   const facts = result.facts.filter(

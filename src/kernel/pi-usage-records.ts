@@ -103,11 +103,17 @@ function filesOf(child: Record<string, unknown> | undefined): ChildFiles {
   };
 }
 
+/**
+ * Marks a row that Patchmill wrote for the Event ledger only, such as a
+ * planning summary. The legacy cost reports skip it.
+ */
+export const LEDGER_ONLY = "patchmillLedgerOnly";
+
 /** Turns one JSON session record into the usage records it holds. */
 export function parseUsageRecord(record: unknown): ParsedRecord {
   const result: ParsedRecord = { own: [], children: [], childFiles: [] };
   const top = object(record);
-  if (!top) return result;
+  if (!top || top[LEDGER_ONLY] === true) return result;
   const message = object(top.message);
   // A transcript record repeats its usage at the top level and in `message`.
   const container = message && "usage" in message ? message : top;

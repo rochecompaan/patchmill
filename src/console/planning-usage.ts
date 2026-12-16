@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { join } from "node:path";
 import type { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { PhaseRun } from "../kernel/launch.ts";
+import { LEDGER_ONLY } from "../kernel/pi-usage-records.ts";
 
 export type ConsoleSession = Pick<SessionManager, "getEntries">;
 
@@ -59,9 +60,7 @@ export async function recordPlanningUsage(
   if (context && entries.some(isSummaryUsage)) records.unshift(context);
   if (
     !entries.some(
-      (entry) =>
-        (entry.type === "message" && entry.message.role === "assistant") ||
-        isSummaryUsage(entry),
+      (entry) => entry.type === "message" && entry.message.role === "assistant",
     )
   )
     records.push({
@@ -105,6 +104,8 @@ function summaryUsage(entry: Entry): unknown {
     id: entry.id,
     parentId: entry.parentId,
     timestamp: entry.timestamp,
+    // Only the ledger reads this row; the legacy cost reports skip it.
+    [LEDGER_ONLY]: true,
     usage: (entry as { usage?: unknown }).usage,
   };
 }
