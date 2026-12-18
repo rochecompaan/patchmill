@@ -240,17 +240,17 @@ A script exits 2 before any write when a body, a title, or stdin that it must
 change contains a NUL character. It checks the file with
 `tr -d '\000' < f | cmp -s - f`.
 
-| Function                                                    | Result                                                                                                                                                                                                                                    |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `forge_issue_title <out>`                                   | The issue title.                                                                                                                                                                                                                          |
-| `forge_issue_state <out>`                                   | `open` or `closed`.                                                                                                                                                                                                                       |
-| `forge_issue_labels <out>`                                  | One label name on each line.                                                                                                                                                                                                              |
-| `forge_branch_prs <out> <branch>`                           | One line for each pull request whose head is the branch in `PATCHMILL_REPO`: number, state (`open`, `merged`, `closed`), draft (`true`, `false`), base branch, URL, head branch, head repository, and head commit SHA, separated by tabs. |
-| `forge_pr <out> <number>`                                   | The same line for one pull request, with no head filter.                                                                                                                                                                                  |
-| `forge_pr_body <out> <number>`                              | The pull request body, byte for byte. A null body is empty.                                                                                                                                                                               |
-| `forge_set_pr_body <number> <body-file>`                    | It writes the file as the body.                                                                                                                                                                                                           |
-| `forge_mark_ready <number>`                                 | It makes the draft ready, with the forge rule.                                                                                                                                                                                            |
-| `forge_create_pr <head> <base> <title> <draft> <body-file>` | It creates the pull request with the file as its body. `<draft>` is `true` or `false`.                                                                                                                                                    |
+| Function                                                    | Result                                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `forge_issue_title <out>`                                   | The issue title.                                                                                                                                                                                                                                                                     |
+| `forge_issue_state <out>`                                   | `open` or `closed`.                                                                                                                                                                                                                                                                  |
+| `forge_issue_labels <out>`                                  | One label name on each line.                                                                                                                                                                                                                                                         |
+| `forge_branch_prs <out> <branch>`                           | One line for each pull request whose head is the branch in `PATCHMILL_REPO`: number, state (`open`, `merged`, `closed`), draft (`true`, `false`), base branch, URL, head branch, head repository, and merge commit SHA (`merge_commit_sha`, empty unless merged), separated by tabs. |
+| `forge_pr <out> <number>`                                   | The same line for one pull request, with no head filter.                                                                                                                                                                                                                             |
+| `forge_pr_body <out> <number>`                              | The pull request body, byte for byte. A null body is empty.                                                                                                                                                                                                                          |
+| `forge_set_pr_body <number> <body-file>`                    | It writes the file as the body.                                                                                                                                                                                                                                                      |
+| `forge_mark_ready <number>`                                 | It makes the draft ready, with the forge rule.                                                                                                                                                                                                                                       |
+| `forge_create_pr <head> <base> <title> <draft> <body-file>` | It creates the pull request with the file as its body. `<draft>` is `true` or `false`.                                                                                                                                                                                               |
 
 The adapters do the forge rules: the Forgejo draft prefix, the Forgejo head
 branch from `head.label`, and the GitHub `--draft` option.
@@ -446,7 +446,9 @@ merged.
    the issue, and the issue must be closed. An open pull request or an open
    issue is exit 1 (not yet). A closed pull request without a merge, or any
    other failed condition, is exit 1 with the reason. A forge error is exit 2.
-2. Run `git fetch --prune origin`. This updates remote-tracking refs only.
+2. Run `git -c maintenance.auto=false -c gc.auto=0 fetch --prune origin`. This
+   updates remote-tracking refs only. The two settings stop the automatic
+   `git gc` of a fetch, which can run `git worktree prune` on all registrations.
 3. The targets are `PATCHMILL_BRANCH` and each local or registered Planning
    branch of the issue. Each target has the worktree path of `workspace`.
 4. Before any removal, check every target as `cleanupWorkspaces` does. A
@@ -460,7 +462,7 @@ merged.
      path; or
    - exists but is not registered.
 5. For each target, decide if its local branch is covered. Covered means that no
-   commit of the branch is lost when the local branch goes. Cleanup never
+   change of the branch is lost when the local branch goes. Cleanup never
    removes a remote branch, so a remote ref keeps commits. All Git commands use
    full ref names (`refs/heads/<b>`, `refs/remotes/origin/<b>`), so a tag with
    the same name never counts. A branch is covered when one of these is true:
@@ -468,16 +470,24 @@ merged.
      commit or a fast-forward);
    - its tip is an ancestor of `refs/remotes/origin/<branch>` (the remote branch
      still holds every commit); or
-   - `refs/remotes/origin/<branch>` does not exist after the fetch, and the tip
-     equals the head commit SHA of the merged pull request of the branch (a
-     squash or rebase merge whose remote branch was deleted). With no remote
-     branch, the forge cannot move that SHA after the merge.
+   - the branch has a merged pull request whose merge commit `M` is a commit
+     with one parent, `M` is an ancestor of
+     `refs/remotes/origin/<PATCHMILL_BASE>`, and the net change of the branch
+     has the same non-empty `git patch-id --stable` as `M`. The net change is
+     `git diff <merge base of the tip and M^> <tip>`, and the change of `M` is
+     `git diff M^ M`. This is a squash merge whose remote branch is gone. The
+     forge value only names a commit. Git then checks that the base has exactly
+     the change of the branch, so a wrong or moved value never makes a branch
+     covered.
 
    A target without a local branch is covered. Each branch uses its own merged
    pull request for the third rule: the Issue branch uses the pull request of
-   step 1, and a Planning branch uses the lookup on its own name. A branch with
-   a local commit that no remote ref has, such as a revert after a squash merge,
-   is never covered.
+   step 1, and a Planning branch uses the branch lookup on its own name. A
+   branch with a local change that no ref holds, such as a revert after a squash
+   merge or a commit after the merge, is never covered. A rebase merge of
+   several commits whose remote branch is gone is not covered either; a person
+   decides. Step 5 finishes for every target before step 6 removes anything. A
+   forge or Git failure in step 5 is therefore exit 2 with no change.
 
 6. For each target in order:
    - A registered worktree with uncommitted changes: keep the worktree and the
@@ -552,11 +562,15 @@ The tests prove these behaviors for each forge where the forge matters:
   for an open issue, and for a stale `PATCHMILL_PR`, with no local change. It
   removes worktrees and local branches after a merge commit, after a squash
   merge with the remote branch kept, and after a squash merge with the remote
-  branch deleted. It keeps a dirty worktree, keeps a branch with a local commit
-  that no remote has (also a revert after a squash merge), checks the branch and
-  not a tag with the same name, removes a target whose directory is gone, leaves
-  an unrelated stale registration alone, refuses unsafe targets (also a symlink
-  to the main checkout and the run directory), and exits 0 on a second run.
+  branch deleted. With the remote branch deleted, it keeps the branch when the
+  forge reports a merge commit that is not on the base, or that has another
+  change. It keeps a dirty worktree, keeps a branch with a local commit that no
+  remote has (also a revert after a squash merge), checks the branch and not a
+  tag with the same name, removes a target whose directory is gone, leaves an
+  unrelated stale registration alone even when automatic `git gc` would prune
+  it, makes no change when the Planning pull request read fails, refuses unsafe
+  targets (also a symlink to the main checkout and the run directory), and exits
+  0 on a second run.
 - A table test runs every entry script of both forges with a missing required
   variable, with a failed first forge call, and, where a script reads more than
   once before it writes, with a failed last read. Each gives exit 2, a reason on
