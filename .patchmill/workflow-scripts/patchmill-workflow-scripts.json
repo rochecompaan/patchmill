@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-18T14:28:55.929Z",
+  "installedAt": "2026-12-18T14:29:57.046Z",
   "sources": {
     "patchmill": "1.4.0"
   },
@@ -86,7 +86,7 @@
     },
     {
       "path": "lib/forge-github-gh.sh",
-      "sha256": "a0e1fc7143b1293ab7b81c9d134902686ae30d075f5428c87b740047d0a49c74"
+      "sha256": "7e5ce6986e2a2cce766cb03a1608ec2903f7e9da85bbca3eed948c8511495ba5"
     },
     {
       "path": "lib/issue.sh",

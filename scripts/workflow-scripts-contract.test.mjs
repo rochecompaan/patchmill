@@ -13,7 +13,7 @@ import {
 
 const ISSUE = "agent/issue-7-x";
 const SPEC = "agent/issue-7-x--spec";
-const LOOKUP = "pulls?state=all";
+const LOOKUP = "state=all";
 
 /**
  * A fixture whose origin has a commit that the main checkout has not fetched,

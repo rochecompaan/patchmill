@@ -54,22 +54,36 @@ if (args[0] === "api") {
   const rest = args.slice(1);
   const paginate = rest[0] === "--paginate";
   if (paginate) rest.shift();
-  if (rest.length !== 1 || !rest[0].startsWith(repoPrefix)) unknown("gh", args);
-  const path = rest[0].slice(repoPrefix.length);
+  const method = takeOption(rest, "--method") ?? "GET";
+  const query = new URLSearchParams();
+  for (let value; (value = takeOption(rest, "-f")) !== undefined; ) {
+    const split = value.indexOf("=");
+    query.append(value.slice(0, split), value.slice(split + 1));
+  }
+  if (method !== "GET" || rest.length !== 1 || !rest[0].startsWith(repoPrefix))
+    unknown("gh", args);
+  // Like gh, put the -f fields of a GET in the query, encoded.
+  const path =
+    rest[0].slice(repoPrefix.length) +
+    (query.size > 0 ? `?${query.toString()}` : "");
   let match;
   if ((match = /^issues\/(\d+)$/.exec(path)) && !paginate) {
     print(issueJson(state, match[1]));
   } else if ((match = /^pulls\/(\d+)$/.exec(path)) && !paginate) {
     print(pullJson(findPull(state, match[1])));
-  } else if (
-    (match = /^pulls\?state=all&head=([^:&]+):([^&]+)&per_page=100$/.exec(
-      path,
-    )) &&
-    paginate
-  ) {
-    // Like GitHub, filter by head branch. The owner filter is left to the
-    // script, so the tests see its fork check.
-    const pulls = state.pulls.filter((pull) => pull.head === match[2]);
+  } else if (/^pulls\?/.test(path) && paginate) {
+    // Like GitHub, decode the query and filter by head branch. The owner
+    // filter is left to the script, so the tests see its fork check.
+    const params = new URLSearchParams(path.slice("pulls?".length));
+    const head = params.get("head") ?? "";
+    if (
+      params.get("state") !== "all" ||
+      params.get("per_page") !== "100" ||
+      !head.includes(":")
+    )
+      unknown("gh", args);
+    const branch = head.slice(head.indexOf(":") + 1);
+    const pulls = state.pulls.filter((pull) => pull.head === branch);
     print(pulls.map(pullJson));
   } else {
     unknown("gh", args);

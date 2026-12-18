@@ -207,6 +207,21 @@ for (const host of HOSTS) {
   });
 }
 
+for (const host of HOSTS) {
+  test(`${host}/lookup keeps +, & and # in the branch name (R1-5)`, async () => {
+    const branch = "feature/a+b&c#d";
+    const fixture = createScriptFixture({
+      host,
+      pulls: [pull({ number: 12, state: "merged", head: branch })],
+    });
+    const result = await fixture.run("pr-merged", [], {
+      env: { PATCHMILL_BRANCH: branch },
+    });
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout, "PR_STATE=merged\n");
+  });
+}
+
 test("forgejo-tea/lookup finds a deleted head through head.label", async () => {
   const fixture = createScriptFixture({
     host: "forgejo-tea",

@@ -75,8 +75,10 @@ forge_issue_labels() {
 forge_branch_prs() {
   local raw owner=${PATCHMILL_REPO%%/*}
   raw=$(tmp_file) || return 1
-  gh_api "$raw" array --paginate \
-    "repos/$PATCHMILL_REPO/pulls?state=all&head=$owner:$2&per_page=100" &&
+  # gh encodes the -f fields of a GET as query parameters, so a branch name
+  # with +, & or # stays as it is.
+  gh_api "$raw" array --paginate --method GET "repos/$PATCHMILL_REPO/pulls" \
+    -f state=all -f "head=$owner:$2" -f per_page=100 &&
     jq_file "$1" "$raw" -r --arg b "$2" --arg r "$PATCHMILL_REPO" "
       .[] | select(.head.ref == \$b
         and ((.head.repo.full_name // \"\") | ascii_downcase) == (\$r | ascii_downcase))
