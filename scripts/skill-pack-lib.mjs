@@ -1,7 +1,15 @@
 // Sync and check this repository's installed skills and workflow scripts.
 // The installers in the same checkout decide what each tree contains.
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, readdir, rm, rmdir, stat } from "node:fs/promises";
+import {
+  lstat,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  rmdir,
+  stat,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -59,6 +67,12 @@ async function readTree(dir, manifestName) {
   const tree = new Map();
   for (const path of await listFiles(dir, manifestName)) {
     const file = join(dir, path);
+    // The installer never writes a link, so a link is never in sync, even
+    // when its target has the right bytes.
+    if ((await lstat(file)).isSymbolicLink()) {
+      tree.set(path, { link: true });
+      continue;
+    }
     const [bytes, info] = await Promise.all([readFile(file), stat(file)]);
     tree.set(path, {
       sha256: createHash("sha256").update(bytes).digest("hex"),
@@ -148,9 +162,17 @@ async function treeProblems(root, temporary, { dir, manifestName, install }) {
     ]);
   const general = [];
   const byPath = [];
+  let parent = root;
+  for (const part of dir.split("/")) {
+    parent = join(parent, part);
+    const info = await lstat(parent).catch(() => undefined);
+    if (info?.isSymbolicLink())
+      general.push(`symbolic link: ${relative(root, parent)}`);
+  }
   for (const [path, want] of expected) {
     const have = actual.get(path);
     if (!have) byPath.push([path, `missing: ${path}`]);
+    else if (have.link) byPath.push([path, `symbolic link: ${path}`]);
     else {
       if (have.sha256 !== want.sha256)
         byPath.push([path, `content differs: ${path}`]);

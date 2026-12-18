@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import {
   chmod,
+  copyFile,
   mkdir,
   mkdtemp,
   readFile,
   readdir,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -203,4 +205,18 @@ test("check names the workflow scripts tree with edited, missing and non-executa
     ]);
     await syncSkillPack(root);
     assert.deepEqual(await skillPackProblems(root), []);
+  }));
+
+test("check reports a managed script that is a symbolic link (R5-6)", () =>
+  withFixture(async (root) => {
+    const directory = join(root, ".patchmill/workflow-scripts");
+    const script = join(directory, "github-gh/cleanup");
+    const target = join(root, "cleanup-copy");
+    await copyFile(script, target);
+    await chmod(target, (await stat(script)).mode & 0o777);
+    await rm(script);
+    await symlink(target, script);
+    assert.deepEqual(await skillPackProblems(root), [
+      ".patchmill/workflow-scripts/: symbolic link: github-gh/cleanup",
+    ]);
   }));
