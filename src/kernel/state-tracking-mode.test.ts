@@ -114,9 +114,7 @@ test("labels and local modes allow every command and serve the file board", () =
     assert.equal(mode.serve, "file");
   }
   assert.deepEqual(stateTrackingMode(parseConfig({})).status, {
-    kind: "refused",
-    reason:
-      'patchmill status requires workflow.stateTracking "local" or "control-plane".',
+    kind: "labels",
   });
   assert.deepEqual(
     stateTrackingMode(parseConfig({ workflow: { stateTracking: "local" } }))

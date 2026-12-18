@@ -127,7 +127,14 @@ async function setup(t: TestContext, stateTracking = "control-plane") {
         return client;
       }) as typeof connectControlPlane,
     });
-  return { run, stdout, stderr, states, connected: () => connected };
+  return {
+    client,
+    run,
+    stdout,
+    stderr,
+    states,
+    connected: () => connected,
+  };
 }
 
 test("status lists the control plane's issues with a status and their blockers", async (t) => {
@@ -167,6 +174,15 @@ test("status --issue N for an unknown issue exits 1", async (t) => {
   assert.deepEqual(h.stderr, [
     "Issue #99 is not in the control plane's issue copy.",
   ]);
+});
+
+test("status --issue N errors name the issue", async (t) => {
+  const h = await setup(t);
+  h.client.statusHistory = async () => {
+    throw new ControlPlaneError("transport", "Control plane unreachable");
+  };
+  assert.equal(await h.run(["--issue", "3"]), 1);
+  assert.deepEqual(h.stderr, ["Issue #3: Control plane unreachable"]);
 });
 
 test("status in local state mode never connects to a control plane", async (t) => {

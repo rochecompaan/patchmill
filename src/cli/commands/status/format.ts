@@ -1,6 +1,7 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import type { Issue } from "../../../host/types.ts";
 import { cleanValue } from "../../../kernel/terminal-layout.ts";
+import type { TrackedIssue } from "../../../kernel/workflow-state.ts";
 import type { StatusChange } from "../../../state/store.ts";
 import {
   WORKFLOW_STATUSES,
@@ -92,13 +93,28 @@ export function formatter(color: boolean, timeZone?: string) {
         );
         for (const { issue, change } of group) {
           const title = cleanValue(issue.title);
+          const prefix = `  ${`#${issue.number}`.padEnd(numberWidth)}  ${title}`;
+          // Labels mode keeps no time of change, so its rows have no date.
           lines.push(
-            `  ${`#${issue.number}`.padEnd(numberWidth)}  ${title}${" ".repeat(Math.max(0, titleWidth - visibleWidth(title)))}  ${dimDate(change.at)}`,
+            change.at
+              ? `${prefix}${" ".repeat(Math.max(0, titleWidth - visibleWidth(title)))}  ${dimDate(change.at)}`
+              : prefix,
           );
           const text = blockers.get(issue.number);
           if (text) lines.push(" ".repeat(2 + numberWidth + 2) + blocker(text));
         }
       }
+      return lines;
+    },
+    labelIssue(issue: TrackedIssue, blockers: Map<number, string>): string[] {
+      const lines = [
+        style(`#${issue.number} ${cleanValue(issue.title)}`, SGR.bold),
+        `State: ${issue.state === "open" ? "Open" : "Closed"}`,
+        `Status: ${issue.status === "untriaged" ? "Untriaged" : TITLES[issue.status]}`,
+      ];
+      const text = blockers.get(issue.number);
+      if (text) lines.push(blocker(text));
+      lines.push("", "Labels mode keeps no status history.");
       return lines;
     },
     issue(

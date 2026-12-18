@@ -8,13 +8,19 @@ import { checkStateRepository } from "../../../state/sync.ts";
 import { connectControlPlane } from "../../../control-plane/client.ts";
 import type { CommandRunner } from "../../../process/command.ts";
 import { controlPlaneStatus } from "./control-plane.ts";
+import { labelsStatus } from "./labels.ts";
+import { setStatusMain } from "./set.ts";
+import { createWorkflowState } from "../../../kernel/workflow-factory.ts";
+import { errorText, issueMessage } from "../issue-args.ts";
 import { formatter, type StatusRow } from "./format.ts";
 import type { CliOutput } from "../../main.ts";
 
 const HELP = `Usage: patchmill status [--all | --issue N]
-Show workflow state from local state or the control plane. Blockers of ready and in-progress issues are read live from the issue tracker. Closed issues are hidden unless --all is passed.`;
+       patchmill status set --issue N <status> [--summary TEXT]
+Show the workflow status of issues in every state tracking mode: from issue labels, local state or the control plane. Blockers of ready and in-progress issues are read live from the issue tracker. Closed issues are hidden unless --all is passed; --all needs local or control-plane mode.
+status set records a Status change. Run patchmill status set --help for its arguments.`;
 
-type Options = {
+export type StatusOptions = {
   repoRoot?: string;
   output?: CliOutput;
   host?: BlockerHost;
@@ -23,16 +29,18 @@ type Options = {
   env?: NodeJS.ProcessEnv;
   runner?: CommandRunner;
   connectControlPlane?: typeof connectControlPlane;
+  createWorkflowState?: typeof createWorkflowState;
 };
 
 export async function main(
   args: string[] = process.argv.slice(2),
-  options: Options = {},
+  options: StatusOptions = {},
 ): Promise<number> {
   const output = options.output ?? {
     stdout: console.log,
     stderr: console.error,
   };
+  if (args[0] === "set") return setStatusMain(args.slice(1), options);
   if (args.length === 1 && ["--help", "-h", "help"].includes(args[0]!)) {
     output.stdout(HELP);
     return 0;
@@ -59,9 +67,24 @@ export async function main(
       options.timeZone,
     );
     const mode = stateTrackingMode(config).status;
-    if (mode.kind === "refused") {
-      output.stderr(mode.reason);
-      return 1;
+    if (mode.kind === "labels") {
+      const host = createHost(config, options.runner ?? runCommand, repoRoot);
+      return await labelsStatus({
+        workflow: (options.createWorkflowState ?? createWorkflowState)({
+          config,
+          host,
+          repoRoot,
+          now: () => new Date(),
+          warn: (message) => output.stderr(`Warning: ${message}`),
+          ...(options.env ? { env: options.env } : {}),
+          ...(options.runner ? { runner: options.runner } : {}),
+        }),
+        host: options.host ?? host,
+        format,
+        output,
+        ...(showIssue ? { issue: Number(args[1]) } : {}),
+        all: showAll,
+      });
     }
     if (mode.kind === "control-plane") {
       const host = options.host ?? createHost(config, runCommand, repoRoot);
@@ -152,7 +175,8 @@ export async function main(
     for (const line of format.list(rows, blockers)) output.stdout(line);
     return 0;
   } catch (error) {
-    output.stderr(error instanceof Error ? error.message : String(error));
+    const message = errorText(error);
+    output.stderr(showIssue ? issueMessage(Number(args[1]), message) : message);
     return 1;
   }
 }
