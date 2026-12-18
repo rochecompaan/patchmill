@@ -36,37 +36,41 @@ export function currentBlockers(input: {
     );
 }
 
-/**
- * Prints the issues that have a status, grouped by status, with the blockers
- * of the open ready and in-progress issues. A missing `statusSince` prints no
- * date.
- */
-export async function printCurrentList(input: {
-  issues: CurrentIssue[];
-  blockers: (candidates: number[]) => Promise<Map<number, string>>;
-  format: ReturnType<typeof formatter>;
-  output: CliOutput;
-  empty: string;
-}): Promise<void> {
-  const rows: StatusRow[] = input.issues.flatMap((issue) =>
+/** The rows of the issues that have a status; no `statusSince` gives no date. */
+export function currentRows(issues: CurrentIssue[]): StatusRow[] {
+  return issues.flatMap((issue) =>
     issue.status === "untriaged"
       ? []
       : [
           {
             issue,
-            change: { at: issue.statusSince ?? "", status: issue.status },
+            status: issue.status,
+            ...(issue.statusSince ? { at: issue.statusSince } : {}),
           },
         ],
   );
-  const candidates = rows
+}
+
+/**
+ * Prints the rows grouped by status, with the live blockers of the open ready
+ * and in-progress issues. Every state tracking mode lists through here.
+ */
+export async function printStatusList(input: {
+  rows: StatusRow[];
+  blockers: (candidates: number[]) => Promise<Map<number, string>>;
+  format: ReturnType<typeof formatter>;
+  output: CliOutput;
+  empty?: string;
+}): Promise<void> {
+  const candidates = input.rows
     .filter(
-      ({ issue, change }) =>
+      ({ issue, status }) =>
         issue.state === "open" &&
-        (change.status === "ready" || change.status === "inProgress"),
+        (status === "ready" || status === "inProgress"),
     )
     .map(({ issue }) => issue.number);
   const blockers = await input.blockers(candidates);
   input.output.stdout("");
-  for (const line of input.format.list(rows, blockers, input.empty))
+  for (const line of input.format.list(input.rows, blockers, input.empty))
     input.output.stdout(line);
 }

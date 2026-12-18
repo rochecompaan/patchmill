@@ -9,6 +9,7 @@ import { connectControlPlane } from "../../../control-plane/client.ts";
 import type { CommandRunner } from "../../../process/command.ts";
 import { controlPlaneStatus } from "./control-plane.ts";
 import { labelsStatus } from "./labels.ts";
+import { printStatusList } from "./current.ts";
 import { setStatusMain } from "./set.ts";
 import { createWorkflowState } from "../../../kernel/workflow-factory.ts";
 import { errorText, issueMessage } from "../issue-args.ts";
@@ -161,18 +162,14 @@ export async function main(
       for (const warning of entry.warnings)
         output.stderr(`Warning: ${warning}`);
       if ("error" in entry) throw entry.error;
-      if (entry.last) rows.push({ issue: entry.issue, change: entry.last });
+      if (entry.last)
+        rows.push({
+          issue: entry.issue,
+          status: entry.last.status,
+          at: entry.last.at,
+        });
     }
-    const candidates = rows
-      .filter(
-        ({ issue, change }) =>
-          issue.state === "open" &&
-          (change.status === "ready" || change.status === "inProgress"),
-      )
-      .map(({ issue }) => issue.number);
-    const blockers = await blockersFor(candidates);
-    output.stdout("");
-    for (const line of format.list(rows, blockers)) output.stdout(line);
+    await printStatusList({ rows, blockers: blockersFor, format, output });
     return 0;
   } catch (error) {
     const message = errorText(error);

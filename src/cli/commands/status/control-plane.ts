@@ -5,7 +5,7 @@ import {
 import type { IssueRecord } from "../../../control-plane/protocol.ts";
 import type { CliOutput } from "../../main.ts";
 import type { BlockerHost } from "./blockers.ts";
-import { currentBlockers, printCurrentList } from "./current.ts";
+import { currentBlockers, currentRows, printStatusList } from "./current.ts";
 import type { formatter } from "./format.ts";
 
 /** `patchmill status` in control-plane mode. Returns the exit code. */
@@ -47,8 +47,8 @@ export async function controlPlaneStatus(input: {
   });
   for (const issue of issues) known.set(issue.number, issue.status);
   output.stdout(syncedAt ? format.syncedUpTo(syncedAt) : "Not synced yet.");
-  await printCurrentList({
-    issues,
+  await printStatusList({
+    rows: currentRows(issues),
     blockers: blockersFor,
     format,
     output,

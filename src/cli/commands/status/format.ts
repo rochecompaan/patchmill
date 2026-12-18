@@ -39,7 +39,12 @@ const MONTHS = [
   "Nov",
   "Dec",
 ];
-export type StatusRow = { issue: Issue; change: StatusChange };
+/** One issue in the status list: its current status and, if known, since when. */
+export type StatusRow = {
+  issue: Pick<Issue, "number" | "title" | "state">;
+  status: WorkflowStatus;
+  at?: string;
+};
 
 export function formatter(color: boolean, timeZone?: string) {
   const style = (text: string, sgr: string) =>
@@ -97,7 +102,7 @@ export function formatter(color: boolean, timeZone?: string) {
       );
       const lines: string[] = [];
       for (const status of WORKFLOW_STATUSES) {
-        const group = rows.filter((r) => r.change.status === status);
+        const group = rows.filter((r) => r.status === status);
         if (!group.length) continue;
         if (lines.length) lines.push("");
         lines.push(
@@ -106,13 +111,13 @@ export function formatter(color: boolean, timeZone?: string) {
             SGR.bold + COLORS[status],
           ),
         );
-        for (const { issue, change } of group) {
+        for (const { issue, at } of group) {
           const title = cleanValue(issue.title);
           const prefix = `  ${`#${issue.number}`.padEnd(numberWidth)}  ${title}`;
           // Labels mode keeps no time of change, so its rows have no date.
           lines.push(
-            change.at
-              ? `${prefix}${" ".repeat(Math.max(0, titleWidth - visibleWidth(title)))}  ${dimDate(change.at)}`
+            at
+              ? `${prefix}${" ".repeat(Math.max(0, titleWidth - visibleWidth(title)))}  ${dimDate(at)}`
               : prefix,
           );
           const text = blockers.get(issue.number);

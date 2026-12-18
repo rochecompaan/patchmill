@@ -4,7 +4,7 @@ import type {
 } from "../../../kernel/workflow-state.ts";
 import type { CliOutput } from "../../main.ts";
 import type { BlockerHost } from "./blockers.ts";
-import { currentBlockers, printCurrentList } from "./current.ts";
+import { currentBlockers, currentRows, printStatusList } from "./current.ts";
 import type { formatter } from "./format.ts";
 
 export const LABELS_ALL_REFUSED =
@@ -40,8 +40,8 @@ export async function labelsStatus(input: {
   for (const issue of issues) known.set(issue.number, issue.status);
   output.stdout("Read from issue labels.");
   // Labels keep no time of change, so the rows have no date.
-  await printCurrentList({
-    issues,
+  await printStatusList({
+    rows: currentRows(issues),
     blockers,
     format,
     output,
