@@ -59,7 +59,7 @@ test("sync installs a pack that the check accepts", () =>
   withFixture(async (root) => {
     assert.deepEqual(await skillPackProblems(root), []);
     const manifest = await readFile(manifestPath(root));
-    const result = await syncSkillPack(root);
+    const result = (await syncSkillPack(root))[".patchmill/skills"];
     assert.equal(result.written, 0);
     assert.equal(result.removed, 0);
     assert.ok(result.unchanged > 0);
@@ -70,11 +70,11 @@ test("check reports edited, missing and extra installed files", () =>
   withFixture(async (root) => {
     await damageInstalledFiles(root);
     assert.deepEqual(await skillPackProblems(root), [
-      "not in the skill manifest: brainstorming/extra/stray.md",
-      "content differs: brainstorming/SKILL.md",
-      "missing: writing-plans/references/example.md",
+      ".patchmill/skills/: not in the manifest: brainstorming/extra/stray.md",
+      ".patchmill/skills/: content differs: brainstorming/SKILL.md",
+      ".patchmill/skills/: missing: writing-plans/references/example.md",
     ]);
-    const result = await syncSkillPack(root);
+    const result = (await syncSkillPack(root))[".patchmill/skills"];
     assert.equal(result.removed, 1);
     assert.deepEqual(await skillPackProblems(root), []);
     assert.equal(await exists(installed(root, "brainstorming/extra")), false);
@@ -85,7 +85,7 @@ test("sync never removes the skill directory itself", () =>
   withFixture(async (root) => {
     await mkdir(installed(root, "orphan/deep"), { recursive: true });
     await writeFile(installed(root, "orphan/deep/file.md"), "orphan\n");
-    const result = await syncSkillPack(root);
+    const result = (await syncSkillPack(root))[".patchmill/skills"];
     assert.equal(result.removed, 1);
     assert.equal(await exists(installed(root, "orphan")), false);
     assert.equal(await exists(join(root, ".patchmill/skills")), true);
@@ -96,8 +96,8 @@ test("check reports a source edit without a sync", () =>
   withFixture(async (root) => {
     await writeFile(join(root, "skills/patchmill-label/SKILL.md"), "changed\n");
     assert.deepEqual(await skillPackProblems(root), [
-      "content differs: patchmill-label/SKILL.md",
-      "manifest hash differs: patchmill-label/SKILL.md",
+      ".patchmill/skills/: content differs: patchmill-label/SKILL.md",
+      ".patchmill/skills/: manifest hash differs: patchmill-label/SKILL.md",
     ]);
   }));
 
@@ -109,25 +109,25 @@ test("check reports manifest drift", () =>
     changed.files[0].sha256 = "0";
     await writeFile(manifestPath(root), JSON.stringify(changed));
     assert.deepEqual(await skillPackProblems(root), [
-      `manifest hash differs: ${path}`,
+      `.patchmill/skills/: manifest hash differs: ${path}`,
     ]);
 
     const extended = JSON.parse(original);
     extended.files.push({ path: "gone.md", sha256: "0" });
     await writeFile(manifestPath(root), JSON.stringify(extended));
     assert.deepEqual(await skillPackProblems(root), [
-      "stale manifest entry: gone.md",
+      ".patchmill/skills/: stale manifest entry: gone.md",
     ]);
 
     for (const text of ["{", "null", "{}"]) {
       await writeFile(manifestPath(root), text);
       assert.deepEqual(await skillPackProblems(root), [
-        "manifest is missing or invalid",
+        ".patchmill/skills/: manifest is missing or invalid",
       ]);
     }
     await rm(manifestPath(root));
     assert.deepEqual(await skillPackProblems(root), [
-      "manifest is missing or invalid",
+      ".patchmill/skills/: manifest is missing or invalid",
     ]);
   }));
 
@@ -139,7 +139,7 @@ test("check reports a changed source version", () =>
     );
     assert.ok(
       (await skillPackProblems(root)).includes(
-        "manifest source differs: superpowers 6.0.3 -> 6.2.0",
+        ".patchmill/skills/: manifest source differs: superpowers 6.0.3 -> 6.2.0",
       ),
     );
   }));
@@ -148,7 +148,7 @@ test("check reports a changed executable bit", () =>
   withFixture(async (root) => {
     await chmod(installed(root, "brainstorming/SKILL.md"), 0o755);
     assert.deepEqual(await skillPackProblems(root), [
-      "mode differs: brainstorming/SKILL.md",
+      ".patchmill/skills/: mode differs: brainstorming/SKILL.md",
     ]);
   }));
 
@@ -167,7 +167,7 @@ test("a relative root works", () =>
     const relativeRoot = relative(process.cwd(), root);
     await writeFile(installed(root, "brainstorming/SKILL.md"), "edited\n");
     assert.deepEqual(await skillPackProblems(relativeRoot), [
-      "content differs: brainstorming/SKILL.md",
+      ".patchmill/skills/: content differs: brainstorming/SKILL.md",
     ]);
     await syncSkillPack(relativeRoot);
     assert.deepEqual(await skillPackProblems(relativeRoot), []);
@@ -182,9 +182,25 @@ test("assertSkillPackInSync throws the full report", () =>
     await writeFile(installed(root, "brainstorming/SKILL.md"), "edited\n");
     await assert.rejects(assertSkillPackInSync(root), {
       message: [
-        "Installed skill files in .patchmill/skills do not match the skill pack:",
-        "- content differs: brainstorming/SKILL.md",
-        "Run npm ci and npm run skills:sync, then review git diff -- .patchmill/skills.",
+        "Installed skills or workflow scripts do not match their sources:",
+        "- .patchmill/skills/: content differs: brainstorming/SKILL.md",
+        "Run npm ci and npm run skills:sync, then review the installed tree diffs.",
       ].join("\n"),
     });
+  }));
+
+test("check names the workflow scripts tree with edited, missing and non-executable scripts", () =>
+  withFixture(async (root) => {
+    const directory = join(root, ".patchmill/workflow-scripts");
+    await writeFile(join(directory, "github-gh/cleanup"), "edited\n");
+    await rm(join(directory, "lib/common.sh"));
+    await chmod(join(directory, "github-gh/has-label"), 0o644);
+    const problems = await skillPackProblems(root);
+    assert.deepEqual(problems, [
+      ".patchmill/workflow-scripts/: content differs: github-gh/cleanup",
+      ".patchmill/workflow-scripts/: mode differs: github-gh/has-label",
+      ".patchmill/workflow-scripts/: missing: lib/common.sh",
+    ]);
+    await syncSkillPack(root);
+    assert.deepEqual(await skillPackProblems(root), []);
   }));

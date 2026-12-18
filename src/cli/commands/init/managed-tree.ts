@@ -1,0 +1,158 @@
+import { createHash } from "node:crypto";
+import {
+  chmod,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  rmdir,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+export type ManagedManifest = {
+  installedAt: string;
+  sources: Record<string, string>;
+  files: Array<{ path: string; sha256: string }>;
+};
+
+type ManagedEntry = { source: string; path: string };
+
+async function readOptional(path: string): Promise<Buffer | undefined> {
+  try {
+    return await readFile(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+export async function readManagedManifest(
+  path: string,
+): Promise<ManagedManifest | undefined> {
+  const bytes = await readOptional(path);
+  return bytes && (JSON.parse(bytes.toString()) as ManagedManifest);
+}
+
+export async function readPackageVersion(root: string): Promise<string> {
+  return (
+    JSON.parse(await readFile(join(root, "package.json"), "utf8")) as {
+      version: string;
+    }
+  ).version;
+}
+
+export async function installManagedTree({
+  destination,
+  manifestName,
+  sources,
+  entries,
+}: {
+  destination: string;
+  manifestName: string;
+  sources: ManagedManifest["sources"];
+  entries: ManagedEntry[];
+}): Promise<{ written: number; unchanged: number }> {
+  const counts = { written: 0, unchanged: 0 };
+  const files: ManagedManifest["files"] = [];
+  async function copyFile(source: string, path: string): Promise<void> {
+    const bytes = await readFile(source);
+    files.push({
+      path,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    });
+    const to = join(destination, path);
+    const old = await readOptional(to);
+    const mode = ((await stat(source)).mode & 0o777) | 0o600;
+    const modeChanged =
+      old !== undefined && ((await stat(to)).mode & 0o777) !== mode;
+    if (old?.equals(bytes) && !modeChanged) counts.unchanged++;
+    else {
+      if (old) await chmod(to, mode);
+      if (!old?.equals(bytes)) await writeFile(to, bytes, { mode });
+      await chmod(to, mode);
+      counts.written++;
+    }
+  }
+  async function copyDirectory(
+    source: string,
+    relative: string,
+  ): Promise<void> {
+    await mkdir(join(destination, relative), { recursive: true });
+    const entries = await readdir(source, { withFileTypes: true });
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      const from = join(source, entry.name);
+      const path = join(relative, entry.name);
+      if (entry.isDirectory()) await copyDirectory(from, path);
+      else await copyFile(from, path);
+    }
+  }
+  await mkdir(destination, { recursive: true });
+  for (const { source, path } of entries) {
+    if ((await stat(source)).isDirectory()) await copyDirectory(source, path);
+    else {
+      await mkdir(join(destination, dirname(path)), { recursive: true });
+      await copyFile(source, path);
+    }
+  }
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  const manifestPath = join(destination, manifestName);
+  const previous = await readOptional(manifestPath);
+  let old: ManagedManifest | undefined;
+  try {
+    if (previous) old = JSON.parse(previous.toString()) as ManagedManifest;
+  } catch {
+    // Replace an invalid managed manifest.
+  }
+  if (
+    old &&
+    JSON.stringify(old.sources) === JSON.stringify(sources) &&
+    JSON.stringify(old.files) === JSON.stringify(files)
+  ) {
+    counts.unchanged++;
+  } else {
+    const manifest: ManagedManifest = {
+      installedAt: new Date().toISOString(),
+      sources,
+      files,
+    };
+    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    counts.written++;
+  }
+  return counts;
+}
+
+export async function editedManagedFiles(
+  destination: string,
+  manifest: ManagedManifest,
+): Promise<string[]> {
+  const edited: string[] = [];
+  for (const file of manifest.files) {
+    let bytes: Buffer;
+    try {
+      bytes = await readFile(join(destination, file.path));
+    } catch {
+      edited.push(`${file.path} (missing)`);
+      continue;
+    }
+    if (createHash("sha256").update(bytes).digest("hex") !== file.sha256)
+      edited.push(file.path);
+  }
+  return edited;
+}
+
+// Remove a dropped file and any directories it leaves empty.
+export async function removeManagedFile(
+  destination: string,
+  path: string,
+): Promise<void> {
+  await rm(join(destination, path), { force: true });
+  for (let dir = dirname(path); dir !== "."; dir = dirname(dir)) {
+    try {
+      await rmdir(join(destination, dir));
+    } catch {
+      return;
+    }
+  }
+}

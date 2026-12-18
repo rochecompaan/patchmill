@@ -28,6 +28,7 @@ const trackedRoots = [
   "nix/package.nix",
   "THIRD_PARTY_NOTICES.md",
   ".patchmill/skills",
+  ".patchmill/workflow-scripts",
 ];
 // Run `patchmill skills update` so files dropped upstream are removed too.
 const skillsCommandPath = "src/cli/commands/skills/main.ts";

@@ -138,6 +138,7 @@ jobs:
             nix/package.nix
             THIRD_PARTY_NOTICES.md
             .patchmill/skills
+            .patchmill/workflow-scripts
           branch: automation/superpowers-${{ steps.update.outputs.target_tag }}
           delete-branch: true
           title: >-

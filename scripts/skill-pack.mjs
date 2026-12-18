@@ -14,17 +14,22 @@ async function main(args) {
   }
   if (command === "check") {
     await assertSkillPackInSync(rootDir);
-    console.log("Skill pack is in sync.");
+    console.log(
+      ".patchmill/skills and .patchmill/workflow-scripts are in sync.",
+    );
     return 0;
   }
-  const { written, unchanged, removed } = await syncSkillPack(rootDir);
-  if (written === 0 && removed === 0)
-    console.log("Skill pack is already in sync.");
-  else {
-    console.log(
-      `Skill pack synced: ${written} written, ${unchanged} unchanged, ${removed} removed.`,
-    );
-    console.log("Review git diff -- .patchmill/skills.");
+  for (const [dir, { written, unchanged, removed }] of Object.entries(
+    await syncSkillPack(rootDir),
+  )) {
+    if (written === 0 && removed === 0)
+      console.log(`${dir} is already in sync.`);
+    else {
+      console.log(
+        `${dir} synced: ${written} written, ${unchanged} unchanged, ${removed} removed.`,
+      );
+      console.log(`Review git diff -- ${dir}.`);
+    }
   }
   return 0;
 }

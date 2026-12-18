@@ -4,6 +4,7 @@
   nodejs_24,
   makeWrapper,
   git,
+  jq,
 }:
 
 let
@@ -33,6 +34,9 @@ buildNpmPackageNode24 rec {
 
   nativeBuildInputs = [ makeWrapper git ];
 
+  # The Shared script tests run the real jq filters.
+  nativeCheckInputs = [ jq ];
+
   env = {
     HUSKY = "0";
   };
@@ -53,6 +57,7 @@ buildNpmPackageNode24 rec {
     cp -R "$package_dir/web" "$out/share/${pname}/web"
     cp -R "$package_dir/vendor" "$out/share/${pname}/vendor"
     cp -R "$package_dir/skills" "$out/share/${pname}/skills"
+    cp -R "$package_dir/workflow-scripts" "$out/share/${pname}/workflow-scripts"
     cp -R "$package_dir/fixtures" "$out/share/${pname}/fixtures"
     cp "$package_dir/THIRD_PARTY_NOTICES.md" "$out/share/${pname}/THIRD_PARTY_NOTICES.md"
     cp "$package_dir/package.json" "$out/share/${pname}/package.json"

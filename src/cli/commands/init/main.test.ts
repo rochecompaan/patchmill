@@ -5,6 +5,7 @@ import {
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,6 +20,15 @@ async function harness(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "patchmill-init-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   assert.equal((await runCommand("git", ["init"], { cwd: root })).code, 0);
+  const packageRoot = join(root, "package");
+  const scripts = join(packageRoot, "workflow-scripts/github-gh");
+  await mkdir(scripts, { recursive: true });
+  await writeFile(join(scripts, "cleanup"), "#!/bin/bash\nexit 0\n", {
+    mode: 0o755,
+  });
+  await writeFile(join(packageRoot, "package.json"), '{"version":"1.2.3"}');
+  for (const dir of ["skills", "node_modules"])
+    await symlink(join(process.cwd(), dir), join(packageRoot, dir), "dir");
   const stdout: string[] = [];
   const stderr: string[] = [];
   return {
@@ -27,6 +37,7 @@ async function harness(t: TestContext) {
     stderr,
     options: {
       repoRoot: root,
+      packageRoot,
       host: {
         checkCli: async () => ({ ok: true, message: "ready", login: "alice" }),
       },
@@ -57,7 +68,10 @@ for (const [provider, login, expected] of [
     assert.equal(await init.main(args, f.options), 0);
     assert.equal(await readFile(path, "utf8"), bytes);
     assert.equal((await stat(path)).mtimeMs, before);
-    assert.equal(f.stdout.length, 5);
+    assert.equal(f.stdout.length, 6);
+    assert.ok(
+      f.stdout.some((line) => /^Workflow scripts: 0 written,/.test(line)),
+    );
     assert.ok(
       f.stdout.every((line) => /unchanged|ready/i.test(line)),
       f.stdout.join("\n"),
@@ -163,4 +177,40 @@ test("fresh init resolves a command-capable reviewer in the isolated agent direc
     }),
     { ok: true },
   );
+});
+
+for (const existing of [false, true]) {
+  test(`installs workflow scripts into an ${existing ? "empty" : "absent"} directory`, async (t) => {
+    const f = await harness(t);
+    const destination = join(f.root, ".patchmill/workflow-scripts");
+    if (existing) await mkdir(destination, { recursive: true });
+    assert.equal(await init.main([], f.options), 0, f.stderr.join("\n"));
+    assert.equal(
+      await readFile(join(destination, "github-gh/cleanup"), "utf8"),
+      "#!/bin/bash\nexit 0\n",
+    );
+    assert.match(
+      f.stdout.join("\n"),
+      /Workflow scripts: 2 written, 0 unchanged/,
+    );
+    await assert.rejects(
+      stat(join(f.root, ".patchmill/skills/patchmill-workflow-scripts")),
+      { code: "ENOENT" },
+    );
+  });
+}
+
+test("refuses unmanaged workflow scripts before writing configuration or skills", async (t) => {
+  const f = await harness(t);
+  const destination = join(f.root, ".patchmill/workflow-scripts/github-gh");
+  await mkdir(destination, { recursive: true });
+  const local = join(destination, "cleanup");
+  await writeFile(local, "local bytes\n");
+  assert.equal(await init.main([], f.options), 1);
+  assert.match(f.stderr.join("\n"), /\.patchmill\/workflow-scripts/);
+  assert.equal(await readFile(local, "utf8"), "local bytes\n");
+  await assert.rejects(stat(join(f.root, CONFIG_FILE)), { code: "ENOENT" });
+  await assert.rejects(stat(join(f.root, ".patchmill/skills")), {
+    code: "ENOENT",
+  });
 });

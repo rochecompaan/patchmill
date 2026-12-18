@@ -1,5 +1,5 @@
 // Test helper: writes a small skill pack source tree into a fixture repository.
-import { cp, mkdir, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -16,15 +16,17 @@ async function writeJson(path, value) {
 }
 
 /**
- * Copy the skill installer from this checkout into `root`, and write fake
- * Patchmill skills and fake upstream packages in `node_modules`. The caller
+ * Copy both installers from this checkout into `root`, and write fake
+ * Patchmill skills, scripts and upstream packages in `node_modules`. The caller
  * writes the root `package.json`.
  */
 export async function writeSkillPackSources(root, { superpowers }) {
   await mkdir(join(root, "src/cli/commands/init"), { recursive: true });
   await mkdir(join(root, "src/cli/commands/skills"), { recursive: true });
   for (const path of [
+    "src/cli/commands/init/managed-tree.ts",
     "src/cli/commands/init/skill-installer.ts",
+    "src/cli/commands/init/workflow-script-installer.ts",
     "src/cli/commands/skills/main.ts",
     "src/package-root.ts",
   ])
@@ -52,5 +54,15 @@ export async function writeSkillPackSources(root, { superpowers }) {
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, "SKILL.md"), `${name} skill\n`);
     await writeFile(join(dir, "DEEPENING.md"), "fixture resource\n");
+  }
+  for (const [path, bytes, mode] of [
+    ["github-gh/cleanup", "#!/bin/bash\nexit 0\n", 0o755],
+    ["github-gh/has-label", "#!/bin/bash\nexit 1\n", 0o755],
+    ["lib/common.sh", "# Shared library\n", 0o644],
+  ]) {
+    const script = join(root, "workflow-scripts", path);
+    await mkdir(dirname(script), { recursive: true });
+    await writeFile(script, bytes);
+    await chmod(script, mode);
   }
 }

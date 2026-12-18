@@ -6,6 +6,7 @@ import {
   mkdtemp,
   readFile,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,19 +17,40 @@ import { installSkills } from "../init/skill-installer.ts";
 import { main } from "./main.ts";
 
 const SKILL_DIR = ".patchmill/skills";
+const SCRIPT = "github-gh/cleanup";
+const SCRIPT_BYTES = "#!/bin/bash\nexit 0\n";
 
 async function setup(t: { after: (fn: () => Promise<void>) => void }) {
   const repoRoot = await mkdtemp(join(tmpdir(), "patchmill-skills-update-"));
   t.after(() => rm(repoRoot, { recursive: true, force: true }));
+  const packageRoot = join(repoRoot, "package");
+  const sourceScripts = join(packageRoot, "workflow-scripts");
+  await mkdir(join(sourceScripts, "github-gh"), { recursive: true });
+  await writeFile(join(sourceScripts, SCRIPT), SCRIPT_BYTES, { mode: 0o755 });
+  await writeFile(
+    join(packageRoot, "package.json"),
+    await readFile(join(process.cwd(), "package.json")),
+  );
+  for (const dir of ["skills", "node_modules"])
+    await symlink(join(process.cwd(), dir), join(packageRoot, dir), "dir");
   const lines: string[] = [];
   const errors: string[] = [];
   const run = (args = ["update"]) =>
     main(args, {
       repoRoot,
-      packageRoot: process.cwd(),
+      packageRoot,
       output: { stdout: (l) => lines.push(l), stderr: (l) => errors.push(l) },
     });
-  return { repoRoot, lines, errors, run, skills: join(repoRoot, SKILL_DIR) };
+  return {
+    repoRoot,
+    packageRoot,
+    lines,
+    errors,
+    run,
+    skills: join(repoRoot, SKILL_DIR),
+    scripts: join(repoRoot, ".patchmill/workflow-scripts"),
+    sourceScripts,
+  };
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -92,12 +114,10 @@ test("updates the pack and removes files dropped from it", async (t) => {
 });
 
 test("reports an unchanged pack as up to date", async (t) => {
-  const { repoRoot, run, lines } = await setup(t);
-  await installSkills({
-    repoRoot,
-    skillDir: SKILL_DIR,
-    packageRoot: process.cwd(),
-  });
+  const { repoRoot, packageRoot, run, lines } = await setup(t);
+  await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
+  assert.equal(await run(), 0);
+  lines.length = 0;
   assert.equal(await run(), 0);
   assert.match(lines.join("\n"), /already up to date/);
 });
@@ -218,4 +238,65 @@ test("rejects unknown subcommands", async (t) => {
   const { run, errors } = await setup(t);
   assert.equal(await run(["upgrade"]), 1);
   assert.match(errors.join("\n"), /Usage: patchmill skills update/);
+});
+
+test("installs absent workflow scripts, removes a dropped script, and summarizes both trees", async (t) => {
+  const { repoRoot, packageRoot, run, lines, scripts, sourceScripts } =
+    await setup(t);
+  const dropped = "github-gh/retired";
+  await writeFile(join(sourceScripts, dropped), SCRIPT_BYTES, { mode: 0o755 });
+  await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
+  assert.equal(await exists(scripts), false);
+  assert.equal(await run(), 0);
+  assert.equal(await readFile(join(scripts, SCRIPT), "utf8"), SCRIPT_BYTES);
+  assert.equal(await readFile(join(scripts, dropped), "utf8"), SCRIPT_BYTES);
+  await rm(join(sourceScripts, dropped));
+  lines.length = 0;
+  assert.equal(await run(), 0);
+  assert.equal(await exists(join(scripts, dropped)), false);
+  const manifest = JSON.parse(
+    await readFile(join(scripts, "patchmill-workflow-scripts.json"), "utf8"),
+  );
+  assert.deepEqual(
+    manifest.files.map((file: { path: string }) => file.path),
+    [SCRIPT],
+  );
+  assert.equal(lines.filter((line) => line.startsWith("Skills:")).length, 1);
+  assert.deepEqual(
+    lines.filter((line) => line.startsWith("Workflow scripts:")),
+    ["Workflow scripts: 1 written, 1 unchanged, 1 removed"],
+  );
+});
+
+for (const missing of [false, true]) {
+  test(`refuses a ${missing ? "missing" : "locally edited"} managed script`, async (t) => {
+    const { repoRoot, packageRoot, run, errors, scripts } = await setup(t);
+    await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
+    assert.equal(await run(), 0);
+    const script = join(scripts, SCRIPT);
+    if (missing) await rm(script);
+    else await writeFile(script, "local edit\n");
+    assert.equal(await run(), 1);
+    assert.match(errors.join("\n"), /github-gh\/cleanup/);
+    if (missing) assert.match(errors.join("\n"), /cleanup \(missing\)/);
+    else assert.equal(await readFile(script, "utf8"), "local edit\n");
+  });
+}
+
+test("refuses unmanaged workflow scripts before updating the skill pack", async (t) => {
+  const { repoRoot, packageRoot, run, errors, skills, scripts } =
+    await setup(t);
+  await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
+  const manifestPath = join(skills, "patchmill-skill-pack.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  manifest.sources.patchmill = "0.0.1";
+  const originalManifest = JSON.stringify(manifest);
+  await writeFile(manifestPath, originalManifest);
+  await mkdir(join(scripts, "github-gh"), { recursive: true });
+  const local = join(scripts, SCRIPT);
+  await writeFile(local, "local bytes\n");
+  assert.equal(await run(), 1);
+  assert.match(errors.join("\n"), /\.patchmill\/workflow-scripts/);
+  assert.equal(await readFile(local, "utf8"), "local bytes\n");
+  assert.equal(await readFile(manifestPath, "utf8"), originalManifest);
 });
