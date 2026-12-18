@@ -3,7 +3,12 @@ import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { claimRetro, finishRetro, type RetroEnd } from "./retro-record.ts";
+import {
+  claimRetro,
+  finishRetro,
+  newestClaimedRetro,
+  type RetroEnd,
+} from "./retro-record.ts";
 
 const now = () => new Date("2026-11-27T09:15:00Z");
 const merged: RetroEnd = { kind: "merged", pullRequest: 41 };
@@ -172,3 +177,136 @@ for (const status of ["done", "failed", "skipped"] as const) {
     );
   });
 }
+
+async function twoClaims(t: TestContext) {
+  const dir = await issueDir(t);
+  const a = "20261124-101500-aaaa";
+  const b = "20261125-101500-bbbb";
+  const c = "20261126-101500-cccc";
+  await attempt(dir, a, "2026-11-24T08:15:00.000Z");
+  const first = await claimRetro({
+    issueDir: dir,
+    end: { kind: "needs-info", runId: a },
+    mode: "findings-only",
+    now: () => new Date("2026-11-24T09:00:00Z"),
+  });
+  await attempt(dir, b, "2026-11-25T08:15:00.000Z");
+  await attempt(dir, c, "2026-11-26T08:15:00.000Z");
+  const second = await claimRetro({
+    issueDir: dir,
+    end: merged,
+    mode: "file-issues",
+    now: () => new Date("2026-11-27T09:00:00Z"),
+  });
+  assert.ok(first && second);
+  return { dir, a, b, c, first, second };
+}
+
+const retroPath = (dir: string, retroId: string) =>
+  join(dir, "retros", retroId, "retro.json");
+
+test("newest claimed Retro is undefined without a claim", async (t) => {
+  const dir = await issueDir(t);
+  assert.equal(await newestClaimedRetro(join(dir, "missing")), undefined);
+  assert.equal(await newestClaimedRetro(dir), undefined);
+  await fs.mkdir(join(dir, "retros"));
+  assert.equal(await newestClaimedRetro(dir), undefined);
+});
+
+test("newest claimed Retro is the newer claim and writes nothing", async (t) => {
+  const { dir, b, c, first, second } = await twoClaims(t);
+  const before = await Promise.all(
+    [first, second].map((s) => fs.readFile(retroPath(dir, s.retroId), "utf8")),
+  );
+  assert.deepEqual(await newestClaimedRetro(dir), {
+    retroId: second.retroId,
+    end: "merged-41",
+    runIds: [b, c],
+    since: second.since,
+  });
+  const after = await Promise.all(
+    [first, second].map((s) => fs.readFile(retroPath(dir, s.retroId), "utf8")),
+  );
+  assert.deepEqual(after, before);
+  assert.deepEqual(
+    (await fs.readdir(join(dir, "retros"))).sort(),
+    [first.retroId, second.retroId].sort(),
+  );
+});
+
+// newRunId uses local time, so folder names do not give the claim order.
+test("newest claimed Retro orders by claim time", async (t) => {
+  const { dir, second } = await twoClaims(t);
+  const renamed = "00000000-000000-0000";
+  await fs.rename(
+    join(dir, "retros", second.retroId),
+    join(dir, "retros", renamed),
+  );
+  const newest = await newestClaimedRetro(dir);
+  assert.equal(newest?.retroId, renamed);
+  assert.equal(newest?.end, "merged-41");
+});
+
+// Falling back to an older record would show the Retro of another end.
+test("a damaged record rejects without fallback", async (t) => {
+  const { dir, first, second } = await twoClaims(t);
+  const path = retroPath(dir, second.retroId);
+  const original = JSON.parse(await fs.readFile(path, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  const damaged: (string | Record<string, unknown>)[] = [
+    "{",
+    { end: undefined },
+    { end: "anything" },
+    { end: "merged-0" },
+    { since: "yesterday" },
+    { startedAt: undefined },
+    { runIds: ["../other"] },
+    { runIds: [] },
+    { runIds: ["a\u0000b"] },
+    { runIds: ["console"] },
+    { end: "needs-info-a\u0000b" },
+    { end: "needs-info-.." },
+  ];
+  for (const change of damaged) {
+    await fs.writeFile(
+      path,
+      typeof change === "string"
+        ? change
+        : JSON.stringify({ ...original, ...change }),
+    );
+    await assert.rejects(
+      newestClaimedRetro(dir),
+      (error: Error) => error.message === `Damaged Retro record: ${path}`,
+      JSON.stringify(change),
+    );
+  }
+  await fs.writeFile(path, JSON.stringify(original));
+  const older = retroPath(dir, first.retroId);
+  await fs.writeFile(older, "{");
+  await assert.rejects(newestClaimedRetro(dir), /Damaged Retro record:/);
+});
+
+test("a removed run folder keeps its run ID", async (t) => {
+  const dir = await issueDir(t);
+  const a = "20261124-101500-aaaa";
+  await attempt(dir, a, "2026-11-24T08:15:00.000Z");
+  assert.ok(
+    await claimRetro({
+      issueDir: dir,
+      end: merged,
+      mode: "findings-only",
+      now,
+    }),
+  );
+  await fs.rm(join(dir, a), { recursive: true });
+  assert.deepEqual((await newestClaimedRetro(dir))?.runIds, [a]);
+});
+
+test("an unlistable issue folder rejects", async (t) => {
+  const dir = await issueDir(t);
+  const file = join(dir, "not-a-folder");
+  await fs.writeFile(file, "");
+  await assert.rejects(newestClaimedRetro(file), { code: "ENOTDIR" });
+});

@@ -176,3 +176,90 @@ export async function finishRetro(
     )}\n`,
   );
 }
+
+/** The scope of a claimed Retro, read back from its Retro record. */
+export type ClaimedRetro = Pick<RetroScope, "retroId" | "runIds" | "since"> & {
+  /** The end key, for example `merged-41` or `needs-info-<runId>`. */
+  end: string;
+};
+
+// A plain folder name below the issue folder: no path parts, no control
+// characters, and none of the folders that are not Run attempts.
+function plainName(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    !/[/\\\u0000-\u001f\u007f]/u.test(value) &&
+    ![".", "..", RETROS_DIR, "console"].includes(value)
+  );
+}
+
+function validEnd(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const merged = /^merged-([1-9]\d*)$/.exec(value);
+  if (merged) return Number.isSafeInteger(Number(merged[1]));
+  return (
+    value.startsWith("needs-info-") &&
+    plainName(value.slice("needs-info-".length))
+  );
+}
+
+const timestamp = (value: unknown): value is string =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value));
+
+/**
+ * The newest claimed Retro of an issue, by claim time. Undefined when no Retro
+ * has been claimed. Rejects when any Retro record is damaged, because a
+ * damaged record can be the newest one. Reads only.
+ */
+export async function newestClaimedRetro(
+  issueDir: string,
+): Promise<ClaimedRetro | undefined> {
+  const retrosDir = join(issueDir, RETROS_DIR);
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(retrosDir, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  let newest: (ClaimedRetro & { startedAt: number }) | undefined;
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const path = join(retrosDir, entry.name, RECORD);
+    let value: Partial<Record<keyof RetroRecord, unknown>> | undefined;
+    try {
+      const parsed: unknown = JSON.parse(await fs.readFile(path, "utf8"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
+        value = parsed;
+    } catch {
+      // Damaged below.
+    }
+    if (
+      !value ||
+      !timestamp(value.startedAt) ||
+      !timestamp(value.since) ||
+      !Array.isArray(value.runIds) ||
+      !value.runIds.length ||
+      !value.runIds.every(plainName) ||
+      !validEnd(value.end)
+    )
+      throw new Error(`Damaged Retro record: ${path}`);
+    const startedAt = Date.parse(value.startedAt);
+    if (
+      !newest ||
+      startedAt > newest.startedAt ||
+      (startedAt === newest.startedAt && entry.name > newest.retroId)
+    )
+      newest = {
+        retroId: entry.name,
+        end: value.end,
+        runIds: [...(value.runIds as string[])],
+        since: value.since,
+        startedAt,
+      };
+  }
+  if (!newest) return undefined;
+  const { retroId, end, runIds, since } = newest;
+  return { retroId, end, runIds, since };
+}
