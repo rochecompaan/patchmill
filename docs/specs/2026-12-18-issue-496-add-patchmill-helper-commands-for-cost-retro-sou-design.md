@@ -198,6 +198,9 @@ export async function newestClaimedRetro(
     and 127, which include NUL), and not `.`, `..`, `retros` or `console`.
   - `end`: one of the two forms of `retroEndKey`: `merged-<N>` with a positive
     integer `N`, or `needs-info-<runId>` with a plain folder name.
+  - Each run ID names a real folder of the issue, not a link or a file, or
+    nothing. (Added in the implementation review, R1-2: a link would let the
+    collector read files of another issue.)
 
   Any other record is damaged.
 

@@ -304,6 +304,33 @@ test("a removed run folder keeps its run ID", async (t) => {
   assert.deepEqual((await newestClaimedRetro(dir))?.runIds, [a]);
 });
 
+// A link would let the collector read the sessions of another issue.
+test("a run ID that is not a real folder rejects", async (t) => {
+  const dir = await issueDir(t);
+  const other = await fs.mkdtemp(join(tmpdir(), "retro-record-other-"));
+  t.after(() => fs.rm(other, { recursive: true, force: true }));
+  const a = "20261124-101500-aaaa";
+  await attempt(dir, a, "2026-11-24T08:15:00.000Z");
+  const scope = await claimRetro({
+    issueDir: dir,
+    end: merged,
+    mode: "findings-only",
+    now,
+  });
+  assert.ok(scope);
+  await fs.rm(join(dir, a), { recursive: true });
+  await fs.symlink(other, join(dir, a));
+  await assert.rejects(
+    newestClaimedRetro(dir),
+    (error: Error) =>
+      error.message ===
+      `Damaged Retro record: ${retroPath(dir, scope.retroId)}`,
+  );
+  await fs.rm(join(dir, a));
+  await fs.writeFile(join(dir, a), "");
+  await assert.rejects(newestClaimedRetro(dir), /Damaged Retro record:/);
+});
+
 test("an unlistable issue folder rejects", async (t) => {
   const dir = await issueDir(t);
   const file = join(dir, "not-a-folder");

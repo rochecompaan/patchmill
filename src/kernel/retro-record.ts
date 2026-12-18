@@ -204,6 +204,25 @@ function validEnd(value: unknown): value is string {
   );
 }
 
+/**
+ * Whether each run ID names a real folder of the issue, or nothing. A link
+ * would let the source collector read files outside the issue folder.
+ */
+async function realFolders(
+  issueDir: string,
+  runIds: readonly string[],
+): Promise<boolean> {
+  for (const runId of runIds) {
+    try {
+      if (!(await fs.lstat(join(issueDir, runId))).isDirectory()) return false;
+    } catch (error) {
+      // A removed run folder stays covered; the collector finds no files.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return true;
+}
+
 const timestamp = (value: unknown): value is string =>
   typeof value === "string" && !Number.isNaN(Date.parse(value));
 
@@ -242,7 +261,8 @@ export async function newestClaimedRetro(
       !Array.isArray(value.runIds) ||
       !value.runIds.length ||
       !value.runIds.every(plainName) ||
-      !validEnd(value.end)
+      !validEnd(value.end) ||
+      !(await realFolders(issueDir, value.runIds))
     )
       throw new Error(`Damaged Retro record: ${path}`);
     const startedAt = Date.parse(value.startedAt);
