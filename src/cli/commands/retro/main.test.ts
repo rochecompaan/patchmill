@@ -130,6 +130,16 @@ test("retro needs the sources subcommand", async (t) => {
   }
 });
 
+test("retro sources --help prints the usage without config", async (t) => {
+  const h = await harness(t);
+  await rm(join(h.root, CONFIG_FILE));
+  for (const arg of ["--help", "-h", "help"]) {
+    assert.equal(await h.run(["sources", arg]), 0, arg);
+    assert.match(h.stdout.join("\n"), /Usage: patchmill retro sources/);
+    assert.deepEqual(h.stderr, []);
+  }
+});
+
 test("registered retro help works without repository configuration", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "patchmill-retro-help-"));
   t.after(() => rm(root, { recursive: true, force: true }));

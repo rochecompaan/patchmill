@@ -20,7 +20,7 @@ export async function main(
   options: Options = {},
 ): Promise<number> {
   const output = options.output ?? DEFAULT_OUTPUT;
-  if (isHelp(args)) {
+  if (isHelp(args) || (args[0] === "sources" && isHelp(args.slice(1)))) {
     output.stdout(HELP);
     return 0;
   }
