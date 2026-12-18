@@ -4,14 +4,16 @@
 > this plan task-by-task in this session. Steps use checkbox (`- [ ]`) syntax
 > for tracking.
 
-**Goal:** Ship eight `bash` Shared scripts for `gh` and `tea` in the skill pack,
-with tests against fake forges, and no kernel change.
+**Goal:** Ship eight `bash` Shared scripts for `gh` and `tea`, installed in
+`.patchmill/workflow-scripts/`, with tests against fake forges, and no kernel
+change.
 
-**Architecture:** `skills/patchmill-workflow-scripts/` holds `lib/` (shared
-logic and one forge adapter per forge) and two entry directories, `github-gh/`
-and `forgejo-tea/`, with the same eight script names. Tests in `scripts/` run
-the real scripts against real temporary Git repositories and a fake `gh` or
-`tea` on `PATH`.
+**Architecture:** `workflow-scripts/` holds `lib/` (shared logic and one forge
+adapter per forge) and two entry directories, `github-gh/` and `forgejo-tea/`,
+with the same eight script names. Tests in `scripts/` run the real scripts
+against real temporary Git repositories and a fake `gh` or `tea` on `PATH`. A
+new installer copies `workflow-scripts/` to `.patchmill/workflow-scripts/` with
+its own manifest.
 
 **Tech Stack:** `bash` 4+, `git` 2.38+, `gh`, `tea`, `jq`, `node:test`.
 
@@ -58,10 +60,12 @@ review runs through `pr-review-loop`, as the implementation skill says.
   `.worktrees`), `PATCHMILL_PR_TITLE`, `PATCHMILL_TEA_LOGIN`.
 - `PATCHMILL_HOST` must equal the entry script's directory name. Else exit 2.
 - Never force-push. Never remove a dirty worktree.
-- Do not change kernel behavior. The only `src/` change is one entry in
-  `PATCHMILL_SKILLS`.
-- After `skills/` changes: `npm ci`, `npm run skills:sync`, commit
-  `.patchmill/skills`.
+- Do not change kernel behavior. The `src/` changes are only in `src/cli`
+  (installers, `init`, `skills update`), in Task 8.
+- The scripts are not a skill: nothing goes in `skills/` or
+  `.patchmill/skills/`.
+- After `workflow-scripts/` changes (from Task 8 on): `npm run skills:sync`,
+  commit `.patchmill/workflow-scripts`.
 - `nix/package.nix` changes, so run `nix build .#patchmill`.
 
 ## Review Focus
@@ -85,18 +89,17 @@ review runs through `pr-review-loop`, as the implementation skill says.
 
 **Files:**
 
-- Create: `skills/patchmill-workflow-scripts/README.md`
-- Create: `skills/patchmill-workflow-scripts/lib/common.sh`
-- Create: `skills/patchmill-workflow-scripts/lib/names.sh`
-- Create: `skills/patchmill-workflow-scripts/lib/forge-github-gh.sh`
-- Create: `skills/patchmill-workflow-scripts/lib/forge-forgejo-tea.sh`
-- Create: `skills/patchmill-workflow-scripts/{github-gh,forgejo-tea}/has-label`
+- Create: `workflow-scripts/README.md`
+- Create: `workflow-scripts/lib/common.sh`
+- Create: `workflow-scripts/lib/names.sh`
+- Create: `workflow-scripts/lib/forge-github-gh.sh`
+- Create: `workflow-scripts/lib/forge-forgejo-tea.sh`
+- Create: `workflow-scripts/{github-gh,forgejo-tea}/has-label`
 - Create: `scripts/workflow-scripts-fixture.mjs`
 - Create: `scripts/workflow-scripts-fakes/fake-gh.mjs`,
   `scripts/workflow-scripts-fakes/fake-tea.mjs`
 - Create: `scripts/workflow-scripts-label.test.mjs`
-- Modify: `src/cli/commands/init/skill-installer.ts` (add
-  `"patchmill-workflow-scripts"` to `PATCHMILL_SKILLS`)
+
 - Modify: `nix/package.nix` (`nativeCheckInputs = [ jq ]`, with `jq` in the
   function arguments), `devenv.nix` (`pkgs.jq` in `packages`)
 
@@ -167,14 +170,14 @@ review runs through `pr-review-loop`, as the implementation skill says.
       (input, output, exit codes, prerequisites, adapter functions).
 - [ ] **Step 4: Run the test again.** Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(skills): add shared workflow script foundation     and has-label`.
+      `feat(workflow-scripts): add shared workflow script foundation     and has-label`.
 
 ### Task 2: `workspace`
 
 **Files:**
 
-- Create: `skills/patchmill-workflow-scripts/lib/workspace.sh`
-- Create: `skills/patchmill-workflow-scripts/{github-gh,forgejo-tea}/workspace`
+- Create: `workflow-scripts/lib/workspace.sh`
+- Create: `workflow-scripts/{github-gh,forgejo-tea}/workspace`
 - Create: `scripts/workflow-scripts-workspace.test.mjs`
 
 **Interfaces:**
@@ -215,14 +218,14 @@ review runs through `pr-review-loop`, as the implementation skill says.
       `refs/heads/` (strip 2), and `git worktree list --porcelain -z` for
       registrations. Compare paths with `canonical_path`.
 - [ ] **Step 4: Run the test again.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat(skills): add the workspace shared script`.
+- [ ] **Step 5: Commit**
+      `feat(workflow-scripts): add the workspace shared script`.
 
 ### Task 3: Pull request lookup, `pr-merged`, and `pr-check`
 
 **Files:**
 
-- Create: `skills/patchmill-workflow-scripts/lib/pr.sh`,
-  `skills/patchmill-workflow-scripts/lib/body.sh`
+- Create: `workflow-scripts/lib/pr.sh`, `workflow-scripts/lib/body.sh`
 - Create: `{github-gh,forgejo-tea}/pr-merged`,
   `{github-gh,forgejo-tea}/pr-check`
 - Modify: both forge adapters (`forge_branch_prs`, `forge_pr`, `forge_pr_body`)
@@ -297,7 +300,7 @@ review runs through `pr-review-loop`, as the implementation skill says.
       scripts.
 - [ ] **Step 4: Run the test again.** Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(skills): add pr-merged and pr-check shared scripts`.
+      `feat(workflow-scripts): add pr-merged and pr-check shared scripts`.
 
 ### Task 4: `pr-ready` and `pr-body-section`
 
@@ -370,7 +373,7 @@ review runs through `pr-review-loop`, as the implementation skill says.
 - [ ] **Step 3: Implement** the functions and entry scripts above.
 - [ ] **Step 4: Run the test again.** Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(skills): add pr-ready and pr-body-section shared scripts`.
+      `feat(workflow-scripts): add pr-ready and pr-body-section shared scripts`.
 
 ### Task 5: `planning-pr-create`
 
@@ -428,13 +431,13 @@ review runs through `pr-review-loop`, as the implementation skill says.
       before the push.
 - [ ] **Step 4: Run the test again.** Expected: PASS.
 - [ ] **Step 5: Commit**
-      `feat(skills): add the planning-pr-create shared script`.
+      `feat(workflow-scripts): add the planning-pr-create shared script`.
 
 ### Task 6: `cleanup`
 
 **Files:**
 
-- Create: `skills/patchmill-workflow-scripts/lib/cleanup.sh`
+- Create: `workflow-scripts/lib/cleanup.sh`
 - Create: `{github-gh,forgejo-tea}/cleanup`
 - Create: `scripts/workflow-scripts-cleanup.test.mjs`
 
@@ -484,9 +487,9 @@ review runs through `pr-review-loop`, as the implementation skill says.
     untouched: a merge commit; a squash merge with the remote branches kept; a
     squash merge with the remote branches deleted and `mergeCommit` set to the
     squash commit, on a `main` that did not move after the branch.
-    - `keeps a squash-merged branch when main moved and the remote is gone`:
-      `main` gets a base-only file before the squash, so the squash tree differs
-      from the tip: exit 1, the branch stays (a person decides).
+  - `keeps a squash-merged branch when main moved and the remote is gone`:
+    `main` gets a base-only file before the squash, so the squash tree differs
+    from the tip: exit 1, the branch stays (a person decides).
   - `does not trust the forge merge commit`: remote branch deleted, and
     `mergeCommit` names a commit that is not on `main`, or a squash commit of
     another change: exit 1, the branch stays. One case has the same patch ID:
@@ -527,7 +530,8 @@ review runs through `pr-review-loop`, as the implementation skill says.
       Run each removal command only for what exists. Remove a worktree with
       `git worktree remove <registered path>` without `--force`.
 - [ ] **Step 4: Run the test again.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat(skills): add the cleanup shared script`.
+- [ ] **Step 5: Commit**
+      `feat(workflow-scripts): add the cleanup shared script`.
 
 ### Task 7: Contract table for every entry script
 
@@ -564,33 +568,94 @@ review runs through `pr-review-loop`, as the implementation skill says.
   - `every entry script is executable and names its host directory`.
 - [ ] **Step 2: Run** `node --test scripts/workflow-scripts-contract.test.mjs`.
       Expected: PASS. If a case fails, fix the script, not the test.
-- [ ] **Step 3: Commit** `test(skills): pin the shared script failure contract`.
+- [ ] **Step 3: Commit**
+      `test(workflow-scripts): pin the shared script failure contract`.
 
-### Task 8: Install and verify
+### Task 8: Install into `.patchmill/workflow-scripts/`
 
 **Files:**
 
-- Modify: `.patchmill/skills/` (generated), `README.md` of the script directory
-  if a task changed the contract.
+- Create: `src/cli/commands/init/managed-tree.ts`
+- Modify: `src/cli/commands/init/skill-installer.ts` (use `managed-tree.ts`)
+- Create: `src/cli/commands/init/workflow-script-installer.ts`,
+  `src/cli/commands/init/workflow-script-installer.test.ts`
+- Modify: `src/cli/commands/init/main.ts`, `src/cli/commands/init/main.test.ts`
+- Modify: `src/cli/commands/skills/main.ts`,
+  `src/cli/commands/skills/main.test.ts`
+- Modify: `scripts/skill-pack-lib.mjs`, `scripts/skill-pack-lib.test.mjs`,
+  `scripts/skill-pack.mjs`
+- Modify: `package.json` (`files`), `nix/package.nix` (`postInstall` copy)
+- Create: `.patchmill/workflow-scripts/` (generated)
 
-- [ ] **Step 1:** Run `npm ci`, then `npm run skills:sync`. Expected:
-      `.patchmill/skills/patchmill-workflow-scripts/` exists, entry scripts are
-      executable (`test -x`), and `patchmill-skill-pack.json` lists them.
-- [ ] **Step 2:** Run `npm run skills:check`. Expected: exit 0.
-- [ ] **Step 3:** Run
-      `for f in skills/patchmill-workflow-scripts/{lib/*.sh,*/[a-z]*}; do bash -n "$f"; done`.
+**Interfaces:**
+
+- Produces in `managed-tree.ts`:
+  `installManagedTree({ destination, manifestName, sources, entries })`, where
+  `entries` is a list of `{ source, path }` directories. It copies each
+  directory, keeps the mode as `skill-installer.ts` does today, writes the
+  manifest only when `sources` or `files` change, and returns
+  `{ written, unchanged }`. Also `readManagedManifest`, `editedManagedFiles`,
+  and `removeManagedFile`, moved from `skills/main.ts`.
+- `installSkills` keeps its signature and output, built on `installManagedTree`.
+- Produces in `workflow-script-installer.ts`: `WORKFLOW_SCRIPT_DIR`
+  (`.patchmill/workflow-scripts`), `WORKFLOW_SCRIPT_MANIFEST`
+  (`patchmill-workflow-scripts.json`), and
+  `installWorkflowScripts({ repoRoot, packageRoot })`. The manifest sources are
+  `{ patchmill: <version> }`.
+
+- [ ] **Step 1: Move the copy and manifest code** into `managed-tree.ts`. Run
+      `node --test src/cli/commands/init/skill-installer.test.ts src/cli/commands/skills/main.test.ts scripts/skill-pack-lib.test.mjs`.
+      Expected: PASS with no test change.
+- [ ] **Step 2: Write the failing tests:**
+  - `workflow-script-installer.test.ts`: a package root with
+    `workflow-scripts/github-gh/has-label` (mode 755) and `lib/common.sh` (644).
+    The install writes both with their modes and the manifest. A second run
+    gives `written: 0` and does not rewrite the manifest.
+  - `init/main.test.ts`: `patchmill init` creates
+    `.patchmill/workflow-scripts/github-gh/cleanup` and prints
+    `Workflow scripts:`. `.patchmill/skills/` has no `workflow-scripts` file.
+  - `skills/main.test.ts`: `update` removes a script that the new package
+    dropped; refuses an edited managed script and names it; installs into an
+    absent `.patchmill/workflow-scripts/`; refuses a non-empty directory without
+    a manifest and names the path; prints one line for each tree.
+  - `skill-pack-lib.test.mjs`: `skillPackProblems` reports a changed, a missing,
+    and a non-executable installed script, and nothing after `syncSkillPack`.
+- [ ] **Step 3: Run them.** Expected: FAIL.
+- [ ] **Step 4: Implement** the installer, `init`, `skills update`, and the sync
+      and check of both trees. Add `workflow-scripts` to `files` in
+      `package.json`, and
+      `cp -R "$package_dir/workflow-scripts" "$out/share/${pname}/workflow-scripts"`
+      to `nix/package.nix`.
+- [ ] **Step 5: Run the tests again.** Expected: PASS.
+- [ ] **Step 6:** Run `npm run skills:sync`. Expected:
+      `.patchmill/workflow-scripts/` exists, entry scripts are executable
+      (`test -x`), and `patchmill-workflow-scripts.json` lists them.
+      `.patchmill/skills/` is unchanged.
+- [ ] **Step 7: Commit**
+      `feat(workflow-scripts): install shared scripts in .patchmill/workflow-scripts`.
+
+### Task 9: Verify
+
+**Files:**
+
+- Modify: `workflow-scripts/README.md` if a task changed the contract.
+
+- [ ] **Step 1:** Run `npm run skills:check`. Expected: exit 0.
+- [ ] **Step 2:** Run
+      `for f in workflow-scripts/{lib/*.sh,*/[a-z]*}; do bash -n "$f"; done`.
       Expected: no output. Run `shellcheck` on the same files when it is
       installed, and fix its warnings.
-- [ ] **Step 4:** Run `npm test` and `npm run lint`. Expected: both pass.
-- [ ] **Step 5:** Run `nix build .#patchmill`. Expected: success; the check
-      phase runs the new tests with `jq`.
-- [ ] **Step 6: Commit** `chore(skills): install the shared workflow scripts`.
+- [ ] **Step 3:** Run `npm test` and `npm run lint`. Expected: both pass.
+- [ ] **Step 4:** Run `nix build .#patchmill`. Expected: success; the check
+      phase runs the new tests with `jq`, and
+      `result/share/patchmill/workflow-scripts/github-gh/cleanup` exists.
+- [ ] **Step 5: Commit** any fixes as `fix(workflow-scripts): <what>`.
 
 ## Visual explanation
 
 The tasks build the shared base first, then one script group per task. Task 7
-pins the failure contract of all scripts, and Task 8 installs and checks
-everything.
+pins the failure contract of all scripts. Task 8 installs them into
+`.patchmill/workflow-scripts/`, and Task 9 checks everything.
 
 ```mermaid
 flowchart TD
@@ -600,17 +665,19 @@ flowchart TD
   T4["Task 4: pr-ready, pr-body-section"]
   T5["Task 5: planning-pr-create"]
   T6["Task 6: cleanup"]
-    T7["Task 7: contract table for all scripts"]
-  T8["Task 8: skills sync, lint, npm test, nix build"]
+  T7["Task 7: contract table for all scripts"]
+    T8["Task 8: installer, init, skills update, sync and check"]
+  T9["Task 9: lint, npm test, nix build"]
   T1 --> T2
   T1 --> T3
   T3 --> T4
   T3 --> T5
   T2 --> T6
   T3 --> T6
-    T2 --> T7
+  T2 --> T7
   T4 --> T7
   T5 --> T7
   T6 --> T7
-  T7 --> T8
+    T7 --> T8
+  T8 --> T9
 ```

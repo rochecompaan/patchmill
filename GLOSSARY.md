@@ -306,11 +306,11 @@ once in each issue worktree before the first phase session there, to install
 dependencies. A failure does not stop the run; the envelope tells the agent to
 fix it. _Avoid_: setup command, install step
 
-**Shared script**: A `bash` script that the skill pack ships for a forge action
-or check of a workflow step, with one version for each forge. It works on forge
-and Git state. A Patchmill helper command, unlike it, gives data or state that
-only Patchmill has. A repository can copy or replace it. _Avoid_: Helper
-command, hook
+**Shared script**: A `bash` script that Patchmill ships in
+`.patchmill/workflow-scripts/` for a forge action or check of a workflow step,
+with one version for each forge. It works on forge and Git state. A Patchmill
+helper command, unlike it, gives data or state that only Patchmill has. A
+repository can copy or replace it. _Avoid_: Helper command, hook
 
 **Stall**: A Command timeout or a Stall stop in an unattended planning or
 implementation session or one of its subagent sessions. A few Stalls are

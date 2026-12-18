@@ -11,11 +11,11 @@ request body, checks the pull request, waits for the merge, and cleans up.
 Repositories cannot see, change, or reuse these actions.
 
 The Decided design of #337 moves these actions into **Shared scripts**. A Shared
-script is a small `bash` script that the skill pack ships, with one version for
-each forge. The workflow engine (#498) runs them as command, wait, and guard
-steps. The `issue` workflow (#499) calls them. This issue only ships the scripts
-and their tests. The kernel does not call them yet, and its behavior does not
-change.
+script is a small `bash` script that Patchmill ships and installs in
+`.patchmill/workflow-scripts/`, with one version for each forge. The workflow
+engine (#498) runs them as command, wait, and guard steps. The `issue` workflow
+(#499) calls them. This issue only ships the scripts and their tests. The kernel
+does not call them yet, and its behavior does not change.
 
 There is no Parent spec on the base branch. #337 has no spec file. This spec
 follows the Decided design section of the #337 issue body. It uses that design's
@@ -117,8 +117,11 @@ branch** keep their glossary meanings.
 
 ## Layout
 
+The scripts are not a skill, so they do not live in `skills/` and do not install
+into `.patchmill/skills/`. The source is a new top-level directory:
+
 ```text
-skills/patchmill-workflow-scripts/
+workflow-scripts/
 ├── README.md          # the contract for people who copy or replace scripts
 ├── lib/
 │   ├── common.sh      # env checks, die, exit codes, KEY=value output
@@ -141,11 +144,44 @@ skills/patchmill-workflow-scripts/
   them with `bash <path>`, so the bit is only a help for people.
 - Each script finds `lib/` relative to its own path (`${BASH_SOURCE[0]}`), so a
   copied directory keeps working.
-- The directory has no `SKILL.md`. It is not a skill. Pi finds skills only in
-  directories with a `SKILL.md`.
-- `PATCHMILL_SKILLS` in `src/cli/commands/init/skill-installer.ts` gets
-  `patchmill-workflow-scripts`, so `patchmill init`, `patchmill skills` and
-  `npm run skills:sync` install it. The installer keeps the executable bit.
+- The existing `scripts/` directory is not used. It holds the development tools
+  and tests of this repository, and it does not ship in the npm package.
+
+## Installation
+
+The installed copy is `.patchmill/workflow-scripts/` in each repository, next to
+`.patchmill/skills/`. The engine (#499) loads
+`.patchmill/workflow-scripts/<host>/<name>` from the base branch in the main
+checkout. The repository commits the directory, as it commits
+`.patchmill/skills/`.
+
+- **Package.** `package.json` `files` gets `workflow-scripts`, and the
+  `postInstall` of `nix/package.nix` copies it next to `skills`.
+- **Installer.** A new module
+  `src/cli/commands/init/workflow-script-installer.ts` exports
+  `installWorkflowScripts({ repoRoot, packageRoot })`. It copies
+  `<package>/workflow-scripts/` to `.patchmill/workflow-scripts/`, keeps the
+  executable bit, and writes the manifest
+  `.patchmill/workflow-scripts/patchmill-workflow-scripts.json` (`installedAt`,
+  `sources.patchmill`, and `files` with path and SHA-256). Like the skill
+  manifest, it is rewritten only when the sources or files change. The copy and
+  manifest code moves from `skill-installer.ts` into a shared module
+  `managed-tree.ts` that both installers use. The skill pack output does not
+  change.
+- **`patchmill init`** installs the scripts after the skills and prints
+  `Workflow scripts: <n> written, <m> unchanged`.
+- **`patchmill skills update`** updates both trees with the same rules: it
+  refuses edited or missing managed files, and removes files that the new
+  version dropped. For the scripts, a missing manifest is a first install when
+  `.patchmill/workflow-scripts/` is absent or empty. A non-empty directory
+  without a manifest is refused with its path, because the files may belong to
+  the repository. The command prints one summary line for each tree.
+- **`npm run skills:sync` and `npm run skills:check`** cover both trees in this
+  repository, so `.patchmill/workflow-scripts/` can never differ from
+  `workflow-scripts/` without a failed check.
+
+This is a change in `src/cli`, not in the kernel. The kernel behavior does not
+change.
 
 ## Script contract
 
@@ -515,8 +551,8 @@ covered branch: a squash merge leaves it unmerged in Git terms, so `-d` fails.
 ## Proof
 
 Tests use `node:test` and run under `npm test`. They live in `scripts/`, which
-the existing `scripts/*.test.mjs` pattern picks up, so the tests do not ship in
-the skill pack. A test helper:
+the existing `scripts/*.test.mjs` pattern picks up, so the tests do not ship. A
+test helper:
 
 - creates a temporary bare origin, a main checkout, and its worktrees with real
   Git;
@@ -581,10 +617,15 @@ The tests prove these behaviors for each forge where the forge matters:
   stderr, empty stdout, no forge write, no push, and no new worktree or local
   branch. Only `git fetch` may have run, and `git worktree prune` in
   `workspace`.
-- The skill-pack installer copies the new directory. The existing installer
-  tests already prove that it keeps the executable bit, so this issue adds no
-  installer test. `npm run skills:sync`, then `npm run skills:check`, show that
-  `.patchmill/skills` has the scripts.
+- `installWorkflowScripts` installs every file with its executable bit, writes
+  the manifest, and reports everything unchanged on a second run. The skill pack
+  tests pass without a change after the move to `managed-tree.ts`.
+- `patchmill init` installs both trees. `patchmill skills update` updates both,
+  removes a dropped script, refuses an edited script, installs into an absent
+  directory, and refuses a non-empty directory without a manifest.
+- `skills:check` fails when an installed script differs from `workflow-scripts/`
+  or is missing, and passes after `skills:sync`.
+- `.patchmill/skills/` has no workflow scripts.
 
 ## Visual explanation
 
@@ -596,7 +637,7 @@ flowchart LR
   subgraph later["Later issues (#498, #499)"]
     E[Engine step<br/>command, wait, guard]
   end
-  subgraph pack["skills/patchmill-workflow-scripts (this issue)"]
+    subgraph pack["workflow-scripts/ → .patchmill/workflow-scripts/ (this issue)"]
     G[github-gh/&lt;name&gt;]
     F[forgejo-tea/&lt;name&gt;]
     L[lib/*.sh<br/>names, workspace,<br/>cleanup, body splice]
