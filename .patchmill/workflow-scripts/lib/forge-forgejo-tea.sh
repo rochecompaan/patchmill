@@ -72,19 +72,19 @@ tea_issue() {
 forge_issue_title() {
   local raw
   raw=$(tmp_file) || return 1
-  tea_issue "$raw" && jq_file "$1" "$raw" -j '.title // ""'
+  tea_issue "$raw" && jq_file "$1" "$raw" -j "$JQ_CHECKS .title | text_or_empty(\"title\")"
 }
 
 forge_issue_state() {
   local raw
   raw=$(tmp_file) || return 1
-  tea_issue "$raw" && jq_file "$1" "$raw" -j '.state'
+  tea_issue "$raw" && jq_file "$1" "$raw" -j "$JQ_CHECKS issue_state"
 }
 
 forge_issue_labels() {
   local raw
   raw=$(tmp_file) || return 1
-  tea_issue "$raw" && jq_file "$1" "$raw" -r '.labels[]? | .name'
+  tea_issue "$raw" && jq_file "$1" "$raw" -r "$JQ_CHECKS issue_labels"
 }
 
 forge_branch_prs() {
@@ -96,9 +96,9 @@ forge_branch_prs() {
     tea_api "$raw" array \
       "/repos/{owner}/{repo}/pulls?state=all&page=$page&limit=50" || return 1
     jq_file "$lines" "$raw" -r --arg b "$branch" --arg r "$PATCHMILL_REPO" \
-      --arg draft_re "$TEA_DRAFT_RE" "$TEA_PR_DEFS
+      --arg draft_re "$TEA_DRAFT_RE" "$JQ_CHECKS $TEA_PR_DEFS
       if type != \"array\" then error(\"tea returned a non-array JSON payload\")
-      else .[] | select(head_branch == \$b
+      else .[] | checked_pr | select(head_branch == \$b
         and ((.head.repo.full_name // \"\") | ascii_downcase) == (\$r | ascii_downcase))
       | line end" || return 1
     cat -- "$lines" >>"$out" || return 1
@@ -117,14 +117,14 @@ forge_pr() {
   local raw
   raw=$(tmp_file) || return 1
   tea_api "$raw" object "/repos/{owner}/{repo}/pulls/$2" &&
-    jq_file "$1" "$raw" -r --arg draft_re "$TEA_DRAFT_RE" "$TEA_PR_DEFS line"
+    jq_file "$1" "$raw" -r --arg draft_re "$TEA_DRAFT_RE" "$JQ_CHECKS $TEA_PR_DEFS checked_pr | line"
 }
 
 forge_pr_body() {
   local raw
   raw=$(tmp_file) || return 1
   tea_api "$raw" object "/repos/{owner}/{repo}/pulls/$2" &&
-    jq_file "$1" "$raw" -j '.body // ""'
+    jq_file "$1" "$raw" -j "$JQ_CHECKS .body | text_or_empty(\"body\")"
 }
 
 forge_set_pr_body() {

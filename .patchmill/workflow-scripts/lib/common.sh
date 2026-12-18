@@ -74,6 +74,25 @@ expect_json() {
   return 1
 }
 
+# jq definitions that check the fields a script reads, so a wrongly shaped
+# record is an error and never reads as "no" or "not yet".
+# shellcheck disable=SC2016 # jq variables, not shell variables.
+JQ_CHECKS='
+  def fail($what): error("unexpected answer: \($what)");
+  def text_or_empty($what):
+    if . == null then "" elif type == "string" then . else fail($what) end;
+  def issue_labels:
+    if (.labels | type) == "array" then
+      .labels[] | (.name | if type == "string" then . else fail("label name") end)
+    else fail("labels") end;
+  def issue_state:
+    if .state == "open" or .state == "closed" then .state else fail("issue state") end;
+  def checked_pr:
+    if (.number | type) == "number" and (.state | type) == "string"
+      and (.base | type) == "object" and (.base.ref | type) == "string"
+      and (.head | type) == "object"
+    then . else fail("pull request record") end;'
+
 # Return 0 when the file contains a NUL byte.
 has_nul() {
   # shellcheck disable=SC2094 # Both sides only read the file.

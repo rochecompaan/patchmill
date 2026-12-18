@@ -181,17 +181,19 @@ for (const host of HOSTS) {
     ["pr-merged", LOOKUP, ""],
     ["pr-merged", LOOKUP, "{}"],
     ["pr-check", "pulls/12", ""],
+    ["has-label", "issues/7", "{}"],
+    ["has-label", "issues/7", '{"labels":[{"name":7}]}'],
+    ["pr-merged", LOOKUP, "[{}]"],
+    ["pr-body-section", "pulls/12", '{"body":{"a":1}}'],
   ]) {
-    test(`${host}/${script} exits 2 for the forge answer ${JSON.stringify(text)} (R1-4)`, async () => {
+    test(`${host}/${script} exits 2 for the forge answer ${JSON.stringify(text)} (R1-4, R2-4)`, async () => {
       const fixture = contractFixture(host, { pulls: [openDraft] });
       fixture.replyNext(pattern, text);
-      const result = await fixture.run(
-        script,
-        script === "has-label" ? ["bug"] : [],
-        {
-          env: { PATCHMILL_BRANCH: ISSUE },
-        },
-      );
+      const args = { "has-label": ["bug"], "pr-body-section": ["notes"] };
+      const result = await fixture.run(script, args[script] ?? [], {
+        env: { PATCHMILL_BRANCH: ISSUE },
+        stdin: "x",
+      });
       assert.equal(result.code, 2, result.stderr);
       assert.equal(result.stdout, "");
       assert.match(result.stderr, /unexpected answer/);

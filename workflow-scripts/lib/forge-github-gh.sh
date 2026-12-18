@@ -57,19 +57,19 @@ gh_issue() {
 forge_issue_title() {
   local raw
   raw=$(tmp_file) || return 1
-  gh_issue "$raw" && jq_file "$1" "$raw" -j '.title // ""'
+  gh_issue "$raw" && jq_file "$1" "$raw" -j "$JQ_CHECKS .title | text_or_empty(\"title\")"
 }
 
 forge_issue_state() {
   local raw
   raw=$(tmp_file) || return 1
-  gh_issue "$raw" && jq_file "$1" "$raw" -j '.state'
+  gh_issue "$raw" && jq_file "$1" "$raw" -j "$JQ_CHECKS issue_state"
 }
 
 forge_issue_labels() {
   local raw
   raw=$(tmp_file) || return 1
-  gh_issue "$raw" && jq_file "$1" "$raw" -r '.labels[]? | .name'
+  gh_issue "$raw" && jq_file "$1" "$raw" -r "$JQ_CHECKS issue_labels"
 }
 
 forge_branch_prs() {
@@ -79,8 +79,8 @@ forge_branch_prs() {
   # with +, & or # stays as it is.
   gh_api "$raw" array --paginate --method GET "repos/$PATCHMILL_REPO/pulls" \
     -f state=all -f "head=$owner:$2" -f per_page=100 &&
-    jq_file "$1" "$raw" -r --arg b "$2" --arg r "$PATCHMILL_REPO" "
-      .[] | select(.head.ref == \$b
+    jq_file "$1" "$raw" -r --arg b "$2" --arg r "$PATCHMILL_REPO" "$JQ_CHECKS
+      .[] | checked_pr | select(.head.ref == \$b
         and ((.head.repo.full_name // \"\") | ascii_downcase) == (\$r | ascii_downcase))
       | $GH_PR_LINE"
 }
@@ -89,14 +89,14 @@ forge_pr() {
   local raw
   raw=$(tmp_file) || return 1
   gh_api "$raw" object "repos/$PATCHMILL_REPO/pulls/$2" &&
-    jq_file "$1" "$raw" -r "$GH_PR_LINE"
+    jq_file "$1" "$raw" -r "$JQ_CHECKS checked_pr | $GH_PR_LINE"
 }
 
 forge_pr_body() {
   local raw
   raw=$(tmp_file) || return 1
   gh_api "$raw" object "repos/$PATCHMILL_REPO/pulls/$2" &&
-    jq_file "$1" "$raw" -j '.body // ""'
+    jq_file "$1" "$raw" -j "$JQ_CHECKS .body | text_or_empty(\"body\")"
 }
 
 forge_set_pr_body() {
