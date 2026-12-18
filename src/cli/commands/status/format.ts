@@ -64,6 +64,21 @@ export function formatter(color: boolean, timeZone?: string) {
   const dimDate = (timestamp: string) => style(date(timestamp), SGR.dim);
   const blocker = (text: string) =>
     style(text, text === "Blockers unknown" ? SGR.yellow : SGR.red);
+  /** The title, state, status and blocker lines of one issue. */
+  const header = (
+    issue: Pick<Issue, "number" | "title" | "state">,
+    status: WorkflowStatus | undefined,
+    blockers: Map<number, string>,
+  ): string[] => {
+    const lines = [
+      style(`#${issue.number} ${cleanValue(issue.title)}`, SGR.bold),
+      `State: ${issue.state === "open" ? "Open" : "Closed"}`,
+      `Status: ${status ? TITLES[status] : "Untriaged"}`,
+    ];
+    const text = blockers.get(issue.number);
+    if (text) lines.push(blocker(text));
+    return lines;
+  };
   return {
     synced: (timestamp: string) => `Synced ${dimDate(timestamp)}`,
     syncedUpTo: (timestamp: string) => `Synced up to ${dimDate(timestamp)}`,
@@ -107,29 +122,22 @@ export function formatter(color: boolean, timeZone?: string) {
       return lines;
     },
     labelIssue(issue: TrackedIssue, blockers: Map<number, string>): string[] {
-      const lines = [
-        style(`#${issue.number} ${cleanValue(issue.title)}`, SGR.bold),
-        `State: ${issue.state === "open" ? "Open" : "Closed"}`,
-        `Status: ${issue.status === "untriaged" ? "Untriaged" : TITLES[issue.status]}`,
+      return [
+        ...header(
+          issue,
+          issue.status === "untriaged" ? undefined : issue.status,
+          blockers,
+        ),
+        "",
+        "Labels mode keeps no status history.",
       ];
-      const text = blockers.get(issue.number);
-      if (text) lines.push(blocker(text));
-      lines.push("", "Labels mode keeps no status history.");
-      return lines;
     },
     issue(
       issue: Issue,
       changes: StatusChange[],
       blockers: Map<number, string>,
     ): string[] {
-      const last = changes.at(-1);
-      const lines = [
-        style(`#${issue.number} ${cleanValue(issue.title)}`, SGR.bold),
-        `State: ${issue.state === "open" ? "Open" : "Closed"}`,
-        `Status: ${last ? TITLES[last.status] : "Untriaged"}`,
-      ];
-      const text = blockers.get(issue.number);
-      if (text) lines.push(blocker(text));
+      const lines = header(issue, changes.at(-1)?.status, blockers);
       if (!changes.length) lines.push("", "No status changes.");
       for (const change of changes) {
         lines.push(

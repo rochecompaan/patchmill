@@ -4,8 +4,9 @@ import {
 } from "../../../control-plane/client.ts";
 import type { IssueRecord } from "../../../control-plane/protocol.ts";
 import type { CliOutput } from "../../main.ts";
-import { readBlockers, type BlockerHost } from "./blockers.ts";
-import type { formatter, StatusRow } from "./format.ts";
+import type { BlockerHost } from "./blockers.ts";
+import { currentBlockers, printCurrentList } from "./current.ts";
+import type { formatter } from "./format.ts";
 
 /** `patchmill status` in control-plane mode. Returns the exit code. */
 export async function controlPlaneStatus(input: {
@@ -18,20 +19,11 @@ export async function controlPlaneStatus(input: {
 }): Promise<number> {
   const { client, host, format, output } = input;
   const known = new Map<number, IssueRecord["status"]>();
-  const blockersFor = (candidates: number[]) =>
-    readBlockers(
-      candidates,
-      host,
-      async () => {
-        const repository = await host.repository();
-        return `${repository.owner}/${repository.repo}`;
-      },
-      async (n) => {
-        const status = known.get(n) ?? (await client.issue(n)).status;
-        return status === "untriaged" ? undefined : status;
-      },
-      (message) => output.stderr(`Warning: ${message}`),
-    );
+  const blockersFor = currentBlockers({
+    host,
+    statusOf: async (n) => known.get(n) ?? (await client.issue(n)).status,
+    output,
+  });
   if (input.issue !== undefined) {
     const n = input.issue;
     let issue;
@@ -55,30 +47,12 @@ export async function controlPlaneStatus(input: {
   });
   for (const issue of issues) known.set(issue.number, issue.status);
   output.stdout(syncedAt ? format.syncedUpTo(syncedAt) : "Not synced yet.");
-  const rows: StatusRow[] = issues.flatMap((issue) =>
-    issue.status === "untriaged"
-      ? []
-      : [
-          {
-            issue,
-            change: { at: issue.statusSince ?? "", status: issue.status },
-          },
-        ],
-  );
-  const candidates = rows
-    .filter(
-      ({ issue, change }) =>
-        issue.state === "open" &&
-        (change.status === "ready" || change.status === "inProgress"),
-    )
-    .map(({ issue }) => issue.number);
-  const blockers = await blockersFor(candidates);
-  output.stdout("");
-  for (const line of format.list(
-    rows,
-    blockers,
-    "No issues with a status in the control plane.",
-  ))
-    output.stdout(line);
+  await printCurrentList({
+    issues,
+    blockers: blockersFor,
+    format,
+    output,
+    empty: "No issues with a status in the control plane.",
+  });
   return 0;
 }

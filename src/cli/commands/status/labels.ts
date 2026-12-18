@@ -3,8 +3,9 @@ import type {
   WorkflowState,
 } from "../../../kernel/workflow-state.ts";
 import type { CliOutput } from "../../main.ts";
-import { readBlockers, type BlockerHost } from "./blockers.ts";
-import type { formatter, StatusRow } from "./format.ts";
+import type { BlockerHost } from "./blockers.ts";
+import { currentBlockers, printCurrentList } from "./current.ts";
+import type { formatter } from "./format.ts";
 
 export const LABELS_ALL_REFUSED =
   'patchmill status --all requires workflow.stateTracking "local" or "control-plane". Labels mode reads only open issues.';
@@ -24,49 +25,27 @@ export async function labelsStatus(input: {
     return 1;
   }
   const known = new Map<number, TrackedIssue["status"]>();
-  const blockersFor = (candidates: number[]) =>
-    readBlockers(
-      candidates,
-      host,
-      async () => {
-        const repository = await host.repository();
-        return `${repository.owner}/${repository.repo}`;
-      },
-      async (n) => {
-        const status = known.get(n) ?? (await workflow.issue(n)).status;
-        return status === "untriaged" ? undefined : status;
-      },
-      (message) => output.stderr(`Warning: ${message}`),
-    );
+  const blockers = currentBlockers({
+    host,
+    statusOf: async (n) => known.get(n) ?? (await workflow.issue(n)).status,
+    output,
+  });
   if (input.issue !== undefined) {
     const issue = await workflow.issue(input.issue);
-    const blockers = await blockersFor(
-      issue.state === "open" ? [issue.number] : [],
-    );
-    for (const line of format.labelIssue(issue, blockers)) output.stdout(line);
+    const found = await blockers(issue.state === "open" ? [issue.number] : []);
+    for (const line of format.labelIssue(issue, found)) output.stdout(line);
     return 0;
   }
   const issues = await workflow.openIssues();
   for (const issue of issues) known.set(issue.number, issue.status);
   output.stdout("Read from issue labels.");
-  const rows: StatusRow[] = issues.flatMap((issue) =>
-    issue.status === "untriaged"
-      ? []
-      : [{ issue, change: { at: "", status: issue.status } }],
-  );
-  const candidates = rows
-    .filter(
-      ({ change }) =>
-        change.status === "ready" || change.status === "inProgress",
-    )
-    .map(({ issue }) => issue.number);
-  const blockers = await blockersFor(candidates);
-  output.stdout("");
-  for (const line of format.list(
-    rows,
+  // Labels keep no time of change, so the rows have no date.
+  await printCurrentList({
+    issues,
     blockers,
-    "No open issues with a Patchmill status label.",
-  ))
-    output.stdout(line);
+    format,
+    output,
+    empty: "No open issues with a Patchmill status label.",
+  });
   return 0;
 }
