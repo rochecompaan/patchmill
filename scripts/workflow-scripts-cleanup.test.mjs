@@ -462,6 +462,20 @@ test("cleanup keeps a dirty worktree and its branch", async () => {
   assert.ok(!fixture.localBranches().split("\n").includes(SPEC));
 });
 
+test("cleanup keeps an untracked file that Git status hides (R4-1)", async () => {
+  const fixture = await mergedFixture({ deleteRemote: true });
+  fixture.git(["config", "status.showUntrackedFiles", "no"]);
+  writeFileSync(join(fixture.issue, "notes.txt"), "notes\n");
+  const result = await fixture.run("cleanup", [], withBranch);
+  assert.equal(result.code, 1, result.stderr);
+  assert.match(
+    result.stderr,
+    /Kept worktree .*agent-issue-7-x: it has uncommitted changes/,
+  );
+  assert.ok(existsSync(join(fixture.issue, "notes.txt")));
+  assert.ok(fixture.localBranches().split("\n").includes(ISSUE));
+});
+
 test("cleanup refuses unsafe targets without a change", async () => {
   const setups = {
     "a symlink to the main checkout": (fixture) => {

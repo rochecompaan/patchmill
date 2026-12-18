@@ -160,7 +160,8 @@ cleanup_check_target() {
 cleanup_remove_target() {
   local target=$1 path=$2 registered=$3 covered=$4 tip=$5 status now
   if [[ "$registered" == true && -d "$path" ]]; then
-    status=$(git -C "$path" status --porcelain) || {
+    # Show every untracked file, whatever status.showUntrackedFiles says.
+    status=$(git -C "$path" status --porcelain --untracked-files=all) || {
       note "Cannot read the status of $path."
       return 2
     }
@@ -178,7 +179,9 @@ cleanup_remove_target() {
     return 1
   fi
   if [[ "$registered" == true ]]; then
-    main_git worktree remove "$path" >&2 || {
+    # Git checks the worktree with its own status call: make it see every
+    # untracked file too.
+    main_git -c status.showUntrackedFiles=all worktree remove "$path" >&2 || {
       note "Cannot remove the worktree $path."
       return 2
     }
