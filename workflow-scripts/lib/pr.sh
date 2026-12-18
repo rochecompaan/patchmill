@@ -31,7 +31,7 @@ find_pr() {
   fi
   [[ -n "$branch" ]] || die "PATCHMILL_BRANCH is not set"
   set_pr_fields ""
-  list=$(tmp_file)
+  list=$(tmp_file) || die "Cannot create a temporary file"
   if [[ "$branch_only" == false && -n "${PATCHMILL_PR:-}" ]]; then
     [[ "$PATCHMILL_PR" =~ ^[1-9][0-9]*$ ]] ||
       die "PATCHMILL_PR is not a pull request number: $PATCHMILL_PR"
@@ -97,7 +97,7 @@ cmd_pr_check() {
     exit 1
   fi
   local body gaps=()
-  body=$(tmp_file)
+  body=$(tmp_file) || die "Cannot create a temporary file"
   forge_pr_body "$body" "$PR_NUMBER" ||
     die "Cannot read the body of pull request #$PR_NUMBER"
   [[ "$PR_STATE" == open ]] ||
@@ -135,7 +135,7 @@ cmd_pr_body_section() {
   local marker=$1 input body new content
   [[ "$marker" =~ ^[a-z0-9][a-z0-9-]*$ ]] ||
     die "The marker must match ^[a-z0-9][a-z0-9-]*\$: $marker"
-  input=$(tmp_file)
+  input=$(tmp_file) || die "Cannot create a temporary file"
   cat >"$input" || die "Cannot read stdin"
   ! has_nul "$input" || die "stdin contains a NUL character"
   read_exact content "$input"
@@ -145,8 +145,8 @@ cmd_pr_body_section() {
   fi
   find_pr
   [[ -n "$PR_NUMBER" ]] || die "No pull request exists for $PATCHMILL_BRANCH."
-  body=$(tmp_file)
-  new=$(tmp_file)
+  body=$(tmp_file) || die "Cannot create a temporary file"
+  new=$(tmp_file) || die "Cannot create a temporary file"
   forge_pr_body "$body" "$PR_NUMBER" ||
     die "Cannot read the body of pull request #$PR_NUMBER"
   ! has_nul "$body" ||
@@ -172,8 +172,8 @@ cmd_planning_pr_create() {
   require_env PATCHMILL_BRANCH
   local branch=$PATCHMILL_BRANCH n=$PATCHMILL_ISSUE input content body
   local existing title_file title rc=0
-  input=$(tmp_file)
-  body=$(tmp_file)
+  input=$(tmp_file) || die "Cannot create a temporary file"
+  body=$(tmp_file) || die "Cannot create a temporary file"
   cat >"$input" || die "Cannot read stdin"
   ! has_nul "$input" || die "stdin contains a NUL character"
   read_exact content "$input"
@@ -195,7 +195,7 @@ cmd_planning_pr_create() {
     [[ "$PR_BASE" == "$PATCHMILL_BASE" ]] ||
       die "Pull request #$existing targets $PR_BASE, not $PATCHMILL_BASE."
     local existing_body
-    existing_body=$(tmp_file)
+    existing_body=$(tmp_file) || die "Cannot create a temporary file"
     forge_pr_body "$existing_body" "$existing" ||
       die "Cannot read the body of pull request #$existing"
     ! closes_issue "$existing_body" ||
@@ -206,7 +206,7 @@ cmd_planning_pr_create() {
     if [[ -n "${PATCHMILL_PR_TITLE:-}" ]]; then
       title=$PATCHMILL_PR_TITLE
     else
-      title_file=$(tmp_file)
+      title_file=$(tmp_file) || die "Cannot create a temporary file"
       forge_issue_title "$title_file" ||
         die "Cannot read the title of issue #$n"
       ! has_nul "$title_file" || die "The issue title contains a NUL character"

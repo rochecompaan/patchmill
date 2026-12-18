@@ -1,7 +1,14 @@
 // The failure contract of every entry script: a missing variable or a failed
 // forge read is exit 2 with a reason on stderr, empty stdout, and no change.
 import assert from "node:assert/strict";
-import { accessSync, constants, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  accessSync,
+  constants,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -290,5 +297,29 @@ for (const host of HOSTS) {
       assert.match(text, /^#!\/usr\/bin\/env bash\n/);
       assert.match(text, new RegExp(`\\nload_context ${host}\\n`));
     }
+  });
+}
+
+for (const host of HOSTS) {
+  test(`${host}/pr-merged exits 2 when a temporary file cannot be made (R5-7)`, async () => {
+    const fixture = contractFixture(host, { pulls: [openDraft] });
+    const bin = join(fixture.root, "..", "mktemp-bin");
+    mkdirSync(bin);
+    const real = execFileSync("sh", ["-c", "command -v mktemp"], {
+      encoding: "utf8",
+    }).trim();
+    writeFileSync(
+      join(bin, "mktemp"),
+      `#!/bin/sh\n[ "$1" = -d ] && exec ${real} "$@"\nexit 1\n`,
+      { mode: 0o755 },
+    );
+    const result = await fixture.run("pr-merged", [], {
+      env: {
+        PATCHMILL_BRANCH: ISSUE,
+        PATH: `${bin}:${fixture.env.PATH}`,
+      },
+    });
+    assert.equal(result.code, 2, result.stderr);
+    assert.equal(result.stdout, "");
   });
 }

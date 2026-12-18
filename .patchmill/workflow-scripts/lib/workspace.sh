@@ -35,7 +35,7 @@ issue_branches_under() {
   local -n __branches=$1
   local prefix=$2 strip=$3 refs ref
   __branches=()
-  refs=$(tmp_file)
+  refs=$(tmp_file) || die "Cannot create a temporary file"
   main_git for-each-ref --format="%(refname:strip=$strip)" "$prefix" >"$refs" ||
     die "Cannot list the branches under $prefix"
   while IFS= read -r ref; do
@@ -67,7 +67,7 @@ cmd_workspace() {
     fi
   fi
   if [[ -z "$branch" ]]; then
-    title_file=$(tmp_file)
+    title_file=$(tmp_file) || die "Cannot create a temporary file"
     forge_issue_title "$title_file" || die "Cannot read the title of issue #$n"
     read_exact title "$title_file"
     branch=$(issue_branch_name "$n" "$title")
@@ -77,7 +77,7 @@ cmd_workspace() {
   if [[ -e "$path" || -L "$path" ]]; then
     canonical=$(canonical_path "$path") || die "Cannot resolve $path"
     local regs reg_path reg_branch registered=false
-    regs=$(tmp_file)
+    regs=$(tmp_file) || die "Cannot create a temporary file"
     worktree_registrations "$regs" || die "Cannot read the Git worktrees"
     while IFS=$'\t' read -r reg_path reg_branch; do
       [[ "$(canonical_path "$reg_path")" == "$canonical" ]] || continue

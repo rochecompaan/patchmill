@@ -89,14 +89,14 @@ cleanup_confirm_merge() {
     exit 1
   fi
   ISSUE_MERGE_COMMIT=$PR_MERGE_COMMIT
-  body=$(tmp_file)
+  body=$(tmp_file) || die "Cannot create a temporary file"
   forge_pr_body "$body" "$PR_NUMBER" ||
     die "Cannot read the body of pull request #$PR_NUMBER"
   if ! closes_issue "$body"; then
     note "Pull request #$PR_NUMBER does not close #$n."
     exit 1
   fi
-  state_file=$(tmp_file)
+  state_file=$(tmp_file) || die "Cannot create a temporary file"
   forge_issue_state "$state_file" || die "Cannot read the state of issue #$n"
   read_exact state "$state_file"
   if [[ "$state" != closed ]]; then
@@ -111,7 +111,7 @@ cleanup_targets() {
   local -n __targets=$1
   local regs=$2 heads ref reg_path reg_branch seen=$'\n'"$PATCHMILL_BRANCH"$'\n'
   __targets=("$PATCHMILL_BRANCH")
-  heads=$(tmp_file)
+  heads=$(tmp_file) || die "Cannot create a temporary file"
   main_git for-each-ref --format='%(refname:strip=2)' refs/heads/ >"$heads" ||
     die "Cannot list the local branches"
   while IFS= read -r ref; do
@@ -216,7 +216,7 @@ cmd_cleanup() {
   export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null
   fetch_origin -c maintenance.auto=false -c gc.auto=0
 
-  regs=$(tmp_file)
+  regs=$(tmp_file) || die "Cannot create a temporary file"
   worktree_registrations "$regs" || die "Cannot read the Git worktrees"
   cleanup_targets targets "$regs"
   for i in "${!targets[@]}"; do

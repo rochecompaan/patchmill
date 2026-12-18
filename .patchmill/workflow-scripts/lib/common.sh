@@ -127,9 +127,11 @@ ascii_ci() {
   printf '%s' "$out"
 }
 
-# A new temporary file in the script's own temporary directory.
+# A new temporary file in the script's own temporary directory. A failure is
+# exit 2: call it as `x=$(tmp_file) || die ...` or `|| return 1`, so the
+# caller stops also where errexit is off.
 tmp_file() {
-  mktemp "$PATCHMILL_SCRIPT_TMP/tmp.XXXXXX"
+  mktemp "$PATCHMILL_SCRIPT_TMP/tmp.XXXXXX" || die "Cannot create a temporary file"
 }
 
 # Read a file into the named variable with its exact bytes, trailing new lines

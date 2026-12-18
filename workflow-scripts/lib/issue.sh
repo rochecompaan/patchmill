@@ -6,7 +6,7 @@
 cmd_has_label() {
   [[ $# -eq 1 && -n "$1" ]] || die "Usage: has-label <label>"
   local labels label want=${1,,}
-  labels=$(tmp_file)
+  labels=$(tmp_file) || die "Cannot create a temporary file"
   forge_issue_labels "$labels" ||
     die "Cannot read the labels of issue #$PATCHMILL_ISSUE"
   while IFS= read -r label; do
