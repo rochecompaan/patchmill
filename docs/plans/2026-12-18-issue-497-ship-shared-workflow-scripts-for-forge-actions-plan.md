@@ -352,8 +352,12 @@ review runs through `pr-review-loop`, as the implementation skill says.
     and a bad marker name (`"Bad Marker"`): exit 2.
   - `pr-body-section refuses a NUL character`: stdin with a NUL, and a stored
     body with `\u0000`: exit 2, no write call.
-  - `pr-body-section stops on a failed local read`: `TMPDIR` points at a
-    directory that the script cannot write: exit 2, no write call.
+  - `pr-body-section stops on a failed local read`: the fixture puts a `cat`
+    wrapper first on `PATH`. It runs the real `cat`, but exits 1 when a file
+    argument contains `FAIL-LOCAL-READ`. The stored body contains that text, so
+    the forge read and the temporary file succeed and the sentinel read of the
+    body file fails: exit 2, no write call. A second case puts the text in
+    stdin.
   - Forgejo only: `pr-ready refuses a title with a NUL character`: exit 2, no
     write call.
   - `pr-body-section refuses stdin with a marker`: stdin that contains
@@ -448,9 +452,9 @@ review runs through `pr-review-loop`, as the implementation skill says.
     or
   - `<merge-commit>` is not empty, `git rev-list --parents -n1` shows one
     parent, it is an ancestor of `refs/remotes/origin/$PATCHMILL_BASE`, and
-    `git diff "$(git merge-base "$tip" "$M^")" "$tip" | git patch-id --stable`
-    gives the same non-empty ID as
-    `git diff "$M^" "$M" | git patch-id --stable`.
+    `git merge-tree --write-tree "$M^" "$tip"` exits 0 and its first line equals
+    `git rev-parse "$M^{tree}"`. Exit 1 of `merge-tree` (a conflict) means not
+    covered.
 
   Else it returns 1. Git exit codes other than 0 and 1 call `die`. The Issue
   branch passes `PR_MERGE_COMMIT` of step 1. For a Planning branch,
@@ -484,16 +488,20 @@ review runs through `pr-review-loop`, as the implementation skill says.
     squash commit.
   - `does not trust the forge merge commit`: remote branch deleted, and
     `mergeCommit` names a commit that is not on `main`, or a squash commit of
-    another change: exit 1, the branch stays.
+    another change: exit 1, the branch stays. One case has the same patch ID:
+    the squash commit sets `mode: "read write"` and the local tip sets
+    `mode: "readwrite"` on the same line.
   - `makes no change when the Planning pull request read fails`: `failNext` on
     the lookup of `agent/issue-7-x--spec`: exit 2, every worktree and branch
     stays.
-  - `does not let automatic gc prune`: set `gc.auto=1`,
-    `gc.worktreePruneExpire=now`, and `maintenance.auto=true` in the main
-    checkout, add loose objects, and register an unrelated worktree whose
-    directory is gone: after `cleanup`, it is still registered. The Issue branch
-    and `agent/issue-7-x--spec` each have their own merged pull request in the
-    fixture.
+  - `does not let automatic gc prune`: in the main checkout set `gc.auto=1`,
+    `gc.autoDetach=false`, `gc.worktreePruneExpire=now`, and
+    `maintenance.auto=true`. Write loose blobs with `git hash-object -w` until
+    `.git/objects/17/` is not empty, which makes `gc --auto` run. Register an
+    unrelated worktree whose directory is gone. Control: a copy of this setup
+    with a plain `git fetch --prune origin` loses the registration. Then
+    `cleanup` leaves it registered. The Issue branch and `agent/issue-7-x--spec`
+    each have their own merged pull request in the fixture.
   - `removes a target whose directory is gone`: the Issue worktree directory is
     deleted by hand: exit 0, no registration and no branch left.
   - `leaves an unrelated stale registration alone`: a worktree of

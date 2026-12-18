@@ -223,8 +223,9 @@ finds nothing to remove and exits 0.
 
 ### Prerequisites
 
-`bash` 4 or later, `git` 2.38 or later, `jq` 1.6 or later, and `gh` or `tea`. A
-script that does not find a tool exits 2 with the tool name.
+`bash` 4 or later, `git` 2.38 or later (`cleanup` uses
+`git merge-tree --write-tree`), `jq` 1.6 or later, and `gh` or `tea`. A script
+that does not find a tool exits 2 with the tool name.
 
 ## Forge adapter
 
@@ -472,13 +473,14 @@ merged.
      still holds every commit); or
    - the branch has a merged pull request whose merge commit `M` is a commit
      with one parent, `M` is an ancestor of
-     `refs/remotes/origin/<PATCHMILL_BASE>`, and the net change of the branch
-     has the same non-empty `git patch-id --stable` as `M`. The net change is
-     `git diff <merge base of the tip and M^> <tip>`, and the change of `M` is
-     `git diff M^ M`. This is a squash merge whose remote branch is gone. The
-     forge value only names a commit. Git then checks that the base has exactly
-     the change of the branch, so a wrong or moved value never makes a branch
-     covered.
+     `refs/remotes/origin/<PATCHMILL_BASE>`, and
+     `git merge-tree --write-tree M^ <tip>` succeeds with the tree of `M`. The
+     merge adds the net change of the branch to `M^`, the base just before the
+     squash. An equal tree hash proves that `M` holds exactly that change, byte
+     for byte. This is a squash merge whose remote branch is gone. The forge
+     value only names a commit, and Git checks it, so a wrong or moved value
+     never makes a branch covered. A patch ID is not enough: two different
+     changes can have the same patch ID.
 
    A target without a local branch is covered. Each branch uses its own merged
    pull request for the third rule: the Issue branch uses the pull request of
@@ -564,13 +566,13 @@ The tests prove these behaviors for each forge where the forge matters:
   merge with the remote branch kept, and after a squash merge with the remote
   branch deleted. With the remote branch deleted, it keeps the branch when the
   forge reports a merge commit that is not on the base, or that has another
-  change. It keeps a dirty worktree, keeps a branch with a local commit that no
-  remote has (also a revert after a squash merge), checks the branch and not a
-  tag with the same name, removes a target whose directory is gone, leaves an
-  unrelated stale registration alone even when automatic `git gc` would prune
-  it, makes no change when the Planning pull request read fails, refuses unsafe
-  targets (also a symlink to the main checkout and the run directory), and exits
-  0 on a second run.
+  change, also one with the same patch ID. It keeps a dirty worktree, keeps a
+  branch with a local commit that no remote has (also a revert after a squash
+  merge), checks the branch and not a tag with the same name, removes a target
+  whose directory is gone, leaves an unrelated stale registration alone even
+  when automatic `git gc` would prune it, makes no change when the Planning pull
+  request read fails, refuses unsafe targets (also a symlink to the main
+  checkout and the run directory), and exits 0 on a second run.
 - A table test runs every entry script of both forges with a missing required
   variable, with a failed first forge call, and, where a script reads more than
   once before it writes, with a failed last read. Each gives exit 2, a reason on
