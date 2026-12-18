@@ -63,6 +63,7 @@ canonical_path() {
 
 # Return 0 when the file contains a NUL byte.
 has_nul() {
+  # shellcheck disable=SC2094 # Both sides only read the file.
   ! tr -d '\000' <"$1" | cmp -s - "$1"
 }
 
@@ -71,12 +72,14 @@ has_nul() {
 # case folding differs from JavaScript `/i`.
 ascii_ci() {
   local text=$1 out="" c i
+  # shellcheck disable=SC1003 # The backslash is a literal character.
+  local meta='.^$|?*+()[]{}\'
   local LC_ALL=C
   for ((i = 0; i < ${#text}; i++)); do
     c=${text:i:1}
     if [[ "$c" == [a-zA-Z] ]]; then
       out+="[${c,,}${c^^}]"
-    elif [[ '.^$|?*+()[]{}\' == *"$c"* ]]; then
+    elif [[ "$meta" == *"$c"* ]]; then
       out+="\\$c"
     else
       out+=$c

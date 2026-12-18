@@ -37,7 +37,11 @@ async function mergedFixture({
   deleteRemote = false,
   beforeIssueMerge,
 } = {}) {
-  const fixture = createScriptFixture({ host, title: "x", issueState: "closed" });
+  const fixture = createScriptFixture({
+    host,
+    title: "x",
+    issueState: "closed",
+  });
   const spec = join(fixture.root, ".worktrees", "agent-issue-7-x--spec");
   fixture.git(["worktree", "add", "-b", SPEC, spec, "main"]);
   fixture.commit(spec, "spec.md", "spec\n");
@@ -58,8 +62,26 @@ async function mergedFixture({
   }
   fixture.update((state) => {
     state.pulls = [
-      { number: 11, head: SPEC, state: "merged", body: "Refs #7", mergeCommit: specMerge, headRepo: state.repo, base: "main", url: "u11" },
-      { number: 12, head: ISSUE, state: "merged", body: "Closes #7", mergeCommit: issueMerge, headRepo: state.repo, base: "main", url: "u12" },
+      {
+        number: 11,
+        head: SPEC,
+        state: "merged",
+        body: "Refs #7",
+        mergeCommit: specMerge,
+        headRepo: state.repo,
+        base: "main",
+        url: "u11",
+      },
+      {
+        number: 12,
+        head: ISSUE,
+        state: "merged",
+        body: "Closes #7",
+        mergeCommit: issueMerge,
+        headRepo: state.repo,
+        base: "main",
+        url: "u12",
+      },
     ];
   });
   return Object.assign(fixture, { spec, issue, specMerge, issueMerge });
@@ -83,7 +105,10 @@ for (const host of HOSTS) {
   test(`${host}/cleanup refuses before a proven merge`, async () => {
     const cases = [
       [(pull) => (pull.state = "open"), /open, not merged yet/],
-      [(pull) => ((pull.state = "closed"), (pull.merged = false)), /closed without a merge/],
+      [
+        (pull) => ((pull.state = "closed"), (pull.merged = false)),
+        /closed without a merge/,
+      ],
       [(pull) => (pull.body = "Refs #7"), /does not close #7/],
       [(pull) => (pull.base = "dev"), /merged into dev, not main/],
     ];
@@ -171,12 +196,17 @@ test("cleanup checks the branch, not a tag with the same name", async () => {
 for (const [name, options] of [
   ["a merge commit", { mode: "merge", deleteRemote: true }],
   ["a squash merge with the remote branches kept", { mode: "squash" }],
-  ["a squash merge with the remote branches deleted", { mode: "squash", deleteRemote: true }],
+  [
+    "a squash merge with the remote branches deleted",
+    { mode: "squash", deleteRemote: true },
+  ],
 ]) {
   test(`cleanup removes the worktrees and branches after ${name}`, async () => {
     const fixture = await mergedFixture(options);
     if (options.mode === "merge")
-      fixture.update((state) => state.pulls.forEach((pull) => (pull.mergeCommit = null)));
+      fixture.update((state) =>
+        state.pulls.forEach((pull) => (pull.mergeCommit = null)),
+      );
     const result = await fixture.run("cleanup", [], withBranch);
     assert.equal(result.code, 0, result.stderr);
     assertGone(fixture);
@@ -208,7 +238,11 @@ test("cleanup does not trust a merge commit that is not on main", async () => {
 });
 
 test("cleanup does not trust a squash of another change with the same patch ID", async () => {
-  const fixture = createScriptFixture({ host: "github-gh", title: "x", issueState: "closed" });
+  const fixture = createScriptFixture({
+    host: "github-gh",
+    title: "x",
+    issueState: "closed",
+  });
   fixture.commit(fixture.root, "config.txt", "a\nmode: read\nb\n");
   fixture.git(["push", "origin", "main"]);
   const workspace = await fixture.run("workspace");
@@ -220,7 +254,18 @@ test("cleanup does not trust a squash of another change with the same patch ID",
   const squash = fixture.git(["rev-parse", "HEAD"]);
   fixture.commit(issue, "config.txt", "a\nmode: readwrite\nb\n");
   fixture.update((state) => {
-    state.pulls = [{ number: 12, head: ISSUE, state: "merged", body: "Closes #7", mergeCommit: squash, headRepo: state.repo, base: "main", url: "u" }];
+    state.pulls = [
+      {
+        number: 12,
+        head: ISSUE,
+        state: "merged",
+        body: "Closes #7",
+        mergeCommit: squash,
+        headRepo: state.repo,
+        base: "main",
+        url: "u",
+      },
+    ];
   });
   const result = await fixture.run("cleanup", [], withBranch);
   assert.equal(result.code, 1, result.stderr);
@@ -228,7 +273,11 @@ test("cleanup does not trust a squash of another change with the same patch ID",
 });
 
 test("cleanup does not trust a squash when the tip reverts a line that the base also changed", async () => {
-  const fixture = createScriptFixture({ host: "github-gh", title: "x", issueState: "closed" });
+  const fixture = createScriptFixture({
+    host: "github-gh",
+    title: "x",
+    issueState: "closed",
+  });
   fixture.commit(fixture.root, "flags.txt", "flag: off\n");
   fixture.git(["push", "origin", "main"]);
   const workspace = await fixture.run("workspace");
@@ -245,7 +294,18 @@ test("cleanup does not trust a squash when the tip reverts a line that the base 
   // After the squash, the local tip reverts only the flag.
   fixture.commit(issue, "flags.txt", "flag: off\n");
   fixture.update((state) => {
-    state.pulls = [{ number: 12, head: ISSUE, state: "merged", body: "Closes #7", mergeCommit: squash, headRepo: state.repo, base: "main", url: "u" }];
+    state.pulls = [
+      {
+        number: 12,
+        head: ISSUE,
+        state: "merged",
+        body: "Closes #7",
+        mergeCommit: squash,
+        headRepo: state.repo,
+        base: "main",
+        url: "u",
+      },
+    ];
   });
   const result = await fixture.run("cleanup", [], withBranch);
   assert.equal(result.code, 1, result.stderr);
@@ -334,7 +394,10 @@ test("cleanup keeps a dirty worktree and its branch", async () => {
   writeFileSync(join(fixture.issue, "dirty.txt"), "dirty\n");
   const result = await fixture.run("cleanup", [], withBranch);
   assert.equal(result.code, 1, result.stderr);
-  assert.match(result.stderr, /Kept worktree .*agent-issue-7-x: it has uncommitted changes/);
+  assert.match(
+    result.stderr,
+    /Kept worktree .*agent-issue-7-x: it has uncommitted changes/,
+  );
   assert.ok(existsSync(fixture.issue));
   assert.ok(fixture.localBranches().split("\n").includes(ISSUE));
   assert.ok(!existsSync(fixture.spec));
@@ -354,7 +417,12 @@ test("cleanup refuses unsafe targets without a change", async () => {
     },
     "a branch registered at another path": (fixture) => {
       fixture.git(["worktree", "remove", fixture.spec]);
-      fixture.git(["worktree", "add", join(fixture.root, ".worktrees", "elsewhere"), SPEC]);
+      fixture.git([
+        "worktree",
+        "add",
+        join(fixture.root, ".worktrees", "elsewhere"),
+        SPEC,
+      ]);
     },
     "an unregistered directory at the path": (fixture) => {
       fixture.git(["worktree", "remove", fixture.spec]);

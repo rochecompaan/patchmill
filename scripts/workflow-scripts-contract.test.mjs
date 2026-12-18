@@ -21,7 +21,12 @@ const LOOKUP = "pulls?state=all";
  * would show.
  */
 function contractFixture(host, { branch = ISSUE, pulls = [] } = {}) {
-  const fixture = createScriptFixture({ host, title: "x", issueState: "closed", pulls });
+  const fixture = createScriptFixture({
+    host,
+    title: "x",
+    issueState: "closed",
+    pulls,
+  });
   if (branch) {
     const path = join(fixture.root, ".worktrees", branch.replaceAll("/", "-"));
     fixture.git(["worktree", "add", "-b", branch, path, "main"]);
@@ -30,7 +35,10 @@ function contractFixture(host, { branch = ISSUE, pulls = [] } = {}) {
     fixture.commit(path, "b.txt", "b\n");
   }
   const upstream = join(fixture.root, "..", "upstream");
-  fixture.git(["clone", "-q", fixture.origin, upstream], join(fixture.root, ".."));
+  fixture.git(
+    ["clone", "-q", fixture.origin, upstream],
+    join(fixture.root, ".."),
+  );
   fixture.commit(upstream, "upstream.txt", "upstream\n");
   fixture.git(["push", "origin", "main"], upstream);
   fixture.clearCalls();
@@ -90,7 +98,11 @@ function snapshot(fixture) {
 async function assertNoChange(fixture, setup, env, reason) {
   const before = snapshot(fixture);
   const result = await fixture.run(setup.script, setup.args ?? [], {
-    env: { PATCHMILL_BRANCH: setup.branch === null ? undefined : (setup.branch ?? ISSUE), ...env },
+    env: {
+      PATCHMILL_BRANCH:
+        setup.branch === null ? undefined : (setup.branch ?? ISSUE),
+      ...env,
+    },
     stdin: setup.stdin,
   });
   assert.equal(result.code, 2, result.stderr);
@@ -113,7 +125,12 @@ for (const host of HOSTS) {
 
     test(`${host}/${name} needs PATCHMILL_ISSUE`, async () => {
       const fixture = fixtureFor();
-      await assertNoChange(fixture, setup, { PATCHMILL_ISSUE: undefined }, /PATCHMILL_ISSUE/);
+      await assertNoChange(
+        fixture,
+        setup,
+        { PATCHMILL_ISSUE: undefined },
+        /PATCHMILL_ISSUE/,
+      );
       assert.deepEqual(fixture.calls(), []);
     });
 
@@ -143,7 +160,9 @@ for (const host of HOSTS) {
         await assertNoChange(fixture, setup, {}, /boom/);
         const calls = fixture.calls().map((call) => call.args.join(" "));
         assert.equal(calls.length, reads.length);
-        reads.forEach((read, index) => assert.ok(calls[index].includes(read), read));
+        reads.forEach((read, index) =>
+          assert.ok(calls[index].includes(read), read),
+        );
       });
     }
   }

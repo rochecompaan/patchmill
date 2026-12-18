@@ -6,7 +6,9 @@ import { branchName } from "../src/kernel/names.ts";
 import { HOSTS, createScriptFixture } from "./workflow-scripts-fixture.mjs";
 
 function titleCalls(fixture) {
-  return fixture.calls().filter((call) => call.args.join(" ").includes("issues/7"));
+  return fixture
+    .calls()
+    .filter((call) => call.args.join(" ").includes("issues/7"));
 }
 
 for (const host of HOSTS) {
@@ -139,7 +141,9 @@ for (const host of HOSTS) {
     assert.equal(result.code, 0, result.stderr);
     assert.match(
       result.stdout,
-      new RegExp(`WORKTREE=${fixture.root}/.worktrees/agent-issue-7-ship-it\\n$`),
+      new RegExp(
+        `WORKTREE=${fixture.root}/.worktrees/agent-issue-7-ship-it\\n$`,
+      ),
     );
   });
 }
@@ -158,6 +162,9 @@ for (const title of titles) {
     const fixture = createScriptFixture({ host: "github-gh", title });
     const result = await fixture.run("workspace");
     assert.equal(result.code, 0, result.stderr);
-    assert.match(result.stdout, new RegExp(`^BRANCH=${branchName(7, title)}\\n`));
+    assert.match(
+      result.stdout,
+      new RegExp(`^BRANCH=${branchName(7, title)}\\n`),
+    );
   });
 }

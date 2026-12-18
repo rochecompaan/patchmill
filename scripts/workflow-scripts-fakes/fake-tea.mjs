@@ -38,7 +38,8 @@ function pullJson(pull) {
     body: pull.body ?? "",
     head: {
       ref: pull.headDeleted ? `refs/pull/${pull.number}/head` : pull.head,
-      label: pull.headLabel ?? `${(pull.headRepo ?? "").split("/")[0]}:${pull.head}`,
+      label:
+        pull.headLabel ?? `${(pull.headRepo ?? "").split("/")[0]}:${pull.head}`,
       repo: pull.headRepo === null ? null : { full_name: pull.headRepo },
     },
     base: { ref: pull.base ?? "main" },

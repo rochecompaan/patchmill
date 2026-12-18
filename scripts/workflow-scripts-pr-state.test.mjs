@@ -11,7 +11,12 @@ const BRANCH = "agent/issue-7-ship-it";
 const withBranch = { env: { PATCHMILL_BRANCH: BRANCH } };
 
 function pull(fields) {
-  return { head: BRANCH, title: "feat(x): ship it", body: "Closes #7", ...fields };
+  return {
+    head: BRANCH,
+    title: "feat(x): ship it",
+    body: "Closes #7",
+    ...fields,
+  };
 }
 
 for (const host of HOSTS) {
@@ -235,6 +240,8 @@ test("forgejo-tea/pr-check reads every page of pull requests", async () => {
   const result = await fixture.run("pr-check", [], withBranch);
   assert.equal(result.code, 0, result.stderr);
   assert.ok(
-    fixture.calls().some((call) => call.args.some((arg) => arg.includes("page=2"))),
+    fixture
+      .calls()
+      .some((call) => call.args.some((arg) => arg.includes("page=2"))),
   );
 });

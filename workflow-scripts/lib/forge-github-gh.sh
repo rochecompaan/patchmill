@@ -29,6 +29,7 @@ jq_file() {
 
 # One tab-separated line for each pull request: number, state, draft, base,
 # URL, head branch, head repository, merge commit.
+# shellcheck disable=SC2016 # jq variables, not shell variables.
 GH_PR_LINE='
   (.merged_at != null) as $merged
   | [ .number,

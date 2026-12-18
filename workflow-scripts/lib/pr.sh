@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # The pull request lookup and the pr-* commands.
 
-# Set the PR_* variables from one adapter line.
+# Set the PR_* variables from one adapter line. Other files read them.
+# shellcheck disable=SC2034
 set_pr_fields() {
   local -a fields
   readarray -d $'\t' -t fields < <(printf '%s' "$1")

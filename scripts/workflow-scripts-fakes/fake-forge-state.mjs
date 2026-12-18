@@ -76,8 +76,7 @@ export function findPull(state, number) {
 }
 
 export function createPull(state, fields) {
-  const number =
-    Math.max(100, ...state.pulls.map((pull) => pull.number)) + 1;
+  const number = Math.max(100, ...state.pulls.map((pull) => pull.number)) + 1;
   const pull = {
     number,
     state: "open",

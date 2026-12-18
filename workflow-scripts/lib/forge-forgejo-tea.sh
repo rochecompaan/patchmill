@@ -37,6 +37,7 @@ jq_file() {
 # One tab-separated line for each pull request: number, state, draft, base,
 # URL, head branch, head repository, merge commit. The head branch comes from
 # head.label when head.ref is a refs/pull/ ref, as headBranch does.
+# shellcheck disable=SC2016 # jq variables, not shell variables.
 TEA_PR_DEFS='
   def head_branch:
     (.head.ref // "") as $ref
@@ -136,6 +137,7 @@ forge_mark_ready() {
     printf 'The title of pull request #%s contains a NUL character.\n' "$1" >&2
     return 1
   fi
+  # shellcheck disable=SC2016 # jq variables, not shell variables.
   jq_file "$new" "$raw" -j --arg draft_re "$TEA_DRAFT_RE" --arg sp "^[$JS_SPACE]+" \
     '(.title // "") | sub($draft_re; "") | sub($sp; "")' || return 1
   if cmp -s -- "$title" "$new"; then

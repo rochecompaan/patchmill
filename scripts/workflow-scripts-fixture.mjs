@@ -79,7 +79,8 @@ function writeExecutable(path, text) {
 export function isWriteCall(call) {
   if (call.tool === "gh")
     return (
-      call.args[0] === "pr" && ["edit", "ready", "create"].includes(call.args[1])
+      call.args[0] === "pr" &&
+      ["edit", "ready", "create"].includes(call.args[1])
     );
   return (
     call.args.includes("PATCH") ||

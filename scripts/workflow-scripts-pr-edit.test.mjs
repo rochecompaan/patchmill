@@ -33,7 +33,13 @@ for (const host of HOSTS) {
     const titles =
       host === "github-gh"
         ? ["Add x"]
-        : ["WIP: Add x", "[WIP] Add x", "Draft - Add x", "wip:Add x", "[draft]  Add x"];
+        : [
+            "WIP: Add x",
+            "[WIP] Add x",
+            "Draft - Add x",
+            "wip:Add x",
+            "[draft]  Add x",
+          ];
     for (const title of titles) {
       const fixture = createScriptFixture({
         host,
@@ -80,7 +86,10 @@ for (const host of HOSTS) {
   });
 
   test(`${host}/pr-body-section appends a section`, async () => {
-    const fixture = createScriptFixture({ host, pulls: [pull({ body: "Intro" })] });
+    const fixture = createScriptFixture({
+      host,
+      pulls: [pull({ body: "Intro" })],
+    });
     const result = await fixture.run(
       "pr-body-section",
       ["patchmill-run-cost"],
@@ -102,14 +111,23 @@ for (const host of HOSTS) {
       withBranch("New"),
     );
     assert.equal(result.code, 0, result.stderr);
-    assert.equal(bodyOf(fixture), `Intro\n\n${START}\n\nNew\n\n${END}\n\nOutro`);
+    assert.equal(
+      bodyOf(fixture),
+      `Intro\n\n${START}\n\nNew\n\n${END}\n\nOutro`,
+    );
   });
 
   test(`${host}/pr-body-section matches upsertRunCostSection`, async () => {
     const report = costReport();
     const section = upsertRunCostSection("", report);
     const stdin = section.slice(`${START}\n\n`.length, -`\n\n${END}`.length);
-    for (const body of ["", "a\n", "a\n\n", "a", `x\n${START}\n\nold\n\n${END}\ny`]) {
+    for (const body of [
+      "",
+      "a\n",
+      "a\n\n",
+      "a",
+      `x\n${START}\n\nold\n\n${END}\ny`,
+    ]) {
       const fixture = createScriptFixture({ host, pulls: [pull({ body })] });
       const result = await fixture.run(
         "pr-body-section",
@@ -122,9 +140,16 @@ for (const host of HOSTS) {
   });
 
   test(`${host}/pr-body-section keeps quotes, $, new lines, and Unicode`, async () => {
-    const fixture = createScriptFixture({ host, pulls: [pull({ body: "é \"q\"\n" })] });
-    const text = "\"q\" $HOME é `x` \\n\n\nline";
-    const result = await fixture.run("pr-body-section", ["notes"], withBranch(text));
+    const fixture = createScriptFixture({
+      host,
+      pulls: [pull({ body: 'é "q"\n' })],
+    });
+    const text = '"q" $HOME é `x` \\n\n\nline';
+    const result = await fixture.run(
+      "pr-body-section",
+      ["notes"],
+      withBranch(text),
+    );
     assert.equal(result.code, 0, result.stderr);
     assert.equal(
       bodyOf(fixture),
@@ -133,11 +158,22 @@ for (const host of HOSTS) {
   });
 
   test(`${host}/pr-body-section does not write an equal body`, async () => {
-    const fixture = createScriptFixture({ host, pulls: [pull({ body: "Intro" })] });
-    const first = await fixture.run("pr-body-section", ["notes"], withBranch("A"));
+    const fixture = createScriptFixture({
+      host,
+      pulls: [pull({ body: "Intro" })],
+    });
+    const first = await fixture.run(
+      "pr-body-section",
+      ["notes"],
+      withBranch("A"),
+    );
     assert.equal(first.code, 0, first.stderr);
     fixture.clearCalls();
-    const second = await fixture.run("pr-body-section", ["notes"], withBranch("A\n"));
+    const second = await fixture.run(
+      "pr-body-section",
+      ["notes"],
+      withBranch("A\n"),
+    );
     assert.equal(second.code, 0, second.stderr);
     assert.deepEqual(fixture.writes(), []);
   });
@@ -149,25 +185,47 @@ for (const host of HOSTS) {
       `<!-- notes:start -->`,
     ]) {
       const fixture = createScriptFixture({ host, pulls: [pull({ body })] });
-      const result = await fixture.run("pr-body-section", ["notes"], withBranch("x"));
+      const result = await fixture.run(
+        "pr-body-section",
+        ["notes"],
+        withBranch("x"),
+      );
       assert.equal(result.code, 2, body);
       assert.match(result.stderr, /Malformed notes markers/);
       assert.deepEqual(fixture.writes(), []);
     }
     const fixture = createScriptFixture({ host, pulls: [pull({ body: "" })] });
-    const result = await fixture.run("pr-body-section", ["Bad Marker"], withBranch("x"));
+    const result = await fixture.run(
+      "pr-body-section",
+      ["Bad Marker"],
+      withBranch("x"),
+    );
     assert.equal(result.code, 2);
     assert.deepEqual(fixture.calls(), []);
   });
 
   test(`${host}/pr-body-section refuses a NUL character`, async () => {
-    const fromStdin = createScriptFixture({ host, pulls: [pull({ body: "" })] });
-    const first = await fromStdin.run("pr-body-section", ["notes"], withBranch("a\0b"));
+    const fromStdin = createScriptFixture({
+      host,
+      pulls: [pull({ body: "" })],
+    });
+    const first = await fromStdin.run(
+      "pr-body-section",
+      ["notes"],
+      withBranch("a\0b"),
+    );
     assert.equal(first.code, 2);
     assert.match(first.stderr, /NUL/);
     assert.deepEqual(fromStdin.writes(), []);
-    const fromBody = createScriptFixture({ host, pulls: [pull({ body: "a\u0000b" })] });
-    const second = await fromBody.run("pr-body-section", ["notes"], withBranch("x"));
+    const fromBody = createScriptFixture({
+      host,
+      pulls: [pull({ body: "a\u0000b" })],
+    });
+    const second = await fromBody.run(
+      "pr-body-section",
+      ["notes"],
+      withBranch("x"),
+    );
     assert.equal(second.code, 2);
     assert.match(second.stderr, /NUL/);
     assert.deepEqual(fromBody.writes(), []);
@@ -211,23 +269,39 @@ for (const host of HOSTS) {
   test(`${host}/pr-body-section keeps trailing new lines of the body`, async () => {
     const fixture = createScriptFixture({
       host,
-      pulls: [pull({ body: `<!-- notes:start -->\n\nold\n\n<!-- notes:end -->\n\ntail\n\n` })],
+      pulls: [
+        pull({
+          body: `<!-- notes:start -->\n\nold\n\n<!-- notes:end -->\n\ntail\n\n`,
+        }),
+      ],
     });
-    const first = await fixture.run("pr-body-section", ["notes"], withBranch("new"));
+    const first = await fixture.run(
+      "pr-body-section",
+      ["notes"],
+      withBranch("new"),
+    );
     assert.equal(first.code, 0, first.stderr);
     assert.equal(
       bodyOf(fixture),
       `<!-- notes:start -->\n\nnew\n\n<!-- notes:end -->\n\ntail\n\n`,
     );
     fixture.clearCalls();
-    const second = await fixture.run("pr-body-section", ["notes"], withBranch("new"));
+    const second = await fixture.run(
+      "pr-body-section",
+      ["notes"],
+      withBranch("new"),
+    );
     assert.equal(second.code, 0, second.stderr);
     assert.deepEqual(fixture.writes(), []);
   });
 
   test(`${host}/pr-body-section fails without a pull request`, async () => {
     const fixture = createScriptFixture({ host });
-    const result = await fixture.run("pr-body-section", ["notes"], withBranch("x"));
+    const result = await fixture.run(
+      "pr-body-section",
+      ["notes"],
+      withBranch("x"),
+    );
     assert.equal(result.code, 2);
     assert.match(result.stderr, /No pull request exists/);
   });
@@ -258,9 +332,9 @@ test("forgejo-tea/pr-ready refuses a title with a NUL character", async () => {
 test("forgejo-tea/pr-ready keeps Unicode and quotes in the title", async () => {
   const fixture = createScriptFixture({
     host: "forgejo-tea",
-    pulls: [pull({ title: "WIP:\u00a0Add \"é\" $x" })],
+    pulls: [pull({ title: 'WIP:\u00a0Add "é" $x' })],
   });
   const result = await fixture.run("pr-ready", [], withBranch());
   assert.equal(result.code, 0, result.stderr);
-  assert.equal(fixture.state().pulls[0].title, "Add \"é\" $x");
+  assert.equal(fixture.state().pulls[0].title, 'Add "é" $x');
 });

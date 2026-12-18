@@ -5,6 +5,7 @@
 # `-`, no `-` at either end, at most 48 characters.
 slugify() {
   local slug
+  # shellcheck disable=SC2018,SC2019 # The slug lowercases ASCII only.
   slug=$(printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z' |
     LC_ALL=C tr -c 'a-z0-9' '-' | LC_ALL=C tr -s '-') ||
     die "Cannot make a slug of the title"

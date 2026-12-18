@@ -15,7 +15,11 @@ const BRANCH = "agent/issue-7-x--spec";
  * branch one commit ahead, so a push would change origin.
  */
 function planningFixture(host, options = {}) {
-  const fixture = createScriptFixture({ host, title: "Ship \"it\" $now", ...options });
+  const fixture = createScriptFixture({
+    host,
+    title: 'Ship "it" $now',
+    ...options,
+  });
   fixture.git(["push", "origin", "main:refs/heads/develop"]);
   const path = join(fixture.root, ".worktrees", "spec");
   fixture.git(["worktree", "add", "-b", BRANCH, path, "main"]);
@@ -29,9 +33,7 @@ function planningFixture(host, options = {}) {
 const env = { PATCHMILL_BRANCH: BRANCH, PATCHMILL_BASE: "develop" };
 
 function creates(fixture) {
-  return fixture
-    .writes()
-    .filter((call) => call.args.includes("create"));
+  return fixture.writes().filter((call) => call.args.includes("create"));
 }
 
 function assertUnchanged(fixture, result, refs) {
@@ -57,7 +59,7 @@ for (const host of HOSTS) {
     assert.equal(created.base, "develop");
     assert.equal(created.head, BRANCH);
     assert.equal(created.body, "Spec and plan.\n\nRefs #7");
-    assert.equal(created.title, "docs(planning): Ship \"it\" $now");
+    assert.equal(created.title, 'docs(planning): Ship "it" $now');
     assert.equal(created.draft, false);
     assert.equal(
       fixture.git(["rev-parse", BRANCH], fixture.origin),
@@ -67,7 +69,7 @@ for (const host of HOSTS) {
 
   test(`${host}/planning-pr-create uses PATCHMILL_PR_TITLE`, async () => {
     const fixture = planningFixture(host);
-    const title = "docs(x): \"quoted\" $HOME `tick` é";
+    const title = 'docs(x): "quoted" $HOME `tick` é';
     const result = await fixture.run("planning-pr-create", [], {
       env: { ...env, PATCHMILL_PR_TITLE: title },
     });
@@ -97,10 +99,16 @@ for (const host of HOSTS) {
 
   test(`${host}/planning-pr-create reuses an open pull request`, async () => {
     const fixture = planningFixture(host);
-    const first = await fixture.run("planning-pr-create", [], { env, stdin: "S" });
+    const first = await fixture.run("planning-pr-create", [], {
+      env,
+      stdin: "S",
+    });
     assert.equal(first.code, 0, first.stderr);
     fixture.clearCalls();
-    const second = await fixture.run("planning-pr-create", [], { env, stdin: "S" });
+    const second = await fixture.run("planning-pr-create", [], {
+      env,
+      stdin: "S",
+    });
     assert.equal(second.code, 0, second.stderr);
     assert.equal(second.stdout, first.stdout);
     assert.deepEqual(fixture.writes(), []);
@@ -126,7 +134,10 @@ for (const host of HOSTS) {
       const fixture = createScriptFixture({ host });
       fixture.git(["branch", "agent/issue-7--plan"]);
       const result = await fixture.run("planning-pr-create", [], {
-        env: { PATCHMILL_BRANCH: "agent/issue-7--plan", PATCHMILL_PR_TITLE: "t" },
+        env: {
+          PATCHMILL_BRANCH: "agent/issue-7--plan",
+          PATCHMILL_PR_TITLE: "t",
+        },
         stdin: body,
       });
       assert.equal(result.code, 0, `${JSON.stringify(body)}: ${result.stderr}`);
@@ -134,9 +145,21 @@ for (const host of HOSTS) {
   });
 
   for (const [name, fields, reason] of [
-    ["into another base", { base: "main", body: "Refs #7" }, /targets main, not develop/],
-    ["that closes the issue", { base: "develop", body: "Refs #7\nFixes #7" }, /closes #7/],
-    ["without Refs #7", { base: "develop", body: "Refs #70" }, /no Refs #7 line/],
+    [
+      "into another base",
+      { base: "main", body: "Refs #7" },
+      /targets main, not develop/,
+    ],
+    [
+      "that closes the issue",
+      { base: "develop", body: "Refs #7\nFixes #7" },
+      /closes #7/,
+    ],
+    [
+      "without Refs #7",
+      { base: "develop", body: "Refs #70" },
+      /no Refs #7 line/,
+    ],
   ]) {
     test(`${host}/planning-pr-create refuses an open pull request ${name}`, async () => {
       const fixture = planningFixture(host, {
@@ -174,7 +197,15 @@ for (const host of HOSTS) {
 
   test(`${host}/planning-pr-create ignores a stale PATCHMILL_PR`, async () => {
     const fixture = planningFixture(host, {
-      pulls: [{ number: 40, head: "agent/issue-8-other", state: "open", base: "develop", body: "Refs #7" }],
+      pulls: [
+        {
+          number: 40,
+          head: "agent/issue-8-other",
+          state: "open",
+          base: "develop",
+          body: "Refs #7",
+        },
+      ],
     });
     const result = await fixture.run("planning-pr-create", [], {
       env: { ...env, PATCHMILL_PR: "40", PATCHMILL_PR_TITLE: "t" },
