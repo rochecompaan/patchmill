@@ -16,6 +16,14 @@ gh_call() {
   return 1
 }
 
+# gh_api <out> <type> <gh api arguments>...
+# Run `gh api` and check that the answer is JSON of the type.
+gh_api() {
+  local out=$1 type=$2
+  shift 2
+  gh_call "$out" api "$@" && expect_json "$out" "$type" gh
+}
+
 # Run a jq filter on a file into another file.
 jq_file() {
   local out=$1 in=$2
@@ -43,7 +51,7 @@ GH_PR_LINE='
   | map(tostring) | join("\t")'
 
 gh_issue() {
-  gh_call "$1" api "repos/$PATCHMILL_REPO/issues/$PATCHMILL_ISSUE"
+  gh_api "$1" object "repos/$PATCHMILL_REPO/issues/$PATCHMILL_ISSUE"
 }
 
 forge_issue_title() {
@@ -67,7 +75,7 @@ forge_issue_labels() {
 forge_branch_prs() {
   local raw owner=${PATCHMILL_REPO%%/*}
   raw=$(tmp_file) || return 1
-  gh_call "$raw" api --paginate \
+  gh_api "$raw" array --paginate \
     "repos/$PATCHMILL_REPO/pulls?state=all&head=$owner:$2&per_page=100" &&
     jq_file "$1" "$raw" -r --arg b "$2" --arg r "$PATCHMILL_REPO" "
       .[] | select(.head.ref == \$b
@@ -78,14 +86,14 @@ forge_branch_prs() {
 forge_pr() {
   local raw
   raw=$(tmp_file) || return 1
-  gh_call "$raw" api "repos/$PATCHMILL_REPO/pulls/$2" &&
+  gh_api "$raw" object "repos/$PATCHMILL_REPO/pulls/$2" &&
     jq_file "$1" "$raw" -r "$GH_PR_LINE"
 }
 
 forge_pr_body() {
   local raw
   raw=$(tmp_file) || return 1
-  gh_call "$raw" api "repos/$PATCHMILL_REPO/pulls/$2" &&
+  gh_api "$raw" object "repos/$PATCHMILL_REPO/pulls/$2" &&
     jq_file "$1" "$raw" -j '.body // ""'
 }
 

@@ -31,6 +31,15 @@ export function record(tool, args, stdin) {
 export function failIfAsked(state, args) {
   const text = args.join(" ");
   runHooks(state, text);
+  const reply = (state.replyNext ?? []).findIndex((entry) =>
+    text.includes(entry.pattern),
+  );
+  if (reply !== -1) {
+    const [entry] = state.replyNext.splice(reply, 1);
+    writeState(state);
+    process.stdout.write(entry.text);
+    process.exit(0);
+  }
   const index = (state.failNext ?? []).findIndex((pattern) =>
     text.includes(pattern),
   );

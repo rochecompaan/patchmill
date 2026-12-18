@@ -23,6 +23,14 @@ tea_call() {
   return 1
 }
 
+# tea_api <out> <type> <tea api arguments>...
+# Run `tea api` and check that the answer is JSON of the type.
+tea_api() {
+  local out=$1 type=$2
+  shift 2
+  tea_call "$out" api "$@" && expect_json "$out" "$type" tea
+}
+
 # Run a jq filter on a file into another file.
 jq_file() {
   local out=$1 in=$2
@@ -58,7 +66,7 @@ TEA_PR_DEFS='
     | map(tostring) | join("\t");'
 
 tea_issue() {
-  tea_call "$1" api "/repos/{owner}/{repo}/issues/$PATCHMILL_ISSUE"
+  tea_api "$1" object "/repos/{owner}/{repo}/issues/$PATCHMILL_ISSUE"
 }
 
 forge_issue_title() {
@@ -85,7 +93,7 @@ forge_branch_prs() {
   lines=$(tmp_file) || return 1
   : >"$out"
   for ((page = 1; ; page++)); do
-    tea_call "$raw" api \
+    tea_api "$raw" array \
       "/repos/{owner}/{repo}/pulls?state=all&page=$page&limit=50" || return 1
     jq_file "$lines" "$raw" -r --arg b "$branch" --arg r "$PATCHMILL_REPO" \
       --arg draft_re "$TEA_DRAFT_RE" "$TEA_PR_DEFS
@@ -102,14 +110,14 @@ forge_branch_prs() {
 forge_pr() {
   local raw
   raw=$(tmp_file) || return 1
-  tea_call "$raw" api "/repos/{owner}/{repo}/pulls/$2" &&
+  tea_api "$raw" object "/repos/{owner}/{repo}/pulls/$2" &&
     jq_file "$1" "$raw" -r --arg draft_re "$TEA_DRAFT_RE" "$TEA_PR_DEFS line"
 }
 
 forge_pr_body() {
   local raw
   raw=$(tmp_file) || return 1
-  tea_call "$raw" api "/repos/{owner}/{repo}/pulls/$2" &&
+  tea_api "$raw" object "/repos/{owner}/{repo}/pulls/$2" &&
     jq_file "$1" "$raw" -j '.body // ""'
 }
 
@@ -131,7 +139,7 @@ forge_mark_ready() {
   new=$(tmp_file) || return 1
   data=$(tmp_file) || return 1
   sink=$(tmp_file) || return 1
-  tea_call "$raw" api "/repos/{owner}/{repo}/pulls/$1" || return 1
+  tea_api "$raw" object "/repos/{owner}/{repo}/pulls/$1" || return 1
   jq_file "$title" "$raw" -j '.title // ""' || return 1
   if has_nul "$title"; then
     printf 'The title of pull request #%s contains a NUL character.\n' "$1" >&2

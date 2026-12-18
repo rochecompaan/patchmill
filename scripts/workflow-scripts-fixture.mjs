@@ -243,6 +243,9 @@ exec ${realCat} "$@"
     writes: () => calls().filter(isWriteCall),
     clearCalls: () => writeFileSync(callsFile, ""),
     failNext: (pattern) => update((next) => next.failNext.push(pattern)),
+    /** Answer the next matching call with this stdout and exit 0. */
+    replyNext: (pattern, text) =>
+      update((next) => (next.replyNext ??= []).push({ pattern, text })),
     /** Commit a file on a branch in a worktree or the main checkout. */
     commit(cwd, file, text, message = `change ${file}`) {
       writeFileSync(join(cwd, file), text);

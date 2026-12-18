@@ -167,6 +167,29 @@ for (const host of HOSTS) {
     }
   }
 
+  for (const [script, pattern, text] of [
+    ["has-label", "issues/7", ""],
+    ["has-label", "issues/7", "[]"],
+    ["pr-merged", LOOKUP, ""],
+    ["pr-merged", LOOKUP, "{}"],
+    ["pr-check", "pulls/12", ""],
+  ]) {
+    test(`${host}/${script} exits 2 for the forge answer ${JSON.stringify(text)} (R1-4)`, async () => {
+      const fixture = contractFixture(host, { pulls: [openDraft] });
+      fixture.replyNext(pattern, text);
+      const result = await fixture.run(
+        script,
+        script === "has-label" ? ["bug"] : [],
+        {
+          env: { PATCHMILL_BRANCH: ISSUE },
+        },
+      );
+      assert.equal(result.code, 2, result.stderr);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, /unexpected answer/);
+    });
+  }
+
   test(`${host} entry scripts are executable and name their host directory`, () => {
     for (const name of SCRIPT_NAMES) {
       const path = join(SCRIPTS_DIR, host, name);

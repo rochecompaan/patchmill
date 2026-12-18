@@ -61,6 +61,19 @@ canonical_path() {
   printf '%s\n' "${dir:-/}"
 }
 
+# expect_json <file> <type> <tool>
+# Return 0 when the file holds one or more JSON values, each of the type
+# (object or array). Else print a reason and return 1, so an empty or odd
+# answer is an error and never reads as "no" or "not yet".
+expect_json() {
+  if jq -se --arg t "$2" 'length > 0 and all(.[]; type == $t)' \
+    <"$1" >/dev/null 2>&1; then
+    return 0
+  fi
+  printf '%s gave an unexpected answer: expected a JSON %s\n' "$3" "$2" >&2
+  return 1
+}
+
 # Return 0 when the file contains a NUL byte.
 has_nul() {
   # shellcheck disable=SC2094 # Both sides only read the file.
