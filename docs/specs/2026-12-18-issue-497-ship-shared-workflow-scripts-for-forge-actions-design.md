@@ -189,6 +189,11 @@ the directory, as it commits `.patchmill/skills/`.
   `$.sources.patchmill` of
   `.patchmill/workflow-scripts/patchmill-workflow-scripts.json`, as it has for
   the skill manifest. Else the release pull request fails `skills:check`.
+- **Superpowers upgrade.** `scripts/update-superpowers.mjs` runs
+  `patchmill skills update`, which now also writes the scripts tree. Its
+  `trackedRoots` (snapshot, rollback, and changed-file report) and the
+  `add-paths` of `.github/workflows/superpowers-upgrade.yml` get
+  `.patchmill/workflow-scripts`.
 
 This is a change in `src/cli`, not in the kernel. The kernel behavior does not
 change.
@@ -635,6 +640,8 @@ The tests prove these behaviors for each forge where the forge matters:
   absent directory. Both commands refuse a non-empty directory without a
   manifest and leave its bytes unchanged.
 - The release configuration test lists the new manifest.
+- A Superpowers upgrade that fails after `skills update` wrote a new scripts
+  tree restores `.patchmill/workflow-scripts/` as it was.
 - `skills:check` fails when an installed script differs from `workflow-scripts/`
   or is missing, and passes after `skills:sync`.
 - `.patchmill/skills/patchmill-workflow-scripts/` does not exist.

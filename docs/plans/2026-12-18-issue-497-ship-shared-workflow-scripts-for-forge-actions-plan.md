@@ -588,6 +588,8 @@ review runs through `pr-review-loop`, as the implementation skill says.
   `scripts/skill-pack.mjs`, `scripts/skill-pack-fixture.mjs`,
   `scripts/update-superpowers.test.mjs`
 - Modify: `release-please-config.json`, `bin/release-config.test.ts`
+- Modify: `scripts/update-superpowers.mjs` (`trackedRoots`),
+  `.github/workflows/superpowers-upgrade.yml` (`add-paths`)
 - Modify: `package.json` (`files`), `nix/package.nix` (`postInstall` copy)
 - Create: `.patchmill/workflow-scripts/` (generated)
 
@@ -624,28 +626,38 @@ review runs through `pr-review-loop`, as the implementation skill says.
     `.patchmill/workflow-scripts/github-gh/cleanup` and prints
     `Workflow scripts:`. `.patchmill/skills/patchmill-workflow-scripts/` does
     not exist. With a non-empty `.patchmill/workflow-scripts/` that has no
-    manifest, `init` exits 1, names the path, and leaves the bytes unchanged;
-    with an empty directory it installs.
+    manifest and no config file, `init` exits 1, names the path, leaves the
+    bytes unchanged, and writes no config file and no skill; with an empty
+    directory it installs. The existing re-run test expects one more summary
+    line (`Workflow scripts:`, six lines in all).
   - `skills/main.test.ts`: `update` removes a script that the new package
     dropped; refuses an edited managed script and names it; installs into an
     absent `.patchmill/workflow-scripts/`; refuses a non-empty directory without
-    a manifest, names the path, and leaves the bytes unchanged; prints one line
-    for each tree.
+    a manifest, names the path, and leaves the bytes unchanged, while the skill
+    pack would have changed: the skill manifest stays unchanged too; prints one
+    line for each tree.
   - `skill-pack-lib.test.mjs`: `skillPackProblems` reports a changed, a missing,
     and a non-executable installed script, and nothing after `syncSkillPack`.
     The message names `.patchmill/workflow-scripts/`.
+  - `scripts/update-superpowers.test.mjs`: in the success-summary failure test,
+    the fixture has no `.patchmill/workflow-scripts/` before the run; after the
+    failed run it is still absent (the snapshot includes it), and a successful
+    run lists `.patchmill/workflow-scripts/...` in `changedFiles`.
   - `bin/release-config.test.ts`: `extra-files` also has
     `{ type: "json", path: ".patchmill/workflow-scripts/patchmill-workflow-scripts.json", jsonpath: "$.sources.patchmill" }`.
 - [ ] **Step 3: Run them.** Expected: FAIL.
 - [ ] **Step 4: Implement** the installer, `init`, `skills update`, and the sync
       and check of both trees. `init` and `update` call
-      `assertWorkflowScriptsInstallable` before their first write. Sync and
-      check messages name the tree. In `scripts/skill-pack-fixture.mjs`, also
-      copy `workflow-script-installer.ts` and write a small fake
-      `workflow-scripts/` tree. In `scripts/update-superpowers.test.mjs`,
-      install both trees in the fixture before the check. Add the release
-      `extra-files` entry. Add `workflow-scripts` to `files` in `package.json`,
-      and
+      `assertWorkflowScriptsInstallable` before their first write (in `init`,
+      before the config file). Sync and check messages name the tree. In
+      `scripts/skill-pack-fixture.mjs`, also copy `workflow-script-installer.ts`
+      and write a small fake `workflow-scripts/` tree. In
+      `scripts/update-superpowers.test.mjs`, install both trees in the fixture
+      before the check. Add the release `extra-files` entry,
+      `.patchmill/workflow-scripts` to `trackedRoots` in
+      `scripts/update-superpowers.mjs`, and to `add-paths` in
+      `.github/workflows/superpowers-upgrade.yml`. Add `workflow-scripts` to
+      `files` in `package.json`, and
       `cp -R "$package_dir/workflow-scripts" "$out/share/${pname}/workflow-scripts"`
       to `nix/package.nix`.
 - [ ] **Step 5: Run the tests again**, and
