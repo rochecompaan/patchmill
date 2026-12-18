@@ -485,12 +485,13 @@ merged.
    pull request for the third rule: the Issue branch uses the pull request of
    step 1, and a Planning branch uses the branch lookup on its own name. A
    branch with a local change that no ref holds, such as a revert after a squash
-   merge or a commit after the merge, is never covered. When the remote branch
-   is gone and the tree of `M` differs from the tip (for example, because the
-   base got another change first), the branch is not covered either, whatever
-   the merge method; a person decides. The rule protects content, not branch
-   history. Step 5 finishes for every target before step 6 removes anything. A
-   forge or Git failure in step 5 is therefore exit 2 with no change.
+   merge or a commit after the merge, is never covered. A tree of `M` that
+   differs from the tip (for example, because the base got another change first)
+   fails only the third rule. When the two ancestor rules also fail, the branch
+   is not covered, whatever the merge method; a person decides. The rule
+   protects content, not branch history. Step 5 finishes for every target before
+   step 6 removes anything. A forge or Git failure in step 5 is therefore exit 2
+   with no change.
 
 6. For each target in order:
    - A registered worktree with uncommitted changes: keep the worktree and the
