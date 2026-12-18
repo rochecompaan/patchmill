@@ -186,6 +186,8 @@ test("set rejects bad arguments", async (t) => {
     ["--issue", "9", "ready", "done"],
     ["--issue", "9", "ready", "--summary", "  "],
     ["--issue", "9", "ready", "--summary"],
+    ["--issue", "9", "ready", "--summary", "--force"],
+    ["--issue", "9", "--summary", "--issue", "ready"],
     ["--issue", "9", "--issue", "9", "ready"],
     ["--issue", "9", "ready", "--summary", "a", "--summary", "b"],
     ["--issue", "9", "ready", "--force"],

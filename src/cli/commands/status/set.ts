@@ -34,8 +34,9 @@ function parse(args: string[]): Parsed | string {
     } else if (arg === "--summary") {
       if (summary !== undefined) return "Use --summary once.";
       summary = args[++i];
-      if (summary === undefined || !summary.trim())
-        return "Use --summary TEXT with a text that is not empty.";
+      // A missing value must not swallow the next option as the summary.
+      if (summary === undefined || !summary.trim() || summary.startsWith("--"))
+        return "Use --summary TEXT with a text that is not empty and does not start with --.";
     } else if (arg.startsWith("-")) {
       return `Unexpected argument: ${arg}`;
     } else if (status !== undefined) {
