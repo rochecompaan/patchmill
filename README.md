@@ -420,7 +420,10 @@ measurements, set `LAYOUT_EVIDENCE` to a local JSON path.
 | `patchmill run [--runner NAME]`                                                | Triage and run issues one at a time until stopped. See [Run unattended](#run-unattended).                                                                                                                     |
 | `patchmill control-plane list\|abandon\|pause\|resume`                         | Manage the assignments of control-plane runners. See [Control-plane mode](#control-plane-mode).                                                                                                               |
 | `patchmill release --issue N`                                                  | Clear a stale claim after a hard crash.                                                                                                                                                                       |
-| `patchmill status [--all] [--issue N]`                                         | Show workflow status in local state mode. Read blockers of ready and in-progress issues live from the tracker.                                                                                                |
+| `patchmill status [--all] [--issue N]`                                         | Show workflow status in every state tracking mode. `--all` needs local or control-plane mode. Read blockers of ready and in-progress issues live from the tracker.                                            |
+| `patchmill status set --issue N <status> [--summary TEXT]`                     | Record a Status change in every state tracking mode. Use it in workflow scripts.                                                                                                                              |
+| `patchmill cost --issue N [--json]`                                            | Print the run cost report of an issue as Markdown or JSON.                                                                                                                                                    |
+| `patchmill retro sources --issue N`                                            | Print the Retro source map of the newest claimed Retro of an issue. Claim the Retro first.                                                                                                                    |
 | `patchmill skills update`                                                      | Update the managed skill pack to the installed Patchmill version. Refuses edited managed files and removes files that the pack dropped.                                                                       |
 | `patchmill serve [--sample] [--host HOST] [--port PORT] [--public-origin URL]` | Serve the repository board and its Web sessions, or view-only fixtures with `--sample`.                                                                                                                       |
 | `patchmill version`                                                            | Print the version.                                                                                                                                                                                            |
@@ -594,6 +597,19 @@ example `(Ready)` or `(In Progress)`. A done blocker shows
 blocks other issues until it closes after the merge. Other blockers show no
 status note. Add `--all` to include closed issues. Add `--issue N` to see the
 full status history of one issue and, if it is open, its live blockers.
+
+In labels mode, `patchmill status` reads the open issues and their status labels
+from the tracker. Labels mode keeps no status history, so `--issue N` shows only
+the current status, and `--all` is refused.
+
+`patchmill status set --issue N <status> [--summary TEXT]` records a Status
+change through the workflow state of the configured mode. `<status>` is one of
+`inProgress`, `needsInfo`, `ready`, `done` and `unsuitable`. It does not take
+the issue lock and does not check the transition, so workflow steps can call it.
+
+`patchmill cost` and `patchmill retro sources` are Helper commands for workflow
+scripts. They read the runs folder, so run them from the main checkout.
+`patchmill retro sources` shows the newest claimed Retro: claim the Retro first.
 
 `patchmill labels setup` refuses to run in local mode. `patchmill doctor` checks
 the state folder instead of the labels.
