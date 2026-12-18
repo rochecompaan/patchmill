@@ -474,23 +474,23 @@ merged.
      with one parent, `M` is an ancestor of
      `refs/remotes/origin/<PATCHMILL_BASE>`, and the tree of the tip equals the
      tree of `M`. Every file of the branch is then on the base, byte for byte.
-     This is a squash merge whose remote branch is gone. The forge value only
-     names a commit, and Git checks it, so a wrong or moved value never makes a
-     branch covered. Weaker proofs are not safe: two different changes can have
-     the same patch ID, and a three-way merge of `M^` and the tip can hide a
-     local revert of a line that the base also changed.
+     This covers a squash or a rebase merge whose remote branch is gone, when
+     the merged result is exactly the tip. The forge value only names a commit,
+     and Git checks it, so a wrong or moved value never makes a branch covered.
+     Weaker proofs are not safe: two different changes can have the same patch
+     ID, and a three-way merge of `M^` and the tip can hide a local revert of a
+     line that the base also changed.
 
    A target without a local branch is covered. Each branch uses its own merged
    pull request for the third rule: the Issue branch uses the pull request of
    step 1, and a Planning branch uses the branch lookup on its own name. A
    branch with a local change that no ref holds, such as a revert after a squash
    merge or a commit after the merge, is never covered. When the remote branch
-   is gone, a rebase merge of several commits, or a squash commit whose tree
-   differs from the tip (for example, because the base got another change
-   first), is not covered either; a person decides. The rule protects content,
-   not branch history. Step 5 finishes for every target before step 6 removes
-   anything. A forge or Git failure in step 5 is therefore exit 2 with no
-   change.
+   is gone and the tree of `M` differs from the tip (for example, because the
+   base got another change first), the branch is not covered either, whatever
+   the merge method; a person decides. The rule protects content, not branch
+   history. Step 5 finishes for every target before step 6 removes anything. A
+   forge or Git failure in step 5 is therefore exit 2 with no change.
 
 6. For each target in order:
    - A registered worktree with uncommitted changes: keep the worktree and the
