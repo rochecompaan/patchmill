@@ -39,7 +39,9 @@ jq_file() {
 # URL, head branch, head repository, merge commit.
 # shellcheck disable=SC2016 # jq variables, not shell variables.
 GH_PR_LINE='
-  (.merged_at != null) as $merged
+  (if .merged_at == null then false
+   elif (.merged_at | type) == "string" then true
+   else error("unexpected answer: merged_at") end) as $merged
   | [ .number,
       (if $merged then "merged" elif .state == "open" then "open" else "closed" end),
       (.draft == true),
@@ -96,7 +98,7 @@ forge_pr_body() {
   local raw
   raw=$(tmp_file) || return 1
   gh_api "$raw" object "repos/$PATCHMILL_REPO/pulls/$2" &&
-    jq_file "$1" "$raw" -j "$JQ_CHECKS .body | text_or_empty(\"body\")"
+    jq_file "$1" "$raw" -j "$JQ_CHECKS field_text(\"body\")"
 }
 
 forge_set_pr_body() {

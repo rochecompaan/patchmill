@@ -54,7 +54,8 @@ TEA_PR_DEFS='
         | if $label == "" then $ref else $label end
       else $ref end;
   def line:
-    (.merged == true) as $merged
+    (if (.merged | type) == "boolean" then .merged
+     else error("unexpected answer: merged") end) as $merged
     | [ .number,
         (if $merged then "merged" elif .state == "open" then "open" else "closed" end),
         ((.draft == true) or ((.title // "") | test($draft_re))),
@@ -124,7 +125,7 @@ forge_pr_body() {
   local raw
   raw=$(tmp_file) || return 1
   tea_api "$raw" object "/repos/{owner}/{repo}/pulls/$2" &&
-    jq_file "$1" "$raw" -j "$JQ_CHECKS .body | text_or_empty(\"body\")"
+    jq_file "$1" "$raw" -j "$JQ_CHECKS field_text(\"body\")"
 }
 
 forge_set_pr_body() {

@@ -9,6 +9,7 @@ import {
   SCRIPTS_DIR,
   SCRIPT_NAMES,
   createScriptFixture,
+  isWriteCall,
 } from "./workflow-scripts-fixture.mjs";
 
 const ISSUE = "agent/issue-7-x";
@@ -199,6 +200,39 @@ for (const host of HOSTS) {
       assert.match(result.stderr, /unexpected answer/);
     });
   }
+
+  test(`${host}/pr-merged exits 2 for a malformed merge field (R4-4)`, async () => {
+    const record = {
+      number: 12,
+      state: "open",
+      draft: false,
+      title: "Add x",
+      base: { ref: "main" },
+      head: { ref: ISSUE, repo: { full_name: "acme/widgets" } },
+      html_url: "u12",
+      ...(host === "github-gh" ? { merged_at: false } : { merged: "yes" }),
+    };
+    const fixture = contractFixture(host, { pulls: [openDraft] });
+    fixture.replyNext(LOOKUP, JSON.stringify([record]));
+    const result = await fixture.run("pr-merged", [], {
+      env: { PATCHMILL_BRANCH: ISSUE },
+    });
+    assert.equal(result.code, 2, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /unexpected answer/);
+  });
+
+  test(`${host}/pr-body-section exits 2 for a record without a body (R4-4)`, async () => {
+    const fixture = contractFixture(host, { pulls: [openDraft] });
+    fixture.replyNext("pulls/12", "{}");
+    const result = await fixture.run("pr-body-section", ["notes"], {
+      env: { PATCHMILL_BRANCH: ISSUE },
+      stdin: "x",
+    });
+    assert.equal(result.code, 2, result.stderr);
+    assert.match(result.stderr, /unexpected answer/);
+    assert.ok(!fixture.calls().some(isWriteCall), "no write");
+  });
 
   test(`${host} entry scripts are executable and name their host directory`, () => {
     for (const name of SCRIPT_NAMES) {

@@ -82,6 +82,9 @@ JQ_CHECKS='
   def fail($what): error("unexpected answer: \($what)");
   def text_or_empty($what):
     if . == null then "" elif type == "string" then . else fail($what) end;
+  def field_text($key):
+    if type == "object" and has($key) then .[$key] | text_or_empty($key)
+    else fail($key) end;
   def issue_labels:
     if (.labels | type) == "array" then
       .labels[] | (.name | if type == "string" then . else fail("label name") end)
