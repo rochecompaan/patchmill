@@ -178,9 +178,11 @@ main_git() {
 
 # Fetch every branch of origin and prune the remote-tracking branches that
 # origin no longer has. The explicit refspec also prunes refs that a narrowed
-# remote.origin.fetch would leave stale. Extra git options come first.
+# remote.origin.fetch would leave stale. `--refmap=` ignores the configured
+# mappings, so the fetch changes no ref outside refs/remotes/origin/. Extra git
+# options come first.
 fetch_origin() {
-  main_git "$@" fetch --prune origin \
+  main_git "$@" fetch --prune --no-tags --no-recurse-submodules --refmap= origin \
     '+refs/heads/*:refs/remotes/origin/*' >&2 ||
     die "git fetch --prune origin failed"
 }

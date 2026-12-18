@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   existsSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   rmSync,
   symlinkSync,
@@ -493,6 +494,20 @@ test("cleanup keeps an untracked file that Git status hides (R4-1)", async () =>
   );
   assert.ok(existsSync(join(fixture.issue, "notes.txt")));
   assert.ok(fixture.localBranches().split("\n").includes(ISSUE));
+});
+
+test("cleanup fetch ignores configured ref mappings (R5-2)", async () => {
+  const fixture = await mergedFixture({ deleteRemote: true });
+  fixture.git(["branch", "victim", fixture.specMerge]);
+  fixture.git([
+    "config",
+    "--add",
+    "remote.origin.fetch",
+    "+refs/heads/main:refs/heads/victim",
+  ]);
+  const result = await fixture.run("cleanup", [], withBranch);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(fixture.git(["rev-parse", "victim"]), fixture.specMerge);
 });
 
 test("cleanup refuses unsafe targets without a change", async () => {
