@@ -452,9 +452,7 @@ review runs through `pr-review-loop`, as the implementation skill says.
     or
   - `<merge-commit>` is not empty, `git rev-list --parents -n1` shows one
     parent, it is an ancestor of `refs/remotes/origin/$PATCHMILL_BASE`, and
-    `git merge-tree --write-tree "$M^" "$tip"` exits 0 and its first line equals
-    `git rev-parse "$M^{tree}"`. Exit 1 of `merge-tree` (a conflict) means not
-    covered.
+    `git rev-parse "$tip^{tree}"` equals `git rev-parse "$M^{tree}"`.
 
   Else it returns 1. Git exit codes other than 0 and 1 call `die`. The Issue
   branch passes `PR_MERGE_COMMIT` of step 1. For a Planning branch,
@@ -490,18 +488,22 @@ review runs through `pr-review-loop`, as the implementation skill says.
     `mergeCommit` names a commit that is not on `main`, or a squash commit of
     another change: exit 1, the branch stays. One case has the same patch ID:
     the squash commit sets `mode: "read write"` and the local tip sets
-    `mode: "readwrite"` on the same line.
+    `mode: "readwrite"` on the same line. Another case: the base and the branch
+    both turn a flag on, the squash `M` has the flag and a feature, and the
+    local tip reverts only the flag after the squash.
   - `makes no change when the Planning pull request read fails`: `failNext` on
     the lookup of `agent/issue-7-x--spec`: exit 2, every worktree and branch
     stays.
   - `does not let automatic gc prune`: in the main checkout set `gc.auto=1`,
     `gc.autoDetach=false`, `gc.worktreePruneExpire=now`, and
     `maintenance.auto=true`. Write loose blobs with `git hash-object -w` until
-    `.git/objects/17/` is not empty, which makes `gc --auto` run. Register an
-    unrelated worktree whose directory is gone. Control: a copy of this setup
-    with a plain `git fetch --prune origin` loses the registration. Then
-    `cleanup` leaves it registered. The Issue branch and `agent/issue-7-x--spec`
-    each have their own merged pull request in the fixture.
+    `.git/objects/17/` holds at least two objects, which makes `gc --auto` run
+    (Git needs a count greater than one). Register an unrelated worktree whose
+    directory is gone. Control: a copy of this setup with a plain
+    `git fetch --prune origin` succeeds and loses the registration. Then
+    `cleanup` in a separate fixture succeeds and leaves it registered. The Issue
+    branch and `agent/issue-7-x--spec` each have their own merged pull request
+    in the fixture.
   - `removes a target whose directory is gone`: the Issue worktree directory is
     deleted by hand: exit 0, no registration and no branch left.
   - `leaves an unrelated stale registration alone`: a worktree of

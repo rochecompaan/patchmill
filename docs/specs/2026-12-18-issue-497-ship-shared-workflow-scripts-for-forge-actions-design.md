@@ -223,9 +223,8 @@ finds nothing to remove and exits 0.
 
 ### Prerequisites
 
-`bash` 4 or later, `git` 2.38 or later (`cleanup` uses
-`git merge-tree --write-tree`), `jq` 1.6 or later, and `gh` or `tea`. A script
-that does not find a tool exits 2 with the tool name.
+`bash` 4 or later, `git` 2.38 or later, `jq` 1.6 or later, and `gh` or `tea`. A
+script that does not find a tool exits 2 with the tool name.
 
 ## Forge adapter
 
@@ -473,23 +472,24 @@ merged.
      still holds every commit); or
    - the branch has a merged pull request whose merge commit `M` is a commit
      with one parent, `M` is an ancestor of
-     `refs/remotes/origin/<PATCHMILL_BASE>`, and
-     `git merge-tree --write-tree M^ <tip>` succeeds with the tree of `M`. The
-     merge adds the net change of the branch to `M^`, the base just before the
-     squash. An equal tree hash proves that `M` holds exactly that change, byte
-     for byte. This is a squash merge whose remote branch is gone. The forge
-     value only names a commit, and Git checks it, so a wrong or moved value
-     never makes a branch covered. A patch ID is not enough: two different
-     changes can have the same patch ID.
+     `refs/remotes/origin/<PATCHMILL_BASE>`, and the tree of the tip equals the
+     tree of `M`. Every file of the branch is then on the base, byte for byte.
+     This is a squash merge whose remote branch is gone. The forge value only
+     names a commit, and Git checks it, so a wrong or moved value never makes a
+     branch covered. Weaker proofs are not safe: two different changes can have
+     the same patch ID, and a three-way merge of `M^` and the tip can hide a
+     local revert of a line that the base also changed.
 
    A target without a local branch is covered. Each branch uses its own merged
    pull request for the third rule: the Issue branch uses the pull request of
    step 1, and a Planning branch uses the branch lookup on its own name. A
    branch with a local change that no ref holds, such as a revert after a squash
    merge or a commit after the merge, is never covered. A rebase merge of
-   several commits whose remote branch is gone is not covered either; a person
-   decides. Step 5 finishes for every target before step 6 removes anything. A
-   forge or Git failure in step 5 is therefore exit 2 with no change.
+   several commits, or a squash merge onto a base that moved after the branch
+   was last updated, is not covered either when the remote branch is gone; a
+   person decides. Step 5 finishes for every target before step 6 removes
+   anything. A forge or Git failure in step 5 is therefore exit 2 with no
+   change.
 
 6. For each target in order:
    - A registered worktree with uncommitted changes: keep the worktree and the
