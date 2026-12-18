@@ -1,18 +1,23 @@
-import { createHash } from "node:crypto";
-import { readFile, rm, rmdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { findPackageRoot } from "../../../package-root.ts";
 import type { CliOutput } from "../../main.ts";
 import {
-  installSkills,
-  type SkillPackManifest,
-} from "../init/skill-installer.ts";
+  assertNoLinkBelow,
+  editedManagedFiles,
+  readManagedManifest,
+  removeManagedFile,
+  type ManagedManifest,
+} from "../init/managed-tree.ts";
+import { installSkills, SKILL_PACK_MANIFEST } from "../init/skill-installer.ts";
+import {
+  assertWorkflowScriptsInstallable,
+  installWorkflowScripts,
+} from "../init/workflow-script-installer.ts";
 
 const HELP = "Usage: patchmill skills update";
 const SKILL_DIR = ".patchmill/skills";
-const MANIFEST = "patchmill-skill-pack.json";
 
 type Options = {
   repoRoot?: string;
@@ -20,45 +25,44 @@ type Options = {
   output?: CliOutput;
 };
 
-async function readManifest(path: string): Promise<SkillPackManifest> {
+async function readManifest(path: string): Promise<ManagedManifest> {
   try {
-    return JSON.parse(await readFile(path, "utf8")) as SkillPackManifest;
+    const manifest = await readManagedManifest(path);
+    if (manifest) return manifest;
   } catch {
+    // Report malformed and missing skill manifests the same way.
+  }
+  throw new Error(
+    `No Patchmill skill pack manifest at ${join(SKILL_DIR, SKILL_PACK_MANIFEST)}. Run patchmill init first.`,
+  );
+}
+
+async function assertUnedited(
+  destination: string,
+  manifest: ManagedManifest | undefined,
+  label: string,
+): Promise<void> {
+  if (!manifest) return;
+  const edited = await editedManagedFiles(destination, manifest);
+  if (edited.length) {
     throw new Error(
-      `No Patchmill skill pack manifest at ${join(SKILL_DIR, MANIFEST)}. Run patchmill init first.`,
+      [
+        `Refusing to update customized project-local ${label}:`,
+        ...edited.map((path) => `- ${path}`),
+        "Restore or move these files, then rerun patchmill skills update.",
+      ].join("\n"),
     );
   }
 }
 
-async function editedFiles(
-  skills: string,
-  manifest: SkillPackManifest,
-): Promise<string[]> {
-  const edited: string[] = [];
-  for (const file of manifest.files) {
-    let bytes: Buffer;
-    try {
-      bytes = await readFile(join(skills, file.path));
-    } catch {
-      edited.push(`${file.path} (missing)`);
-      continue;
-    }
-    if (createHash("sha256").update(bytes).digest("hex") !== file.sha256)
-      edited.push(file.path);
-  }
-  return edited;
-}
-
-// Remove a dropped file and any directories it leaves empty.
-async function removeManagedFile(skills: string, path: string): Promise<void> {
-  await rm(join(skills, path), { force: true });
-  for (let dir = dirname(path); dir !== "."; dir = dirname(dir)) {
-    try {
-      await rmdir(join(skills, dir));
-    } catch {
-      return;
-    }
-  }
+async function pruneDroppedFiles(
+  destination: string,
+  before: ManagedManifest | undefined,
+  keep: (path: string) => boolean,
+): Promise<number> {
+  const dropped = before?.files.filter((file) => !keep(file.path)) ?? [];
+  for (const file of dropped) await removeManagedFile(destination, file.path);
+  return dropped.length;
 }
 
 export async function main(
@@ -79,42 +83,49 @@ export async function main(
   }
   try {
     const repoRoot = options.repoRoot ?? process.cwd();
+    const packageRoot =
+      options.packageRoot ??
+      findPackageRoot(dirname(fileURLToPath(import.meta.url)));
+    await assertNoLinkBelow(repoRoot, SKILL_DIR);
+    await assertWorkflowScriptsInstallable(repoRoot, packageRoot, {
+      restoreMissing: false,
+    });
     const skills = join(repoRoot, SKILL_DIR);
-    const manifestPath = join(skills, MANIFEST);
+    const manifestPath = join(skills, SKILL_PACK_MANIFEST);
     const before = await readManifest(manifestPath);
-    const edited = await editedFiles(skills, before);
-    if (edited.length > 0) {
-      output.stderr(
-        [
-          "Refusing to update customized project-local skills:",
-          ...edited.map((path) => `- ${path}`),
-          "Restore or move these files, then rerun patchmill skills update.",
-        ].join("\n"),
-      );
-      return 1;
-    }
+    await assertUnedited(skills, before, "skills");
+
     const counts = await installSkills({
       repoRoot,
       skillDir: SKILL_DIR,
-      packageRoot:
-        options.packageRoot ??
-        findPackageRoot(dirname(fileURLToPath(import.meta.url))),
+      packageRoot,
     });
     const after = await readManifest(manifestPath);
     const kept = new Set(after.files.map((file) => file.path));
-    const dropped = before.files.filter((file) => !kept.has(file.path));
-    for (const file of dropped) await removeManagedFile(skills, file.path);
-    if (counts.written === 0 && dropped.length === 0) {
-      output.stdout("Patchmill skill pack is already up to date.");
-      return 0;
-    }
+    const removedSkills = await pruneDroppedFiles(skills, before, (path) =>
+      kept.has(path),
+    );
+    const scripts = await installWorkflowScripts({ repoRoot, packageRoot });
+    const removedScripts = scripts.removed;
+
+    const skillsChanged = counts.written > 0 || removedSkills > 0;
+    const scriptsChanged = scripts.written > 0 || removedScripts > 0;
+    if (skillsChanged)
+      output.stdout(
+        `Updated Patchmill skill pack ${before.sources.patchmill} -> ${after.sources.patchmill}.`,
+      );
+    else if (!scriptsChanged)
+      output.stdout(
+        "Patchmill skill pack and workflow scripts are already up to date.",
+      );
     output.stdout(
-      `Updated Patchmill skill pack ${before.sources.patchmill} -> ${after.sources.patchmill}.`,
+      `Skills: ${counts.written} written, ${counts.unchanged} unchanged, ${removedSkills} removed`,
     );
     output.stdout(
-      `Skills: ${counts.written} written, ${counts.unchanged} unchanged, ${dropped.length} removed`,
+      `Workflow scripts: ${scripts.written} written, ${scripts.unchanged} unchanged, ${removedScripts} removed`,
     );
-    output.stdout("Run git diff to review changes.");
+    if (skillsChanged || scriptsChanged)
+      output.stdout("Run git diff to review changes.");
     return 0;
   } catch (error) {
     output.stderr(error instanceof Error ? error.message : String(error));

@@ -48,6 +48,11 @@ test("release-please config manages the root node package and Nix version", () =
         path: ".patchmill/skills/patchmill-skill-pack.json",
         jsonpath: "$.sources.patchmill",
       },
+      {
+        type: "json",
+        path: ".patchmill/workflow-scripts/patchmill-workflow-scripts.json",
+        jsonpath: "$.sources.patchmill",
+      },
     ],
   });
 });

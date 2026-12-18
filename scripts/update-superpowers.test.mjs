@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { writeSkillPackSources } from "./skill-pack-fixture.mjs";
+import { syncSkillPack } from "./skill-pack-lib.mjs";
 import { snapshotTrackedPaths } from "./tracked-files.mjs";
 import {
   commandEnvironment,
@@ -24,6 +25,7 @@ const trackedRoots = [
   "nix/package.nix",
   "THIRD_PARTY_NOTICES.md",
   ".patchmill/skills",
+  ".patchmill/workflow-scripts",
 ];
 const release = (tag, overrides = {}) => ({
   tag_name: tag,
@@ -79,7 +81,7 @@ async function writeJson(path, value) {
   await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-async function createFixture() {
+async function createFixture({ validateOnly = false } = {}) {
   const fixture = await mkdtemp(
     join(tmpdir(), "patchmill-superpowers-upgrade-"),
   );
@@ -111,7 +113,8 @@ async function createFixture() {
     ),
   ]);
   await writeSkillPackSources(fixture, { superpowers: currentVersion });
-  await installFixture(fixture);
+  if (validateOnly) await syncSkillPack(fixture);
+  else await installFixture(fixture);
   return fixture;
 }
 
@@ -173,7 +176,7 @@ async function snapshotEntries(fixture) {
 }
 
 test("validate-only no-update checks a synchronized repository without commands", async () => {
-  const fixture = await createFixture();
+  const fixture = await createFixture({ validateOnly: true });
   try {
     const summary = await runSuperpowersUpgrade(
       ["--mode", "manual", "--superpowers-version", "6.0.3", "--validate-only"],
@@ -221,7 +224,7 @@ test("validate-only no-update checks a synchronized repository without commands"
         ["--superpowers-version", "6.2.0", "--validate-only"],
         { rootDir: fixture, fetchImpl: releaseFetch },
       ),
-      /not in the skill manifest: brainstorming\/stray\.md/,
+      /not in the manifest: brainstorming\/stray\.md/,
     );
     await rm(stray);
     await writeFile(
@@ -244,7 +247,7 @@ test("validate-only no-update checks a synchronized repository without commands"
 });
 
 test("validate-only verifies complete design resources and licenses", async () => {
-  const fixture = await createFixture();
+  const fixture = await createFixture({ validateOnly: true });
   const validate = () =>
     runSuperpowersUpgrade(
       ["--superpowers-version", "6.2.0", "--validate-only"],
@@ -316,10 +319,14 @@ test("removes GitHub tokens while preserving ordinary command environment", () =
   );
 });
 
-test("upgrades metadata transactionally and reports nested skill changes without Git", async () => {
+test("upgrades metadata transactionally and reports nested skill and script changes without Git", async () => {
   const fixture = await createFixture();
   const calls = [];
   try {
+    assert.deepEqual(
+      await snapshotTrackedPaths(fixture, [".patchmill/workflow-scripts"]),
+      new Map(),
+    );
     const summary = await runSuperpowersUpgrade(
       ["--mode", "manual", "--superpowers-version", "6.2.0", "--skip-nix-hash"],
       {
@@ -355,6 +362,16 @@ test("upgrades metadata transactionally and reports nested skill changes without
     assert.ok(
       summary.changedFiles.includes(
         ".patchmill/skills/brainstorming/references/example.md",
+      ),
+    );
+    assert.ok(
+      summary.changedFiles.includes(
+        ".patchmill/workflow-scripts/github-gh/cleanup",
+      ),
+    );
+    assert.ok(
+      summary.changedFiles.includes(
+        ".patchmill/workflow-scripts/patchmill-workflow-scripts.json",
       ),
     );
     // Files dropped upstream are removed, not left behind.
@@ -443,7 +460,12 @@ test("restores tracked files when writing the success summary fails", async () =
   const summaryPath = join(fixture, "summary-directory");
   const before = await snapshotEntries(fixture);
   await mkdir(summaryPath);
+  let installedDuringUpgrade = false;
   try {
+    assert.deepEqual(
+      await snapshotTrackedPaths(fixture, [".patchmill/workflow-scripts"]),
+      new Map(),
+    );
     await assert.rejects(
       runSuperpowersUpgrade(
         [
@@ -458,11 +480,24 @@ test("restores tracked files when writing the success summary fails", async () =
         {
           rootDir: fixture,
           fetchImpl: releaseFetch,
-          runCommand: (command, args, cwd) =>
-            fixtureRunCommand(command, args, cwd, []),
+          runCommand: async (command, args, cwd) => {
+            await fixtureRunCommand(command, args, cwd, []);
+            if (command === "node")
+              installedDuringUpgrade =
+                (
+                  await snapshotTrackedPaths(fixture, [
+                    ".patchmill/workflow-scripts",
+                  ])
+                ).size > 0;
+          },
         },
       ),
       /(EISDIR|directory)/,
+    );
+    assert.equal(installedDuringUpgrade, true);
+    assert.deepEqual(
+      await snapshotTrackedPaths(fixture, [".patchmill/workflow-scripts"]),
+      new Map(),
     );
     assert.deepEqual(await snapshotEntries(fixture), before);
   } finally {
@@ -507,7 +542,7 @@ test("reports rollback failures without replacing the original failure", async (
 });
 
 test("validates explicit current targets as stable releases with matching packages", async (t) => {
-  const fixture = await createFixture();
+  const fixture = await createFixture({ validateOnly: true });
   t.after(async () => rm(fixture, { recursive: true, force: true }));
   await assert.rejects(
     runSuperpowersUpgrade(
