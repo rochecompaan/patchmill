@@ -195,6 +195,32 @@ test("cleanup does not trust a stale remote-tracking branch (R1-1)", async () =>
   assert.ok(fixture.localBranches().split("\n").includes(ISSUE));
 });
 
+test("cleanup keeps a branch whose tip moved after its check (R1-2)", async () => {
+  const fixture = await mergedFixture({ deleteRemote: true });
+  const race = `cd '${fixture.issue}' && echo race > race.txt && git add race.txt && git commit -q -m race`;
+  fixture.update((state) => {
+    state.hooks = [{ pattern: "issue-7-x--spec", command: race }];
+  });
+  const result = await fixture.run("cleanup", [], withBranch);
+  assert.equal(result.code, 1, result.stderr);
+  assert.match(result.stderr, /Kept branch agent\/issue-7-x: its tip changed/);
+  assert.ok(existsSync(join(fixture.issue, "race.txt")));
+  assert.ok(fixture.localBranches().split("\n").includes(ISSUE));
+  assert.ok(!fixture.localBranches().split("\n").includes(SPEC));
+});
+
+test("cleanup reads no Planning pull request when Git proves the branch (R1-7)", async () => {
+  const fixture = await mergedFixture({ mode: "merge", deleteRemote: true });
+  fixture.clearCalls();
+  const result = await fixture.run("cleanup", [], withBranch);
+  assert.equal(result.code, 0, result.stderr);
+  const lookups = fixture
+    .calls()
+    .filter((call) => call.args.join(" ").includes("issue-7-x--spec"));
+  assert.deepEqual(lookups, []);
+  assertGone(fixture);
+});
+
 test("cleanup keeps a revert after a squash merge", async () => {
   const fixture = await mergedFixture({ deleteRemote: true });
   fixture.git(["revert", "--no-edit", "HEAD"], fixture.issue);

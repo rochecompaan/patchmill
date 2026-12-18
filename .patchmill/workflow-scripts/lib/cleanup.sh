@@ -25,19 +25,27 @@ ref_exists() {
   esac
 }
 
-# branch_covered <branch> <merge-commit>
-# Return 0 when no change of the local branch is lost if the branch goes:
-# its tip is on the base or on its remote branch, or a one-parent merge
-# commit on the base has the same tree as the tip.
-branch_covered() {
-  local branch=$1 merge=$2 base="refs/remotes/origin/$PATCHMILL_BASE"
-  local tip parents tip_tree merge_tree
-  tip=$(main_git rev-parse --verify --quiet "refs/heads/$branch^{commit}") ||
-    die "Cannot read the branch $branch"
-  is_ancestor "$tip" "$base" && return 0
-  if ref_exists "refs/remotes/origin/$branch"; then
-    is_ancestor "$tip" "refs/remotes/origin/$branch" && return 0
-  fi
+# The commit of a local branch.
+branch_tip() {
+  main_git rev-parse --verify --quiet "refs/heads/$1^{commit}" ||
+    die "Cannot read the branch $1"
+}
+
+# tip_on_origin <branch> <tip>
+# Return 0 when the tip is on the base or on the remote branch. These checks
+# need Git only.
+tip_on_origin() {
+  is_ancestor "$2" "refs/remotes/origin/$PATCHMILL_BASE" && return 0
+  ref_exists "refs/remotes/origin/$1" || return 1
+  is_ancestor "$2" "refs/remotes/origin/$1"
+}
+
+# tip_in_merge <tip> <merge-commit>
+# Return 0 when a one-parent merge commit on the base has the same tree as the
+# tip, as a squash or rebase merge of the tip makes.
+tip_in_merge() {
+  local tip=$1 merge=$2 base="refs/remotes/origin/$PATCHMILL_BASE"
+  local parents tip_tree merge_tree
   [[ "$merge" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || return 1
   main_git cat-file -e "$merge^{commit}" 2>/dev/null || return 1
   parents=$(main_git rev-list --parents -n 1 "$merge") ||
@@ -46,7 +54,7 @@ branch_covered() {
   ((${#parents[@]} == 2)) || return 1
   is_ancestor "$merge" "$base" || return 1
   tip_tree=$(main_git rev-parse --verify "$tip^{tree}") ||
-    die "Cannot read the tree of $branch"
+    die "Cannot read the tree of $tip"
   merge_tree=$(main_git rev-parse --verify "$merge^{tree}") ||
     die "Cannot read the tree of $merge"
   [[ "$tip_tree" == "$merge_tree" ]]
@@ -146,10 +154,11 @@ cleanup_check_target() {
   CHECKED_REGISTERED=$registered_here
 }
 
-# Step 6: remove one target, or keep it with a reason. Return 1 when it was
-# kept, and 2 on a Git failure.
+# Step 6: remove one target, or keep it with a reason. The tip is the commit
+# that the coverage check proved, or empty when the branch does not exist.
+# Return 1 when the target was kept, and 2 on a Git failure.
 cleanup_remove_target() {
-  local target=$1 path=$2 registered=$3 covered=$4 status
+  local target=$1 path=$2 registered=$3 covered=$4 tip=$5 status now
   if [[ "$registered" == true && -d "$path" ]]; then
     status=$(git -C "$path" status --porcelain) || {
       note "Cannot read the status of $path."
@@ -164,6 +173,10 @@ cleanup_remove_target() {
     note "Kept branch $target: it has commits that no remote branch has."
     return 1
   fi
+  if [[ -n "$tip" ]] && [[ "$(branch_tip "$target")" != "$tip" ]]; then
+    note "Kept branch $target: its tip changed during cleanup."
+    return 1
+  fi
   if [[ "$registered" == true ]]; then
     main_git worktree remove "$path" >&2 || {
       note "Cannot remove the worktree $path."
@@ -171,20 +184,25 @@ cleanup_remove_target() {
     }
     note "Removed worktree $path."
   fi
-  if ref_exists "refs/heads/$target"; then
-    main_git branch -D "$target" >&2 || {
-      note "Cannot remove the branch $target."
-      return 2
-    }
+  ref_exists "refs/heads/$target" || return 0
+  # Delete the ref only while it still points at the checked tip.
+  if [[ -n "$tip" ]] && main_git update-ref -d "refs/heads/$target" "$tip"; then
+    return 0
   fi
-  return 0
+  now=$(main_git rev-parse --verify --quiet "refs/heads/$target") || now=""
+  if [[ -n "$now" && "$now" != "$tip" ]]; then
+    note "Kept branch $target: its tip changed during cleanup."
+    return 1
+  fi
+  note "Cannot remove the branch $target."
+  return 2
 }
 
 cmd_cleanup() {
   [[ $# -eq 0 ]] || die "Usage: cleanup"
   require_env PATCHMILL_BRANCH PATCHMILL_RUN_DIR
   local n=$PATCHMILL_ISSUE target regs i merge rc kept=false failed=false
-  local -a targets paths registered covered
+  local -a targets paths registered covered tips
   if ! is_issue_branch "$n" "$PATCHMILL_BRANCH" ||
     is_planning_branch "$n" "$PATCHMILL_BRANCH"; then
     die "PATCHMILL_BRANCH is not an Issue branch of #$n: $PATCHMILL_BRANCH"
@@ -201,10 +219,15 @@ cmd_cleanup() {
     registered[i]=$CHECKED_REGISTERED
   done
 
+  # Step 5: prove each tip with Git first. Read the forge only for a tip that
+  # only a squash or rebase merge can hold.
   for i in "${!targets[@]}"; do
     target=${targets[$i]}
     covered[i]=true
+    tips[i]=""
     ref_exists "refs/heads/$target" || continue
+    tips[i]=$(branch_tip "$target")
+    tip_on_origin "$target" "${tips[$i]}" && continue
     if [[ "$target" == "$PATCHMILL_BRANCH" ]]; then
       merge=$ISSUE_MERGE_COMMIT
     else
@@ -212,13 +235,13 @@ cmd_cleanup() {
       merge=""
       [[ "$PR_STATE" != merged ]] || merge=$PR_MERGE_COMMIT
     fi
-    branch_covered "$target" "$merge" || covered[i]=false
+    tip_in_merge "${tips[$i]}" "$merge" || covered[i]=false
   done
 
   for i in "${!targets[@]}"; do
     rc=0
     cleanup_remove_target "${targets[$i]}" "${paths[$i]}" \
-      "${registered[$i]}" "${covered[$i]}" || rc=$?
+      "${registered[$i]}" "${covered[$i]}" "${tips[$i]}" || rc=$?
     case "$rc" in
       0) ;;
       1) kept=true ;;

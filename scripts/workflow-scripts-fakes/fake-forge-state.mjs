@@ -1,6 +1,7 @@
 // Shared state handling for the fake `gh` and `tea` of the Shared script
 // tests. The state file holds the issues and pull requests; the calls file
 // records each call as one JSON line.
+import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 
 export function readState() {
@@ -29,6 +30,7 @@ export function record(tool, args, stdin) {
 /** Exit 1 with `boom` when a failNext pattern matches the call. */
 export function failIfAsked(state, args) {
   const text = args.join(" ");
+  runHooks(state, text);
   const index = (state.failNext ?? []).findIndex((pattern) =>
     text.includes(pattern),
   );
@@ -37,6 +39,19 @@ export function failIfAsked(state, args) {
   writeState(state);
   process.stderr.write("boom\n");
   process.exit(1);
+}
+
+/**
+ * Run each hook whose pattern matches the call, once, as `sh -c <command>`.
+ * A test uses a hook to change Git state in the middle of a script run.
+ */
+function runHooks(state, text) {
+  const hooks = state.hooks ?? [];
+  const index = hooks.findIndex((hook) => text.includes(hook.pattern));
+  if (index === -1) return;
+  const [hook] = hooks.splice(index, 1);
+  writeState(state);
+  execFileSync("sh", ["-c", hook.command], { stdio: ["ignore", 2, 2] });
 }
 
 export function unknown(tool, args) {
