@@ -76,7 +76,8 @@ expect_json() {
 
 # jq definitions that check the fields a script reads, so a wrongly shaped
 # record is an error and never reads as "no" or "not yet".
-# shellcheck disable=SC2016 # jq variables, not shell variables.
+# The forge adapters use it.
+# shellcheck disable=SC2016,SC2034 # jq variables, not shell variables.
 JQ_CHECKS='
   def fail($what): error("unexpected answer: \($what)");
   def text_or_empty($what):
