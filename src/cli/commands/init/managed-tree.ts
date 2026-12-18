@@ -1,16 +1,17 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   chmod,
   lstat,
   mkdir,
   readFile,
   readdir,
+  rename,
   rm,
   rmdir,
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 export type ManagedManifest = {
   installedAt: string;
@@ -165,38 +166,52 @@ export async function installManagedTree({
   ])
     await assertNoLinkBelow(root, join(dir, path));
   const counts = { written: 0, unchanged: 0, removed: 0 };
+  const files: ManagedManifest["files"] = [];
+  for (const { source, path } of planned)
+    files.push({ path, sha256: (await fileHash(source))! });
+  await mkdir(destination, { recursive: true });
+  const manifestPath = join(destination, manifestName);
+  const old = await readOptional(manifestPath).then((bytes) => {
+    try {
+      return bytes && (JSON.parse(bytes.toString()) as ManagedManifest);
+    } catch {
+      return undefined; // Replace an invalid managed manifest.
+    }
+  });
+  const oldFiles = Array.isArray(old?.files) ? old.files : [];
+  // Before any change, list every path this run touches: a run that stops
+  // part way leaves each file it wrote listed, so the next run finishes it.
+  const pending = new Map(oldFiles.map((file) => [file.path, file.sha256]));
+  for (const file of files)
+    if (!pending.has(file.path)) pending.set(file.path, file.sha256);
+  if (pending.size > oldFiles.length)
+    await writeAtomic(
+      manifestPath,
+      manifestText({
+        installedAt: new Date().toISOString(),
+        sources: old?.sources ?? sources,
+        files: [...pending]
+          .map(([path, sha256]) => ({ path, sha256 }))
+          .sort((x, y) => x.path.localeCompare(y.path)),
+      }),
+      0o644,
+    );
   for (const path of retire) {
     if (await removeManagedFile(destination, path)) counts.removed++;
   }
-  const files: ManagedManifest["files"] = [];
   for (const { source, path } of planned) {
     const bytes = await readFile(source);
-    files.push({
-      path,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-    });
     const to = join(destination, path);
     await mkdir(dirname(to), { recursive: true });
-    const old = await readOptional(to);
+    const current = await readOptional(to);
     const mode = ((await stat(source)).mode & 0o777) | 0o600;
     const modeChanged =
-      old !== undefined && ((await stat(to)).mode & 0o777) !== mode;
-    if (old?.equals(bytes) && !modeChanged) counts.unchanged++;
+      current !== undefined && ((await stat(to)).mode & 0o777) !== mode;
+    if (current?.equals(bytes) && !modeChanged) counts.unchanged++;
     else {
-      if (old) await chmod(to, mode);
-      if (!old?.equals(bytes)) await writeFile(to, bytes, { mode });
-      await chmod(to, mode);
+      await writeAtomic(to, bytes, mode);
       counts.written++;
     }
-  }
-  await mkdir(destination, { recursive: true });
-  const manifestPath = join(destination, manifestName);
-  const previous = await readOptional(manifestPath);
-  let old: ManagedManifest | undefined;
-  try {
-    if (previous) old = JSON.parse(previous.toString()) as ManagedManifest;
-  } catch {
-    // Replace an invalid managed manifest.
   }
   if (
     old &&
@@ -205,15 +220,42 @@ export async function installManagedTree({
   ) {
     counts.unchanged++;
   } else {
-    const manifest: ManagedManifest = {
-      installedAt: new Date().toISOString(),
-      sources,
-      files,
-    };
-    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    await writeAtomic(
+      manifestPath,
+      manifestText({ installedAt: new Date().toISOString(), sources, files }),
+      0o644,
+    );
     counts.written++;
   }
   return counts;
+}
+
+function manifestText(manifest: ManagedManifest): string {
+  return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+/**
+ * Write a file as a new inode, then rename it into place. A reader never sees
+ * part of the file, a failed write leaves the old file, and no other hard
+ * link to the old file changes.
+ */
+async function writeAtomic(
+  path: string,
+  bytes: Buffer | string,
+  mode: number,
+): Promise<void> {
+  const temporary = join(
+    dirname(path),
+    `.${basename(path)}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`,
+  );
+  try {
+    await writeFile(temporary, bytes, { mode, flag: "wx" });
+    await chmod(temporary, mode);
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
 }
 
 /** A managed file whose bytes differ from its manifest entry. */

@@ -56,9 +56,11 @@ function retiredPaths(
  * Refuse an install that would overwrite or remove files Patchmill does not
  * own: a symbolic link on a path the install touches, an edited managed file,
  * a packaged path that holds a file no manifest lists, or a tree without a
- * manifest. A file with the bytes of the current package is Patchmill's own,
- * so an install that stopped part way can be finished. A missing packaged script is restored when `restoreMissing` is
- * true and refused otherwise; a missing retired script is already removed.
+ * manifest. Only the manifest gives ownership. A listed file with the bytes of
+ * the current package is not an edit: the installer lists every path before
+ * it writes, so an install that stopped part way can be finished. A missing
+ * packaged script is restored when `restoreMissing` is true and refused
+ * otherwise; a missing retired script is already removed.
  * Call it before any tree is written.
  */
 export async function assertWorkflowScriptsInstallable(
@@ -83,14 +85,10 @@ export async function assertWorkflowScriptsInstallable(
     (await fileHash(join(destination, path))) === packaged.get(path);
   const manifest = await installedManifest(repoRoot);
   if (!manifest) {
-    // A first install that stopped before its manifest left only package
-    // files. Anything else belongs to someone else.
-    for (const path of await listTreeFiles(destination))
-      if (!(await isPackaged(path)))
-        throw new Error(
-          `Refusing to install into non-empty ${destination} without ${WORKFLOW_SCRIPT_MANIFEST}.`,
-        );
-    return;
+    if ((await listTreeFiles(destination)).length === 0) return;
+    throw new Error(
+      `Refusing to install into non-empty ${destination} without ${WORKFLOW_SCRIPT_MANIFEST}.`,
+    );
   }
   for (const file of manifest.files)
     await assertNoLinkBelow(repoRoot, join(WORKFLOW_SCRIPT_DIR, file.path));
@@ -115,11 +113,7 @@ export async function assertWorkflowScriptsInstallable(
   const managed = new Set(manifest.files.map((file) => file.path));
   const unmanaged: string[] = [];
   for (const path of packaged.keys())
-    if (
-      !managed.has(path) &&
-      (await exists(join(destination, path))) &&
-      !(await isPackaged(path))
-    )
+    if (!managed.has(path) && (await exists(join(destination, path))))
       unmanaged.push(path);
   if (unmanaged.length)
     throw new Error(

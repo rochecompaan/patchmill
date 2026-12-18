@@ -3,10 +3,12 @@ import { createHash } from "node:crypto";
 import {
   access,
   chmod,
+  link,
   mkdir,
   mkdtemp,
   readFile,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
@@ -430,25 +432,44 @@ test("keeps an unreadable edited script that the package retired (R5-3)", async 
   assert.equal(await readFile(local, "utf8"), "local edit\n");
 });
 
-test("finishes an update whose manifest write failed (R5-5)", async (t) => {
+test("finishes an update that stopped after a replacement (R5-5, R6-2)", async (t) => {
+  const { repoRoot, packageRoot, run, scripts, sourceScripts, errors } =
+    await setup(t);
+  const other = "forgejo-tea/cleanup";
+  await mkdir(join(sourceScripts, "forgejo-tea"), { recursive: true });
+  await writeFile(join(sourceScripts, other), SCRIPT_BYTES, { mode: 0o755 });
+  await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
+  assert.equal(await run(), 0);
+  const newBytes = "#!/bin/bash\nexit 3\n";
+  for (const path of [other, SCRIPT])
+    await writeFile(join(sourceScripts, path), newBytes, { mode: 0o755 });
+  // forgejo-tea comes first, so it is replaced before github-gh fails.
+  const parent = join(scripts, "github-gh");
+  await chmod(parent, 0o555);
+  t.after(() => chmod(parent, 0o755).catch(() => {}));
+  assert.equal(await run(), 1);
+  assert.equal(await readFile(join(scripts, other), "utf8"), newBytes);
+  await chmod(parent, 0o755);
+  errors.length = 0;
+  assert.equal(await run(), 0, errors.join("\n"));
+  const manifest = join(scripts, "patchmill-workflow-scripts.json");
+  const hashes = JSON.parse(await readFile(manifest, "utf8")).files.map(
+    (file: { sha256: string }) => file.sha256,
+  );
+  const hash = createHash("sha256").update(newBytes).digest("hex");
+  assert.deepEqual(hashes, [hash, hash]);
+});
+
+test("an update never writes through a hard link (R6-1)", async (t) => {
   const { repoRoot, packageRoot, run, scripts, sourceScripts, errors } =
     await setup(t);
   await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
   assert.equal(await run(), 0);
-  const newBytes = "#!/bin/bash\nexit 3\n";
-  await writeFile(join(sourceScripts, SCRIPT), newBytes, { mode: 0o755 });
-  const manifest = join(scripts, "patchmill-workflow-scripts.json");
-  await chmod(manifest, 0o444);
-  t.after(() => chmod(manifest, 0o644).catch(() => {}));
-  assert.equal(await run(), 1);
-  assert.equal(await readFile(join(scripts, SCRIPT), "utf8"), newBytes);
-  await chmod(manifest, 0o644);
-  errors.length = 0;
+  const outside = join(repoRoot, "outside");
+  await link(join(scripts, SCRIPT), outside);
+  await chmod(join(sourceScripts, SCRIPT), 0o700);
+  await writeFile(join(sourceScripts, SCRIPT), "#!/bin/bash\nexit 3\n");
   assert.equal(await run(), 0, errors.join("\n"));
-  const hashes = JSON.parse(await readFile(manifest, "utf8")).files.map(
-    (file: { sha256: string }) => file.sha256,
-  );
-  assert.deepEqual(hashes, [
-    createHash("sha256").update(newBytes).digest("hex"),
-  ]);
+  assert.equal(await readFile(outside, "utf8"), SCRIPT_BYTES);
+  assert.equal((await stat(outside)).mode & 0o777, 0o755);
 });

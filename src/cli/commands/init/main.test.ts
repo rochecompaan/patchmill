@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -265,11 +266,31 @@ test("init removes a script that the package retired (R4-6)", async (t) => {
   );
 });
 
-test("init finishes a first install that stopped before its manifest (R5-5)", async (t) => {
+test("init finishes a first install that stopped part way (R5-5, R6-3)", async (t) => {
   const f = await harness(t);
-  assert.equal(await init.main([], f.options), 0, f.stderr.join("\n"));
+  const source = join(f.options.packageRoot, "workflow-scripts/forgejo-tea");
+  await mkdir(source);
+  await writeFile(join(source, "cleanup"), "#!/bin/bash\n", { mode: 0o755 });
   const installed = join(f.root, ".patchmill/workflow-scripts");
-  await rm(join(installed, "patchmill-workflow-scripts.json"));
+  // forgejo-tea comes first, so it is written before github-gh fails.
+  const parent = join(installed, "github-gh");
+  await mkdir(parent, { recursive: true });
+  await chmod(parent, 0o555);
+  t.after(() => chmod(parent, 0o755).catch(() => {}));
+  assert.equal(await init.main([], f.options), 1);
+  await stat(join(installed, "forgejo-tea/cleanup"));
+  await chmod(parent, 0o755);
+  f.stderr.length = 0;
   assert.equal(await init.main([], f.options), 0, f.stderr.join("\n"));
-  await stat(join(installed, "patchmill-workflow-scripts.json"));
+  await stat(join(installed, "github-gh/cleanup"));
+});
+
+test("refuses a copy of a packaged script that no manifest lists (R6-3)", async (t) => {
+  const f = await harness(t);
+  const destination = join(f.root, ".patchmill/workflow-scripts/github-gh");
+  await mkdir(destination, { recursive: true });
+  await writeFile(join(destination, "cleanup"), "#!/bin/bash\nexit 0\n");
+  assert.equal(await init.main([], f.options), 1);
+  assert.match(f.stderr.join("\n"), /\.patchmill\/workflow-scripts/);
+  await assert.rejects(stat(join(f.root, CONFIG_FILE)), { code: "ENOENT" });
 });
