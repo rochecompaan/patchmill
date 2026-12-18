@@ -6,6 +6,7 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  rmSync,
   readFileSync,
   realpathSync,
   writeFileSync,
@@ -89,6 +90,13 @@ export function isWriteCall(call) {
   );
 }
 
+// Each test file runs in its own process; remove its fixtures when it exits,
+// also after a failed setup or test.
+const fixtureDirs = [];
+process.on("exit", () => {
+  for (const dir of fixtureDirs) rmSync(dir, { recursive: true, force: true });
+});
+
 /**
  * @param {{ host: string, issue?: number, title?: string, labels?: string[],
  *   pulls?: object[], issueState?: string, catWrapper?: boolean }} options
@@ -103,6 +111,7 @@ export function createScriptFixture({
   catWrapper = false,
 }) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "patchmill-ws-")));
+  fixtureDirs.push(base);
   const origin = join(base, "origin.git");
   const root = join(base, "repo");
   const bin = join(base, "bin");
