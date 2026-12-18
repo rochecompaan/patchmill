@@ -1,0 +1,160 @@
+// The failure contract of every entry script: a missing variable or a failed
+// forge read is exit 2 with a reason on stderr, empty stdout, and no change.
+import assert from "node:assert/strict";
+import { accessSync, constants, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+  HOSTS,
+  SCRIPTS_DIR,
+  SCRIPT_NAMES,
+  createScriptFixture,
+} from "./workflow-scripts-fixture.mjs";
+
+const ISSUE = "agent/issue-7-x";
+const SPEC = "agent/issue-7-x--spec";
+const LOOKUP = "pulls?state=all";
+
+/**
+ * A fixture whose origin has a commit that the main checkout has not fetched,
+ * and a local branch one commit ahead of origin, so a skipped fetch or a push
+ * would show.
+ */
+function contractFixture(host, { branch = ISSUE, pulls = [] } = {}) {
+  const fixture = createScriptFixture({ host, title: "x", issueState: "closed", pulls });
+  if (branch) {
+    const path = join(fixture.root, ".worktrees", branch.replaceAll("/", "-"));
+    fixture.git(["worktree", "add", "-b", branch, path, "main"]);
+    fixture.commit(path, "a.txt", "a\n");
+    fixture.git(["push", "origin", branch]);
+    fixture.commit(path, "b.txt", "b\n");
+  }
+  const upstream = join(fixture.root, "..", "upstream");
+  fixture.git(["clone", "-q", fixture.origin, upstream], join(fixture.root, ".."));
+  fixture.commit(upstream, "upstream.txt", "upstream\n");
+  fixture.git(["push", "origin", "main"], upstream);
+  fixture.clearCalls();
+  return fixture;
+}
+
+const openDraft = {
+  number: 12,
+  head: ISSUE,
+  state: "open",
+  draft: true,
+  title: "WIP: Add x",
+  body: "Closes #7",
+};
+
+/** Arguments, state, and the reads of each script, in the order it reads. */
+const CASES = {
+  workspace: { branch: null, needsBranch: false, reads: ["issues/7"] },
+  "has-label": { args: ["bug"], needsBranch: false, reads: ["issues/7"] },
+  "planning-pr-create": {
+    branch: SPEC,
+    stdin: "Spec.",
+    reads: [LOOKUP, "issues/7"],
+  },
+  "planning-pr-create (open pull request)": {
+    script: "planning-pr-create",
+    branch: SPEC,
+    pulls: [{ number: 30, head: SPEC, state: "open", body: "Refs #7" }],
+    reads: [LOOKUP, "pulls/30"],
+  },
+  "pr-ready": {
+    pulls: [openDraft],
+    reads: { "github-gh": [LOOKUP], "forgejo-tea": [LOOKUP, "pulls/12"] },
+  },
+  "pr-check": { pulls: [openDraft], reads: [LOOKUP, "pulls/12"] },
+  "pr-merged": { pulls: [openDraft], reads: [LOOKUP] },
+  "pr-body-section": {
+    args: ["notes"],
+    stdin: "x",
+    pulls: [openDraft],
+    reads: [LOOKUP, "pulls/12"],
+  },
+  cleanup: {
+    pulls: [{ ...openDraft, state: "merged", draft: false }],
+    reads: [LOOKUP, "pulls/12", "issues/7"],
+  },
+};
+
+function snapshot(fixture) {
+  return {
+    origin: fixture.originRefs(),
+    worktrees: fixture.worktrees(),
+    branches: fixture.localBranches(),
+  };
+}
+
+async function assertNoChange(fixture, setup, env, reason) {
+  const before = snapshot(fixture);
+  const result = await fixture.run(setup.script, setup.args ?? [], {
+    env: { PATCHMILL_BRANCH: setup.branch === null ? undefined : (setup.branch ?? ISSUE), ...env },
+    stdin: setup.stdin,
+  });
+  assert.equal(result.code, 2, result.stderr);
+  assert.match(result.stderr, reason);
+  assert.equal(result.stdout, "");
+  assert.deepEqual(fixture.writes(), []);
+  assert.deepEqual(snapshot(fixture), before);
+  return result;
+}
+
+for (const host of HOSTS) {
+  for (const [name, raw] of Object.entries(CASES)) {
+    const setup = { script: name, ...raw };
+    const reads = Array.isArray(setup.reads) ? setup.reads : setup.reads[host];
+    const fixtureFor = () =>
+      contractFixture(host, {
+        branch: setup.branch === undefined ? ISSUE : setup.branch,
+        pulls: setup.pulls,
+      });
+
+    test(`${host}/${name} needs PATCHMILL_ISSUE`, async () => {
+      const fixture = fixtureFor();
+      await assertNoChange(fixture, setup, { PATCHMILL_ISSUE: undefined }, /PATCHMILL_ISSUE/);
+      assert.deepEqual(fixture.calls(), []);
+    });
+
+    if (setup.needsBranch !== false) {
+      test(`${host}/${name} needs PATCHMILL_BRANCH`, async () => {
+        const fixture = fixtureFor();
+        await assertNoChange(
+          fixture,
+          { ...setup, branch: null },
+          {},
+          /PATCHMILL_BRANCH/,
+        );
+      });
+    }
+
+    test(`${host}/${name} reports a failed first forge call`, async () => {
+      const fixture = fixtureFor();
+      fixture.failNext(reads[0]);
+      await assertNoChange(fixture, setup, {}, /boom/);
+      assert.ok(fixture.calls()[0].args.join(" ").includes(reads[0]));
+    });
+
+    if (reads.length > 1) {
+      test(`${host}/${name} reports a failed last read`, async () => {
+        const fixture = fixtureFor();
+        fixture.failNext(reads.at(-1));
+        await assertNoChange(fixture, setup, {}, /boom/);
+        const calls = fixture.calls().map((call) => call.args.join(" "));
+        assert.equal(calls.length, reads.length);
+        reads.forEach((read, index) => assert.ok(calls[index].includes(read), read));
+      });
+    }
+  }
+
+  test(`${host} entry scripts are executable and name their host directory`, () => {
+    for (const name of SCRIPT_NAMES) {
+      const path = join(SCRIPTS_DIR, host, name);
+      accessSync(path, constants.X_OK);
+      const text = readFileSync(path, "utf8");
+      assert.match(text, /^#!\/usr\/bin\/env bash\n/);
+      assert.match(text, new RegExp(`\\nload_context ${host}\\n`));
+    }
+  });
+}
