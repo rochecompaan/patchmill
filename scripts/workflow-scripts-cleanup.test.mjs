@@ -496,6 +496,21 @@ test("cleanup keeps an untracked file that Git status hides (R4-1)", async () =>
   assert.ok(fixture.localBranches().split("\n").includes(ISSUE));
 });
 
+for (const flag of ["--assume-unchanged", "--skip-worktree"]) {
+  test(`cleanup keeps an edit that ${flag} hides from Git status (R5-1)`, async () => {
+    const fixture = await mergedFixture({ deleteRemote: true });
+    fixture.git(["update-index", flag, "feature.txt"], fixture.issue);
+    writeFileSync(join(fixture.issue, "feature.txt"), "local edit\n");
+    const result = await fixture.run("cleanup", [], withBranch);
+    assert.equal(result.code, 1, result.stderr);
+    assert.equal(
+      readFileSync(join(fixture.issue, "feature.txt"), "utf8"),
+      "local edit\n",
+    );
+    assert.ok(fixture.localBranches().split("\n").includes(ISSUE));
+  });
+}
+
 test("cleanup fetch ignores configured ref mappings (R5-2)", async () => {
   const fixture = await mergedFixture({ deleteRemote: true });
   fixture.git(["branch", "victim", fixture.specMerge]);

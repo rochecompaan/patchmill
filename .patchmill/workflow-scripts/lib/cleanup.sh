@@ -158,8 +158,18 @@ cleanup_check_target() {
 # that the coverage check proved, or empty when the branch does not exist.
 # Return 1 when the target was kept, and 2 on a Git failure.
 cleanup_remove_target() {
-  local target=$1 path=$2 registered=$3 covered=$4 tip=$5 status now
+  local target=$1 path=$2 registered=$3 covered=$4 tip=$5 status flags now
   if [[ "$registered" == true && -d "$path" ]]; then
+    # Git status skips assume-unchanged and skip-worktree files, so an edit
+    # there would look clean. Keep such a worktree.
+    flags=$(git -C "$path" ls-files -v) || {
+      note "Cannot read the index of $path."
+      return 2
+    }
+    if [[ "$flags" =~ (^|$'\n')[a-zS]' ' ]]; then
+      note "Kept worktree $path: it has assume-unchanged or skip-worktree files."
+      return 1
+    fi
     # Show every untracked file, whatever status.showUntrackedFiles says.
     status=$(git -C "$path" status --porcelain --untracked-files=all) || {
       note "Cannot read the status of $path."
