@@ -208,6 +208,35 @@ export async function collectRetroSources(
   );
 }
 
+/**
+ * Rejects when a folder that `collectRetroSources` opens directly is a link or
+ * not a folder: a run folder, its `sessions` folder and each session folder,
+ * and the Console folder. Deeper links are never followed. A missing folder is
+ * fine. Reads only.
+ */
+export async function assertRealSourceFolders(
+  scope: Pick<RetroScope, "runIds">,
+  issueDir: string,
+): Promise<void> {
+  const check = async (path: string): Promise<boolean> => {
+    try {
+      if ((await fs.lstat(path)).isDirectory()) return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+    throw new Error(`Not a real folder below the issue folder: ${path}`);
+  };
+  await check(join(issueDir, "console"));
+  for (const runId of scope.runIds) {
+    if (!(await check(join(issueDir, runId)))) continue;
+    const sessions = join(issueDir, runId, "sessions");
+    if (!(await check(sessions))) continue;
+    for (const name of await fs.readdir(sessions))
+      await check(join(sessions, name));
+  }
+}
+
 const ROLE_ORDER: RetroSourceRole[] = [
   "phase",
   "subagent",

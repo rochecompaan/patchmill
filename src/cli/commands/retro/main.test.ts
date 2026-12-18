@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -113,6 +113,28 @@ test("retro sources reports a damaged record", async (t) => {
     h.stderr[0]!,
     /^Issue #7: Retro sources unavailable: Damaged Retro record:/,
   );
+});
+
+// A linked folder would report the sessions of another issue.
+test("retro sources rejects a linked session folder", async (t) => {
+  for (const linked of ["sessions/1", "sessions", "console"]) {
+    const h = await harness(t);
+    await h.attempt();
+    assert.ok(await h.claim());
+    const other = await mkdtemp(join(tmpdir(), "patchmill-retro-other-"));
+    t.after(() => rm(other, { recursive: true, force: true }));
+    const path =
+      linked === "console"
+        ? join(h.issueDir, "console")
+        : join(h.issueDir, RUN, linked);
+    await rm(path, { recursive: true, force: true });
+    await symlink(other, path);
+    assert.equal(await h.run(["sources", "--issue", "7"]), 1, linked);
+    assert.deepEqual(h.stdout, []);
+    assert.deepEqual(h.stderr, [
+      `Issue #7: Retro sources unavailable: Not a real folder below the issue folder: ${path}`,
+    ]);
+  }
 });
 
 test("retro needs the sources subcommand", async (t) => {
