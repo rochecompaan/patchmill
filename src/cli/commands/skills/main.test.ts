@@ -413,3 +413,42 @@ test("refuses a linked .patchmill directory before any write (R4-3)", async (t) 
   assert.equal(await exists(join(shared.scripts, dropped)), true);
   assert.equal(await readFile(manifest, "utf8"), before);
 });
+
+test("keeps an unreadable edited script that the package retired (R5-3)", async (t) => {
+  const { repoRoot, packageRoot, run, scripts, sourceScripts } = await setup(t);
+  const dropped = "github-gh/retired";
+  await writeFile(join(sourceScripts, dropped), SCRIPT_BYTES, { mode: 0o755 });
+  await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
+  assert.equal(await run(), 0);
+  await rm(join(sourceScripts, dropped));
+  const local = join(scripts, dropped);
+  await writeFile(local, "local edit\n");
+  await chmod(local, 0o000);
+  t.after(() => chmod(local, 0o644).catch(() => {}));
+  assert.equal(await run(), 1);
+  await chmod(local, 0o644);
+  assert.equal(await readFile(local, "utf8"), "local edit\n");
+});
+
+test("finishes an update whose manifest write failed (R5-5)", async (t) => {
+  const { repoRoot, packageRoot, run, scripts, sourceScripts, errors } =
+    await setup(t);
+  await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
+  assert.equal(await run(), 0);
+  const newBytes = "#!/bin/bash\nexit 3\n";
+  await writeFile(join(sourceScripts, SCRIPT), newBytes, { mode: 0o755 });
+  const manifest = join(scripts, "patchmill-workflow-scripts.json");
+  await chmod(manifest, 0o444);
+  t.after(() => chmod(manifest, 0o644).catch(() => {}));
+  assert.equal(await run(), 1);
+  assert.equal(await readFile(join(scripts, SCRIPT), "utf8"), newBytes);
+  await chmod(manifest, 0o644);
+  errors.length = 0;
+  assert.equal(await run(), 0, errors.join("\n"));
+  const hashes = JSON.parse(await readFile(manifest, "utf8")).files.map(
+    (file: { sha256: string }) => file.sha256,
+  );
+  assert.deepEqual(hashes, [
+    createHash("sha256").update(newBytes).digest("hex"),
+  ]);
+});

@@ -2,7 +2,8 @@ import { access } from "node:fs/promises";
 import { join } from "node:path";
 import {
   assertNoLinkBelow,
-  editedManagedFiles,
+  changedManagedFiles,
+  fileHash,
   installManagedTree,
   listTreeFiles,
   readManagedManifest,
@@ -53,11 +54,12 @@ function retiredPaths(
 
 /**
  * Refuse an install that would overwrite or remove files Patchmill does not
- * own: a symbolic link on a path the install touches, a non-empty tree without
- * a valid manifest, an edited managed file, or a packaged path that exists in
- * the tree but is not in the manifest. A missing packaged script is restored
- * when `restoreMissing` is true and refused otherwise; a missing retired script
- * is already removed. Call it before any tree is written.
+ * own: a symbolic link on a path the install touches, an edited managed file,
+ * a packaged path that holds a file no manifest lists, or a tree without a
+ * manifest. A file with the bytes of the current package is Patchmill's own,
+ * so an install that stopped part way can be finished. A missing packaged script is restored when `restoreMissing` is
+ * true and refused otherwise; a missing retired script is already removed.
+ * Call it before any tree is written.
  */
 export async function assertWorkflowScriptsInstallable(
   repoRoot: string,
@@ -65,35 +67,43 @@ export async function assertWorkflowScriptsInstallable(
   { restoreMissing = true }: { restoreMissing?: boolean } = {},
 ): Promise<void> {
   const destination = join(repoRoot, WORKFLOW_SCRIPT_DIR);
-  const packagedList = await listTreeFiles(
-    join(packageRoot, "workflow-scripts"),
-  );
-  const packaged = new Set(packagedList);
+  const source = join(packageRoot, "workflow-scripts");
+  const packaged = new Map<string, string | undefined>();
+  for (const path of await listTreeFiles(source))
+    packaged.set(path, await fileHash(join(source, path)));
   await assertNoLinkBelow(
     repoRoot,
     join(WORKFLOW_SCRIPT_DIR, WORKFLOW_SCRIPT_MANIFEST),
   );
-  for (const path of packagedList)
+  for (const path of packaged.keys())
     await assertNoLinkBelow(repoRoot, join(WORKFLOW_SCRIPT_DIR, path));
-  if (
-    !(await exists(destination)) ||
-    (await listTreeFiles(destination)).length === 0
-  )
-    return;
+  if (!(await exists(destination))) return;
+  const isPackaged = async (path: string) =>
+    packaged.has(path) &&
+    (await fileHash(join(destination, path))) === packaged.get(path);
   const manifest = await installedManifest(repoRoot);
-  if (!manifest)
-    throw new Error(
-      `Refusing to install into non-empty ${destination} without ${WORKFLOW_SCRIPT_MANIFEST}.`,
-    );
+  if (!manifest) {
+    // A first install that stopped before its manifest left only package
+    // files. Anything else belongs to someone else.
+    for (const path of await listTreeFiles(destination))
+      if (!(await isPackaged(path)))
+        throw new Error(
+          `Refusing to install into non-empty ${destination} without ${WORKFLOW_SCRIPT_MANIFEST}.`,
+        );
+    return;
+  }
   for (const file of manifest.files)
     await assertNoLinkBelow(repoRoot, join(WORKFLOW_SCRIPT_DIR, file.path));
-  const edited = (await editedManagedFiles(destination, manifest)).filter(
-    (entry) => {
-      if (!entry.endsWith(" (missing)")) return true;
-      const path = entry.slice(0, -" (missing)".length);
-      return packaged.has(path) && !restoreMissing;
-    },
-  );
+  const edited: string[] = [];
+  for (const { path, missing } of await changedManagedFiles(
+    destination,
+    manifest,
+  )) {
+    if (missing) {
+      if (packaged.has(path) && !restoreMissing)
+        edited.push(`${path} (missing)`);
+    } else if (!(await isPackaged(path))) edited.push(path);
+  }
   if (edited.length)
     throw new Error(
       [
@@ -104,8 +114,12 @@ export async function assertWorkflowScriptsInstallable(
     );
   const managed = new Set(manifest.files.map((file) => file.path));
   const unmanaged: string[] = [];
-  for (const path of packagedList)
-    if (!managed.has(path) && (await exists(join(destination, path))))
+  for (const path of packaged.keys())
+    if (
+      !managed.has(path) &&
+      (await exists(join(destination, path))) &&
+      !(await isPackaged(path))
+    )
       unmanaged.push(path);
   if (unmanaged.length)
     throw new Error(

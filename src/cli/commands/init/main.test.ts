@@ -264,3 +264,12 @@ test("init removes a script that the package retired (R4-6)", async (t) => {
     ["github-gh/cleanup"],
   );
 });
+
+test("init finishes a first install that stopped before its manifest (R5-5)", async (t) => {
+  const f = await harness(t);
+  assert.equal(await init.main([], f.options), 0, f.stderr.join("\n"));
+  const installed = join(f.root, ".patchmill/workflow-scripts");
+  await rm(join(installed, "patchmill-workflow-scripts.json"));
+  assert.equal(await init.main([], f.options), 0, f.stderr.join("\n"));
+  await stat(join(installed, "patchmill-workflow-scripts.json"));
+});

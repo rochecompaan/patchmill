@@ -216,23 +216,41 @@ export async function installManagedTree({
   return counts;
 }
 
+/** A managed file whose bytes differ from its manifest entry. */
+export type ManagedFileChange = { path: string; missing: boolean };
+
+/** The SHA-256 of a file, or undefined when it does not exist. */
+export async function fileHash(path: string): Promise<string | undefined> {
+  const bytes = await readOptional(path);
+  return bytes && createHash("sha256").update(bytes).digest("hex");
+}
+
+/**
+ * The manifest files that are missing or whose bytes differ. A read error
+ * other than a missing file throws, so a file that cannot be read is never
+ * taken as missing.
+ */
+export async function changedManagedFiles(
+  destination: string,
+  manifest: ManagedManifest,
+): Promise<ManagedFileChange[]> {
+  const changes: ManagedFileChange[] = [];
+  for (const file of manifest.files) {
+    const hash = await fileHash(join(destination, file.path));
+    if (hash === undefined) changes.push({ path: file.path, missing: true });
+    else if (hash !== file.sha256)
+      changes.push({ path: file.path, missing: false });
+  }
+  return changes;
+}
+
 export async function editedManagedFiles(
   destination: string,
   manifest: ManagedManifest,
 ): Promise<string[]> {
-  const edited: string[] = [];
-  for (const file of manifest.files) {
-    let bytes: Buffer;
-    try {
-      bytes = await readFile(join(destination, file.path));
-    } catch {
-      edited.push(`${file.path} (missing)`);
-      continue;
-    }
-    if (createHash("sha256").update(bytes).digest("hex") !== file.sha256)
-      edited.push(file.path);
-  }
-  return edited;
+  return (await changedManagedFiles(destination, manifest)).map(
+    ({ path, missing }) => (missing ? `${path} (missing)` : path),
+  );
 }
 
 /**
