@@ -2,7 +2,7 @@ import { loadConfig } from "../../../config/config.ts";
 import { newestClaimedRetro } from "../../../kernel/retro-record.ts";
 import { issueRunsDir } from "../../../kernel/retro-session.ts";
 import {
-  assertRealSourceFolders,
+  assertNoSourceLinks,
   collectRetroSources,
   renderRetroSourceMap,
 } from "../../../kernel/retro-sources.ts";
@@ -51,7 +51,7 @@ export async function main(
         return 1;
       }
       heading = `Retro ${claimed.retroId} covers Issue run end ${claimed.end}.`;
-      await assertRealSourceFolders(claimed, issueDir);
+      await assertNoSourceLinks(claimed, issueDir);
       const sources = await collectRetroSources(claimed, issueDir);
       map = renderRetroSourceMap(sources, { issueDir, since: claimed.since });
     } catch (error) {

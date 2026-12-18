@@ -202,7 +202,10 @@ export async function newestClaimedRetro(
     nothing. (Added in the implementation review, R1-2: a link would let the
     collector read files of another issue.)
 
-  Any other record is damaged.
+  Any other record is damaged. A linked `retros/` folder or a linked
+  `retro.json` is damaged too (R3-1). Before it collects, the command rejects a
+  symbolic link anywhere in the covered run folders and the Console folder, and
+  ignores ordinary files that are not sources (R2-2, R3-2, R3-3).
 
 - **Which record.** The function reads every folder below `<issueDir>/retros/`.
   The newest record has the latest `startedAt`, the UTC claim time. When two

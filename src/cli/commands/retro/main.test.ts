@@ -115,26 +115,44 @@ test("retro sources reports a damaged record", async (t) => {
   );
 });
 
-// A linked folder would report the sessions of another issue.
-test("retro sources rejects a linked session folder", async (t) => {
-  for (const linked of ["sessions/1", "sessions", "console"]) {
+// A link would report or read the sessions of another issue.
+test("retro sources rejects a link anywhere below its sources", async (t) => {
+  for (const linked of [
+    "sessions/1",
+    "sessions",
+    "console",
+    "sessions/1/child.jsonl",
+    "history.jsonl",
+  ]) {
     const h = await harness(t);
     await h.attempt();
     assert.ok(await h.claim());
     const other = await mkdtemp(join(tmpdir(), "patchmill-retro-other-"));
     t.after(() => rm(other, { recursive: true, force: true }));
+    const target = join(other, "target.jsonl");
+    await writeFile(target, "{}\n");
     const path =
       linked === "console"
         ? join(h.issueDir, "console")
         : join(h.issueDir, RUN, linked);
     await rm(path, { recursive: true, force: true });
-    await symlink(other, path);
+    await symlink(linked.endsWith(".jsonl") ? target : other, path);
     assert.equal(await h.run(["sources", "--issue", "7"]), 1, linked);
     assert.deepEqual(h.stdout, []);
     assert.deepEqual(h.stderr, [
-      `Issue #7: Retro sources unavailable: Not a real folder below the issue folder: ${path}`,
+      `Issue #7: Retro sources unavailable: Link below the issue folder: ${path}`,
     ]);
   }
+});
+
+// The map is best effort: an unrelated file must not hide it.
+test("retro sources ignores an ordinary file next to the sessions", async (t) => {
+  const h = await harness(t);
+  await h.attempt();
+  assert.ok(await h.claim());
+  await writeFile(join(h.issueDir, RUN, "sessions", ".DS_Store"), "");
+  assert.equal(await h.run(["sources", "--issue", "7"]), 0);
+  assert.match(h.stdout.join("\n"), /sessions\/1\/session\.jsonl/);
 });
 
 test("retro needs the sources subcommand", async (t) => {
