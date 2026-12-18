@@ -655,9 +655,9 @@ review runs through `pr-review-loop`, as the implementation skill says.
       before the config file). Sync and check messages name the tree. In
       `scripts/skill-pack-fixture.mjs`, also copy `workflow-script-installer.ts`
       and write a small fake `workflow-scripts/` tree. In
-      `scripts/update-superpowers.test.mjs`, install both trees in the fixture
-      before the check. Add the release `extra-files` entry,
-      `.patchmill/workflow-scripts` to `trackedRoots` in
+      `scripts/update-superpowers.test.mjs`, preinstall both trees only in the
+      validate-only fixtures, as Step 2 says. Add the release `extra-files`
+      entry, `.patchmill/workflow-scripts` to `trackedRoots` in
       `scripts/update-superpowers.mjs`, and to `add-paths` in
       `.github/workflows/superpowers-upgrade.yml`. Add `workflow-scripts` to
       `files` in `package.json`, and
