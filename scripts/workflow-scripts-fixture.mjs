@@ -132,7 +132,12 @@ export function createScriptFixture({
     delete env[name];
 
   const git = (args, cwd = root) =>
-    execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
+    execFileSync("git", args, {
+      cwd,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
 
   execFileSync("git", ["init", "--bare", "-b", "main", origin], { env });
   execFileSync("git", ["init", "-b", "main", root], { env });
