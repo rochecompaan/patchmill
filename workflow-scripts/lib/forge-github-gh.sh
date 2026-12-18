@@ -39,9 +39,13 @@ jq_file() {
 # URL, head branch, head repository, merge commit.
 # shellcheck disable=SC2016 # jq variables, not shell variables.
 GH_PR_LINE='
-  (if .merged_at == null then false
-   elif (.merged_at | type) == "string" then true
+  (if has("merged_at") | not then error("unexpected answer: no merged_at")
+   elif .merged_at == null then false
+   elif (.merged_at | type) == "string" and .merged_at != ""
+     and .state == "closed" then true
    else error("unexpected answer: merged_at") end) as $merged
+  | if (.draft | type) != "boolean" then error("unexpected answer: draft")
+    else . end
   | [ .number,
       (if $merged then "merged" elif .state == "open" then "open" else "closed" end),
       (.draft == true),

@@ -234,6 +234,54 @@ for (const host of HOSTS) {
     assert.ok(!fixture.calls().some(isWriteCall), "no write");
   });
 
+  const goodRecord = {
+    number: 12,
+    state: "open",
+    draft: false,
+    title: "Add x",
+    base: { ref: "main" },
+    head: { ref: ISSUE, repo: { full_name: "acme/widgets" } },
+    html_url: "u12",
+    ...(host === "github-gh" ? { merged_at: null } : { merged: false }),
+  };
+  const malformed = {
+    "an unknown state": { state: "merging" },
+    ...(host === "github-gh"
+      ? {
+          "an empty merged_at": { merged_at: "" },
+          "a merged_at on an open pull request": {
+            merged_at: "2026-12-01T00:00:00Z",
+          },
+          "no merged_at": { merged_at: undefined },
+          "a draft that is not a boolean": { draft: "yes" },
+        }
+      : { "merged on an open pull request": { merged: true } }),
+  };
+  for (const [name, change] of Object.entries(malformed)) {
+    test(`${host}/pr-merged exits 2 for a record with ${name} (R5-4)`, async () => {
+      const fixture = contractFixture(host, { pulls: [openDraft] });
+      fixture.replyNext(LOOKUP, JSON.stringify([{ ...goodRecord, ...change }]));
+      const result = await fixture.run("pr-merged", [], {
+        env: { PATCHMILL_BRANCH: ISSUE },
+      });
+      assert.equal(result.code, 2, result.stderr);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, /unexpected answer/);
+    });
+  }
+
+  test(`${host}/pr-body-section exits 2 for two records in one answer (R5-4)`, async () => {
+    const fixture = contractFixture(host, { pulls: [openDraft] });
+    fixture.replyNext("pulls/12", '{"body":"Closes "}\n{"body":"#7"}');
+    const result = await fixture.run("pr-body-section", ["notes"], {
+      env: { PATCHMILL_BRANCH: ISSUE },
+      stdin: "x",
+    });
+    assert.equal(result.code, 2, result.stderr);
+    assert.match(result.stderr, /unexpected answer/);
+    assert.ok(!fixture.calls().some(isWriteCall), "no write");
+  });
+
   test(`${host} entry scripts are executable and name their host directory`, () => {
     for (const name of SCRIPT_NAMES) {
       const path = join(SCRIPTS_DIR, host, name);

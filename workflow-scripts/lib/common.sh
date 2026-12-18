@@ -62,11 +62,14 @@ canonical_path() {
 }
 
 # expect_json <file> <type> <tool>
-# Return 0 when the file holds one or more JSON values, each of the type
-# (object or array). Else print a reason and return 1, so an empty or odd
-# answer is an error and never reads as "no" or "not yet".
+# Return 0 when the file holds exactly one JSON object, or one or more JSON
+# arrays (one for each page of a paginated list). Else print a reason and
+# return 1, so an empty or odd answer is an error and never reads as "no" or
+# "not yet".
 expect_json() {
-  if jq -se --arg t "$2" 'length > 0 and all(.[]; type == $t)' \
+  if jq -se --arg t "$2" \
+    '(if $t == "object" then length == 1 else length > 0 end)
+      and all(.[]; type == $t)' \
     <"$1" >/dev/null 2>&1; then
     return 0
   fi
@@ -92,7 +95,7 @@ JQ_CHECKS='
   def issue_state:
     if .state == "open" or .state == "closed" then .state else fail("issue state") end;
   def checked_pr:
-    if (.number | type) == "number" and (.state | type) == "string"
+    if (.number | type) == "number" and (.state == "open" or .state == "closed")
       and (.base | type) == "object" and (.base.ref | type) == "string"
       and (.head | type) == "object"
     then . else fail("pull request record") end;'

@@ -54,7 +54,8 @@ TEA_PR_DEFS='
         | if $label == "" then $ref else $label end
       else $ref end;
   def line:
-    (if (.merged | type) == "boolean" then .merged
+    (if .merged == false then false
+     elif .merged == true and .state == "closed" then true
      else error("unexpected answer: merged") end) as $merged
     | [ .number,
         (if $merged then "merged" elif .state == "open" then "open" else "closed" end),
