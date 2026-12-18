@@ -214,3 +214,14 @@ test("refuses unmanaged workflow scripts before writing configuration or skills"
     code: "ENOENT",
   });
 });
+
+test("refuses edited managed workflow scripts before any write (R2-2)", async (t) => {
+  const f = await harness(t);
+  assert.equal(await init.main([], f.options), 0, f.stderr.join("\n"));
+  const local = join(f.root, ".patchmill/workflow-scripts/github-gh/cleanup");
+  await writeFile(local, "local bytes\n");
+  f.stderr.length = 0;
+  assert.equal(await init.main([], f.options), 1);
+  assert.match(f.stderr.join("\n"), /github-gh\/cleanup/);
+  assert.equal(await readFile(local, "utf8"), "local bytes\n");
+});

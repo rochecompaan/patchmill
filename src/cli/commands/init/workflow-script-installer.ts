@@ -2,6 +2,7 @@ import { access, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   assertNoSymlinks,
+  editedManagedFiles,
   installManagedTree,
   listTreeFiles,
   readManagedManifest,
@@ -52,6 +53,18 @@ export async function assertWorkflowScriptsInstallable(
   if (!manifest)
     throw new Error(
       `Refusing to install into non-empty ${destination} without ${WORKFLOW_SCRIPT_MANIFEST}.`,
+    );
+  // A missing managed file is restored; an edited one is never overwritten.
+  const edited = (await editedManagedFiles(destination, manifest)).filter(
+    (path) => !path.endsWith(" (missing)"),
+  );
+  if (edited.length)
+    throw new Error(
+      [
+        "Refusing to overwrite edited workflow scripts:",
+        ...edited.map((path) => `- ${path}`),
+        "Restore or move these files, then rerun.",
+      ].join("\n"),
     );
   const managed = new Set(manifest.files.map((file) => file.path));
   const unmanaged: string[] = [];
