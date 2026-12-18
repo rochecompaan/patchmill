@@ -58,7 +58,9 @@ export function registerConsoleTools(
         rows: dimension(process.stdout.rows, 24),
       });
       if (dialog.notification) ctx.ui.notify(dialog.notification, "info");
-      const choice = await ctx.ui.select(dialog.title, dialog.options);
+      const choice = await current.withDialogWait("Approve planning", () =>
+        ctx.ui.select(dialog.title, dialog.options),
+      );
       if (
         !choice ||
         choice === "Request changes" ||
@@ -139,13 +141,16 @@ export function registerConsoleTools(
       "Ask the maintainer whether Planning should make a spec explainer for the spec. Call it only when the envelope's Spec explainer fact says to ask.",
     parameters: Type.Object({}),
     async execute(_id, _params, _signal, _update, ctx) {
-      const issue = controller().planningIssue();
+      const current = controller();
+      const issue = current.planningIssue();
       if (issue === undefined) return text(SPEC_EXPLAINER_NOT_PLANNING);
       // No, Esc, and a closed dialog all return false.
-      const yes = await ctx.ui.confirm(
-        `Make a spec explainer for issue #${issue}?`,
-        SPEC_EXPLAINER_MESSAGE,
-        { blockedKind: "question" },
+      const yes = await current.withDialogWait("Spec explainer?", () =>
+        ctx.ui.confirm(
+          `Make a spec explainer for issue #${issue}?`,
+          SPEC_EXPLAINER_MESSAGE,
+          { blockedKind: "question" },
+        ),
       );
       return text(yes ? SPEC_EXPLAINER_YES : SPEC_EXPLAINER_NO);
     },
@@ -172,9 +177,12 @@ export function registerConsoleTools(
     ],
     parameters: Type.Object({ guidance: Type.String() }),
     async execute(_id, { guidance }, _signal, _update, ctx) {
-      if (!(await ctx.ui.confirm("Send guidance to the worker?", guidance)))
-        return text("Not submitted.");
-      return text(await controller().confirmGuidance(guidance));
+      const current = controller();
+      const ok = await current.withDialogWait("Confirm guidance", () =>
+        ctx.ui.confirm("Send guidance to the worker?", guidance),
+      );
+      if (!ok) return text("Not submitted.");
+      return text(await current.confirmGuidance(guidance));
     },
   });
 }

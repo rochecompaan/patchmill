@@ -159,3 +159,71 @@ test("a paused result reads as a paused run that keeps its in-progress role", as
   assert.equal(latest.outcomeRole, "inProgress");
   assert.equal(latest.summary, "Run paused.");
 });
+
+test("readIssueObservation returns waits only for a live non-ended attempt whose lock is not newer", async (t) => {
+  const f = await fixture(t);
+  const wait = {
+    id: "20261114-120000-abcd:question:1",
+    kind: "question" as const,
+    reason: "Question",
+    startedAt: "2026-11-14T12:00:05.000Z",
+    terminalOnly: false,
+  };
+  await writeRunProgress(
+    f.dir,
+    boardProgress({
+      title: "Add notifications",
+      state: "planning",
+      waits: [wait],
+    }),
+  );
+
+  // Without lock (not live): waits is empty.
+  assert.deepEqual((await f.read()).waits, []);
+
+  // With lock startedAt <= progress.startedAt: waits returned.
+  const lock = await acquireLock(join(f.dir, "lock"), {
+    now: () => new Date("2026-11-14T11:59:59.000Z"),
+  });
+  try {
+    const obs = await f.read();
+    assert.equal(obs.live, true);
+    assert.equal(obs.title, "Add notifications");
+    assert.deepEqual(obs.waits, [wait]);
+  } finally {
+    await lock.release();
+  }
+
+  // With replacement lock newer than progress.startedAt: waits is empty.
+  const newerLock = await acquireLock(join(f.dir, "lock"), {
+    now: () => new Date("2026-11-14T12:05:00.000Z"),
+  });
+  try {
+    assert.deepEqual((await f.read()).waits, []);
+  } finally {
+    await newerLock.release();
+  }
+
+  // With newer result.json even while lock is held: waits is empty.
+  const id = "20261114-120000-abcd";
+  await fs.mkdir(join(f.dir, id), { recursive: true });
+  await fs.writeFile(
+    join(f.dir, id, "result.json"),
+    JSON.stringify({
+      issue: 9,
+      runId: id,
+      startedAt: "2026-11-14T12:00:00.000Z",
+      finishedAt: "2026-11-14T12:01:00.000Z",
+      outcome: { status: "completed", issue: 9 },
+      sessions: [{ phase: "planning" }],
+    }),
+  );
+  const lock3 = await acquireLock(join(f.dir, "lock"), {
+    now: () => new Date("2026-11-14T11:59:59.000Z"),
+  });
+  try {
+    assert.deepEqual((await f.read()).waits, []);
+  } finally {
+    await lock3.release();
+  }
+});

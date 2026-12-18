@@ -13,6 +13,7 @@ import {
 const record: RunProgress = {
   schemaVersion: 1,
   issue: 9,
+  title: "Add login",
   runId: "20261114-120000-abcd",
   startedAt: "2026-11-14T12:00:00.000Z",
   updatedAt: "2026-11-14T12:00:01.000Z",
@@ -31,6 +32,7 @@ const record: RunProgress = {
   },
   summary: null,
   outcome: null,
+  waits: [],
 };
 
 test("parent spec progress accepts old records and rejects invalid parent facts", () => {
@@ -123,4 +125,59 @@ test("atomic progress replacement leaves complete records and no temporary sibli
     11,
   );
   assert.deepEqual(await fs.readdir(dir), ["progress.json"]);
+});
+
+test("parseRunProgress accepts legacy records without title/waits and validates waits", () => {
+  const { title: _title, waits: _waits, ...legacy } = record;
+  const parsedLegacy = parseRunProgress(legacy, 9);
+  assert.equal(parsedLegacy?.title, null);
+  assert.deepEqual(parsedLegacy?.waits, []);
+
+  const validWait = {
+    id: "20261114-120000-abcd:question:1",
+    kind: "question",
+    reason: "Question",
+    startedAt: "2026-11-14T12:00:02.000Z",
+    terminalOnly: false,
+  };
+  const withWaits = parseRunProgress({ ...record, waits: [validWait] }, 9);
+  assert.deepEqual(withWaits?.waits, [validWait]);
+
+  for (const invalid of [
+    { ...record, title: 123 },
+    { ...record, waits: "not-an-array" },
+    { ...record, waits: [{ ...validWait, kind: "bogus" }] },
+    { ...record, waits: [{ ...validWait, id: "" }] },
+    { ...record, waits: [{ ...validWait, reason: "" }] },
+    { ...record, waits: [{ ...validWait, startedAt: "not-iso" }] },
+    { ...record, waits: [{ ...validWait, terminalOnly: "yes" }] },
+  ]) {
+    assert.equal(parseRunProgress(invalid, 9), undefined);
+  }
+});
+
+test("projectRunProgress includes title and waits", () => {
+  const wait = {
+    id: "20261114-120000-abcd:gate:1",
+    kind: "gate" as const,
+    reason: "Merge the spec PR",
+    startedAt: "2026-11-14T12:00:02.000Z",
+    terminalOnly: false,
+  };
+  const p = projectRunProgress(
+    {
+      issue: 9,
+      title: "Add login",
+      runId: record.runId,
+      runDir: "/private/run",
+      startedAt: record.startedAt,
+      state: "gate-wait",
+      session: 1,
+      waits: [wait],
+    },
+    true,
+    new Date(record.updatedAt),
+  );
+  assert.equal(p.title, "Add login");
+  assert.deepEqual(p.waits, [wait]);
 });

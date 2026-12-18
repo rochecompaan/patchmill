@@ -12,14 +12,30 @@ function freeze(value: unknown): void {
 
 /** A deterministic read-only projection; no host, filesystem, or run access. */
 export function createSampleRunDataSource(): RunDataSource {
-  const issues = sampleBoard.map((summary) => ({
-    ...summary,
-    live: summary.status === "working",
-    documentLinks: [],
-    artifacts: (sampleArtifacts[String(summary.number)] ?? []).map(
-      ({ id, kind, title }) => ({ id, kind, title }),
-    ),
-  }));
+  const issues = sampleBoard.map((summary) => {
+    const waits =
+      summary.status === "waiting"
+        ? [
+            {
+              id: `sample:question:${summary.number}`,
+              kind: "question" as const,
+              reason: "Question",
+              startedAt: "2026-11-14T11:44:20.000Z",
+              terminalOnly: false,
+            },
+          ]
+        : [];
+    return {
+      ...summary,
+      live: summary.status === "working",
+      waitingReason: waits[0]?.reason ?? null,
+      waits,
+      documentLinks: [],
+      artifacts: (sampleArtifacts[String(summary.number)] ?? []).map(
+        ({ id, kind, title }) => ({ id, kind, title }),
+      ),
+    };
+  });
   const snapshot: RunDataSnapshot = {
     repository: {
       name: "rochecompaan/patchmill",

@@ -22,6 +22,7 @@ import {
   launchPhase,
   planningFeedback,
   continueGate,
+  gateWaitReason,
   derivedStop,
   workerGuidance,
   phaseDecision,
@@ -44,7 +45,12 @@ import type { OutcomeLabel } from "./verify.ts";
 import { reviewedDocuments, verifyPlanningApproval } from "./chat-approval.ts";
 import { draftHandoffApplies, handOffDraft } from "./draft-handoff.ts";
 import { sumSessionUsage, costLine } from "./pi-cost.ts";
-import { runSnapshot, type RunSnapshot } from "./run-snapshot.ts";
+import {
+  runSnapshot,
+  type RunSnapshot,
+  type RunWaitKind,
+  type WaitTracker,
+} from "./run-snapshot.ts";
 import { projectRunProgress, writeRunProgress } from "./run-progress.ts";
 import { createRunHistory } from "./run-history.ts";
 import { gateWaitPublished } from "./gate-wait.ts";
@@ -371,7 +377,44 @@ export async function runOneIssue(
     await progressOutput("stderr", providerFailureNotice(provider.failure));
     return provider.result;
   };
+  let waitSeq = 0;
+  const nextWaitId = (kind: RunWaitKind) => `${runId}:${kind}:${++waitSeq}`;
+  let activeGateWait: { id: string; reason: string } | undefined;
+  const openGateWait = async (facts: Facts) => {
+    await snapshot.wait("gate-wait");
+    const reason = gateWaitReason(facts);
+    if (activeGateWait && activeGateWait.reason === reason) return;
+    if (activeGateWait) await snapshot.closeWait(activeGateWait.id);
+    const id = nextWaitId("gate");
+    activeGateWait = { id, reason };
+    await snapshot.openWait({
+      id,
+      kind: "gate",
+      reason,
+      startedAt: now().toISOString(),
+      terminalOnly: false,
+    });
+  };
+  const closeGateWait = async () => {
+    if (!activeGateWait) return;
+    const id = activeGateWait.id;
+    activeGateWait = undefined;
+    await snapshot.closeWait(id);
+  };
+  let trackerActive = true;
+  const waitTracker: WaitTracker = {
+    runId,
+    open(wait) {
+      if (!trackerActive) return;
+      void snapshot.openWait(wait);
+    },
+    close(id) {
+      if (!trackerActive) return;
+      void snapshot.closeWait(id);
+    },
+  };
   const review = async (facts: Facts, restart: boolean) => {
+    let reviewWaitId: string | undefined;
     await snapshot.wait("review-wait");
     await reviewWait({
       facts,
@@ -381,6 +424,22 @@ export async function runOneIssue(
       human: deps.human!,
       restart,
       publish,
+      onWait: async () => {
+        reviewWaitId = nextWaitId("review");
+        await snapshot.openWait({
+          id: reviewWaitId,
+          kind: "review",
+          reason: "Merge the PR",
+          startedAt: now().toISOString(),
+          terminalOnly: false,
+        });
+      },
+      onWaitEnd: async () => {
+        if (!reviewWaitId) return;
+        const id = reviewWaitId;
+        reviewWaitId = undefined;
+        await snapshot.closeWait(id);
+      },
       refresh: () => collectReviewFacts(workflow, issueNumber, facts, collect),
       update: async (facts, nextLabel, nextSummary) => {
         published = true;
@@ -391,6 +450,7 @@ export async function runOneIssue(
     });
   };
   try {
+    deps.human?.setWaitTracker?.(waitTracker);
     try {
       await workflow.setStatus(issueNumber, { status: "inProgress", runId });
       let issue = await workflow.issue(issueNumber);
@@ -468,17 +528,17 @@ export async function runOneIssue(
           };
           if (
             stop.label === "inProgress" &&
-            (await continueGate(facts, deps.human, () =>
-              snapshot.wait("gate-wait"),
-            ))
+            (await continueGate(facts, deps.human, () => openGateWait(facts)))
           ) {
             sinceHuman = 0;
             continue;
           }
+          await closeGateWait();
           derivedGateStop =
             stop.label === "inProgress" && !deps.human && !sessions.length;
           break;
         }
+        await closeGateWait();
         if (
           deps.human &&
           !resume &&
@@ -652,8 +712,29 @@ export async function runOneIssue(
           verified.kind === "advance"
         )
           continue;
-        const guidance = await workerGuidance(phase, run, verified, deps, () =>
-          snapshot.wait("blocked"),
+        let guidanceWaitId: string | undefined;
+        const guidance = await workerGuidance(
+          phase,
+          run,
+          verified,
+          deps,
+          async () => {
+            await snapshot.wait("blocked");
+            guidanceWaitId = nextWaitId("guidance");
+            await snapshot.openWait({
+              id: guidanceWaitId,
+              kind: "guidance",
+              reason: "Needs your guidance",
+              startedAt: now().toISOString(),
+              terminalOnly: Boolean(deps.human?.terminalOnly),
+            });
+          },
+          async () => {
+            if (!guidanceWaitId) return;
+            const id = guidanceWaitId;
+            guidanceWaitId = undefined;
+            await snapshot.closeWait(id);
+          },
         );
         if (guidance !== undefined) {
           await fs.appendFile(join(runDir, "guidance.md"), guidance + "\n\n");
@@ -680,12 +761,13 @@ export async function runOneIssue(
           if (
             stop.label === "inProgress" &&
             (await continueGate(after.facts, deps.human, () =>
-              snapshot.wait("gate-wait"),
+              openGateWait(after.facts),
             ))
           ) {
             sinceHuman = 0;
             continue;
           }
+          await closeGateWait();
           if (deps.human && phase === "implementation" && stop.label === "done")
             await review(
               await handOffDraft({
@@ -851,9 +933,20 @@ export async function runOneIssue(
       });
     return outcome;
   } finally {
-    // The lock is still held, so no catch-up reads the attempt meanwhile.
-    await deps.usage?.sourceEnded(runDir).catch(() => undefined);
-    if (lock !== heldLock) await lock.release();
+    trackerActive = false;
+    try {
+      deps.human?.setWaitTracker?.(undefined);
+    } catch (error) {
+      output.stderr(`Wait tracker detach failed: ${errorMessage(error)}`);
+    }
+    try {
+      await snapshot.clearWaits();
+      await snapshot.flush();
+    } finally {
+      // The lock is still held, so no catch-up reads the attempt meanwhile.
+      await deps.usage?.sourceEnded(runDir).catch(() => undefined);
+      if (lock !== heldLock) await lock.release();
+    }
   }
 }
 

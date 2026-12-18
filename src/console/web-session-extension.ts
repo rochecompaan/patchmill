@@ -160,6 +160,7 @@ export function createWebSessionExtension(options: {
       startRun,
       // The Web session posts its own closing line, then exits or offers a Retro.
       announceRunEnd: false,
+      terminalOnlyConsole: false,
       onRunEnd,
       ...(options.retro ? { retro: options.retro } : {}),
       ...(options.client ? { client: options.client } : {}),

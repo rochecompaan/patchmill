@@ -143,18 +143,32 @@ test("help and invalid args are effect free and bind failure prints no link", as
   assert.match(err.join("\n"), /address in use/);
 });
 
-test("live data passes presence to the server", async () => {
-  const presence = { join: () => () => {}, typing: () => false };
-  let received: unknown;
+test("live data passes presence and waitFeed to the server", async () => {
+  const presence = {
+    join: () => () => {},
+    typing: () => false,
+    setAttending: () => false,
+    isAttending: () => false,
+    hasPendingAttendance: () => false,
+  };
+  const waitFeed = {
+    snapshot: () => [],
+    subscribe: () => () => {},
+    close: () => {},
+  };
+  let receivedPresence: unknown;
+  let receivedWaitFeed: unknown;
   const code = await main([], {
     env: {},
     output: { stdout: () => {}, stderr: assert.fail },
     createSource: async () => ({
       source: createSampleRunDataSource(),
       presence,
+      waitFeed,
     }),
     startServer: async (options) => {
-      received = options.presence;
+      receivedPresence = options.presence;
+      receivedWaitFeed = options.waitFeed;
       return {
         origin: "http://127.0.0.1:4280",
         url: "http://127.0.0.1:4280/?token=test",
@@ -165,7 +179,8 @@ test("live data passes presence to the server", async () => {
     },
   });
   assert.equal(code, 0);
-  assert.equal(received, presence);
+  assert.equal(receivedPresence, presence);
+  assert.equal(receivedWaitFeed, waitFeed);
 });
 
 type StartOptions = Parameters<NonNullable<ServeMainOptions["startServer"]>>[0];

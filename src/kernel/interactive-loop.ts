@@ -28,6 +28,12 @@ import {
 } from "../pi/command-timeout-extension.ts";
 import type { WorktreeSetup } from "./worktree-setup.ts";
 
+export function gateWaitReason(facts: Facts): string {
+  if (facts.stage === "spec") return "Merge the spec PR";
+  if (facts.stage === "plan") return "Merge the plan PR";
+  return "Merge the planning PR";
+}
+
 export async function continueGate(
   facts: Facts,
   human?: HumanChannel,
@@ -267,6 +273,7 @@ export async function workerGuidance(
   verified: Outcome,
   deps: Pick<RunOnceDeps, "human">,
   onBlocked: () => void | Promise<void>,
+  onWaitEnd?: () => void | Promise<void>,
 ): Promise<string | undefined> {
   const { human } = deps;
   if (
@@ -280,7 +287,11 @@ export async function workerGuidance(
   )
     return undefined;
   await onBlocked();
-  const answer = await human.awaitGuidance(run.result.result.summary);
-  if (answer.kind === "quit") return undefined;
-  return answer.text;
+  try {
+    const answer = await human.awaitGuidance(run.result.result.summary);
+    if (answer.kind === "quit") return undefined;
+    return answer.text;
+  } finally {
+    await onWaitEnd?.();
+  }
 }

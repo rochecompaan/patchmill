@@ -132,3 +132,56 @@ for (const failure of ["aborted", "timedOut", "failed", "invalid"] as const) {
     assert.equal(human.calls.includes("guidance"), false);
   });
 }
+
+for (const terminalOnly of [true, false]) {
+  test(`guidance wait records terminalOnly=${terminalOnly} and closes on resolve and throw`, async (t) => {
+    const c = await setupRun(t, [blocked, implement]);
+    await c.seed({ [spec]: "spec", [plan]: "plan" });
+    const progressPath = join(
+      c.repoRoot,
+      c.config.paths.runsDir,
+      "issue-9",
+      "progress.json",
+    );
+    const human = {
+      ...fakeHuman(c, {
+        onGuidance: async () => {
+          const progress = JSON.parse(await fs.readFile(progressPath, "utf8"));
+          assert.equal(progress.waits.length, 1);
+          assert.equal(progress.waits[0].kind, "guidance");
+          assert.equal(progress.waits[0].reason, "Needs your guidance");
+          assert.equal(progress.waits[0].terminalOnly, terminalOnly);
+          assert.match(progress.waits[0].id, /:guidance:\d+$/);
+          return { kind: "guidance" as const, text: "Use OAuth" };
+        },
+      }),
+      terminalOnly,
+    };
+    const outcome = await c.run({ issue: 9 }, { human });
+    assert.equal(outcome.status, "completed");
+    const finalProgress = JSON.parse(await fs.readFile(progressPath, "utf8"));
+    assert.deepEqual(finalProgress.waits, []);
+  });
+}
+
+test("guidance wait closes when awaitGuidance throws", async (t) => {
+  const c = await setupRun(t, [blocked]);
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  const progressPath = join(
+    c.repoRoot,
+    c.config.paths.runsDir,
+    "issue-9",
+    "progress.json",
+  );
+  const human = fakeHuman(c, {
+    onGuidance: async () => {
+      const progress = JSON.parse(await fs.readFile(progressPath, "utf8"));
+      assert.equal(progress.waits.length, 1);
+      throw new Error("guidance channel failed");
+    },
+  });
+  const outcome = await c.run({ issue: 9 }, { human });
+  assert.equal(outcome.status, "stopped");
+  const finalProgress = JSON.parse(await fs.readFile(progressPath, "utf8"));
+  assert.deepEqual(finalProgress.waits, []);
+});

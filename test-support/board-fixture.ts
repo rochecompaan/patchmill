@@ -21,6 +21,7 @@ export function boardProgress(
   return {
     schemaVersion: 1,
     issue: 9,
+    title: null,
     runId: "20261114-120000-abcd",
     startedAt: "2026-11-14T12:00:00Z",
     updatedAt: "2026-11-14T12:00:01Z",
@@ -31,6 +32,7 @@ export function boardProgress(
     facts: null,
     summary: null,
     outcome: null,
+    waits: [],
     ...overrides,
   };
 }
@@ -50,6 +52,7 @@ export function boardObservation(
     summary: null,
     interactive: null,
     pullRequest: null,
+    waits: [],
     ...overrides,
   };
 }

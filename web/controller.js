@@ -5,7 +5,9 @@ import { applyIssueUpdate } from "./live-issue.js";
 /** @typedef {import('./state.js').Route} Route */
 /** @typedef {{route:Route,status:'loading'|'ready'|'unauthorized'|'not-found'|'error',board:import('./api.js').BoardResponse|null,issue:import('./api.js').IssueResponse|null,message:string|null,connection?:'connecting'|'live'|'reconnecting'|null}} PageState */
 /** @typedef {import('../src/web/api-types.ts').PresencePerson} PresencePerson */
-/** @param {{api:ApiClient,onState:(state:PageState)=>void,visible:()=>boolean,clock:{after:(ms:number,fn:()=>void)=>(()=>void)},events?:(url:string)=>EventSourceLike,name?:()=>string|null,onPresence?:(people:readonly PresencePerson[]|null)=>void}} options */
+/** @typedef {import('../src/web/api-types.ts').WaitingIssue} WaitingIssue */
+/** @typedef {import('./notifications.js').NotifyPayload} NotifyPayload */
+/** @param {{api:ApiClient,onState:(state:PageState)=>void,visible:()=>boolean,clock:{after:(ms:number,fn:()=>void)=>(()=>void)},events?:(url:string)=>EventSourceLike,name?:()=>string|null,clientId?:()=>string|null,onPresence?:(people:readonly PresencePerson[]|null)=>void,onStreamOpen?:(issue:number,connectionId:string)=>void,onWaits?:(issues:readonly WaitingIssue[])=>void,onNotify?:(event:NotifyPayload)=>void}} options */
 export function createPageController({
   api,
   onState,
@@ -13,7 +15,11 @@ export function createPageController({
   clock,
   events,
   name,
+  clientId,
   onPresence,
+  onStreamOpen,
+  onWaits,
+  onNotify,
 }) {
   /** @type {PageState} */ let state = {
     route: { view: "board" },
@@ -24,31 +30,113 @@ export function createPageController({
   };
   let generation = 0,
     disposed = false,
-    busy = false;
+    busy = false,
+    pendingReload = false,
+    issueStreamFailed = false;
   /** @type {AbortController|undefined} */ let active;
   /** @type {(()=>void)|undefined} */ let cancel;
+  /** @type {(()=>void)|undefined} */ let cancelBoardRetry;
+  let boardRetryDelay = 3000;
   let published = "";
   /** @type {EventSourceLike|undefined} */ let stream;
-  /** The name that the open stream is listed under. */
+  /** @type {'issue'|'board'|null} */ let streamKind = null;
+  /** The name that the open issue stream is listed under. */
   /** @type {string|null} */ let streamName = null;
-  function closeStream() {
-    const previous = stream;
-    stream = undefined;
-    previous?.close();
-    state = { ...state, connection: null };
-    // Presence lives only as long as its stream.
-    if (previous) onPresence?.(null);
+
+  function stopBoardRetry() {
+    cancelBoardRetry?.();
+    cancelBoardRetry = undefined;
   }
-  function connect() {
-    // Every live issue page subscribes: a Web session can start at any time.
-    if (!events || stream || state.issue?.source !== "live") return;
+
+  function closeStream() {
+    stopBoardRetry();
+    const previous = stream;
+    const previousKind = streamKind;
+    stream = undefined;
+    streamKind = null;
+    previous?.close();
+    if (previousKind === "issue") {
+      state = { ...state, connection: null };
+      // Presence lives only as long as its issue stream.
+      if (previous) onPresence?.(null);
+    }
+  }
+
+  /**
+   * Wire shared `waits` and `notify` listeners onto either stream kind.
+   * @param {EventSourceLike} socket
+   * @param {()=>boolean} isCurrent
+   */
+  function attachWaitListeners(socket, isCurrent) {
+    socket.addEventListener("waits", (event) => {
+      if (!isCurrent()) return;
+      try {
+        const update = JSON.parse(event.data ?? "");
+        if (Array.isArray(update?.issues)) onWaits?.(update.issues);
+      } catch {
+        /* A bad waits frame changes nothing. */
+      }
+    });
+    socket.addEventListener("notify", (event) => {
+      if (!isCurrent()) return;
+      try {
+        const update = JSON.parse(event.data ?? "");
+        if (
+          update?.kind === "notify" &&
+          typeof update.issue === "number" &&
+          update.wait
+        )
+          onNotify?.(update);
+      } catch {
+        /* A bad notify frame changes nothing. */
+      }
+    });
+  }
+
+  function connectBoardStream() {
+    if (!events || disposed || state.status === "unauthorized") return;
+    if (stream && streamKind === "board") return;
+    closeStream();
+    const socket = events("/api/events");
+    stream = socket;
+    streamKind = "board";
+    const current = () => !disposed && stream === socket;
+    socket.addEventListener("open", () => {
+      if (current()) boardRetryDelay = 3000;
+    });
+    attachWaitListeners(socket, current);
+    socket.addEventListener("error", () => {
+      if (!current()) return;
+      if (socket.readyState === 2) {
+        closeStream();
+        const delay = boardRetryDelay;
+        boardRetryDelay = Math.min(boardRetryDelay * 2, 30000);
+        cancelBoardRetry = clock.after(delay, () => {
+          cancelBoardRetry = undefined;
+          if (!disposed && !stream && state.status !== "unauthorized")
+            connectBoardStream();
+        });
+      }
+    });
+  }
+
+  function connectIssueStream() {
+    if (!events || disposed || state.issue?.source !== "live") return;
+    if (stream && streamKind === "issue") return;
+    closeStream();
+    const issueNumber = state.issue.issue.summary.number;
     const who = name?.() ?? null;
+    const client = clientId?.() ?? null;
     streamName = who;
+    /** @type {string[]} */ const query = [];
+    if (who) query.push("name=" + encodeURIComponent(who));
+    if (client) query.push("client=" + encodeURIComponent(client));
     const socket = events(
-      `/api/issues/${state.issue.issue.summary.number}/events` +
-        (who ? "?name=" + encodeURIComponent(who) : ""),
+      `/api/issues/${issueNumber}/events` +
+        (query.length ? "?" + query.join("&") : ""),
     );
     stream = socket;
+    streamKind = "issue";
     state = { ...state, connection: "connecting" };
     const current = () => !disposed && stream === socket;
     socket.addEventListener("open", () => {
@@ -57,10 +145,25 @@ export function createPageController({
         publish();
       }
     });
+    socket.addEventListener("stream", (event) => {
+      if (!current()) return;
+      try {
+        const update = JSON.parse(event.data ?? "");
+        if (
+          typeof update?.connectionId === "string" &&
+          update.connectionId.length > 0
+        )
+          onStreamOpen?.(issueNumber, update.connectionId);
+      } catch {
+        /* A bad stream frame changes nothing. */
+      }
+    });
     socket.addEventListener("error", () => {
       if (!current()) return;
       if (socket.readyState === 2) {
+        issueStreamFailed = true;
         closeStream();
+        connectBoardStream();
         void load();
       } else {
         state = { ...state, connection: "reconnecting" };
@@ -80,6 +183,7 @@ export function createPageController({
         /* A bad presence frame changes nothing. */
       }
     });
+    attachWaitListeners(socket, current);
     for (const kind of [
       "reset",
       "header",
@@ -97,6 +201,7 @@ export function createPageController({
             );
           if (update.kind === "unavailable") {
             closeStream();
+            connectBoardStream();
             publish();
             return;
           }
@@ -111,27 +216,45 @@ export function createPageController({
             state.issue?.issue.run?.outcome !== "active" &&
             !state.issue?.issue.session
           ) {
-            closeStream();
+            connectBoardStream();
             publish();
-            void load();
+            void load({ preserveOnNotFound: true });
           } else publish();
         } catch {
           closeStream();
+          connectBoardStream();
           void load();
         }
       });
   }
+
+  function connect() {
+    if (
+      state.status === "ready" &&
+      state.route.view === "issue" &&
+      state.issue?.source === "live" &&
+      !issueStreamFailed
+    ) {
+      connectIssueStream();
+    } else if (state.status !== "unauthorized") {
+      connectBoardStream();
+    }
+  }
+
   function stopTimer() {
     cancel?.();
     cancel = undefined;
   }
+
   function publish() {
     const next = JSON.stringify(state);
     if (next === published) return;
     published = next;
     onState({ ...state });
   }
-  async function load() {
+
+  /** @param {{preserveOnNotFound?:boolean}} [options] */
+  async function load(options = {}) {
     if (disposed || busy || state.status === "unauthorized") return;
     stopTimer();
     busy = true;
@@ -141,6 +264,7 @@ export function createPageController({
     try {
       if (route.view === "not-found") {
         state = { ...state, status: "not-found" };
+        connect();
         publish();
         return;
       }
@@ -170,6 +294,11 @@ export function createPageController({
     } catch (error) {
       if (sequence !== generation || disposed) return;
       const status = error instanceof ApiRequestError ? error.status : 0;
+      if (status === 404 && options.preserveOnNotFound && state.issue) {
+        connectBoardStream();
+        publish();
+        return;
+      }
       state = {
         ...state,
         status:
@@ -185,11 +314,16 @@ export function createPageController({
             ? "Open the link printed by patchmill serve."
             : "Could not load data.",
       };
+      if (status === 401) closeStream();
+      else connectBoardStream();
       publish();
     } finally {
       if (sequence === generation) {
         busy = false;
-        if (
+        if (pendingReload && !disposed && state.status !== "unauthorized") {
+          pendingReload = false;
+          void load();
+        } else if (
           !disposed &&
           state.status !== "unauthorized" &&
           state.route.view === "board" &&
@@ -201,13 +335,16 @@ export function createPageController({
       }
     }
   }
+
   return {
     /** @param {Route} route */ async navigate(route) {
       stopTimer();
-      closeStream();
+      if (streamKind === "issue") connectBoardStream();
       active?.abort();
       generation++;
       busy = false;
+      pendingReload = false;
+      issueStreamFailed = false;
       state = {
         route,
         status: "loading",
@@ -218,15 +355,30 @@ export function createPageController({
       publish();
       await load();
     },
-    /** Reconnect the stream, so a newly saved name is listed. */
+    /** Reconnect the live issue stream, so a newly saved name is listed. */
     rename() {
       // The same name again would make others see a leave and a join.
-      if (!stream || (name?.() ?? null) === streamName) return;
+      if (
+        !stream ||
+        streamKind !== "issue" ||
+        (name?.() ?? null) === streamName
+      )
+        return;
       closeStream();
-      connect();
+      connectIssueStream();
       publish();
     },
+    /** Request a reload, queuing one follow-up fetch if a load is already busy. */
+    reload() {
+      if (disposed || state.status === "unauthorized") return;
+      if (busy) {
+        pendingReload = true;
+        return;
+      }
+      void load();
+    },
     async retry() {
+      issueStreamFailed = false;
       await load();
     },
     visibilityChanged() {
@@ -235,6 +387,7 @@ export function createPageController({
     },
     dispose() {
       disposed = true;
+      pendingReload = false;
       closeStream();
       generation++;
       active?.abort();

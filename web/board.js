@@ -16,11 +16,13 @@ function card(doc, issue) {
   const cardClass =
     issue.status === "blocked"
       ? "is-blocked"
-      : issue.live
-        ? "is-live"
-        : p.cardClass === "is-live"
-          ? ""
-          : p.cardClass;
+      : issue.status === "waiting"
+        ? "is-waiting"
+        : issue.live
+          ? "is-live"
+          : p.cardClass === "is-live"
+            ? ""
+            : p.cardClass;
   const node = el(doc, "article", "card" + (cardClass ? " " + cardClass : ""));
   const main = el(doc, "a", "card-main");
   main.href = "#/issue/" + issue.number;

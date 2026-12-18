@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import fs from "node:fs/promises";
+import { join } from "node:path";
+import { test, mock } from "node:test";
 import {
   setupRun,
   spec,
@@ -13,8 +15,8 @@ import {
   type Scenario,
 } from "../../test-support/run-once-fixture.ts";
 import { fakeHuman } from "../../test-support/fake-human.ts";
-import { acquireLock, LockHeldError } from "./lock.ts";
-import type { RunSnapshot } from "./run-snapshot.ts";
+import { acquireLock, LockHeldError, probeIssueLock } from "./lock.ts";
+import type { RunSnapshot, WaitTracker } from "./run-snapshot.ts";
 
 const specBranch = "agent/issue-9-add-login--spec";
 const planning = (files: Record<string, string>, pr = false) => ({
@@ -275,4 +277,224 @@ test("a ready implementation PR is not asked about", async (t) => {
   await c.run({ issue: 9 }, { human });
   assert.ok(!human.calls.some((call) => call.startsWith("readiness:")));
   assert.ok(human.calls.includes("wait:review"));
+});
+
+test("gate wait keeps the same persisted wait ID across rechecks and closes when gate advances", async (t) => {
+  const c = await setupRun(t, [
+    planning({ [spec]: "spec" }, true),
+    planning({ [plan]: "plan" }),
+    implement,
+  ]);
+  c.config.workflow.specApproval.required = true;
+  const progressPath = join(
+    c.repoRoot,
+    c.config.paths.runsDir,
+    "issue-9",
+    "progress.json",
+  );
+  const seenWaitIds: string[] = [];
+  const snapshots: RunSnapshot[] = [];
+  const human = fakeHuman(c, {
+    onWait: async (wait, n) => {
+      if (wait.kind !== "gate") return "quit";
+      const progress = JSON.parse(await fs.readFile(progressPath, "utf8"));
+      assert.equal(progress.waits.length, 1);
+      assert.equal(progress.waits[0].kind, "gate");
+      assert.equal(progress.waits[0].reason, "Merge the spec PR");
+      assert.equal(progress.waits[0].terminalOnly, false);
+      assert.match(progress.waits[0].id, /:gate:\d+$/);
+      seenWaitIds.push(progress.waits[0].id);
+      if (n === 2) await merge(c, specBranch);
+      return "continue";
+    },
+  });
+  await c.run({ issue: 9 }, { human, observe: (s) => snapshots.push(s) });
+  assert.equal(seenWaitIds.length, 2);
+  // Same wait ID kept across unsuccessful recheck.
+  assert.equal(seenWaitIds[0], seenWaitIds[1]);
+  // Wait remained open during the recheck deriving snapshot between the two waits.
+  const firstGateIdx = snapshots.findIndex((s) =>
+    s.waits?.some((w) => w.id === seenWaitIds[0]),
+  );
+  const nextPlanIdx = snapshots.findIndex(
+    (s, i) => i > firstGateIdx && s.state === "planning",
+  );
+  assert.ok(firstGateIdx >= 0 && nextPlanIdx > firstGateIdx);
+  const recheckDeriving = snapshots
+    .slice(firstGateIdx, nextPlanIdx)
+    .find((s) => s.state === "deriving");
+  assert.ok(
+    recheckDeriving?.waits?.some((w) => w.id === seenWaitIds[0]),
+    "gate wait stays open during unsuccessful recheck deriving",
+  );
+  // Closed before the next planning session starts.
+  assert.deepEqual(snapshots[nextPlanIdx]!.waits ?? [], []);
+});
+
+test("review wait opens after publish, keeps the same ID across rechecks, and closes in finally", async (t) => {
+  const c = await setupRun(t, [implement]);
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  const progressPath = join(
+    c.repoRoot,
+    c.config.paths.runsDir,
+    "issue-9",
+    "progress.json",
+  );
+  const seenIds: string[] = [];
+  const human = fakeHuman(c, {
+    onWait: async (wait, n) => {
+      assert.equal(wait.kind, "review");
+      // Published before wait opens.
+      assert.deepEqual(c.host.state().issues[0]!.labels, ["agent-done"]);
+      const progress = JSON.parse(await fs.readFile(progressPath, "utf8"));
+      assert.equal(progress.waits.length, 1);
+      assert.equal(progress.waits[0].kind, "review");
+      assert.equal(progress.waits[0].reason, "Merge the PR");
+      assert.equal(progress.waits[0].terminalOnly, false);
+      assert.match(progress.waits[0].id, /:review:\d+$/);
+      seenIds.push(progress.waits[0].id);
+      return n === 1 ? "continue" : "quit";
+    },
+  });
+  await c.run({ issue: 9 }, { human });
+  assert.equal(seenIds.length, 2);
+  assert.equal(seenIds[0], seenIds[1]);
+  const finalProgress = JSON.parse(await fs.readFile(progressPath, "utf8"));
+  assert.deepEqual(finalProgress.waits, []);
+});
+
+test("unattended runs never record waits", async (t) => {
+  const c = await setupRun(t, [planning({ [spec]: "spec" }, true)]);
+  c.config.workflow.specApproval.required = true;
+  const snapshots: RunSnapshot[] = [];
+  await c.run({ issue: 9 }, { observe: (s) => snapshots.push(s) });
+  assert.ok(snapshots.every((s) => (s.waits ?? []).length === 0));
+});
+
+test("runOneIssue cleans up waits on throwing setWaitTracker attach", async (t) => {
+  const c = await setupRun(t, [implement]);
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  const progressPath = join(
+    c.repoRoot,
+    c.config.paths.runsDir,
+    "issue-9",
+    "progress.json",
+  );
+  let attached: WaitTracker | undefined;
+  let detached = false;
+  const human = fakeHuman(c);
+  human.setWaitTracker = (tracker) => {
+    if (tracker) {
+      attached = tracker;
+      tracker.open({
+        id: `${tracker.runId}:dialog:1`,
+        kind: "dialog",
+        reason: "Approve planning",
+        startedAt: "2026-11-14T12:00:00.000Z",
+        terminalOnly: false,
+      });
+      throw new Error("attach boom");
+    }
+    detached = true;
+  };
+  await assert.rejects(() => c.run({ issue: 9 }, { human }), /attach boom/);
+  assert.equal(detached, true);
+  // Tracker is invalidated after finally.
+  attached!.open({
+    id: `${attached!.runId}:dialog:2`,
+    kind: "dialog",
+    reason: "Late wait",
+    startedAt: "2026-11-14T12:00:01.000Z",
+    terminalOnly: false,
+  });
+  const record = JSON.parse(await fs.readFile(progressPath, "utf8"));
+  assert.deepEqual(record.waits, []);
+  const lock = await acquireLock(c.lockPath);
+  await lock.release();
+});
+
+test("runOneIssue cleans up waits on throwing setWaitTracker detach", async (t) => {
+  const c = await setupRun(t, [implement]);
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  const progressPath = join(
+    c.repoRoot,
+    c.config.paths.runsDir,
+    "issue-9",
+    "progress.json",
+  );
+  const human = fakeHuman(c);
+  human.setWaitTracker = (tracker) => {
+    if (!tracker) throw new Error("detach boom");
+    tracker.open({
+      id: `${tracker.runId}:question:1`,
+      kind: "question",
+      reason: "Question",
+      startedAt: "2026-11-14T12:00:00.000Z",
+      terminalOnly: false,
+    });
+  };
+  const outcome = await c.run({ issue: 9 }, { human });
+  assert.equal(outcome.status, "completed");
+  const record = JSON.parse(await fs.readFile(progressPath, "utf8"));
+  assert.deepEqual(record.waits, []);
+  const lock = await acquireLock(c.lockPath);
+  await lock.release();
+});
+
+test("runOneIssue clears waits and flushes before lock release on throw before snapshot.ended", async (t) => {
+  const c = await setupRun(t, [implement]);
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  const progressPath = join(
+    c.repoRoot,
+    c.config.paths.runsDir,
+    "issue-9",
+    "progress.json",
+  );
+  const lockHeldDuringProgress: boolean[] = [];
+  const origRename = fs.rename;
+  let sawWaitWrite = false;
+  const patchRename = mock.method(
+    fs,
+    "rename",
+    async (...args: Parameters<typeof fs.rename>) => {
+      if (String(args[1]).endsWith("/progress.json")) {
+        if (!sawWaitWrite) {
+          sawWaitWrite = true;
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        lockHeldDuringProgress.push(await probeIssueLock(c.lockPath));
+      }
+      return origRename(...args);
+    },
+  );
+  t.after(() => {
+    patchRename.mock.restore();
+  });
+  const human = fakeHuman(c);
+  human.setWaitTracker = (tracker) => {
+    if (tracker) {
+      tracker.open({
+        id: `${tracker.runId}:question:1`,
+        kind: "question",
+        reason: "Question",
+        startedAt: "2026-11-14T12:00:00.000Z",
+        terminalOnly: false,
+      });
+    }
+  };
+  c.deps.output.stdout = () => {
+    throw new Error("stdout boom before ended");
+  };
+  await assert.rejects(
+    () => c.run({ issue: 9 }, { human }),
+    /stdout boom before ended/,
+  );
+  const record = JSON.parse(await fs.readFile(progressPath, "utf8"));
+  assert.deepEqual(record.waits, []);
+  assert.ok(lockHeldDuringProgress.length > 0);
+  assert.ok(
+    lockHeldDuringProgress.every((held) => held === true),
+    "issue lock must remain held until all progress writes and clearWaits flush",
+  );
+  assert.equal(await probeIssueLock(c.lockPath), false);
 });

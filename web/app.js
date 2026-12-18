@@ -1,4 +1,4 @@
-import { createApi } from "./api.js";
+import { createApi, newRequestId } from "./api.js";
 import { createPageController } from "./controller.js";
 import { parseRoute, createDraftStore } from "./state.js";
 import { renderPage } from "./page.js";
@@ -11,6 +11,8 @@ import { elapsed } from "./dom.js";
 import { createTypingSignal } from "./typing.js";
 import { paintPresence, presenceChanges } from "./presence-view.js";
 import { createProjectIdentity } from "./project-identity.js";
+import { createNotifier } from "./notifications.js";
+import { mountWaitingIndicator } from "./waiting-indicator.js";
 const mount = /** @type {HTMLElement} */ (document.getElementById("app"));
 const notice = /** @type {HTMLElement} */ (document.getElementById("notice"));
 const nameDialog = /** @type {HTMLDialogElement} */ (
@@ -107,9 +109,36 @@ function openLinkedArtifact(state) {
 function render() {
   if (!current) return;
   const saved = viewState.capture();
+  const prevBoard =
+    current.route.view === "board" ? mount.querySelector(".board") : null;
+  const boardScrollLeft = prevBoard ? prevBoard.scrollLeft : null;
+  const activeEl =
+    prevBoard &&
+    document.activeElement instanceof HTMLAnchorElement &&
+    prevBoard.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+  const activeInBoard = activeEl?.getAttribute("href") ?? null;
+  const topOffset =
+    document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+  const activeWasVisible = (() => {
+    if (!activeEl || !prevBoard) return false;
+    const r = activeEl.getBoundingClientRect();
+    const br = prevBoard.getBoundingClientRect();
+    return (
+      r.right > br.left &&
+      r.left < br.right &&
+      r.bottom > topOffset &&
+      r.top < window.innerHeight
+    );
+  })();
   const sameIssue =
     saved.issue !== null &&
     current.issue?.issue.summary.number === Number(saved.issue);
+  const headingWasFocused =
+    document.activeElement instanceof HTMLElement &&
+    document.activeElement.tagName === "H1" &&
+    mount.contains(document.activeElement);
   const scrollY = window.scrollY;
   const follow =
     window.innerHeight + scrollY >= document.documentElement.scrollHeight - 120;
@@ -127,6 +156,31 @@ function render() {
   identity.show(repository?.name);
   (mount.querySelector(".composer") ?? mount).prepend(notice);
   viewState.restore(saved, { keepScroll: sameIssue });
+  if (boardScrollLeft !== null) {
+    const nextBoard = mount.querySelector(".board");
+    if (nextBoard) {
+      nextBoard.scrollLeft = boardScrollLeft;
+      if (activeInBoard) {
+        const match = [...nextBoard.querySelectorAll("a")].find(
+          (a) => a.getAttribute("href") === activeInBoard,
+        );
+        if (match) {
+          match.focus({ preventScroll: true });
+          if (activeWasVisible) {
+            const mr = match.getBoundingClientRect();
+            const nbr = nextBoard.getBoundingClientRect();
+            if (
+              mr.left < nbr.left ||
+              mr.right > nbr.right ||
+              mr.top < topOffset ||
+              mr.bottom > window.innerHeight
+            )
+              match.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        }
+      }
+    }
+  }
   if (sameIssue)
     window.scrollTo({
       top: follow ? document.documentElement.scrollHeight : scrollY,
@@ -134,8 +188,68 @@ function render() {
     });
   openLinkedArtifact(current);
   paintPresence(mount, savedName ?? name, people);
+  const focusHeadingNow =
+    (sameIssue && headingWasFocused) ||
+    (pendingFocusIssue !== null &&
+      current.status !== "loading" &&
+      current.route.view === "issue" &&
+      current.route.number === pendingFocusIssue);
+  if (
+    pendingFocusIssue !== null &&
+    current.status !== "loading" &&
+    current.route.view === "issue" &&
+    current.route.number === pendingFocusIssue
+  )
+    pendingFocusIssue = null;
+  if (focusHeadingNow) {
+    const heading = mount.querySelector("h1, h2");
+    if (heading instanceof HTMLElement) {
+      if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    } else {
+      mount.focus({ preventScroll: true });
+    }
+  }
 }
 const api = createApi();
+const clientId = newRequestId();
+const notifier = createNotifier();
+/** @type {number|null} */ let pendingFocusIssue = null;
+const waitingRoot = document.getElementById("waiting-root");
+const waitingIndicator = waitingRoot
+  ? mountWaitingIndicator(waitingRoot, {
+      permission: () => notifier.permission(),
+      onRequestPermission: async () => {
+        await notifier.requestPermission();
+        waitingIndicator?.refreshPermission();
+      },
+      onSelect: (issue) => {
+        if (location.hash !== `#/issue/${issue}`) pendingFocusIssue = issue;
+      },
+    })
+  : null;
+waitingIndicator?.update([]);
+/** @type {{issue:number,connectionId:string}|null} */ let activeStream = null;
+let attendanceSeq = 0;
+/** @type {string|null} */ let lastWaitsKey = null;
+/** @type {string|null} */ let latestSseWaitsKey = null;
+/** @type {string|null} */ let reconciledSseKey = null;
+function isAttendingNow() {
+  return !document.hidden && document.hasFocus();
+}
+/** @param {boolean} attending @param {boolean} [keepalive] */
+function sendAttendance(attending, keepalive = false) {
+  if (!activeStream) return;
+  attendanceSeq += 1;
+  void api.attending(
+    activeStream.issue,
+    clientId,
+    activeStream.connectionId,
+    attending,
+    attendanceSeq,
+    keepalive,
+  );
+}
 /**
  * Send one Web session input as the saved name. Without a saved name, the
  * name dialog opens first.
@@ -195,10 +309,55 @@ function syncTypingSignal(state) {
   }
   if (number !== null && !typing) newTypingSignal(number);
 }
+/** @param {readonly import('../src/web/api-types.ts').IssueSummary[]} issues */
+function boardWaitingKey(issues) {
+  return JSON.stringify(
+    issues
+      .filter((issue) => issue.status === "waiting")
+      .map((issue) => [issue.number, issue.waitingReason ?? null])
+      .sort((a, b) => Number(a[0]) - Number(b[0])),
+  );
+}
+/** @param {readonly import('../src/web/api-types.ts').WaitingIssue[]} issues */
+function sseWaitingKey(issues) {
+  return JSON.stringify(
+    issues
+      .map((item) => [item.issue, item.wait.reason])
+      .sort((a, b) => Number(a[0]) - Number(b[0])),
+  );
+}
 const controller = createPageController({
   api,
   events: (url) => new EventSource(url),
   name: () => savedName,
+  clientId: () => clientId,
+  onStreamOpen: (issue, connectionId) => {
+    activeStream = { issue, connectionId };
+    sendAttendance(isAttendingNow());
+  },
+  onWaits: (issues) => {
+    waitingIndicator?.update(issues);
+    const nextKey = JSON.stringify(issues);
+    const nextSseKey = sseWaitingKey(issues);
+    latestSseWaitsKey = nextSseKey;
+    const onBoard = current?.route.view === "board";
+    const firstMismatch =
+      lastWaitsKey === null &&
+      onBoard &&
+      Boolean(current?.board) &&
+      boardWaitingKey(current?.board?.issues ?? []) !== nextSseKey;
+    if (
+      onBoard &&
+      (firstMismatch || (lastWaitsKey !== null && nextKey !== lastWaitsKey))
+    ) {
+      reconciledSseKey = nextSseKey;
+      controller.reload();
+    }
+    lastWaitsKey = nextKey;
+  },
+  onNotify: (event) => {
+    notifier.notify(event);
+  },
   onPresence: (next) => {
     const lines = presenceChanges(people, next ?? [], savedName ?? name);
     if (next && lines.length) presenceStatus.textContent = lines.join(" ");
@@ -207,9 +366,26 @@ const controller = createPageController({
   },
   onState: (state) => {
     syncTypingSignal(state);
+    if (
+      state.connection === null ||
+      state.route.view !== "issue" ||
+      (activeStream && state.issue?.issue.summary.number !== activeStream.issue)
+    )
+      activeStream = null;
     const previousBoard = current?.board;
     const wasActive = current?.issue?.issue.run?.outcome === "active";
     current = state;
+    if (
+      state.route.view === "board" &&
+      state.status === "ready" &&
+      state.board &&
+      latestSseWaitsKey !== null &&
+      reconciledSseKey !== latestSseWaitsKey &&
+      boardWaitingKey(state.board.issues) !== latestSseWaitsKey
+    ) {
+      reconciledSseKey = latestSseWaitsKey;
+      controller.reload();
+    }
     if (
       wasActive &&
       state.issue?.issue.run &&
@@ -255,11 +431,20 @@ function route() {
   void controller.navigate(parseRoute(location.hash));
 }
 window.addEventListener("hashchange", route);
-document.addEventListener("visibilitychange", () =>
-  controller.visibilityChanged(),
-);
+document.addEventListener("visibilitychange", () => {
+  controller.visibilityChanged();
+  if (activeStream) sendAttendance(isAttendingNow());
+});
+window.addEventListener("focus", () => {
+  if (activeStream) sendAttendance(isAttendingNow());
+});
+window.addEventListener("blur", () => {
+  if (activeStream) sendAttendance(false);
+});
 window.addEventListener("pagehide", () => {
+  if (activeStream) sendAttendance(false, true);
   controller.dispose();
+  waitingIndicator?.dispose();
   typing?.signal.dispose();
   window.clearInterval(elapsedTimer);
   syncStatus.dispose();

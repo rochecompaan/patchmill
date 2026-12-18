@@ -322,3 +322,100 @@ for (const failingState of ["deriving", "ended"] as const) {
     assert.doesNotMatch(kernelComments(c)[0]!.body, /Observer unavailable/);
   });
 }
+
+test("openWait, closeWait, clearWaits, and ended serialize persistence without clobbering", async () => {
+  const releases: Array<() => void> = [];
+  const saved: RunSnapshot[] = [];
+  const observed: RunSnapshot[] = [];
+  const snapshot = runSnapshot(
+    {
+      issue: 9,
+      runId: "20261114-120000-abcd",
+      runDir: "/unused",
+      startedAt: "2026-11-14T12:00:00.000Z",
+    },
+    (s) => observed.push(s),
+    () => {},
+    async (s) => {
+      await new Promise<void>((resolve) => {
+        releases.push(resolve);
+      });
+      saved.push(s);
+    },
+  );
+
+  const w1 = {
+    id: "20261114-120000-abcd:question:1",
+    kind: "question" as const,
+    reason: "Question",
+    startedAt: "2026-11-14T12:00:01.000Z",
+    terminalOnly: false,
+  };
+  const w2 = {
+    id: "20261114-120000-abcd:dialog:2",
+    kind: "dialog" as const,
+    reason: "Approve planning",
+    startedAt: "2026-11-14T12:00:02.000Z",
+    terminalOnly: true,
+  };
+
+  // First persistence call starts synchronously.
+  const p1 = snapshot.openWait(w1);
+  assert.equal(releases.length, 1);
+  // Second and third queue behind the first, each capturing its own snapshot value.
+  const p2 = snapshot.openWait(w2);
+  const p3 = snapshot.closeWait(w1.id);
+  const flushing = snapshot.flush();
+  let flushed = false;
+  void flushing.then(() => {
+    flushed = true;
+  });
+
+  // Still only the first persistence call is in flight.
+  assert.equal(releases.length, 1);
+  assert.equal(flushed, false);
+
+  releases[0]!();
+  await p1;
+  assert.deepEqual(saved[0]!.waits, [w1]);
+  assert.deepEqual(observed[0]!.waits, [w1]);
+  assert.equal(releases.length, 2);
+
+  releases[1]!();
+  await p2;
+  assert.deepEqual(saved[1]!.waits, [w1, w2]);
+  assert.deepEqual(observed[1]!.waits, [w1, w2]);
+  assert.equal(releases.length, 3);
+  assert.equal(flushed, false);
+
+  releases[2]!();
+  await p3;
+  await flushing;
+  assert.equal(flushed, true);
+  assert.deepEqual(saved[2]!.waits, [w2]);
+  assert.deepEqual(observed[2]!.waits, [w2]);
+
+  // closeWait for absent id is a no-op.
+  await snapshot.closeWait("nonexistent");
+  assert.equal(saved.length, 3);
+
+  // clearWaits clears waits and persists.
+  const pClear = snapshot.clearWaits();
+  releases[3]!();
+  await pClear;
+  assert.deepEqual(saved[3]!.waits, []);
+
+  // clearWaits when already empty is a no-op.
+  await snapshot.clearWaits();
+  assert.equal(saved.length, 4);
+
+  // ended clears any remaining waits.
+  const pReopen = snapshot.openWait(w1);
+  releases[4]!();
+  await pReopen;
+  const pEnd = snapshot.ended("done", { status: "completed", label: "done" });
+  releases[5]!();
+  await pEnd;
+  assert.equal(saved[5]!.state, "ended");
+  assert.deepEqual(saved[5]!.waits, []);
+});

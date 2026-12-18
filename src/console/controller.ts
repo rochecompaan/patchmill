@@ -6,7 +6,15 @@ import type {
 } from "../kernel/human-channel.ts";
 import type { PhaseLaunch, PhaseRun } from "../kernel/launch.ts";
 import type { AgentResult } from "../kernel/result.ts";
-import type { RunSnapshot } from "../kernel/run-snapshot.ts";
+import type {
+  RunSnapshot,
+  RunWait,
+  WaitTracker,
+} from "../kernel/run-snapshot.ts";
+import {
+  createSupervisorRequestReader,
+  type SupervisorRequestReader,
+} from "./supervisor-requests.ts";
 import type { RunOnceOutcome } from "../kernel/run-once.ts";
 import { costLine } from "../kernel/pi-cost.ts";
 import { finishRetro, type RetroScope } from "../kernel/retro-record.ts";
@@ -72,6 +80,14 @@ type Dependencies = {
     options: string[],
     opts?: { signal?: AbortSignal },
   ) => Promise<string | undefined>;
+  /** Whether chat replies and dialogs require the terminal console. Default true. */
+  terminalOnly?: boolean;
+  /** Clock for wait timestamps. */
+  now?: () => Date;
+  /** Read-only pending supervisor request scanner for active workers. */
+  listPendingSupervisorRequests?: SupervisorRequestReader;
+  /** Interval for polling pending supervisor requests while a worker is active. */
+  supervisorPollMs?: number;
 };
 export const MARK_READY = "Mark ready for review";
 export const KEEP_DRAFT = "Keep as draft";
@@ -82,7 +98,11 @@ const aborted: PhaseRun = {
 
 /** Owns the chat-side rendezvous points for one Issue run. */
 export class ConsoleController implements HumanChannel {
+  readonly terminalOnly: boolean;
   private deps: Dependencies;
+  private now: () => Date;
+  private listPendingSupervisorRequests: SupervisorRequestReader;
+  private supervisorPollMs: number;
   private active: Promise<void> | undefined;
   private snapshot: RunSnapshot | undefined;
   private ended: EndedRun | undefined;
@@ -97,9 +117,247 @@ export class ConsoleController implements HumanChannel {
   /** Dismisses a pending readiness dialog when the controller closes. */
   private dialogs = new AbortController();
   private shutdownPromise: Promise<void> | undefined;
+  private waitTracker: WaitTracker | undefined;
+  private waitSeq = 0;
+  private consoleWaits = new Set<string>();
+  private questionWaitId: string | undefined;
+  private lastTurnStopReason: string | undefined;
+  private supervisorWaits = new Map<string, string>();
+  private supervisorWorkerId: string | undefined;
+  private repliedSupervisorIds = new Set<string>();
+  private scanEpoch = 0;
+  private supervisorTimer: ReturnType<typeof setInterval> | undefined;
+  private supervisorScanInFlight = false;
   constructor(deps: Dependencies) {
     this.deps = deps;
+    this.terminalOnly = deps.terminalOnly ?? true;
+    this.now = deps.now ?? (() => new Date());
+    this.listPendingSupervisorRequests =
+      deps.listPendingSupervisorRequests ?? createSupervisorRequestReader();
+    this.supervisorPollMs = deps.supervisorPollMs ?? 1000;
     this.planning = new PlanningConversation(deps.pi, deps.session);
+  }
+  setWaitTracker(tracker: WaitTracker | undefined): void {
+    this.stopSupervisorPolling();
+    this.scanEpoch++;
+    if (this.waitTracker) {
+      for (const id of this.consoleWaits) this.waitTracker.close(id);
+    }
+    this.consoleWaits.clear();
+    this.questionWaitId = undefined;
+    this.supervisorWaits.clear();
+    this.repliedSupervisorIds.clear();
+    this.supervisorWorkerId = undefined;
+    this.waitTracker = tracker;
+    this.waitSeq = 0;
+    if (tracker && this.deps.workers.active()) {
+      this.startSupervisorPolling();
+    }
+  }
+  async withDialogWait<T>(reason: string, fn: () => Promise<T>): Promise<T> {
+    const tracker = this.waitTracker;
+    if (!tracker) return fn();
+    const id = `${tracker.runId}:dialog:${++this.waitSeq}`;
+    this.openConsoleWait({
+      id,
+      kind: "dialog",
+      reason,
+      startedAt: this.now().toISOString(),
+      terminalOnly: this.terminalOnly,
+    });
+    try {
+      return await fn();
+    } finally {
+      this.closeConsoleWait(id);
+    }
+  }
+  onAgentStart(): void {
+    this.lastTurnStopReason = undefined;
+    this.closeQuestionWait();
+  }
+  onAgentEnd(
+    messages: readonly { role?: unknown; stopReason?: unknown }[] | undefined,
+  ): void {
+    if (!messages) return;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const message = messages[i];
+      if (message?.role === "assistant") {
+        this.lastTurnStopReason =
+          typeof message.stopReason === "string"
+            ? message.stopReason
+            : undefined;
+        return;
+      }
+    }
+  }
+  onAgentSettled(event: { aborted?: boolean }): void {
+    if (
+      event.aborted ||
+      !this.waitTracker ||
+      !this.planning.launch ||
+      this.lastTurnStopReason === "error" ||
+      this.lastTurnStopReason === "aborted" ||
+      this.consoleWaits.size > 0 ||
+      this.pending ||
+      this.questionWaitId
+    )
+      return;
+    const id = `${this.waitTracker.runId}:question:${++this.waitSeq}`;
+    this.questionWaitId = id;
+    this.openConsoleWait({
+      id,
+      kind: "question",
+      reason: "Question",
+      startedAt: this.now().toISOString(),
+      terminalOnly: this.terminalOnly,
+    });
+  }
+  onSupervisorRequest(
+    details:
+      | {
+          id?: unknown;
+          requestId?: unknown;
+          runId?: unknown;
+          expectsReply?: unknown;
+        }
+      | undefined,
+  ): void {
+    this.syncSupervisorWorker();
+    const tracker = this.waitTracker;
+    const activeWorkerId = this.supervisorWorkerId;
+    if (
+      !tracker ||
+      !activeWorkerId ||
+      !details ||
+      details.expectsReply === false ||
+      details.runId !== activeWorkerId
+    )
+      return;
+    const requestId =
+      typeof details.requestId === "string" && details.requestId
+        ? details.requestId
+        : typeof details.id === "string" && details.id
+          ? details.id
+          : undefined;
+    if (
+      !requestId ||
+      this.repliedSupervisorIds.has(requestId) ||
+      this.supervisorWaits.has(requestId)
+    )
+      return;
+    const waitId = `${tracker.runId}:supervisor:${requestId}`;
+    this.supervisorWaits.set(requestId, waitId);
+    this.openConsoleWait({
+      id: waitId,
+      kind: "supervisor",
+      reason: "Worker needs a decision",
+      startedAt: this.now().toISOString(),
+      terminalOnly: this.terminalOnly,
+    });
+  }
+  onSupervisorToolResult(event: {
+    toolName?: string | undefined;
+    isError?: boolean | undefined;
+    details?: Record<string, unknown> | undefined;
+    input?: Record<string, unknown> | undefined;
+  }): void {
+    if (event.toolName !== "subagent_supervisor" || event.isError) return;
+    const replyTo =
+      typeof event.details?.replyTo === "string" && event.details.replyTo
+        ? event.details.replyTo
+        : typeof event.input?.replyTo === "string" && event.input.replyTo
+          ? event.input.replyTo
+          : undefined;
+    if (!replyTo) return;
+    this.syncSupervisorWorker();
+    this.repliedSupervisorIds.add(replyTo);
+    this.scanEpoch++;
+    const waitId = this.supervisorWaits.get(replyTo);
+    if (waitId) {
+      this.supervisorWaits.delete(replyTo);
+      this.closeConsoleWait(waitId);
+    }
+  }
+  async reconcileSupervisorRequests(): Promise<void> {
+    this.syncSupervisorWorker();
+    const tracker = this.waitTracker;
+    const workerId = this.supervisorWorkerId;
+    if (!tracker || !workerId || this.supervisorScanInFlight) return;
+    const epoch = this.scanEpoch;
+    this.supervisorScanInFlight = true;
+    try {
+      const pending = await this.listPendingSupervisorRequests(workerId);
+      if (
+        this.scanEpoch !== epoch ||
+        this.waitTracker !== tracker ||
+        this.supervisorWorkerId !== workerId
+      )
+        return;
+      const pendingIds = new Set(pending.map((r) => r.id));
+      for (const req of pending) {
+        if (this.repliedSupervisorIds.has(req.id)) continue;
+        if (!this.supervisorWaits.has(req.id)) {
+          const waitId = `${tracker.runId}:supervisor:${req.id}`;
+          this.supervisorWaits.set(req.id, waitId);
+          this.openConsoleWait({
+            id: waitId,
+            kind: "supervisor",
+            reason: "Worker needs a decision",
+            startedAt: req.startedAt,
+            terminalOnly: this.terminalOnly,
+          });
+        }
+      }
+      for (const [reqId, waitId] of [...this.supervisorWaits.entries()]) {
+        if (!pendingIds.has(reqId)) {
+          this.supervisorWaits.delete(reqId);
+          this.closeConsoleWait(waitId);
+        }
+      }
+    } catch {
+      /* Read-only reconciliation is best-effort. */
+    } finally {
+      this.supervisorScanInFlight = false;
+    }
+  }
+  private openConsoleWait(wait: RunWait): void {
+    if (!this.waitTracker) return;
+    this.consoleWaits.add(wait.id);
+    this.waitTracker.open(wait);
+  }
+  private closeConsoleWait(id: string): void {
+    if (!this.consoleWaits.delete(id)) return;
+    if (this.questionWaitId === id) this.questionWaitId = undefined;
+    this.waitTracker?.close(id);
+  }
+  private closeQuestionWait(): void {
+    if (!this.questionWaitId) return;
+    const id = this.questionWaitId;
+    this.questionWaitId = undefined;
+    this.closeConsoleWait(id);
+  }
+  private syncSupervisorWorker(): void {
+    const activeWorkerId = this.deps.workers.active()?.id;
+    if (activeWorkerId === this.supervisorWorkerId) return;
+    this.scanEpoch++;
+    for (const waitId of this.supervisorWaits.values())
+      this.closeConsoleWait(waitId);
+    this.supervisorWaits.clear();
+    this.repliedSupervisorIds.clear();
+    this.supervisorWorkerId = activeWorkerId;
+    if (!activeWorkerId || !this.waitTracker) this.stopSupervisorPolling();
+  }
+  private startSupervisorPolling(): void {
+    if (this.supervisorTimer || !this.waitTracker) return;
+    this.supervisorTimer = setInterval(() => {
+      void this.reconcileSupervisorRequests();
+    }, this.supervisorPollMs);
+    this.supervisorTimer.unref?.();
+  }
+  private stopSupervisorPolling(): void {
+    if (!this.supervisorTimer) return;
+    clearInterval(this.supervisorTimer);
+    this.supervisorTimer = undefined;
   }
   startRefusal(): string | undefined {
     if (this.closing) return "The console is shutting down.";
@@ -279,22 +537,34 @@ export class ConsoleController implements HumanChannel {
     result: AgentResult,
     approval?: PhaseRun["planningApproval"],
   ): Promise<string> {
-    return this.planning.submit(result, approval);
+    const reply = await this.planning.submit(result, approval);
+    if (!this.planning.launch) this.closeQuestionWait();
+    return reply;
   }
 
-  runImplementation(launch: PhaseLaunch): Promise<PhaseRun> {
-    return this.closing
-      ? Promise.resolve(aborted)
-      : this.deps.workers.run(launch);
+  async runImplementation(launch: PhaseLaunch): Promise<PhaseRun> {
+    if (this.closing) return aborted;
+    this.startSupervisorPolling();
+    try {
+      return await this.deps.workers.run(launch);
+    } finally {
+      this.syncSupervisorWorker();
+      if (!this.deps.workers.active()) this.stopSupervisorPolling();
+    }
   }
 
-  resumeImplementation(
+  async resumeImplementation(
     launch: PhaseLaunch,
     guidance: string,
   ): Promise<PhaseRun> {
-    return this.closing
-      ? Promise.resolve(aborted)
-      : this.deps.workers.resume(launch, guidance);
+    if (this.closing) return aborted;
+    this.startSupervisorPolling();
+    try {
+      return await this.deps.workers.resume(launch, guidance);
+    } finally {
+      this.syncSupervisorWorker();
+      if (!this.deps.workers.active()) this.stopSupervisorPolling();
+    }
   }
 
   awaitContinue(wait: Wait): Promise<"continue" | "quit"> {
@@ -369,9 +639,11 @@ export class ConsoleController implements HumanChannel {
       ? [KEEP_DRAFT, MARK_READY]
       : [MARK_READY, KEEP_DRAFT];
     try {
-      const choice = await select(title, options, {
-        signal: this.dialogs.signal,
-      });
+      const choice = await this.withDialogWait("Mark PR ready?", () =>
+        select(title, options, {
+          signal: this.dialogs.signal,
+        }),
+      );
       return choice === MARK_READY && !this.closing ? "ready" : "draft";
     } catch {
       // A stale UI context or a dismissed dialog keeps the draft.
@@ -404,6 +676,7 @@ export class ConsoleController implements HumanChannel {
   private async close(): Promise<void> {
     this.deps.runStatus?.clear();
     this.closing = true;
+    this.setWaitTracker(undefined);
     this.dialogs.abort();
     this.planning.close(aborted);
     const pending = this.pending;

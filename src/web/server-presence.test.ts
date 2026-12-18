@@ -50,15 +50,18 @@ async function stream(origin: string, cookie: string, query = "") {
 function spy(inner: Presence) {
   const record = { joins: [] as (string | null)[], leaves: 0 };
   const presence: Presence = {
-    join(issue, name, send) {
+    join(issue, name, send, options) {
       record.joins.push(name);
-      const leave = inner.join(issue, name, send);
+      const leave = inner.join(issue, name, send, options);
       return () => {
         record.leaves++;
         leave();
       };
     },
     typing: inner.typing,
+    setAttending: inner.setAttending,
+    isAttending: inner.isAttending,
+    hasPendingAttendance: inner.hasPendingAttendance,
   };
   return { presence, record };
 }
@@ -142,6 +145,9 @@ test("a stream cut during join still leaves", async (t) => {
         };
       },
       typing: () => false,
+      setAttending: () => false,
+      isAttending: () => false,
+      hasPendingAttendance: () => false,
     },
   });
   const response = await fetch(f.origin + "/api/issues/298/events?name=Ana", {
@@ -159,4 +165,46 @@ test("sample servers send no presence events", async (t) => {
   assert.match((await s.next())!, /event: reset/);
   assert.equal(await s.next(), ": keep-alive");
   s.close();
+});
+
+test("issue event stream emits connectionId and POST /attending shares that registration", async (t) => {
+  const presence = createPresence({ clock: feedClock() });
+  const f = await startWebFixture(t, { presence });
+  const clientId = "client-roundtrip1";
+  const s = await stream(f.origin, f.cookie, `?client=${clientId}`);
+  assert.equal(s.response.status, 200);
+  let connectionId: string | undefined;
+  for (let i = 0; i < 6; i++) {
+    const frame = await s.next();
+    if (frame?.startsWith("event: stream\n")) {
+      const data = JSON.parse(frame.slice(frame.indexOf("data: ") + 6)) as {
+        kind: string;
+        connectionId: string;
+      };
+      assert.equal(data.kind, "stream");
+      connectionId = data.connectionId;
+      break;
+    }
+  }
+  assert.ok(connectionId, "expected event: stream frame with connectionId");
+  assert.equal(presence.hasPendingAttendance(298), true);
+
+  const post = await f.request("/api/issues/298/attending", {
+    method: "POST",
+    cookie: f.cookie,
+    headers: { "Content-Type": "application/json", Origin: f.origin },
+    body: JSON.stringify({
+      clientId,
+      connectionId,
+      attending: true,
+      seq: 1,
+    }),
+  });
+  assert.equal(post.status, 202);
+  assert.equal(presence.hasPendingAttendance(298), false);
+  assert.equal(presence.isAttending(298), true);
+
+  s.close();
+  await settle();
+  assert.equal(presence.isAttending(298), false);
 });

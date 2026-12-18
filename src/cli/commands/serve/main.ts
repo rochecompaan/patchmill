@@ -120,6 +120,7 @@ export async function main(
       source: data.source,
       ...(data.sessions ? { sessions: data.sessions } : {}),
       ...(data.presence ? { presence: data.presence } : {}),
+      ...(data.waitFeed ? { waitFeed: data.waitFeed } : {}),
       ...(publicOrigin ? { publicOrigin } : {}),
     });
     hasSessions = !!data.sessions;

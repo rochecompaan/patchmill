@@ -6,6 +6,7 @@ import {
   railSteps,
   reasonIsLong,
 } from "../../web/state.js";
+import { renderBoard } from "../../web/board.js";
 import type { IssueDetail, PhaseId } from "./api-types.ts";
 import { personClass } from "../../web/dom.js";
 import { createSampleRunDataSource } from "./sample-data.ts";
@@ -128,4 +129,79 @@ test("reasonIsLong is true above three lines or 240 characters", () => {
   assert.equal(reasonIsLong("a\nb\nc\nd"), true);
   assert.equal(reasonIsLong("x".repeat(240)), false);
   assert.equal(reasonIsLong("x".repeat(241)), true);
+});
+
+test("waiting cards get is-waiting even when live and display waitingReason in .mk-wait", async () => {
+  const snapshot = await createSampleRunDataSource().snapshot();
+  const base = snapshot.issues[0]!;
+  const waitingLive = {
+    ...base,
+    column: "implementing" as const,
+    status: "waiting" as const,
+    live: true,
+    waitingReason: "Needs your guidance",
+  };
+  const markers = boardMarkers(waitingLive);
+  assert.deepEqual(
+    markers.map((m) => ({ className: m.className, label: m.label })),
+    [
+      { className: "mk mk-live", label: "Live" },
+      { className: "mk mk-wait", label: "Needs your guidance" },
+    ],
+  );
+
+  // Render the board card into a minimal DOM tree to assert card classes.
+  class MiniNode {
+    className = "";
+    textContent = "";
+    children: MiniNode[] = [];
+    href = "";
+    tag: string;
+    constructor(tag: string) {
+      this.tag = tag;
+    }
+    append(...nodes: (MiniNode | string)[]) {
+      for (const n of nodes) {
+        if (typeof n === "string") this.textContent += n;
+        else this.children.push(n);
+      }
+    }
+    setAttribute() {}
+    get childElementCount() {
+      return this.children.length;
+    }
+    findAll(pred: (n: MiniNode) => boolean): MiniNode[] {
+      const out: MiniNode[] = [];
+      if (pred(this)) out.push(this);
+      for (const c of this.children) out.push(...c.findAll(pred));
+      return out;
+    }
+    allText(): string {
+      return this.textContent + this.children.map((c) => c.allText()).join("");
+    }
+  }
+  const fakeDoc = {
+    createElement: (tag: string) => new MiniNode(tag),
+    createElementNS: (_ns: string, tag: string) => new MiniNode(tag),
+    createTextNode: (text: string) => {
+      const n = new MiniNode("#text");
+      n.textContent = text;
+      return n;
+    },
+  };
+  const boardEl = renderBoard(fakeDoc as unknown as Document, {
+    schemaVersion: 1,
+    source: "live",
+    repository: snapshot.repository,
+    syncedAt: snapshot.syncedAt,
+    issues: [waitingLive],
+  }) as unknown as MiniNode;
+
+  const cards = boardEl.findAll((n) => n.tag === "article");
+  assert.equal(cards.length, 1);
+  assert.match(cards[0]!.className, /\bis-waiting\b/);
+  assert.doesNotMatch(cards[0]!.className, /\bis-live\b/);
+  const waitMarker = cards[0]!.findAll((n) => n.className === "mk mk-wait")[0];
+  assert.ok(waitMarker);
+  assert.match(waitMarker.allText(), /Needs your guidance/);
 });

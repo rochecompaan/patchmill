@@ -131,7 +131,12 @@ export function boardMarkers(issue) {
   if (issue.live)
     markers.push({ className: "mk mk-live", label: "Live", dot: true });
   const status = statuses[issue.status].marker;
-  if (status && status.label !== "Live") markers.push(status);
+  if (status && status.label !== "Live")
+    markers.push(
+      issue.status === "waiting" && issue.waitingReason
+        ? { ...status, label: issue.waitingReason }
+        : status,
+    );
   return markers;
 }
 

@@ -2,7 +2,7 @@ import { resolve, join } from "node:path";
 import type { PatchmillConfig } from "../config/config.ts";
 import type { Issue, PullRequest } from "../host/types.ts";
 import { probeIssueLock, readLock } from "../kernel/lock.ts";
-import type { RunState } from "../kernel/run-snapshot.ts";
+import type { RunState, RunWait } from "../kernel/run-snapshot.ts";
 import type { Phase } from "../kernel/phase.ts";
 import type { WorkflowStage } from "../kernel/planning-workspace.ts";
 import {
@@ -20,6 +20,7 @@ import { runFiles, timestamp } from "./run-files.ts";
 export type RunObservation = {
   live: boolean;
   activeRunId?: string | null;
+  title?: string | null;
   incomplete: boolean;
   state: RunState | null;
   phase: Phase | null;
@@ -33,6 +34,7 @@ export type RunObservation = {
   summary: string | null;
   interactive: boolean | null;
   pullRequest: PullRequest | null;
+  waits: readonly RunWait[];
   records?: readonly IssueRunRecord[];
   startedAt?: string | null;
   finishedAt?: string | null;
@@ -44,6 +46,7 @@ export type RunObservation = {
 export const emptyObservation = (): RunObservation => ({
   live: false,
   activeRunId: null,
+  title: null,
   incomplete: false,
   state: null,
   phase: null,
@@ -55,6 +58,7 @@ export const emptyObservation = (): RunObservation => ({
   summary: null,
   interactive: null,
   pullRequest: null,
+  waits: [],
 });
 
 export async function readIssueObservation(input: {
@@ -112,10 +116,15 @@ export async function readIssueObservation(input: {
   }
   if (!latest) return { ...emptyObservation(), ...metadata, live };
   const p = latest.progress;
+  const waits =
+    live && latest.finishedAt === null && p?.state !== "ended"
+      ? (p?.waits ?? [])
+      : [];
   return {
     ...metadata,
     live,
     activeRunId: live && !latest.finishedAt ? latest.runId : null,
+    title: p?.title ?? null,
     state: latest.finishedAt !== null ? "ended" : (p?.state ?? null),
     incomplete: ownership === false && latest.finishedAt === null,
     branch: p?.facts?.branch ?? null,
@@ -126,6 +135,7 @@ export async function readIssueObservation(input: {
     outcomeRole: latest.outcome?.label ?? null,
     paused: latest.outcome?.status === "paused",
     summary: latest.outcome?.summary ?? p?.summary ?? null,
+    waits,
   };
 }
 

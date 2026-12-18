@@ -95,28 +95,25 @@ export function fakeExtensionApi(events = fakeSubagents()) {
     messages,
     confirmations,
     selections,
-    async fire(event: "session_start" | "session_shutdown") {
+    async fire(event: string, payload: unknown = {}) {
       for (const handler of handlers.get(event) ?? [])
-        await handler(
-          {},
-          {
-            sessionManager: SessionManager.inMemory(),
-            hasUI: true,
-            ui: {
-              setStatus: (key, text) => {
-                if (fake.failStatus) throw new Error("Stale UI context");
-                statuses.set(key, text);
-              },
-              select: async (title, options) => {
-                selections.push({ title, options });
-                return fake.selectAnswer;
-              },
+        await handler(payload, {
+          sessionManager: SessionManager.inMemory(),
+          hasUI: true,
+          ui: {
+            setStatus: (key, text) => {
+              if (fake.failStatus) throw new Error("Stale UI context");
+              statuses.set(key, text);
             },
-            shutdown: () => {
-              fake.shutdowns += 1;
+            select: async (title, options) => {
+              selections.push({ title, options });
+              return fake.selectAnswer;
             },
           },
-        );
+          shutdown: () => {
+            fake.shutdowns += 1;
+          },
+        });
     },
     async callTool(
       name: string,

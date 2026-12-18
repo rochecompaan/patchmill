@@ -1,3 +1,6 @@
+import type { RunWait, RunWaitKind } from "../kernel/run-snapshot.ts";
+export type { RunWait, RunWaitKind };
+
 export type ColumnId =
   | "triage"
   | "ready"
@@ -68,6 +71,8 @@ export interface IssueSummary {
   readonly step: string | null;
   readonly elapsedSeconds: number | null;
   readonly blockedReason: string | null;
+  readonly waitingReason: string | null;
+  readonly waits: readonly RunWait[];
   readonly pullRequests: readonly PullRequest[];
   readonly artifacts: readonly ArtifactLink[];
 }
@@ -298,3 +303,20 @@ export type PresenceUpdate = {
   readonly kind: "presence";
   readonly people: readonly PresencePerson[];
 };
+
+export interface WaitingIssue {
+  readonly issue: number;
+  readonly title: string | null;
+  readonly since: string;
+  readonly wait: RunWait;
+  readonly waits: readonly RunWait[];
+}
+
+export type BoardEvent =
+  | { readonly kind: "waits"; readonly issues: readonly WaitingIssue[] }
+  | {
+      readonly kind: "notify";
+      readonly issue: number;
+      readonly title: string | null;
+      readonly wait: RunWait;
+    };

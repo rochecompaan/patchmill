@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import { startWebFixture } from "../../test-support/web-fixture.ts";
 import { feedClock } from "../../test-support/feed-clock.ts";
 import { createPresence } from "./presence.ts";
-import { typingRoute } from "./presence-routes.ts";
+import { attendingRoute, typingRoute } from "./presence-routes.ts";
 
 async function setup(t: TestContext, withPresence = true) {
   const presence = createPresence({ clock: feedClock() });
@@ -113,4 +113,89 @@ test("an absent name is refused", async (t) => {
   assert.equal(r.status, 409);
   assert.equal(code(r), "not_present");
   assert.equal(s.lists.length, 1);
+});
+
+test("attendingRoute validates payloads, methods, presence availability, and connectionId matching", async (t) => {
+  assert.equal(attendingRoute("/api/issues/7/attending"), "7");
+  assert.equal(attendingRoute("/api/issues/7/attending/x"), null);
+
+  const presence = createPresence({ clock: feedClock() });
+  presence.join(7, null, () => {}, {
+    clientId: "client-abcd1234",
+    connectionId: "conn-abcd1234",
+  });
+  const web = await startWebFixture(t, { presence });
+  const post = (body: unknown, path = "/api/issues/7/attending") =>
+    web.request(path, {
+      method: "POST",
+      cookie: web.cookie,
+      headers: {
+        "Content-Type": "application/json",
+        Origin: web.origin,
+      },
+      body: JSON.stringify(body),
+    });
+
+  // Non-POST returns 405
+  const getRes = await web.request("/api/issues/7/attending", {
+    cookie: web.cookie,
+  });
+  assert.equal(getRes.status, 405);
+  assert.equal(getRes.headers.allow, "POST");
+
+  // Invalid inputs return 400
+  for (const bad of [
+    { clientId: "short", connectionId: "conn-abcd1234", attending: true },
+    { clientId: "client-abcd1234", connectionId: "x", attending: true },
+    {
+      clientId: "client-abcd1234",
+      connectionId: "conn-abcd1234",
+      attending: "yes",
+    },
+    {
+      clientId: "client-abcd1234",
+      connectionId: "conn-abcd1234",
+      attending: true,
+      seq: -1,
+    },
+  ]) {
+    assert.equal((await post(bad)).status, 400);
+  }
+
+  // Wrong connectionId returns 409
+  const wrongConn = await post({
+    clientId: "client-abcd1234",
+    connectionId: "conn-other999",
+    attending: true,
+    seq: 1,
+  });
+  assert.equal(wrongConn.status, 409);
+  assert.equal(code(wrongConn), "not_present");
+
+  // Matching (clientId, connectionId) returns 202 and updates presence
+  const ok = await post({
+    clientId: "client-abcd1234",
+    connectionId: "conn-abcd1234",
+    attending: true,
+    seq: 1,
+  });
+  assert.equal(ok.status, 202);
+  assert.equal(presence.isAttending(7), true);
+
+  // Disabled presence returns 404
+  const noPresenceWeb = await startWebFixture(t, {});
+  const disabled = await noPresenceWeb.request("/api/issues/7/attending", {
+    method: "POST",
+    cookie: noPresenceWeb.cookie,
+    headers: {
+      "Content-Type": "application/json",
+      Origin: noPresenceWeb.origin,
+    },
+    body: JSON.stringify({
+      clientId: "client-abcd1234",
+      connectionId: "conn-abcd1234",
+      attending: true,
+    }),
+  });
+  assert.equal(disabled.status, 404);
 });

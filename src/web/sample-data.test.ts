@@ -8,6 +8,9 @@ test("sample projection covers every state without exposing mutable fixtures", a
   const snapshot = await source.snapshot();
   assert.equal(snapshot.source, "sample");
   assert.equal(snapshot.syncedAt, null);
+  const waitingSample = snapshot.issues.find((i) => i.status === "waiting");
+  assert.equal(waitingSample?.waitingReason, "Question");
+  assert.equal(waitingSample?.waits.length, 1);
   assert.deepEqual(
     new Set(snapshot.issues.map((i) => i.status)),
     new Set([

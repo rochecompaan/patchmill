@@ -47,7 +47,10 @@ const sessionKey = (
 /** Owns ordered observation, bounded replay, and lifetime of one feed per issue. */
 export function createIssueFeed(input: {
   fingerprint(issue: number): Promise<string>;
-  project(issue: number): Promise<IssueResponse | null>;
+  project(
+    issue: number,
+    options?: { readonly retained?: boolean },
+  ): Promise<IssueResponse | null>;
   clock: FeedClock;
   epoch(): string;
   warn(message: string): void;
@@ -124,7 +127,11 @@ export function createIssueFeed(input: {
         input.clock.now() - h.projectedAt >= 60000
       ) {
         h.reproject = false;
-        const found = await input.project(issue);
+        const retained = h.state !== undefined && h.state !== null;
+        const found = await input.project(
+          issue,
+          retained ? { retained: true } : undefined,
+        );
         if (!h.subscribers.size) return;
         // Merging the pull request closes the issue while its Web session
         // still runs or is kept. Keep the last view, so browsers still get
