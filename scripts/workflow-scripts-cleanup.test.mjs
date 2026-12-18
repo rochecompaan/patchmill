@@ -233,6 +233,25 @@ test("cleanup ignores a local replace object (R2-3)", async () => {
   assert.equal(fixture.git(["--no-replace-objects", "rev-parse", ISSUE]), tip);
 });
 
+test("cleanup ignores local graft metadata (R4-2)", async () => {
+  const fixture = await mergedFixture({ deleteRemote: true });
+  const tip = fixture.commit(fixture.issue, "later.txt", "later\n");
+  fixture.git(["worktree", "remove", fixture.issue]);
+  // Locally, main now looks like it has the tip as a second parent.
+  const main = fixture.git(["rev-parse", "origin/main"]);
+  const parent = fixture.git(["rev-parse", "origin/main^"]);
+  const commonDir = fixture.git(["rev-parse", "--git-common-dir"]);
+  const info = join(fixture.root, commonDir, "info");
+  mkdirSync(info, { recursive: true });
+  writeFileSync(join(info, "grafts"), `${main} ${parent} ${tip}\n`);
+  // Without a guard, Git now reads the tip as merged (this throws if not).
+  fixture.git(["merge-base", "--is-ancestor", tip, "origin/main"]);
+  const result = await fixture.run("cleanup", [], withBranch);
+  assert.equal(result.code, 1, result.stderr);
+  assert.ok(fixture.localBranches().split("\n").includes(ISSUE));
+  assert.equal(fixture.git(["rev-parse", ISSUE]), tip);
+});
+
 test("cleanup keeps a revert after a squash merge", async () => {
   const fixture = await mergedFixture({ deleteRemote: true });
   fixture.git(["revert", "--no-edit", "HEAD"], fixture.issue);
