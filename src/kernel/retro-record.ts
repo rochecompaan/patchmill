@@ -237,6 +237,9 @@ export async function newestClaimedRetro(
   const retrosDir = join(issueDir, RETROS_DIR);
   let entries: import("node:fs").Dirent[];
   try {
+    // A linked Retro folder could hold the claims of another issue.
+    if (!(await fs.lstat(retrosDir)).isDirectory())
+      throw new Error(`Damaged Retro record: ${retrosDir}`);
     entries = await fs.readdir(retrosDir, { withFileTypes: true });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
@@ -248,6 +251,8 @@ export async function newestClaimedRetro(
     const path = join(retrosDir, entry.name, RECORD);
     let value: Partial<Record<keyof RetroRecord, unknown>> | undefined;
     try {
+      // A linked record is damaged: it may be the record of another issue.
+      if (!(await fs.lstat(path)).isFile()) throw new Error("not a file");
       const parsed: unknown = JSON.parse(await fs.readFile(path, "utf8"));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed))
         value = parsed;

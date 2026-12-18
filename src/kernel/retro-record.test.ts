@@ -331,6 +331,32 @@ test("a run ID that is not a real folder rejects", async (t) => {
   await assert.rejects(newestClaimedRetro(dir), /Damaged Retro record:/);
 });
 
+// A link would report the Issue run end of another issue.
+test("a linked Retro folder or record rejects", async (t) => {
+  const other = await issueDir(t);
+  await attempt(other, "20261124-101500-zzzz", "2026-11-24T08:15:00.000Z");
+  const foreign = await claimRetro({
+    issueDir: other,
+    end: merged,
+    mode: "findings-only",
+    now,
+  });
+  assert.ok(foreign);
+  const dir = await issueDir(t);
+  await fs.symlink(join(other, "retros"), join(dir, "retros"));
+  await assert.rejects(newestClaimedRetro(dir), /Damaged Retro record:/);
+  await fs.rm(join(dir, "retros"));
+  await fs.mkdir(join(dir, "retros", "20261127-091500-abcd"), {
+    recursive: true,
+  });
+  const linked = join(dir, "retros", "20261127-091500-abcd", "retro.json");
+  await fs.symlink(retroPath(other, foreign.retroId), linked);
+  await assert.rejects(
+    newestClaimedRetro(dir),
+    (error: Error) => error.message === `Damaged Retro record: ${linked}`,
+  );
+});
+
 test("an unlistable issue folder rejects", async (t) => {
   const dir = await issueDir(t);
   const file = join(dir, "not-a-folder");
