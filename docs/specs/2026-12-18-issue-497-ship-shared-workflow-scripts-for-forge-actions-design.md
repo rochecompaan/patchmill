@@ -155,7 +155,7 @@ variable that it needs is empty or not valid.
 | ------------------- | ------------------------------------------------------------------- |
 | `PATCHMILL_ISSUE`   | The issue number, a positive integer.                               |
 | `PATCHMILL_RUN_ID`  | The run ID. Scripts do not use it now.                              |
-| `PATCHMILL_RUN_DIR` | The run directory. Scripts do not use it now.                       |
+| `PATCHMILL_RUN_DIR` | The run directory. `cleanup` never removes it or its parent.        |
 | `PATCHMILL_HOST`    | `github-gh` or `forgejo-tea`. It must match the script's directory. |
 | `PATCHMILL_REPO`    | `owner/repo`, the repository that Patchmill pushes to.              |
 | `PATCHMILL_BASE`    | The base branch.                                                    |
@@ -165,7 +165,7 @@ Scripts also read these run variables:
 | Variable                 | Used by                                     | Value                                                                                         |
 | ------------------------ | ------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `PATCHMILL_BRANCH`       | all scripts except `has-label`, `workspace` | The head branch of the pull request. `workspace` prints it.                                   |
-| `PATCHMILL_PR`           | `pr-*`, `cleanup`                           | Optional. A pull request number. It wins over the branch lookup.                              |
+| `PATCHMILL_PR`           | `pr-*` except `planning-pr-create`          | Optional. A pull request number. It wins over the branch lookup. `cleanup` ignores it.        |
 | `PATCHMILL_WORKTREE_DIR` | `workspace`, `cleanup`                      | Optional. The worktree directory, relative to the main checkout. The default is `.worktrees`. |
 | `PATCHMILL_PR_TITLE`     | `planning-pr-create`                        | Optional. The default is `docs(planning): <issue title>`.                                     |
 | `PATCHMILL_TEA_LOGIN`    | Forgejo scripts                             | Optional. The `tea` login. Empty means the default login.                                     |
@@ -174,9 +174,24 @@ A script starts in any directory of the repository. It finds the main checkout
 as the first entry of `git worktree list --porcelain`, as `cleanupWorkspaces`
 does. All Git commands run there.
 
-The GitHub scripts pass `--repo "$PATCHMILL_REPO"` to `gh`. The Forgejo scripts
-pass `--repo "$PATCHMILL_REPO"` to `tea`, and `--login` when
-`PATCHMILL_TEA_LOGIN` is set, as `ForgejoHost.run` does.
+The GitHub scripts name the repository in each call: `gh api` gets an explicit
+`repos/$PATCHMILL_REPO/...` path, because `gh api` has no `--repo` option, and
+`gh pr ...` gets `--repo "$PATCHMILL_REPO"`. The Forgejo scripts pass
+`--repo "$PATCHMILL_REPO"` to `tea`, and `--login` when `PATCHMILL_TEA_LOGIN` is
+set, as `ForgejoHost.run` does.
+
+**Caller obligation.** The caller holds the Issue lock while `workspace` or
+`cleanup` runs, as the kernel does today. The scripts do not take a lock.
+
+**Trust.** The engine loads the scripts from the base branch in the main
+checkout, never from the agent's worktree (#337, #498). The scripts load `lib/`
+from their own directory, so they keep that trust rule.
+
+**Shell rules.** `lib/common.sh` sets `set -euo pipefail` and
+`shopt -s inherit_errexit`. A failed command in a command substitution therefore
+stops the script with exit 2. Path checks use a portable `canonical_path`
+function in `bash` (`cd -P` and `pwd -P` on the nearest existing ancestor), not
+GNU `realpath -m`.
 
 ### Output
 
@@ -213,16 +228,17 @@ Each adapter defines these `bash` functions. Shared code calls only these
 functions for forge data. Each function exits the script with 2 and a reason
 when the forge call fails.
 
-| Function                                        | Output on stdout                                                                                                                                                                           |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `forge_issue_title`                             | The issue title.                                                                                                                                                                           |
-| `forge_issue_labels`                            | One label name on each line.                                                                                                                                                               |
-| `forge_branch_prs <branch>`                     | One line for each pull request whose head is the branch in `PATCHMILL_REPO`: number, state (`open`, `merged`, `closed`), draft (`true`, `false`), base branch, and URL, separated by tabs. |
-| `forge_pr <number>`                             | The same line for one pull request.                                                                                                                                                        |
-| `forge_pr_body <number>`                        | The pull request body, as is.                                                                                                                                                              |
-| `forge_set_pr_body <number>`                    | Nothing. It writes stdin as the body.                                                                                                                                                      |
-| `forge_mark_ready <number>`                     | Nothing. It makes the draft ready, with the forge rule.                                                                                                                                    |
-| `forge_create_pr <head> <base> <title> <draft>` | Nothing. It creates the pull request with stdin as its body. `<draft>` is `true` or `false`.                                                                                               |
+| Function                                        | Output on stdout                                                                                                                                                                                                                          |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `forge_issue_title`                             | The issue title.                                                                                                                                                                                                                          |
+| `forge_issue_state`                             | `open` or `closed`.                                                                                                                                                                                                                       |
+| `forge_issue_labels`                            | One label name on each line.                                                                                                                                                                                                              |
+| `forge_branch_prs <branch>`                     | One line for each pull request whose head is the branch in `PATCHMILL_REPO`: number, state (`open`, `merged`, `closed`), draft (`true`, `false`), base branch, URL, head branch, head repository, and head commit SHA, separated by tabs. |
+| `forge_pr <number>`                             | The same line for one pull request, with no head filter.                                                                                                                                                                                  |
+| `forge_pr_body <number>`                        | The pull request body, as is.                                                                                                                                                                                                             |
+| `forge_set_pr_body <number>`                    | Nothing. It writes stdin as the body.                                                                                                                                                                                                     |
+| `forge_mark_ready <number>`                     | Nothing. It makes the draft ready, with the forge rule.                                                                                                                                                                                   |
+| `forge_create_pr <head> <base> <title> <draft>` | Nothing. It creates the pull request with stdin as its body. `<draft>` is `true` or `false`.                                                                                                                                              |
 
 The adapters do the forge rules: the Forgejo draft prefix, the Forgejo head
 branch from `head.label`, and the GitHub `--draft` option.
@@ -232,7 +248,10 @@ branch from `head.label`, and the GitHub `--draft` option.
 `pr-ready`, `pr-check`, `pr-merged`, `pr-body-section`, and `cleanup` find one
 pull request:
 
-1. If `PATCHMILL_PR` is set, use that pull request.
+1. If `PATCHMILL_PR` is set, use that pull request. Its head repository must be
+   `PATCHMILL_REPO` (any letter case). When `PATCHMILL_BRANCH` is set, its head
+   branch must be that branch. Else exit 2. A stale or wrong number therefore
+   never acts on another pull request.
 2. Otherwise, list the pull requests whose head is `PATCHMILL_BRANCH` in
    `PATCHMILL_REPO`. Ignore a head in a fork. Take the first open one, then the
    first merged one, then the first closed one. In each state, a pull request
@@ -249,7 +268,9 @@ draft when `draft` is true or its title has the work-in-progress prefix.
 Choose the Issue branch and create its worktree. Print `BRANCH=<branch>` and
 `WORKTREE=<absolute path>`.
 
-1. Run `git fetch --prune origin`.
+1. Run `git fetch --prune origin`, then `git worktree prune`. The prune removes
+   a registration whose directory is gone, as `ensureWorktree` does. A local
+   branch keeps its commits, and step 6 adds its worktree again.
 2. List the remote branches of the issue (`origin/agent/issue-N` and
    `origin/agent/issue-N-*`), without Planning branches. If there are two or
    more, exit 2 and list them. If there is one, use it.
@@ -286,21 +307,26 @@ letter case, as `specExplainerRequest` does. An empty label is exit 2.
 Open a Planning pull request from `PATCHMILL_BRANCH` into `PATCHMILL_BASE`, and
 print `PR=<number>` and `PR_URL=<url>`.
 
+All checks come before the push. A refusal therefore leaves the remote branch as
+it was.
+
 1. The body is stdin, then a blank line, then `Refs #N`. When stdin is empty,
    the body is `Refs #N` only. When the body has a closing reference to the
-   issue (the `closesIssue` rule), exit 2 before any push.
-2. Push the branch with `git push origin refs/heads/<b>:refs/heads/<b>`, from
+   issue (the `closesIssue` rule), exit 2.
+2. Look up the open pull request of the branch. Exit 2 when it targets another
+   base, closes the issue, or has no `Refs #N` line (`Refs #N` with no digit
+   after `N`, any letter case).
+3. Push the branch with `git push origin refs/heads/<b>:refs/heads/<b>`, from
    the main checkout, without force. A rejected push is exit 2.
-3. If the lookup finds an open pull request from the branch into the base, print
-   it and exit 0. Do not change it. If it closes the issue, exit 2. An open pull
-   request into another base is exit 2.
-4. Else create it:
-   - GitHub: `gh pr create --head <b> --base <base> --title <t> --body-file -`,
+4. If step 2 found an open pull request, print it and exit 0. Do not change it.
+5. Else create it into `PATCHMILL_BASE`:
+   - GitHub:
+     `gh pr create --repo <R> --head <b> --base <base> --title <t> --body-file -`,
      with `--draft` for a draft.
    - Forgejo:
      `tea pulls create --head <b> --base <base> --title <t> --description <body>`.
      A draft gets the title `WIP: <t>`.
-5. Find the new pull request with the lookup, and print it.
+6. Find the new pull request with the lookup, and print it.
 
 The title is `PATCHMILL_PR_TITLE`, or `docs(planning): <issue title>`.
 
@@ -325,13 +351,17 @@ stderr line and exit 1. The checks and gap texts are those of `pullRequestGaps`:
 - `The pull request is <state>, not open.`
 - `The pull request is a draft.`
 - `The pull request targets <base>, not <PATCHMILL_BASE>.` Only for an open or
-  merged pull request, as `wrongTarget` does.
+  merged pull request, as `wrongTarget` does. A closed pull request already has
+  the `closed, not open` gap, and the kernel does not add a target gap for it.
+  The scripts keep the kernel's gap texts, so #499 can keep today's comments.
 - `The pull request body does not close #N.`
 
 The closing reference rule is `closesIssue`: `close`, `closes`, `closed`, `fix`,
 `fixes`, `fixed`, `resolve`, `resolves`, or `resolved`, any letter case, then
-spaces, then `#N` or `owner/repo#N` with the repository of `PATCHMILL_REPO`, and
-no digit after `N`. The script uses `grep -E` with `-i`.
+one or more white-space characters, new lines included, then `#N` or
+`owner/repo#N` with the repository of `PATCHMILL_REPO`, and no digit after `N`.
+The script reads the whole body as one record (`grep -Eiqz`), so a new line
+between the keyword and `#N` matches, as in `verify.test.ts`.
 
 The draft check has no Draft handoff option. A Draft handoff workflow leaves out
 the guard or uses its own script.
@@ -348,6 +378,10 @@ another base branch is exit 2, as `wrongTarget` makes it a case for a person.
 Replace a marked section of the pull request body with stdin.
 
 - The marker matches `^[a-z0-9][a-z0-9-]*$`. Else exit 2.
+- stdin must not contain the start or the end marker. Else exit 2 before any
+  write. Such a section makes the next run fail as malformed.
+- The script reads stdin into a temporary file and checks the read status. A
+  failed read is exit 2. Bodies keep their exact bytes, also trailing new lines.
 - The section is `<!-- <marker>:start -->`, a blank line, stdin without trailing
   new lines, a blank line, and `<!-- <marker>:end -->`. With the marker
   `patchmill-run-cost` and the cost table as stdin, the section is the same as
@@ -368,29 +402,44 @@ Replace a marked section of the pull request body with stdin.
 Remove the worktrees and local branches of the issue after its pull request
 merged.
 
-1. Do the `pr-merged` check with the same forge adapter. Continue only when the
-   state is `merged`. Exit 1 for `open` or `closed`. Exit 2 for an error.
-2. The targets are `PATCHMILL_BRANCH`, which must be an Issue branch of the
-   issue and not a Planning branch, and each local or registered Planning branch
-   of the issue. Each target has the worktree path of `workspace`.
-3. Before any removal, check every target as `cleanupWorkspaces` does. Exit 2
+1. Confirm the merge as `mergedIdentity` in `merged-cleanup.ts` does.
+   `PATCHMILL_BRANCH` must be an Issue branch of the issue and not a Planning
+   branch. The script ignores `PATCHMILL_PR` and uses the branch lookup. The
+   pull request must be merged, target `PATCHMILL_BASE`, and close the issue,
+   and the issue must be closed. An open pull request or an open issue is exit 1
+   (not yet). A closed pull request without a merge, or any other failed
+   condition, is exit 1 with the reason. A forge error is exit 2.
+2. Run `git fetch --prune origin` and `git worktree prune`.
+3. The targets are `PATCHMILL_BRANCH` and each local or registered Planning
+   branch of the issue. Each target has the worktree path of `workspace`.
+4. Before any removal, check every target as `cleanupWorkspaces` does. Exit 2
    without a change when a target worktree:
-   - contains the main checkout, the current directory, or another registered
-     worktree;
+   - contains the main checkout, the current directory, `PATCHMILL_RUN_DIR`, the
+     parent directory of `PATCHMILL_RUN_DIR` (which holds the Issue lock), or
+     another registered worktree;
    - is registered with another branch, or its branch is registered at another
      path; or
    - exists but is not registered.
-4. For each target in order:
-   - A registered worktree with uncommitted changes: keep it, print
-     `Kept worktree <path>: it has uncommitted changes.`, and keep its branch.
-   - Else `git worktree remove <path>`.
-   - Then, if the branch still exists and its worktree is gone,
-     `git branch -D <branch>`.
-5. Exit 1 when something was kept. Else exit 0. A Git failure on one target is
+5. For each target, decide if its local branch is covered. A branch is covered
+   when its tip equals the head SHA of its merged pull request, or is an
+   ancestor of that commit, or is an ancestor of `origin/<PATCHMILL_BASE>`. The
+   Issue branch uses the pull request of step 1. A Planning branch uses the
+   lookup on its own name, and its pull request must be merged into the base. A
+   target without a local branch is covered.
+6. For each target in order:
+   - A registered worktree with uncommitted changes: keep the worktree and the
+     branch. Print `Kept worktree <path>: it has uncommitted changes.`
+   - A branch that is not covered: keep the worktree and the branch. Print
+     `Kept branch <branch>: it has commits that its merged pull request does not have.`
+   - Else `git worktree remove <path>`, then `git branch -D <branch>`.
+7. Exit 1 when something was kept. Else exit 0. A Git failure on one target is
    reported and the script continues with the next target, then exits 2.
 
-`git branch -D` is safe here because step 1 confirms the merge. A squash merge
-leaves the branch unmerged in Git terms, so `-d` does not work.
+The coverage check of step 5 is stricter than the kernel. `cleanupMergedIssue`
+removes a clean worktree and its branch after the merge, also when the branch
+has a later local commit. The script keeps such a branch, because a person must
+decide about work that no merge holds. `git branch -D` is still necessary for a
+covered branch: a squash merge leaves it unmerged in Git terms, so `-d` fails.
 
 ## Proof
 
@@ -411,28 +460,40 @@ the skill pack. A test helper:
 The tests prove these behaviors for each forge where the forge matters:
 
 - `workspace` creates the worktree from the base, reuses a remote branch, reuses
-  a local branch, reuses a registered worktree, and fails for two branches, a
-  wrong registration, and a non-empty path. A second run gives the same output.
-- The slug of `workspace` equals `branchName()` from `src/kernel/names.ts` for a
-  table of ASCII titles, including an empty slug and the 48-character cut.
+  a local branch, reuses a registered worktree, recreates a worktree whose
+  directory is gone without losing its local commit, and fails for two branches,
+  a wrong registration, and a non-empty path. A second run gives the same
+  output.
+- The branch that `workspace` prints equals `branchName()` from
+  `src/kernel/names.ts` for a table of ASCII titles, including an empty slug and
+  the 48-character cut.
 - `has-label` gives 0, 1, and 2 as the contract says, with a match that ignores
   letter case.
-- `planning-pr-create` pushes, creates a ready or draft pull request, reuses an
-  open one, and refuses a body that closes the issue. The body has `Refs #N`.
+- `planning-pr-create` pushes, creates a ready or draft pull request into a base
+  that is not `main`, reuses an open one, and refuses a body that closes the
+  issue, an open pull request that closes it or has no `Refs #N`, and an open
+  pull request into another base. Each refusal leaves the remote branch
+  unchanged.
 - `pr-ready` marks a draft ready on GitHub, removes each kind of prefix on
   Forgejo, leaves a ready pull request alone, and fails for a Forgejo draft
   without a prefix.
-- `pr-check` passes a good pull request and prints each gap.
+- `pr-check` passes a good pull request and prints each gap. A keyword and `#N`
+  on two lines count as a closing reference.
+- A `PATCHMILL_PR` whose head is another branch or a fork is exit 2.
 - `pr-merged` gives 0, 1, and 3 with `PR_STATE`, and 1 when no pull request
   exists.
 - `pr-body-section` appends, replaces, writes nothing when the body is the same,
-  and fails for malformed markers. A test compares its output for the cost
-  marker with `upsertRunCostSection`.
-- `cleanup` refuses before a merge, removes worktrees and local branches after
-  it, keeps a dirty worktree, refuses unsafe targets, and exits 0 on a second
-  run.
-- Every script exits 2 with a reason when a required variable is missing or a
-  forge call fails.
+  fails for malformed markers, and refuses stdin that contains a marker. A test
+  compares its output for the cost marker with `upsertRunCostSection`.
+- `cleanup` refuses before a merge, for a merge that does not close the issue,
+  for an open issue, and for a stale `PATCHMILL_PR`, with no local change. It
+  removes worktrees and local branches after the merge, keeps a dirty worktree,
+  keeps a clean branch with a local commit after the merge, refuses unsafe
+  targets (also a symlink to the main checkout and the run directory), and exits
+  0 on a second run.
+- A table test runs every entry script of both forges with a missing required
+  variable and with a failed forge call. Each gives exit 2, a reason on stderr,
+  empty stdout, and no write call.
 - The skill-pack installer copies the new directory. The existing installer
   tests already prove that it keeps the executable bit, so this issue adds no
   installer test. `npm run skills:sync`, then `npm run skills:check`, show that
@@ -455,14 +516,20 @@ flowchart LR
   end
   E -- "PATCHMILL_* env, args, stdin" --> G
   E -- "PATCHMILL_* env, args, stdin" --> F
-  G --> L
-  F --> L
-  G -- gh --> GH[(GitHub)]
-  F -- "tea + jq" --> FJ[(Forgejo)]
+  G -- "sources" --> L
+  F -- "sources" --> L
+  L -- "forge-github-gh.sh: gh" --> GH[(GitHub)]
+  L -- "forge-forgejo-tea.sh: tea + jq" --> FJ[(Forgejo)]
   L -- git --> R[(Main checkout<br/>and worktrees)]
+  T[Tests: fake gh and tea<br/>first on PATH] -. "replace the CLI" .-> GH
+  T -. "replace the CLI" .-> FJ
   G -. "stdout KEY=value<br/>exit 0/1/2/3" .-> E
   F -. "stdout KEY=value<br/>exit 0/1/2/3" .-> E
 ```
+
+The entry scripts only load `lib/` and their forge adapter. The adapter is the
+forge seam. Tests replace the CLI behind it through `PATH`. The engine loads all
+of it from the base branch in the main checkout.
 
 The exit code is the answer, and stdout carries only run variables:
 
