@@ -109,17 +109,22 @@ cleanup_confirm_merge() {
 # Planning branch of the issue.
 cleanup_targets() {
   local -n __targets=$1
-  local regs=$2 heads ref reg_path reg_branch seen=$'\n'"$PATCHMILL_BRANCH"$'\n'
+  local regs=$2 heads names ref seen=$'\n'"$PATCHMILL_BRANCH"$'\n'
   __targets=("$PATCHMILL_BRANCH")
   heads=$(tmp_file) || die "Cannot create a temporary file"
+  names=$(tmp_file) || die "Cannot create a temporary file"
   main_git for-each-ref --format='%(refname:strip=2)' refs/heads/ >"$heads" ||
     die "Cannot list the local branches"
+  # Build the list in a file first: a failed read in a process substitution
+  # would go unseen and leave out targets.
+  { cat -- "$heads" && cut -f2 -- "$regs"; } >"$names" ||
+    die "Cannot read the list of branches"
   while IFS= read -r ref; do
     is_planning_branch "$PATCHMILL_ISSUE" "$ref" || continue
     [[ "$seen" != *$'\n'"$ref"$'\n'* ]] || continue
     __targets+=("$ref")
     seen+="$ref"$'\n'
-  done < <(cat -- "$heads" && cut -f2 -- "$regs")
+  done <"$names"
 }
 
 # Step 4: exit 2 with no change when removing a target is unsafe, as

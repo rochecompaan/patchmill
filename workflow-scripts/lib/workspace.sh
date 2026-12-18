@@ -14,10 +14,14 @@ worktree_registrations() {
   local out=$1 raw field path="" branch=""
   raw=$(tmp_file) || return 1
   main_git worktree list --porcelain -z >"$raw" || return 1
-  : >"$out"
+  # Each write is checked: the caller runs this with `||`, so errexit is off
+  # and a failed write would otherwise leave out a worktree.
+  : >"$out" || return 1
   while IFS= read -r -d '' field; do
     if [[ -z "$field" ]]; then
-      [[ -z "$path" ]] || printf '%s\t%s\n' "$path" "$branch" >>"$out"
+      if [[ -n "$path" ]]; then
+        printf '%s\t%s\n' "$path" "$branch" >>"$out" || return 1
+      fi
       path=""
       branch=""
     elif [[ "$field" == "worktree "* ]]; then
@@ -26,7 +30,9 @@ worktree_registrations() {
       branch=${field#branch refs/heads/}
     fi
   done <"$raw"
-  [[ -z "$path" ]] || printf '%s\t%s\n' "$path" "$branch" >>"$out"
+  if [[ -n "$path" ]]; then
+    printf '%s\t%s\n' "$path" "$branch" >>"$out" || return 1
+  fi
 }
 
 # Set the named array to the Issue branches (not Planning branches) of the

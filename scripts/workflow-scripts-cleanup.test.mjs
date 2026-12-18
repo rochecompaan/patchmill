@@ -37,11 +37,13 @@ async function mergedFixture({
   mode = "squash",
   deleteRemote = false,
   beforeIssueMerge,
+  catWrapper = false,
 } = {}) {
   const fixture = createScriptFixture({
     host,
     title: "x",
     issueState: "closed",
+    catWrapper,
   });
   const spec = join(fixture.root, ".worktrees", "agent-issue-7-x--spec");
   fixture.git(["worktree", "add", "-b", SPEC, spec, "main"]);
@@ -523,6 +525,16 @@ test("cleanup fetch ignores configured ref mappings (R5-2)", async () => {
   const result = await fixture.run("cleanup", [], withBranch);
   assert.equal(result.code, 0, result.stderr);
   assert.equal(fixture.git(["rev-parse", "victim"]), fixture.specMerge);
+});
+
+test("cleanup exits 2 with no change when its branch list cannot be read (R6-6)", async () => {
+  const fixture = await mergedFixture({ deleteRemote: true, catWrapper: true });
+  // The test cat fails on a file that holds this marker: the branch list.
+  fixture.git(["branch", "FAIL-LOCAL-READ"]);
+  const before = snapshot(fixture);
+  const result = await fixture.run("cleanup", [], withBranch);
+  assert.equal(result.code, 2, result.stderr);
+  assert.deepEqual(snapshot(fixture), before);
 });
 
 test("cleanup refuses unsafe targets without a change", async () => {
