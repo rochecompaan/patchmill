@@ -295,9 +295,23 @@ test("waiting indicator renders count, oldest-first list, Terminal tag, and Esca
   );
   assert.match(root.allText(), /Notifications on/);
 
-  // Selecting an item closes popover and invokes onSelect.
+  // Modified clicks (e.g. Cmd/Ctrl-click to open in a new tab) keep the popover open and skip onSelect.
   const firstItem = root.queryAll((n) => n.className === "wait-item")[0]!;
-  firstItem.dispatch("click");
+  firstItem.dispatch("click", { button: 0, ctrlKey: true });
+  assert.equal(selected, null);
+  assert.equal(
+    root.queryAll((n) => n.className === "wait-menu")[0]!.hidden,
+    false,
+  );
+  firstItem.dispatch("click", { button: 0, metaKey: true });
+  assert.equal(selected, null);
+  assert.equal(
+    root.queryAll((n) => n.className === "wait-menu")[0]!.hidden,
+    false,
+  );
+
+  // Selecting an item closes popover and invokes onSelect.
+  firstItem.dispatch("click", { button: 0 });
   assert.equal(selected, 523);
   const menuAfterSelect = root.queryAll((n) => n.className === "wait-menu")[0]!;
   assert.equal(menuAfterSelect.hidden, true);

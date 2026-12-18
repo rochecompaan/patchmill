@@ -198,8 +198,7 @@ export class ConsoleController implements HumanChannel {
       this.lastTurnStopReason === "error" ||
       this.lastTurnStopReason === "aborted" ||
       this.consoleWaits.size > 0 ||
-      this.waiting ||
-      this.guidance ||
+      this.pending ||
       this.questionWaitId
     )
       return;

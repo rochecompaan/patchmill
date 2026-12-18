@@ -119,11 +119,18 @@ function render() {
       ? document.activeElement
       : null;
   const activeInBoard = activeEl?.getAttribute("href") ?? null;
+  const topOffset =
+    document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
   const activeWasVisible = (() => {
     if (!activeEl || !prevBoard) return false;
     const r = activeEl.getBoundingClientRect();
     const br = prevBoard.getBoundingClientRect();
-    return r.right > br.left && r.left < br.right;
+    return (
+      r.right > br.left &&
+      r.left < br.right &&
+      r.bottom > topOffset &&
+      r.top < window.innerHeight
+    );
   })();
   const sameIssue =
     saved.issue !== null &&
@@ -162,7 +169,12 @@ function render() {
           if (activeWasVisible) {
             const mr = match.getBoundingClientRect();
             const nbr = nextBoard.getBoundingClientRect();
-            if (mr.left < nbr.left || mr.right > nbr.right)
+            if (
+              mr.left < nbr.left ||
+              mr.right > nbr.right ||
+              mr.top < topOffset ||
+              mr.bottom > window.innerHeight
+            )
               match.scrollIntoView({ block: "nearest", inline: "nearest" });
           }
         }

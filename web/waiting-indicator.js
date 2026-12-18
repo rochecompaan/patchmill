@@ -143,28 +143,30 @@ export function mountWaitingIndicator(root, options) {
     return listEl ?? menuEl;
   }
 
-  /** @returns {{kind:'item',issue:string,visible:boolean}|{kind:'enable'}|{kind:'trigger'}|null} */
+  /** @param {HTMLElement} node */
+  function isVisibleInContainer(node) {
+    const container = scrollContainer();
+    if (
+      !open ||
+      !container ||
+      typeof node.getBoundingClientRect !== "function" ||
+      typeof container.getBoundingClientRect !== "function"
+    )
+      return false;
+    const r = node.getBoundingClientRect();
+    const cr = container.getBoundingClientRect();
+    return r.bottom > cr.top && r.top < cr.bottom;
+  }
+
+  /** @returns {{kind:'item',issue:string,visible:boolean}|{kind:'enable',visible:boolean}|{kind:'trigger'}|null} */
   function captureFocus() {
     const active = /** @type {HTMLElement|null} */ (doc.activeElement ?? null);
     if (!active || !root.contains(active)) return null;
     const issue = active.getAttribute?.("data-wait-issue");
-    if (issue) {
-      let visible = false;
-      const container = scrollContainer();
-      if (
-        open &&
-        container &&
-        typeof active.getBoundingClientRect === "function" &&
-        typeof container.getBoundingClientRect === "function"
-      ) {
-        const r = active.getBoundingClientRect();
-        const cr = container.getBoundingClientRect();
-        visible = r.bottom > cr.top && r.top < cr.bottom;
-      }
-      return { kind: "item", issue, visible };
-    }
+    if (issue)
+      return { kind: "item", issue, visible: isVisibleInContainer(active) };
     if (active.getAttribute?.("data-action") === "enable-notifications")
-      return { kind: "enable" };
+      return { kind: "enable", visible: isVisibleInContainer(active) };
     if (active === triggerEl) return { kind: "trigger" };
     return null;
   }
@@ -265,7 +267,16 @@ export function mountWaitingIndicator(root, options) {
       if (item.wait.terminalOnly)
         meta.append(el(doc, "span", "mk mk-term", "Terminal"));
       link.append(top, title, meta);
-      link.addEventListener("click", () => {
+      link.addEventListener("click", (event) => {
+        if (
+          event.defaultPrevented ||
+          (typeof event.button === "number" && event.button !== 0) ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return;
         const sameRoute =
           typeof globalThis.location?.hash === "string" &&
           globalThis.location.hash === `#/issue/${item.issue}`;
@@ -323,7 +334,7 @@ export function mountWaitingIndicator(root, options) {
       if (listEl) listEl.scrollTop = savedListScrollTop;
       const container = scrollContainer();
       if (
-        savedFocus?.kind === "item" &&
+        (savedFocus?.kind === "item" || savedFocus?.kind === "enable") &&
         savedFocus.visible &&
         focusTarget &&
         focusTarget !== triggerEl &&
