@@ -353,3 +353,14 @@ test("forgejo-tea/pr-ready removes stacked prefixes in one write (R1-6)", async 
   assert.equal(second.code, 0, second.stderr);
   assert.deepEqual(fixture.writes(), []);
 });
+
+test("forgejo-tea/pr-ready refuses a title that is only a prefix (R2-8)", async () => {
+  const fixture = createScriptFixture({
+    host: "forgejo-tea",
+    pulls: [pull({ title: "WIP: " })],
+  });
+  const result = await fixture.run("pr-ready", [], withBranch());
+  assert.equal(result.code, 2, result.stderr);
+  assert.match(result.stderr, /empty/);
+  assert.deepEqual(fixture.writes(), []);
+});

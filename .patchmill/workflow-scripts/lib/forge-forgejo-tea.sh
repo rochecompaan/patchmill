@@ -158,6 +158,11 @@ forge_mark_ready() {
     fi
     return 0
   fi
+  # Forgejo ignores an empty title, so the pull request would stay a draft.
+  if [[ ! -s "$new" ]]; then
+    printf 'Pull request #%s would get an empty title. Give it a title, then rerun.\n' "$1" >&2
+    return 1
+  fi
   jq_file "$data" "$new" -Rs '{title: .}' &&
     tea_call "$sink" api --method PATCH "/repos/{owner}/{repo}/pulls/$1" \
       -d @- <"$data"
