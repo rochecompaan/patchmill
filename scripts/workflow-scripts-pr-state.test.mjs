@@ -260,3 +260,15 @@ test("forgejo-tea/pr-check reads every page of pull requests", async () => {
       .some((call) => call.args.some((arg) => arg.includes("page=2"))),
   );
 });
+
+test("forgejo-tea/lookup reads past a short page (R2-5)", async () => {
+  const pulls = [];
+  for (let number = 1; number <= 5; number++)
+    pulls.push(pull({ number, state: "closed", head: `other-${number}` }));
+  pulls.push(pull({ number: 12, state: "merged" }));
+  const fixture = createScriptFixture({ host: "forgejo-tea", pulls });
+  fixture.update((state) => (state.pageSize = 2));
+  const result = await fixture.run("pr-merged", [], withBranch);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stdout, "PR_STATE=merged\n");
+});

@@ -65,8 +65,10 @@ if (rest[0] === "api") {
     } else if ((match = /^pulls\/(\d+)$/.exec(path))) {
       print(pullJson(findPull(state, match[1])));
     } else if ((match = /^pulls\?state=all&page=(\d+)&limit=50$/.exec(path))) {
+      // A server can cap the page size below the limit.
+      const size = state.pageSize ?? 50;
       const page = Number(match[1]);
-      print(state.pulls.slice((page - 1) * 50, page * 50).map(pullJson));
+      print(state.pulls.slice((page - 1) * size, page * size).map(pullJson));
     } else {
       unknown("tea", args);
     }

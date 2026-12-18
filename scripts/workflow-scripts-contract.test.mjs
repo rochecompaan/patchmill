@@ -116,7 +116,15 @@ async function assertNoChange(fixture, setup, env, reason) {
 for (const host of HOSTS) {
   for (const [name, raw] of Object.entries(CASES)) {
     const setup = { script: name, ...raw };
-    const reads = Array.isArray(setup.reads) ? setup.reads : setup.reads[host];
+    const listed = Array.isArray(setup.reads) ? setup.reads : setup.reads[host];
+    // Forgejo reads pages until an empty one, so a lookup that finds a pull
+    // request is two reads.
+    const reads =
+      host === "forgejo-tea" && setup.pulls?.length
+        ? listed.flatMap((read) =>
+            read === LOOKUP ? [LOOKUP, "page=2"] : [read],
+          )
+        : listed;
     const fixtureFor = () =>
       contractFixture(host, {
         branch: setup.branch === undefined ? ISSUE : setup.branch,

@@ -102,8 +102,14 @@ forge_branch_prs() {
         and ((.head.repo.full_name // \"\") | ascii_downcase) == (\$r | ascii_downcase))
       | line end" || return 1
     cat -- "$lines" >>"$out" || return 1
+    # A server can cap a page below the limit, so only an empty page ends
+    # the list.
     count=$(jq 'length' <"$raw") || return 1
-    ((count >= 50)) || return 0
+    ((count > 0)) || return 0
+    if ((page >= 1000)); then
+      printf 'tea listed more than 1000 pages of pull requests.\n' >&2
+      return 1
+    fi
   done
 }
 
