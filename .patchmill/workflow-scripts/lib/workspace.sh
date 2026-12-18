@@ -50,7 +50,7 @@ cmd_workspace() {
   [[ $# -eq 0 ]] || die "Usage: workspace"
   local n=$PATCHMILL_ISSUE branch="" path canonical title_file title
   local -a remote local_branches
-  main_git fetch --prune origin >&2 || die "git fetch --prune origin failed"
+  fetch_origin
   main_git worktree prune >&2 || die "git worktree prune failed"
 
   issue_branches_under remote refs/remotes/origin/ 3

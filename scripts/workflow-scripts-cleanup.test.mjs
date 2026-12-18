@@ -175,6 +175,26 @@ for (const deleteRemote of [false, true]) {
   });
 }
 
+test("cleanup does not trust a stale remote-tracking branch (R1-1)", async () => {
+  const fixture = await mergedFixture();
+  fixture.commit(fixture.issue, "later.txt", "later\n");
+  fixture.git(["push", "origin", ISSUE]);
+  fixture.git([
+    "config",
+    "remote.origin.fetch",
+    "+refs/heads/main:refs/remotes/origin/main",
+  ]);
+  fixture.git(
+    ["push", "origin", "--delete", ISSUE, SPEC],
+    fixture.origin.replace(/origin\.git$/, "repo"),
+  );
+  const result = await fixture.run("cleanup", [], withBranch);
+  assert.equal(result.code, 1, result.stderr);
+  assert.match(result.stderr, /Kept branch agent\/issue-7-x:/);
+  assert.ok(existsSync(fixture.issue));
+  assert.ok(fixture.localBranches().split("\n").includes(ISSUE));
+});
+
 test("cleanup keeps a revert after a squash merge", async () => {
   const fixture = await mergedFixture({ deleteRemote: true });
   fixture.git(["revert", "--no-edit", "HEAD"], fixture.issue);

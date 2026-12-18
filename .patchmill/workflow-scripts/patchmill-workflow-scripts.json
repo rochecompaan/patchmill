@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-18T14:11:27.855Z",
+  "installedAt": "2026-12-18T14:26:02.854Z",
   "sources": {
     "patchmill": "1.4.0"
   },
@@ -74,11 +74,11 @@
     },
     {
       "path": "lib/cleanup.sh",
-      "sha256": "f20148083854e65ff9abebbcc5f9e7ee01bf984cef9465e84d4224f35ec8ed51"
+      "sha256": "1ccdd421c7ed4d713053c8d63aa1d4a461d8a448fd1f17d8dfa9d60bf6326c60"
     },
     {
       "path": "lib/common.sh",
-      "sha256": "223f9e93c9126dfdefd1b88597b8f1ed2139d7a1f54a939bb8abde8b4862871e"
+      "sha256": "caddbede9f268afbf5cbe94e37edf6f63c4f35bb6b961f4b3c3972d8ee98eb96"
     },
     {
       "path": "lib/forge-forgejo-tea.sh",
@@ -102,7 +102,7 @@
     },
     {
       "path": "lib/workspace.sh",
-      "sha256": "47579dc3535a0b423ba49c996a6e3f4be09a22d2fdd89588a9f64ac943a61136"
+      "sha256": "0f80693d78e148e14f855ea28f0a51e95bc1e6f61ed0bb89fadcdfdee3c94c66"
     },
     {
       "path": "README.md",

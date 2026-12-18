@@ -190,8 +190,7 @@ cmd_cleanup() {
     die "PATCHMILL_BRANCH is not an Issue branch of #$n: $PATCHMILL_BRANCH"
   fi
   cleanup_confirm_merge
-  main_git -c maintenance.auto=false -c gc.auto=0 fetch --prune origin >&2 ||
-    die "git fetch --prune origin failed"
+  fetch_origin -c maintenance.auto=false -c gc.auto=0
 
   regs=$(tmp_file)
   worktree_registrations "$regs" || die "Cannot read the Git worktrees"

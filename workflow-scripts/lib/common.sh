@@ -135,6 +135,15 @@ main_git() {
   git -C "$MAIN_CHECKOUT" "$@"
 }
 
+# Fetch every branch of origin and prune the remote-tracking branches that
+# origin no longer has. The explicit refspec also prunes refs that a narrowed
+# remote.origin.fetch would leave stale. Extra git options come first.
+fetch_origin() {
+  main_git "$@" fetch --prune origin \
+    '+refs/heads/*:refs/remotes/origin/*' >&2 ||
+    die "git fetch --prune origin failed"
+}
+
 PATCHMILL_LIB=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=names.sh
 source "$PATCHMILL_LIB/names.sh"
