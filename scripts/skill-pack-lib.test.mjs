@@ -220,3 +220,18 @@ test("check reports a managed script that is a symbolic link (R5-6)", () =>
       ".patchmill/workflow-scripts/: symbolic link: github-gh/cleanup",
     ]);
   }));
+
+test("check reports a manifest that is a symbolic link (R6-5)", () =>
+  withFixture(async (root) => {
+    const manifest = join(
+      root,
+      ".patchmill/workflow-scripts/patchmill-workflow-scripts.json",
+    );
+    const target = join(root, "manifest-copy.json");
+    await copyFile(manifest, target);
+    await rm(manifest);
+    await symlink(target, manifest);
+    assert.deepEqual(await skillPackProblems(root), [
+      ".patchmill/workflow-scripts/: symbolic link: .patchmill/workflow-scripts/patchmill-workflow-scripts.json",
+    ]);
+  }));

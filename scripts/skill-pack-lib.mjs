@@ -22,10 +22,13 @@ async function loadTrees(root) {
   const [
     { installSkills, SKILL_PACK_MANIFEST },
     { installWorkflowScripts, WORKFLOW_SCRIPT_DIR, WORKFLOW_SCRIPT_MANIFEST },
+    { readManagedManifest },
   ] = await Promise.all([
     load("skill-installer"),
     load("workflow-script-installer"),
+    load("managed-tree"),
   ]);
+  readInstalledManifest = readManagedManifest;
   return [
     {
       dir: SKILL_DIR,
@@ -82,29 +85,16 @@ async function readTree(dir, manifestName) {
   return tree;
 }
 
+// The installer's manifest reader, loaded with the installers.
+let readInstalledManifest;
+
+/** The manifest, or undefined when it is missing or invalid. */
 async function readManifest(dir, manifestName) {
-  let value;
   try {
-    value = JSON.parse(await readFile(join(dir, manifestName), "utf8"));
+    return await readInstalledManifest(join(dir, manifestName));
   } catch {
     return undefined;
   }
-  if (
-    !value ||
-    typeof value !== "object" ||
-    !value.sources ||
-    typeof value.sources !== "object" ||
-    !Array.isArray(value.files) ||
-    !value.files.every(
-      (file) =>
-        file &&
-        typeof file === "object" &&
-        typeof file.path === "string" &&
-        typeof file.sha256 === "string",
-    )
-  )
-    return undefined;
-  return value;
 }
 
 async function removeEmptyDirectories(dir, isTop = true) {
@@ -163,7 +153,7 @@ async function treeProblems(root, temporary, { dir, manifestName, install }) {
   const general = [];
   const byPath = [];
   let parent = root;
-  for (const part of dir.split("/")) {
+  for (const part of [...dir.split("/"), manifestName]) {
     parent = join(parent, part);
     const info = await lstat(parent).catch(() => undefined);
     if (info?.isSymbolicLink())
