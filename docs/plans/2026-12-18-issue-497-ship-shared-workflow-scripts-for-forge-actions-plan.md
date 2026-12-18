@@ -33,8 +33,13 @@ review runs through `pr-review-loop`, as the implementation skill says.
 - All JSON goes through `jq` on both forges, decoded with `jq -j` where text
   must keep its exact bytes. No script uses `gh --jq`.
 - `lib/common.sh` defines `JS_SPACE`, the `jq` regex class for JavaScript `\s`
-  (spec, `pr-check`). The closing reference rule and the Forgejo draft prefix
-  use it instead of the ASCII-only `jq` `\s`.
+  (spec, `pr-check`), and `ascii_ci <text>`, which turns each ASCII letter into
+  a class such as `[cC]` and escapes regex characters. The closing reference
+  rule and the Forgejo draft prefix use both, and never the `jq` `i` flag or
+  `\s`.
+- Bodies, titles, and stdin that a script changes stay in files. A NUL character
+  in one is exit 2 before any write (`has_nul <file>`).
+- `cleanup` uses full ref names and never runs `git worktree prune`.
 - Path checks use `canonical_path` from `lib/common.sh`, never GNU
   `realpath -m`.
 - `gh api` calls use explicit `repos/$PATCHMILL_REPO/...` paths. `gh pr` calls
@@ -108,6 +113,7 @@ review runs through `pr-review-loop`, as the implementation skill says.
     positive integer, `PATCHMILL_REPO` as `owner/repo`, `PATCHMILL_HOST` equal
     to `<host>`), sets `MAIN_CHECKOUT` from the first
     `git worktree list --porcelain` entry, and sources `lib/forge-<host>.sh`.
+  - `has_nul <file>`: returns 0 when the file has a NUL byte.
   - `emit <KEY> <value>`: prints `KEY=value` on stdout. A value with a new line
     is an error.
 - Produces in `lib/names.sh`:
@@ -130,7 +136,7 @@ review runs through `pr-review-loop`, as the implementation skill says.
   returns
   `{ root, origin, env, run(name, args = [], { stdin, env }), git(args, cwd = root), state(), update(fn), calls(), failNext(pattern) }`.
   `run` resolves to `{ code, stdout, stderr }`. The state file holds
-  `{ repo: "acme/widgets", issues: { [n]: { title, labels, state } }, pulls: [{ number, state, merged, draft, title, body, head, headRepo, headLabel, base, url }] }`.
+  `{ repo: "acme/widgets", issues: { [n]: { title, labels, state } }, pulls: [{ number, state, merged, draft, title, body, head, headRepo, headLabel, headSha, base, url }] }`.
   `root` is a main checkout with a bare `origin` that has `main`.
 - The fakes answer only the calls in this plan and exit 1 with `unknown call`
   for others, and also for a `--jq` option. Fake `gh` returns GitHub REST pull
@@ -225,11 +231,11 @@ review runs through `pr-review-loop`, as the implementation skill says.
 
 - Produces in `lib/pr.sh`: `find_pr [--branch-only]`. It needs
   `PATCHMILL_BRANCH` (exit 2 when empty). It sets `PR_NUMBER`, `PR_STATE`,
-  `PR_DRAFT`, `PR_BASE`, `PR_URL`, `PR_HEAD`, `PR_HEAD_REPO`, or leaves
-  `PR_NUMBER` empty. Without the option it uses `PATCHMILL_PR` first, and always
-  checks its head repository against `PATCHMILL_REPO` and its head branch
+  `PR_DRAFT`, `PR_BASE`, `PR_URL`, `PR_HEAD`, `PR_HEAD_REPO`, `PR_HEAD_SHA`, or
+  leaves `PR_NUMBER` empty. Without the option it uses `PATCHMILL_PR` first, and
+  always checks its head repository against `PATCHMILL_REPO` and its head branch
   against `PATCHMILL_BRANCH` (exit 2 on a mismatch). Else, and always with
-  `--branch-only`, it uses `forge_branch_prs "$PATCHMILL_BRANCH"`.
+  `--branch-only`, it uses `forge_branch_prs "$tmp" "$PATCHMILL_BRANCH" || die`.
   `planning-pr-create` and `cleanup` call `find_pr --branch-only`. The order is
   open, merged, closed, and the base first in each state. Also `cmd_pr_merged`
   and `cmd_pr_check`.
@@ -247,8 +253,8 @@ review runs through `pr-review-loop`, as the implementation skill says.
   `/repos/{owner}/{repo}/pulls?state=all&page=P&limit=50` until a short page.
   Head branch from `head.label` after the last `:` when `head.ref` starts with
   `refs/pull/`. Draft is `draft == true` or the title matches the draft prefix
-  (`DRAFT_PREFIX` in `jq`: `^\\[?(draft|wip)\\]?` then `JS_SPACE*`, then `:`,
-  `-`, or one `JS_SPACE` character, with the `i` flag).
+  (`DRAFT_PREFIX` in `jq`: `^\\[?` then `ascii_ci` of `draft` or `wip`, `\\]?`,
+  `JS_SPACE*`, then `:`, `-`, or one `JS_SPACE` character, case-sensitive).
 
 - [ ] **Step 1: Write the failing tests** (both hosts):
   - `pr-merged reports merged, open, and closed`: `PR_STATE=merged` exit 0,
@@ -271,20 +277,21 @@ review runs through `pr-review-loop`, as the implementation skill says.
     `closesIssue(body, 7, { owner: "acme", repo: "widgets" })` from
     `../src/kernel/verify.ts`: `Fixes #7`, `closes acme/widgets#7`,
     `RESOLVED #7`, `"Fixes\n#7"`, `"Fixes\u00a0#7"`, `"Fixes\u3000#7"`,
-    `"éfixes #7"`, `prefixes #7`, `Refs #7`, `Closes #70`,
-    `Closes other/repo#7`. The table is exported from
-    `scripts/workflow-scripts-fixture.mjs` as `CLOSING_REFERENCE_CASES` for
-    Task 5.
+    `"éfixes #7"`, `"ſFixes #7"`, `"\u212aFixes #7"`, `"cloſes #7"`,
+    `prefixes #7`, `Refs #7`, `Closes #70`, `Closes other/repo#7`. The table is
+    exported from `scripts/workflow-scripts-fixture.mjs` as
+    `CLOSING_REFERENCE_CASES` for Task 5.
   - Forgejo only: `pr-check treats a WIP title as a draft`.
   - `pr-check exits 2 when the forge fails`.
 - [ ] **Step 2: Run** `node --test scripts/workflow-scripts-pr-state.test.mjs`.
       Expected: FAIL.
 - [ ] **Step 3: Implement** `lib/pr.sh`, `lib/body.sh` (`closes_issue` with
-      `jq -Rse --arg re "$re" 'test($re; "i")' < "$body_file"`, where `$re` is
-      `(?<![A-Za-z0-9_])(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)` +
-      `JS_SPACE+` + `(<repo>)?#<N>(?![0-9])`, with the regex characters of
-      `<repo>` escaped; `jq -e` exit 1 means no match, any other non-zero is
-      `die`), the adapter functions, and the four entry scripts.
+      `jq -Rse --arg re "$re" 'test($re)' < "$body_file"`, where `$re` is
+      `(?<![A-Za-z0-9_])(` + the `ascii_ci` form of each keyword joined by `|` +
+      `)` + `JS_SPACE+` + `(` + `ascii_ci "$PATCHMILL_REPO"` +
+      `)?#<N>(?![0-9])`, with no `i` flag; `jq -e` exit 1 means no match, any
+      other non-zero is `die`), the adapter functions, and the four entry
+      scripts.
 - [ ] **Step 4: Run the test again.** Expected: PASS.
 - [ ] **Step 5: Commit**
       `feat(skills): add pr-merged and pr-check shared scripts`.
@@ -307,12 +314,15 @@ review runs through `pr-review-loop`, as the implementation skill says.
   `JS_SPACE` characters, and send `{"title": ...}`. The body write sends
   `jq -n --arg body "$body" '{body: $body}'` to
   `tea api --method PATCH "/repos/{owner}/{repo}/pulls/<n>" -d @-`.
-- `splice_section` prints the new body. It keeps the body bytes outside the
-  section, including trailing new lines. Read stdin with `cat > "$in" || die`.
-  Read the body with `forge_pr_body "$bodyf" <n> || die`; the adapter decodes
-  with `jq -j '.body // ""'`, so it adds no new line. Load each file into a
+- `splice_section` writes the new body to a file. It keeps the body bytes
+  outside the section, including trailing new lines. Read stdin with
+  `cat > "$in" || die`. Read the body with `forge_pr_body "$bodyf" <n> || die`;
+  the adapter decodes with `jq -j '.body // ""'`, so it adds no new line. Call
+  `has_nul` on both files and `die` on a NUL. Only then load each file into a
   variable with a sentinel
-  (`content=$(cat "$f"; printf x); content=${content%x}`).
+  (`content=$(cat "$f"; printf x); content=${content%x}`). Write the result to a
+  file and pass it to `forge_set_pr_body <n> <file>`. Compare old and new with
+  `cmp -s`.
 
 - [ ] **Step 1: Write the failing tests** (both hosts unless noted):
   - `pr-ready marks a draft ready`: GitHub records `pr ready 12`, state draft
@@ -336,6 +346,8 @@ review runs through `pr-review-loop`, as the implementation skill says.
   - `pr-body-section does not write an equal body`: second run, no write call.
   - `pr-body-section rejects malformed markers` (two starts, end before start)
     and a bad marker name (`"Bad Marker"`): exit 2.
+  - `pr-body-section refuses a NUL character`: stdin with a NUL, and a stored
+    body with `\u0000`: exit 2, no write call.
   - `pr-body-section refuses stdin with a marker`: stdin that contains
     `<!-- patchmill-run-cost:end -->`: exit 2, no write call.
   - `pr-body-section keeps trailing new lines of the body`: body
@@ -393,12 +405,14 @@ review runs through `pr-review-loop`, as the implementation skill says.
     branch: exit 2, no create call.
   - `reads the title before the push`: no `PATCHMILL_PR_TITLE`, and the issue
     title read fails: exit 2, origin unchanged.
+  - `ignores a stale PATCHMILL_PR`: it names another branch's open pull request:
+    the script creates or reuses the pull request of `PATCHMILL_BRANCH`.
 - [ ] **Step 2: Run**
       `node --test scripts/workflow-scripts-planning-pr.test.mjs`. Expected:
       FAIL.
 - [ ] **Step 3: Implement** `cmd_planning_pr_create` with the spec's seven steps
-      and the entry scripts. All checks and reads, the title too, run before the
-      push.
+      and the entry scripts. All preflight checks and reads, the title too, run
+      before the push.
 - [ ] **Step 4: Run the test again.** Expected: PASS.
 - [ ] **Step 5: Commit**
       `feat(skills): add the planning-pr-create shared script`.
@@ -416,12 +430,20 @@ review runs through `pr-review-loop`, as the implementation skill says.
 - Consumes: `find_pr --branch-only`, `closes_issue`, `forge_issue_state`,
   `worktree_path`, `worktree_registrations`, `canonical_path`,
   `is_issue_branch`, `is_planning_branch`.
-- Produces: `cmd_cleanup`, and `branch_covered <branch>`. It returns 0 when
-  `git merge-base --is-ancestor <branch> origin/$PATCHMILL_BASE` succeeds, or
-  when `git merge-tree --write-tree origin/$PATCHMILL_BASE <branch>` exits 0 and
-  its first line equals `git rev-parse origin/$PATCHMILL_BASE^{tree}`. It
-  returns 1 for a conflict (exit 1) or another tree, and calls `die` for another
-  `merge-tree` exit code. It never uses a forge SHA.
+- Produces: `cmd_cleanup`, and `branch_covered <branch> <merged-head-sha>`. With
+  `tip=$(git rev-parse --verify refs/heads/<branch>)`, it returns 0 when
+  `git merge-base --is-ancestor "$tip" refs/remotes/origin/$PATCHMILL_BASE`
+  succeeds, or when `refs/remotes/origin/<branch>` exists and
+  `git merge-base --is-ancestor "$tip" refs/remotes/origin/<branch>` succeeds,
+  or when `refs/remotes/origin/<branch>` does not exist and `$tip` equals the
+  non-empty `<merged-head-sha>`. Else it returns 1. The Issue branch passes
+  `PR_HEAD_SHA` of step 1. A Planning branch passes the head SHA of its own
+  merged pull request, from
+  `(PATCHMILL_BRANCH=<planning> find_pr --branch-only)` in a subshell, or an
+  empty string when it has none. `merge-base` exit codes other than 0 and 1 call
+  `die`. All refs are full names.
+- The adapters add the head commit SHA to the `forge_branch_prs` line
+  (`head.sha` on both forges).
 
 - [ ] **Step 1: Write the failing tests** (GitHub for the Git cases, both hosts
       for the merge check):
@@ -431,18 +453,27 @@ review runs through `pr-review-loop`, as the implementation skill says.
     exit 1. Forge failure: exit 2.
   - `ignores a stale PATCHMILL_PR`: `PATCHMILL_PR` names a merged Planning pull
     request, the Issue branch pull request is open: exit 1, no change.
-  - `keeps a clean branch with a commit after the merge`: squash-merge the
-    branch into origin `main`, then add a commit in the Issue worktree and push
-    it to origin, so a live forge head SHA would equal the local tip: exit 1,
-    stderr has `Kept branch`, the worktree and branch stay.
-  - `keeps a Planning branch whose content is not in the base`.
-  - `removes the worktrees and branches of the issue after a squash merge`:
-    Issue branch and `agent/issue-7-x--spec` worktrees, both squash-merged into
-    origin `main`, merged Issue pull request: exit 0. No worktree or local
-    branch of the issue is left. `agent/issue-70-y` stays.
-  - `removes them after a merge commit`.
-  - `prunes a target whose directory is gone`: the Issue worktree directory is
+  - `keeps a branch with a local commit that no remote has`: squash-merge the
+    branch into origin `main` with the pull request head SHA set to the pushed
+    tip, then add a local commit in the Issue worktree: exit 1, stderr has
+    `Kept branch`, the worktree and branch stay. Same result when the remote
+    branch is deleted.
+  - `keeps a revert after a squash merge`: squash-merge, delete the remote
+    branch, then revert the feature commit locally: exit 1, branch and worktree
+    stay.
+  - `checks the branch, not a tag`: a tag named like the Issue branch points at
+    a commit on `main`, and the branch has a local commit: exit 1, the branch
+    stays.
+  - `removes the worktrees and branches of the issue`: three cases with exit 0
+    and no worktree or local branch of the issue left, `agent/issue-70-y`
+    untouched: a merge commit; a squash merge with the remote branches kept; a
+    squash merge with the remote branches deleted and the pull request head SHA
+    equal to the local tip. The Issue branch and `agent/issue-7-x--spec` each
+    have their own merged pull request in the fixture.
+  - `removes a target whose directory is gone`: the Issue worktree directory is
     deleted by hand: exit 0, no registration and no branch left.
+  - `leaves an unrelated stale registration alone`: a worktree of
+    `agent/issue-70-y` whose directory is gone stays registered.
   - `refuses an invalid PATCHMILL_BRANCH`: `agent/issue-70-x`: exit 2.
   - `keeps a dirty worktree and its branch`: exit 1, stderr has `Kept worktree`.
     The other target is removed.
@@ -456,7 +487,8 @@ review runs through `pr-review-loop`, as the implementation skill says.
       Expected: FAIL.
 - [ ] **Step 3: Implement `cmd_cleanup`** with the spec's seven steps. Check all
       targets before the first removal. Use `canonical_path` for containment.
-      Run each removal command only for what exists.
+      Run each removal command only for what exists. Remove a worktree with
+      `git worktree remove <registered path>` without `--force`.
 - [ ] **Step 4: Run the test again.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(skills): add the cleanup shared script`.
 
@@ -475,7 +507,8 @@ review runs through `pr-review-loop`, as the implementation skill says.
       has a commit that the main checkout has not fetched yet, so a skipped
       fetch would show. "No change" means: no forge write call, no push (origin
       refs equal), and no new or removed worktree or local branch. `git fetch`
-      and `git worktree prune` may have run.
+      may have run, and `git worktree prune` in `workspace`. In each case the
+      local branch is one commit ahead of origin, so a push would show.
   - `<host>/<name> needs PATCHMILL_ISSUE`: unset it. Exit 2, stderr has
     `PATCHMILL_ISSUE`, stdout empty, no change.
   - `<host>/<name> reports a failed first forge call`: `failNext` on the first
@@ -484,9 +517,10 @@ review runs through `pr-review-loop`, as the implementation skill says.
   - `<host>/<name> reports a failed last read`: for the scripts that read more
     than once before a write, `failNext` on the last read: `pr-body-section`
     (body read after the lookup), `pr-ready` on Forgejo (title read after the
-    lookup), `planning-pr-create` (issue title after the lookup), and `cleanup`
-    (issue state after the lookup). Exit 2, stderr has `boom`, stdout empty, no
-    change.
+    lookup), `planning-pr-create` (issue title after the lookup, and the body
+    read of an existing open pull request), `pr-check` (body read after the
+    lookup), and `cleanup` (issue state after the lookup). Exit 2, stderr has
+    `boom`, stdout empty, no change.
   - `every entry script is executable and names its host directory`.
 - [ ] **Step 2: Run** `node --test scripts/workflow-scripts-contract.test.mjs`.
       Expected: PASS. If a case fails, fix the script, not the test.
