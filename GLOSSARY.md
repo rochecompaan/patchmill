@@ -172,6 +172,12 @@ end
 and run record of the Run attempts that it covers, with its role, model, and
 token use. _Avoid_: Log index
 
+**Helper command**: A `patchmill` command that a workflow script or agent calls
+for data or state that only Patchmill has, for example `patchmill cost`. It
+answers a question or records Patchmill state. It never changes the forge,
+except the status labels and status comments that labels mode uses to record a
+Status change. _Avoid_: Helper script, Kernel command
+
 **Conflict resolution**: An implementation session for a Done issue whose open
 implementation pull request conflicts with the base branch. The conflict search
 selects it, or its attempt record resumes it. Its agent merges the base into the

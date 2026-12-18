@@ -96,9 +96,9 @@ export type StateTrackingMode = {
   readonly controlPlaneCommands: Gate;
   /** Where `patchmill status` reads from. */
   readonly status:
+    | { kind: "labels" }
     | { kind: "local" }
-    | { kind: "control-plane" }
-    | { kind: "refused"; reason: string };
+    | { kind: "control-plane" };
   /** The board data source that `patchmill serve` builds. */
   readonly serve: "file" | "control-plane";
   /** Extra paths that must be ignored by Git in this mode. */
@@ -188,11 +188,7 @@ const LABELS_MODE: StateTrackingMode = {
   triageLockClient: () => undefined,
   triagePostsComments: true,
   controlPlaneCommands: { allowed: false, reason: CONTROL_PLANE_ONLY },
-  status: {
-    kind: "refused",
-    reason:
-      'patchmill status requires workflow.stateTracking "local" or "control-plane".',
-  },
+  status: { kind: "labels" },
   serve: "file",
   openEventLedger: openCloneDirLedger,
 };

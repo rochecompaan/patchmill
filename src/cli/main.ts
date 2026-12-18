@@ -12,6 +12,8 @@ import { main as skillsMain } from "./commands/skills/main.ts";
 import { main as versionMain } from "./commands/version/main.ts";
 import { main as serveMain } from "./commands/serve/main.ts";
 import { main as controlPlaneMain } from "./commands/control-plane/main.ts";
+import { main as costMain } from "./commands/cost/main.ts";
+import { main as retroMain } from "./commands/retro/main.ts";
 import { DEFAULT_OUTPUT, type CliOutput } from "./output.ts";
 
 export type { CliOutput } from "./output.ts";
@@ -28,7 +30,9 @@ Commands:
   run-once    Advance one issue.
   run         Triage and run issues until stopped.
   release     Reset an issue from in-progress to ready.
-  status      Show local workflow state (local state mode).
+  status      Show or set the workflow status of issues.
+  cost        Print the run cost report of an issue.
+  retro       Print the Retro source map of an issue.
   skills      Update the managed project-local skill pack.
   version     Print the Patchmill CLI version.
   serve       Serve the view-only sample board and issue pages.
@@ -108,6 +112,8 @@ const COMMANDS = new Map<string, CommandHandler>([
   ["run", runMain],
   ["release", releaseMain],
   ["status", statusMain],
+  ["cost", costMain],
+  ["retro", retroMain],
   ["labels", labelsMain],
   ["skills", skillsMain],
   ["version", versionMain],

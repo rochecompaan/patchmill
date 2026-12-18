@@ -1,12 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -174,18 +167,6 @@ test("status --issue shows every change", async (t) => {
   assert.deepEqual(h.stderr, []);
 });
 
-test("status requires local mode", async (t) => {
-  const h = await harness(t, "labels");
-  // A file instead of a state directory makes accidental state reads fail.
-  await mkdir(join(h.root, ".patchmill"));
-  await writeFile(h.stateRoot, "not a directory");
-  assert.equal(await h.run(), 1);
-  assert.deepEqual(h.stderr, [
-    'patchmill status requires workflow.stateTracking "local" or "control-plane".',
-  ]);
-  assert.deepEqual(h.stdout, []);
-});
-
 test("status handles absent state and untriaged or missing issue copies without writes", async (t) => {
   const h = await harness(t);
   assert.equal(await h.run(), 0);
@@ -236,7 +217,9 @@ test("status warns about damaged copies and unfinished records but rejects corru
   assert.equal(await readFile(path, "utf8"), original + "{unfinished");
   await writeFile(path, original + "{broken\n" + original);
   assert.equal(await h.run(["--issue", "3"]), 1);
-  assert.deepEqual(h.stderr, [`Invalid status record in ${path} at line 2`]);
+  assert.deepEqual(h.stderr, [
+    `Issue #3: Invalid status record in ${path} at line 2`,
+  ]);
 });
 
 test("status validates arguments and handles help before loading config", async (t) => {

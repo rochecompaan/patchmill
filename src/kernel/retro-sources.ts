@@ -208,6 +208,35 @@ export async function collectRetroSources(
   );
 }
 
+/**
+ * Rejects when a symbolic link is anywhere in the folders that
+ * `collectRetroSources` reads: the covered run folders and the Console
+ * folder. The collector follows some links, so a link could add the files of
+ * another issue. Missing and unreadable folders are skipped, as the collector
+ * skips them. Reads only.
+ */
+export async function assertNoSourceLinks(
+  scope: Pick<RetroScope, "runIds">,
+  issueDir: string,
+): Promise<void> {
+  const walk = async (path: string): Promise<void> => {
+    let stats: import("node:fs").Stats;
+    try {
+      stats = await fs.lstat(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    if (stats.isSymbolicLink())
+      throw new Error(`Link below the issue folder: ${path}`);
+    if (!stats.isDirectory()) return;
+    const names = await fs.readdir(path).catch(() => [] as string[]);
+    for (const name of names) await walk(join(path, name));
+  };
+  await walk(join(issueDir, "console"));
+  for (const runId of scope.runIds) await walk(join(issueDir, runId));
+}
+
 const ROLE_ORDER: RetroSourceRole[] = [
   "phase",
   "subagent",

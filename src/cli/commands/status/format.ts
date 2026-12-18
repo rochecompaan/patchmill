@@ -1,6 +1,7 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import type { Issue } from "../../../host/types.ts";
 import { cleanValue } from "../../../kernel/terminal-layout.ts";
+import type { TrackedIssue } from "../../../kernel/workflow-state.ts";
 import type { StatusChange } from "../../../state/store.ts";
 import {
   WORKFLOW_STATUSES,
@@ -38,7 +39,12 @@ const MONTHS = [
   "Nov",
   "Dec",
 ];
-export type StatusRow = { issue: Issue; change: StatusChange };
+/** One issue in the status list: its current status and, if known, since when. */
+export type StatusRow = {
+  issue: Pick<Issue, "number" | "title" | "state">;
+  status: WorkflowStatus;
+  at?: string;
+};
 
 export function formatter(color: boolean, timeZone?: string) {
   const style = (text: string, sgr: string) =>
@@ -63,6 +69,21 @@ export function formatter(color: boolean, timeZone?: string) {
   const dimDate = (timestamp: string) => style(date(timestamp), SGR.dim);
   const blocker = (text: string) =>
     style(text, text === "Blockers unknown" ? SGR.yellow : SGR.red);
+  /** The title, state, status and blocker lines of one issue. */
+  const header = (
+    issue: Pick<Issue, "number" | "title" | "state">,
+    status: WorkflowStatus | undefined,
+    blockers: Map<number, string>,
+  ): string[] => {
+    const lines = [
+      style(`#${issue.number} ${cleanValue(issue.title)}`, SGR.bold),
+      `State: ${issue.state === "open" ? "Open" : "Closed"}`,
+      `Status: ${status ? TITLES[status] : "Untriaged"}`,
+    ];
+    const text = blockers.get(issue.number);
+    if (text) lines.push(blocker(text));
+    return lines;
+  };
   return {
     synced: (timestamp: string) => `Synced ${dimDate(timestamp)}`,
     syncedUpTo: (timestamp: string) => `Synced up to ${dimDate(timestamp)}`,
@@ -81,7 +102,7 @@ export function formatter(color: boolean, timeZone?: string) {
       );
       const lines: string[] = [];
       for (const status of WORKFLOW_STATUSES) {
-        const group = rows.filter((r) => r.change.status === status);
+        const group = rows.filter((r) => r.status === status);
         if (!group.length) continue;
         if (lines.length) lines.push("");
         lines.push(
@@ -90,10 +111,14 @@ export function formatter(color: boolean, timeZone?: string) {
             SGR.bold + COLORS[status],
           ),
         );
-        for (const { issue, change } of group) {
+        for (const { issue, at } of group) {
           const title = cleanValue(issue.title);
+          const prefix = `  ${`#${issue.number}`.padEnd(numberWidth)}  ${title}`;
+          // Labels mode keeps no time of change, so its rows have no date.
           lines.push(
-            `  ${`#${issue.number}`.padEnd(numberWidth)}  ${title}${" ".repeat(Math.max(0, titleWidth - visibleWidth(title)))}  ${dimDate(change.at)}`,
+            at
+              ? `${prefix}${" ".repeat(Math.max(0, titleWidth - visibleWidth(title)))}  ${dimDate(at)}`
+              : prefix,
           );
           const text = blockers.get(issue.number);
           if (text) lines.push(" ".repeat(2 + numberWidth + 2) + blocker(text));
@@ -101,19 +126,23 @@ export function formatter(color: boolean, timeZone?: string) {
       }
       return lines;
     },
+    labelIssue(issue: TrackedIssue, blockers: Map<number, string>): string[] {
+      return [
+        ...header(
+          issue,
+          issue.status === "untriaged" ? undefined : issue.status,
+          blockers,
+        ),
+        "",
+        "Labels mode keeps no status history.",
+      ];
+    },
     issue(
       issue: Issue,
       changes: StatusChange[],
       blockers: Map<number, string>,
     ): string[] {
-      const last = changes.at(-1);
-      const lines = [
-        style(`#${issue.number} ${cleanValue(issue.title)}`, SGR.bold),
-        `State: ${issue.state === "open" ? "Open" : "Closed"}`,
-        `Status: ${last ? TITLES[last.status] : "Untriaged"}`,
-      ];
-      const text = blockers.get(issue.number);
-      if (text) lines.push(blocker(text));
+      const lines = header(issue, changes.at(-1)?.status, blockers);
       if (!changes.length) lines.push("", "No status changes.");
       for (const change of changes) {
         lines.push(
