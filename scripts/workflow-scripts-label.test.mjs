@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdirSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { HOSTS, createScriptFixture } from "./workflow-scripts-fixture.mjs";
 
@@ -63,4 +65,16 @@ test("forgejo-tea/has-label passes the tea login", async () => {
   });
   assert.equal(result.code, 0, result.stderr);
   assert.ok(fixture.calls()[0].args.includes("--login"));
+});
+
+test("has-label removes its temporary files under a TMPDIR with an apostrophe (R1-8)", async () => {
+  const fixture = createScriptFixture({ host: "github-gh", labels: ["bug"] });
+  const tmp = join(fixture.root, "..", "it's tmp");
+  mkdirSync(tmp);
+  const result = await fixture.run("has-label", ["bug"], {
+    env: { TMPDIR: tmp },
+  });
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.deepEqual(readdirSync(tmp), []);
 });

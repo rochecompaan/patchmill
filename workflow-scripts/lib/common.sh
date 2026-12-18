@@ -131,8 +131,8 @@ load_context() {
     *) die "Unknown host: $host" ;;
   esac
   PATCHMILL_SCRIPT_TMP=$(mktemp -d) || die "Cannot create a temporary directory"
-  # shellcheck disable=SC2064
-  trap "rm -rf -- '$PATCHMILL_SCRIPT_TMP'" EXIT
+  # The trap reads the variable when it runs, so no path is parsed as code.
+  trap 'rm -rf -- "$PATCHMILL_SCRIPT_TMP"' EXIT
   local list
   list=$(git worktree list --porcelain) ||
     die "Cannot read the Git worktrees. Run the script in the repository."

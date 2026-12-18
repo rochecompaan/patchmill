@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-18T14:30:27.965Z",
+  "installedAt": "2026-12-18T14:30:38.410Z",
   "sources": {
     "patchmill": "1.4.0"
   },
@@ -78,7 +78,7 @@
     },
     {
       "path": "lib/common.sh",
-      "sha256": "88b3b2832ebdf8ad4654d7e8e723af266fa8010900142c174f653bb65f540e37"
+      "sha256": "e8dc0f2fd4c0204c8a7afb3f32323a454448d64682dc797f179f85e13f711fba"
     },
     {
       "path": "lib/forge-forgejo-tea.sh",
