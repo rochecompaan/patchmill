@@ -69,10 +69,12 @@ export async function installSkills(options: {
     simpleEnglish: await readPackageVersion(simpleEnglish),
     mattPocock: await readPackageVersion(mattPocock),
   };
-  return installManagedTree({
-    destination: join(repoRoot, skillDir),
+  const { written, unchanged } = await installManagedTree({
+    root: repoRoot,
+    dir: skillDir,
     manifestName: SKILL_PACK_MANIFEST,
     sources,
     entries,
   });
+  return { written, unchanged };
 }

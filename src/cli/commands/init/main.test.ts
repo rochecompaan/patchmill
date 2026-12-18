@@ -225,3 +225,42 @@ test("refuses edited managed workflow scripts before any write (R2-2)", async (t
   assert.match(f.stderr.join("\n"), /github-gh\/cleanup/);
   assert.equal(await readFile(local, "utf8"), "local bytes\n");
 });
+
+test("refuses a dangling workflow scripts link before any write (R4-3)", async (t) => {
+  const f = await harness(t);
+  await mkdir(join(f.root, ".patchmill"), { recursive: true });
+  await symlink(
+    join(f.root, "missing"),
+    join(f.root, ".patchmill/workflow-scripts"),
+  );
+  assert.equal(await init.main([], f.options), 1);
+  assert.match(f.stderr.join("\n"), /symbolic link/);
+  await assert.rejects(stat(join(f.root, CONFIG_FILE)), { code: "ENOENT" });
+  await assert.rejects(stat(join(f.root, ".patchmill/skills")), {
+    code: "ENOENT",
+  });
+});
+
+test("init removes a script that the package retired (R4-6)", async (t) => {
+  const f = await harness(t);
+  const source = join(
+    f.options.packageRoot,
+    "workflow-scripts/github-gh/retired",
+  );
+  await writeFile(source, "#!/bin/bash\n", { mode: 0o755 });
+  assert.equal(await init.main([], f.options), 0, f.stderr.join("\n"));
+  const installed = join(f.root, ".patchmill/workflow-scripts");
+  await stat(join(installed, "github-gh/retired"));
+  await rm(source);
+  assert.equal(await init.main([], f.options), 0, f.stderr.join("\n"));
+  await assert.rejects(stat(join(installed, "github-gh/retired")), {
+    code: "ENOENT",
+  });
+  const manifest = JSON.parse(
+    await readFile(join(installed, "patchmill-workflow-scripts.json"), "utf8"),
+  );
+  assert.deepEqual(
+    manifest.files.map((file: { path: string }) => file.path),
+    ["github-gh/cleanup"],
+  );
+});

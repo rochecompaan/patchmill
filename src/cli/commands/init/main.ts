@@ -17,7 +17,10 @@ import {
   provisionAgentDir,
   provisionReviewerAgent,
 } from "./agent-dir.ts";
+import { assertNoLinkBelow } from "./managed-tree.ts";
 import { installSkills } from "./skill-installer.ts";
+
+const SKILL_DIR = ".patchmill/skills";
 import {
   assertWorkflowScriptsInstallable,
   installWorkflowScripts,
@@ -88,6 +91,7 @@ export async function main(
     const packageRoot =
       options.packageRoot ??
       findPackageRoot(dirname(fileURLToPath(import.meta.url)));
+    await assertNoLinkBelow(repoRoot, SKILL_DIR);
     await assertWorkflowScriptsInstallable(repoRoot, packageRoot);
     const host =
       options.host ??
@@ -114,7 +118,7 @@ export async function main(
     output.stdout(`Configuration: ${exists ? "unchanged" : "written"}`);
     const counts = await installSkills({
       repoRoot,
-      skillDir: ".patchmill/skills",
+      skillDir: SKILL_DIR,
       packageRoot,
     });
     output.stdout(
@@ -122,7 +126,7 @@ export async function main(
     );
     const scripts = await installWorkflowScripts({ repoRoot, packageRoot });
     output.stdout(
-      `Workflow scripts: ${scripts.written} written, ${scripts.unchanged} unchanged`,
+      `Workflow scripts: ${scripts.written} written, ${scripts.unchanged} unchanged, ${scripts.removed} removed`,
     );
     const reviewer = await provisionReviewerAgent(
       repoRoot,

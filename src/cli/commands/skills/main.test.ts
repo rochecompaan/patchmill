@@ -342,3 +342,74 @@ test("keeps a retired script managed until its removal succeeds (R2-7)", async (
   assert.equal(await run(), 0);
   assert.equal(await exists(join(scripts, dropped)), false);
 });
+
+test("finishes a retirement that failed part way (R4-5)", async (t) => {
+  const { repoRoot, packageRoot, run, scripts, sourceScripts } = await setup(t);
+  const first = "forgejo-tea/retired";
+  const second = "github-gh/retired";
+  await mkdir(join(sourceScripts, "forgejo-tea"), { recursive: true });
+  for (const path of [first, second])
+    await writeFile(join(sourceScripts, path), SCRIPT_BYTES, { mode: 0o755 });
+  await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
+  assert.equal(await run(), 0);
+  await rm(join(sourceScripts, "forgejo-tea"), { recursive: true });
+  await rm(join(sourceScripts, second));
+  const parent = join(scripts, "github-gh");
+  await chmod(parent, 0o555);
+  t.after(() => chmod(parent, 0o755).catch(() => {}));
+  assert.equal(await run(), 1);
+  assert.equal(await exists(join(scripts, first)), false);
+  await chmod(parent, 0o755);
+  assert.equal(await run(), 0);
+  assert.equal(await exists(join(scripts, second)), false);
+  const manifest = JSON.parse(
+    await readFile(join(scripts, "patchmill-workflow-scripts.json"), "utf8"),
+  );
+  assert.deepEqual(
+    manifest.files.map((file: { path: string }) => file.path),
+    [SCRIPT],
+  );
+});
+
+test("leaves a project-local symlinked skill alone (R4-7)", async (t) => {
+  const { repoRoot, packageRoot, run, skills, errors } = await setup(t);
+  await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
+  const local = join(repoRoot, "local-skill");
+  await mkdir(local);
+  await writeFile(join(local, "SKILL.md"), "local\n");
+  await symlink(local, join(skills, "local-skill"), "dir");
+  assert.equal(await run(), 0, errors.join("\n"));
+  assert.equal(
+    await readFile(join(skills, "local-skill/SKILL.md"), "utf8"),
+    "local\n",
+  );
+});
+
+test("refuses a linked .patchmill directory before any write (R4-3)", async (t) => {
+  const shared = await setup(t);
+  await installSkills({
+    repoRoot: shared.repoRoot,
+    skillDir: SKILL_DIR,
+    packageRoot: shared.packageRoot,
+  });
+  const dropped = "github-gh/retired";
+  await writeFile(join(shared.sourceScripts, dropped), SCRIPT_BYTES, {
+    mode: 0o755,
+  });
+  assert.equal(await shared.run(), 0);
+  await rm(join(shared.sourceScripts, dropped));
+  const { repoRoot, run, errors } = await setup(t);
+  await symlink(
+    join(shared.repoRoot, ".patchmill"),
+    join(repoRoot, ".patchmill"),
+    "dir",
+  );
+  const manifest = join(shared.scripts, "patchmill-workflow-scripts.json");
+  const before = await readFile(manifest, "utf8");
+  // The second fixture's package has no retired script, so an update through
+  // the link would remove the shared tree's script.
+  assert.equal(await run(), 1);
+  assert.match(errors.join("\n"), /symbolic link/);
+  assert.equal(await exists(join(shared.scripts, dropped)), true);
+  assert.equal(await readFile(manifest, "utf8"), before);
+});

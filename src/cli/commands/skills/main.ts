@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import { findPackageRoot } from "../../../package-root.ts";
 import type { CliOutput } from "../../main.ts";
 import {
+  assertNoLinkBelow,
   editedManagedFiles,
-  listTreeFiles,
   readManagedManifest,
   removeManagedFile,
   type ManagedManifest,
@@ -14,8 +14,6 @@ import { installSkills, SKILL_PACK_MANIFEST } from "../init/skill-installer.ts";
 import {
   assertWorkflowScriptsInstallable,
   installWorkflowScripts,
-  WORKFLOW_SCRIPT_DIR,
-  WORKFLOW_SCRIPT_MANIFEST,
 } from "../init/workflow-script-installer.ts";
 
 const HELP = "Usage: patchmill skills update";
@@ -88,22 +86,14 @@ export async function main(
     const packageRoot =
       options.packageRoot ??
       findPackageRoot(dirname(fileURLToPath(import.meta.url)));
-    await assertWorkflowScriptsInstallable(repoRoot, packageRoot);
+    await assertNoLinkBelow(repoRoot, SKILL_DIR);
+    await assertWorkflowScriptsInstallable(repoRoot, packageRoot, {
+      restoreMissing: false,
+    });
     const skills = join(repoRoot, SKILL_DIR);
-    const scriptDir = join(repoRoot, WORKFLOW_SCRIPT_DIR);
     const manifestPath = join(skills, SKILL_PACK_MANIFEST);
-    const scriptManifestPath = join(scriptDir, WORKFLOW_SCRIPT_MANIFEST);
     const before = await readManifest(manifestPath);
-    const scriptsBefore = await readManagedManifest(scriptManifestPath).catch(
-      (error: unknown) => {
-        throw new Error(
-          `Cannot read workflow scripts manifest at ${scriptManifestPath}`,
-          { cause: error },
-        );
-      },
-    );
     await assertUnedited(skills, before, "skills");
-    await assertUnedited(scriptDir, scriptsBefore, "workflow scripts");
 
     const counts = await installSkills({
       repoRoot,
@@ -115,17 +105,8 @@ export async function main(
     const removedSkills = await pruneDroppedFiles(skills, before, (path) =>
       kept.has(path),
     );
-    // Remove retired scripts before the new manifest replaces the old one,
-    // so a failed removal is retried on the next run.
-    const packaged = new Set(
-      await listTreeFiles(join(packageRoot, "workflow-scripts")),
-    );
-    const removedScripts = await pruneDroppedFiles(
-      scriptDir,
-      scriptsBefore,
-      (path) => packaged.has(path),
-    );
     const scripts = await installWorkflowScripts({ repoRoot, packageRoot });
+    const removedScripts = scripts.removed;
 
     const skillsChanged = counts.written > 0 || removedSkills > 0;
     const scriptsChanged = scripts.written > 0 || removedScripts > 0;

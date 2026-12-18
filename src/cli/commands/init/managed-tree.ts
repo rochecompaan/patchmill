@@ -40,24 +40,27 @@ export function isSafeRelativePath(path: string): boolean {
   );
 }
 
-/** Throw when the tree root or any entry below it is a symbolic link. */
-export async function assertNoSymlinks(root: string): Promise<void> {
-  try {
-    if ((await lstat(root)).isSymbolicLink())
-      throw new Error(`Refusing to use ${root}: it is a symbolic link.`);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-    throw error;
-  }
-  async function walk(dir: string): Promise<void> {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
-      if (entry.isSymbolicLink())
+/**
+ * Throw when a component of `relative` below `root` is a symbolic link, so a
+ * write or a removal there cannot leave `root`. Stop at the first component
+ * that does not exist: nothing below it exists either.
+ */
+export async function assertNoLinkBelow(
+  root: string,
+  relative: string,
+): Promise<void> {
+  let path = root;
+  for (const part of relative.split("/")) {
+    if (part === "" || part === ".") continue;
+    path = join(path, part);
+    try {
+      if ((await lstat(path)).isSymbolicLink())
         throw new Error(`Refusing to use ${path}: it is a symbolic link.`);
-      if (entry.isDirectory()) await walk(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
     }
   }
-  await walk(root);
 }
 
 function isManagedManifest(value: unknown): value is ManagedManifest {
@@ -116,28 +119,64 @@ export async function readPackageVersion(root: string): Promise<string> {
   ).version;
 }
 
+/** The files of the entries, as package source and tree path, sorted by path. */
+async function plannedFiles(entries: ManagedEntry[]): Promise<ManagedEntry[]> {
+  const files: ManagedEntry[] = [];
+  async function walk(source: string, path: string): Promise<void> {
+    if (!(await stat(source)).isDirectory()) {
+      files.push({ source, path });
+      return;
+    }
+    for (const entry of await readdir(source, { withFileTypes: true }))
+      await walk(join(source, entry.name), join(path, entry.name));
+  }
+  for (const { source, path } of entries) await walk(source, path);
+  return files.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/**
+ * Install the entries into `root`/`dir`, then write the manifest. Remove the
+ * `retire` paths first, so the old manifest keeps them managed until their
+ * removal succeeds. Every path this writes or removes is checked for a
+ * symbolic link before the first change; other entries of the tree are left
+ * alone.
+ */
 export async function installManagedTree({
-  destination,
+  root,
+  dir,
   manifestName,
   sources,
   entries,
+  retire = [],
 }: {
-  destination: string;
+  root: string;
+  dir: string;
   manifestName: string;
   sources: ManagedManifest["sources"];
   entries: ManagedEntry[];
-}): Promise<{ written: number; unchanged: number }> {
-  // A link in the tree could send a write outside it.
-  await assertNoSymlinks(destination);
-  const counts = { written: 0, unchanged: 0 };
+  retire?: string[];
+}): Promise<{ written: number; unchanged: number; removed: number }> {
+  const destination = join(root, dir);
+  const planned = await plannedFiles(entries);
+  for (const path of [
+    ...planned.map((file) => file.path),
+    ...retire,
+    manifestName,
+  ])
+    await assertNoLinkBelow(root, join(dir, path));
+  const counts = { written: 0, unchanged: 0, removed: 0 };
+  for (const path of retire) {
+    if (await removeManagedFile(destination, path)) counts.removed++;
+  }
   const files: ManagedManifest["files"] = [];
-  async function copyFile(source: string, path: string): Promise<void> {
+  for (const { source, path } of planned) {
     const bytes = await readFile(source);
     files.push({
       path,
       sha256: createHash("sha256").update(bytes).digest("hex"),
     });
     const to = join(destination, path);
+    await mkdir(dirname(to), { recursive: true });
     const old = await readOptional(to);
     const mode = ((await stat(source)).mode & 0o777) | 0o600;
     const modeChanged =
@@ -150,28 +189,7 @@ export async function installManagedTree({
       counts.written++;
     }
   }
-  async function copyDirectory(
-    source: string,
-    relative: string,
-  ): Promise<void> {
-    await mkdir(join(destination, relative), { recursive: true });
-    const entries = await readdir(source, { withFileTypes: true });
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-      const from = join(source, entry.name);
-      const path = join(relative, entry.name);
-      if (entry.isDirectory()) await copyDirectory(from, path);
-      else await copyFile(from, path);
-    }
-  }
   await mkdir(destination, { recursive: true });
-  for (const { source, path } of entries) {
-    if ((await stat(source)).isDirectory()) await copyDirectory(source, path);
-    else {
-      await mkdir(join(destination, dirname(path)), { recursive: true });
-      await copyFile(source, path);
-    }
-  }
-  files.sort((a, b) => a.path.localeCompare(b.path));
   const manifestPath = join(destination, manifestName);
   const previous = await readOptional(manifestPath);
   let old: ManagedManifest | undefined;
@@ -217,19 +235,31 @@ export async function editedManagedFiles(
   return edited;
 }
 
-// Remove a dropped file and any directories it leaves empty.
+/**
+ * Remove a dropped file and any directories it leaves empty. Return false when
+ * the file was already gone.
+ */
 export async function removeManagedFile(
   destination: string,
   path: string,
-): Promise<void> {
+): Promise<boolean> {
   if (!isSafeRelativePath(path))
     throw new Error(`Refusing to remove ${path}: it is not inside the tree.`);
+  await assertNoLinkBelow(destination, path);
+  const existed = await lstat(join(destination, path)).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    },
+  );
   await rm(join(destination, path), { force: true });
   for (let dir = dirname(path); dir !== "."; dir = dirname(dir)) {
     try {
       await rmdir(join(destination, dir));
     } catch {
-      return;
+      break;
     }
   }
+  return existed;
 }

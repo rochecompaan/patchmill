@@ -39,6 +39,7 @@ test("installs workflow scripts with modes and a stable manifest", async (t) => 
   assert.deepEqual(await installWorkflowScripts(options), {
     written: 3,
     unchanged: 0,
+    removed: 0,
   });
   const installed = join(repoRoot, ".patchmill/workflow-scripts");
   for (const [path, bytes, mode] of entries) {
@@ -63,6 +64,7 @@ test("installs workflow scripts with modes and a stable manifest", async (t) => 
   assert.deepEqual(await installWorkflowScripts(options), {
     written: 0,
     unchanged: 3,
+    removed: 0,
   });
   assert.equal(await readFile(manifestPath, "utf8"), original);
   assert.equal((await stat(manifestPath)).mtimeMs, old.getTime());
