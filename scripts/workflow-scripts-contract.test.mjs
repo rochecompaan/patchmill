@@ -264,8 +264,19 @@ for (const host of HOSTS) {
         }
       : { "merged on an open pull request": { merged: true } }),
   };
-  for (const [name, change] of Object.entries(malformed)) {
-    test(`${host}/pr-merged exits 2 for a record with ${name} (R5-4)`, async () => {
+  const malformedHead = {
+    "a head without a ref": {
+      head: { repo: { full_name: "acme/widgets" } },
+    },
+    "a head repository without a name": {
+      head: { ref: ISSUE, repo: { name: "widgets" } },
+    },
+  };
+  for (const [name, change, id] of [
+    ...Object.entries(malformed).map(([n, c]) => [n, c, "R5-4"]),
+    ...Object.entries(malformedHead).map(([n, c]) => [n, c, "R6-4"]),
+  ]) {
+    test(`${host}/pr-merged exits 2 for a record with ${name} (${id})`, async () => {
       const fixture = contractFixture(host, { pulls: [openDraft] });
       fixture.replyNext(LOOKUP, JSON.stringify([{ ...goodRecord, ...change }]));
       const result = await fixture.run("pr-merged", [], {
@@ -276,6 +287,18 @@ for (const host of HOSTS) {
       assert.match(result.stderr, /unexpected answer/);
     });
   }
+
+  if (host === "forgejo-tea")
+    test(`${host}/pr-merged exits 2 for two lists in one page (R6-4)`, async () => {
+      const fixture = contractFixture(host, { pulls: [openDraft] });
+      fixture.replyNext(LOOKUP, "[]\n[]");
+      const result = await fixture.run("pr-merged", [], {
+        env: { PATCHMILL_BRANCH: ISSUE },
+      });
+      assert.equal(result.code, 2, result.stderr);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, /unexpected answer/);
+    });
 
   test(`${host}/pr-body-section exits 2 for two records in one answer (R5-4)`, async () => {
     const fixture = contractFixture(host, { pulls: [openDraft] });

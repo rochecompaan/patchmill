@@ -19,9 +19,11 @@ gh_call() {
 # gh_api <out> <type> <gh api arguments>...
 # Run `gh api` and check that the answer is JSON of the type.
 gh_api() {
-  local out=$1 type=$2
+  local out=$1 type=$2 pages=""
   shift 2
-  gh_call "$out" api "$@" && expect_json "$out" "$type" gh
+  # `gh api --paginate` prints one array for each page.
+  [[ " $* " != *" --paginate "* ]] || pages=pages
+  gh_call "$out" api "$@" && expect_json "$out" "$type" gh "$pages"
 }
 
 # Run a jq filter on a file into another file.

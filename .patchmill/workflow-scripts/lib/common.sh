@@ -61,14 +61,14 @@ canonical_path() {
   printf '%s\n' "${dir:-/}"
 }
 
-# expect_json <file> <type> <tool>
-# Return 0 when the file holds exactly one JSON object, or one or more JSON
-# arrays (one for each page of a paginated list). Else print a reason and
-# return 1, so an empty or odd answer is an error and never reads as "no" or
-# "not yet".
+# expect_json <file> <type> <tool> [pages]
+# Return 0 when the file holds exactly one JSON value of the type (object or
+# array). With `pages`, it may hold one array for each page of a paginated
+# list. Else print a reason and return 1, so an empty or odd answer is an error
+# and never reads as "no" or "not yet".
 expect_json() {
-  if jq -se --arg t "$2" \
-    '(if $t == "object" then length == 1 else length > 0 end)
+  if jq -se --arg t "$2" --arg pages "${4:-}" \
+    '(if $pages == "pages" then length > 0 else length == 1 end)
       and all(.[]; type == $t)' \
     <"$1" >/dev/null 2>&1; then
     return 0
@@ -97,7 +97,9 @@ JQ_CHECKS='
   def checked_pr:
     if (.number | type) == "number" and (.state == "open" or .state == "closed")
       and (.base | type) == "object" and (.base.ref | type) == "string"
-      and (.head | type) == "object"
+      and (.head | type) == "object" and (.head.ref | type) == "string"
+      and (.head.repo == null or ((.head.repo | type) == "object"
+        and (.head.repo.full_name | type) == "string"))
     then . else fail("pull request record") end;'
 
 # Return 0 when the file contains a NUL byte.
