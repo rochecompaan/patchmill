@@ -484,10 +484,11 @@ merged.
    pull request for the third rule: the Issue branch uses the pull request of
    step 1, and a Planning branch uses the branch lookup on its own name. A
    branch with a local change that no ref holds, such as a revert after a squash
-   merge or a commit after the merge, is never covered. A rebase merge of
-   several commits, or a squash merge onto a base that moved after the branch
-   was last updated, is not covered either when the remote branch is gone; a
-   person decides. Step 5 finishes for every target before step 6 removes
+   merge or a commit after the merge, is never covered. When the remote branch
+   is gone, a rebase merge of several commits, or a squash commit whose tree
+   differs from the tip (for example, because the base got another change
+   first), is not covered either; a person decides. The rule protects content,
+   not branch history. Step 5 finishes for every target before step 6 removes
    anything. A forge or Git failure in step 5 is therefore exit 2 with no
    change.
 

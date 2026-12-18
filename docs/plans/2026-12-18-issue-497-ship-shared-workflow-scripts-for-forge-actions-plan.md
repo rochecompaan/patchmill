@@ -484,8 +484,9 @@ review runs through `pr-review-loop`, as the implementation skill says.
     untouched: a merge commit; a squash merge with the remote branches kept; a
     squash merge with the remote branches deleted and `mergeCommit` set to the
     squash commit, on a `main` that did not move after the branch.
-  - `keeps a squash-merged branch when main moved and the remote is gone`: exit
-    1, the branch stays (a person decides).
+    - `keeps a squash-merged branch when main moved and the remote is gone`:
+      `main` gets a base-only file before the squash, so the squash tree differs
+      from the tip: exit 1, the branch stays (a person decides).
   - `does not trust the forge merge commit`: remote branch deleted, and
     `mergeCommit` names a commit that is not on `main`, or a squash commit of
     another change: exit 1, the branch stays. One case has the same patch ID:
@@ -500,8 +501,8 @@ review runs through `pr-review-loop`, as the implementation skill says.
     `gc.autoDetach=false`, `gc.worktreePruneExpire=now`, and
     `maintenance.auto=true`. Write loose blobs with `git hash-object -w` until
     `.git/objects/17/` holds at least two objects, which makes `gc --auto` run
-    (Git needs a count greater than one). Register an unrelated worktree whose
-    directory is gone. Control: a copy of this setup with a plain
+    (the plain-fetch control below proves that gc ran). Register an unrelated
+    worktree whose directory is gone. Control: a copy of this setup with a plain
     `git fetch --prune origin` succeeds and loses the registration. Then
     `cleanup` in a separate fixture succeeds and leaves it registered. The Issue
     branch and `agent/issue-7-x--spec` each have their own merged pull request
