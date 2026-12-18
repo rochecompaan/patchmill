@@ -5,6 +5,7 @@ import { findPackageRoot } from "../../../package-root.ts";
 import type { CliOutput } from "../../main.ts";
 import {
   editedManagedFiles,
+  listTreeFiles,
   readManagedManifest,
   removeManagedFile,
   type ManagedManifest,
@@ -59,10 +60,9 @@ async function assertUnedited(
 async function pruneDroppedFiles(
   destination: string,
   before: ManagedManifest | undefined,
-  after: ManagedManifest,
+  keep: (path: string) => boolean,
 ): Promise<number> {
-  const kept = new Set(after.files.map((file) => file.path));
-  const dropped = before?.files.filter((file) => !kept.has(file.path)) ?? [];
+  const dropped = before?.files.filter((file) => !keep(file.path)) ?? [];
   for (const file of dropped) await removeManagedFile(destination, file.path);
   return dropped.length;
 }
@@ -111,16 +111,21 @@ export async function main(
       packageRoot,
     });
     const after = await readManifest(manifestPath);
-    const removedSkills = await pruneDroppedFiles(skills, before, after);
-    const scripts = await installWorkflowScripts({ repoRoot, packageRoot });
-    const scriptsAfter = await readManagedManifest(scriptManifestPath);
-    if (!scriptsAfter)
-      throw new Error(`No workflow scripts manifest at ${scriptManifestPath}`);
+    const kept = new Set(after.files.map((file) => file.path));
+    const removedSkills = await pruneDroppedFiles(skills, before, (path) =>
+      kept.has(path),
+    );
+    // Remove retired scripts before the new manifest replaces the old one,
+    // so a failed removal is retried on the next run.
+    const packaged = new Set(
+      await listTreeFiles(join(packageRoot, "workflow-scripts")),
+    );
     const removedScripts = await pruneDroppedFiles(
       scriptDir,
       scriptsBefore,
-      scriptsAfter,
+      (path) => packaged.has(path),
     );
+    const scripts = await installWorkflowScripts({ repoRoot, packageRoot });
 
     const skillsChanged = counts.written > 0 || removedSkills > 0;
     const scriptsChanged = scripts.written > 0 || removedScripts > 0;

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
   access,
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -325,3 +326,19 @@ for (const [name, text] of [
     assert.equal(await readFile(manifestPath, "utf8"), originalManifest);
   });
 }
+
+test("keeps a retired script managed until its removal succeeds (R2-7)", async (t) => {
+  const { repoRoot, packageRoot, run, scripts, sourceScripts } = await setup(t);
+  const dropped = "github-gh/retired";
+  await writeFile(join(sourceScripts, dropped), SCRIPT_BYTES, { mode: 0o755 });
+  await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
+  assert.equal(await run(), 0);
+  await rm(join(sourceScripts, dropped));
+  const parent = join(scripts, "github-gh");
+  await chmod(parent, 0o555);
+  t.after(() => chmod(parent, 0o755).catch(() => {}));
+  assert.equal(await run(), 1);
+  await chmod(parent, 0o755);
+  assert.equal(await run(), 0);
+  assert.equal(await exists(join(scripts, dropped)), false);
+});
