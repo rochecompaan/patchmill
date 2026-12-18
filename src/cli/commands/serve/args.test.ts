@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseServeArgs } from "./args.ts";
+import { parsePublicOrigin } from "../../../web/request-policy.ts";
 test("serve has strict host and port flags with loopback defaults", () => {
   assert.deepEqual(parseServeArgs([]), {
     host: "127.0.0.1",
@@ -74,4 +75,50 @@ test("serve parses the control-plane flags", () => {
     ["--poll-interval"],
   ])
     assert.throws(() => parseServeArgs(args), undefined, args.join(" "));
+});
+
+test("serve parses --max-assignments-per-runner from 1 to 100", () => {
+  assert.equal(
+    (
+      parseServeArgs(["--max-assignments-per-runner", "5"]) as {
+        maxAssignmentsPerRunner?: number;
+      }
+    ).maxAssignmentsPerRunner,
+    5,
+  );
+  for (const value of ["0", "101", "2.5", "x"])
+    assert.throws(
+      () => parseServeArgs(["--max-assignments-per-runner", value]),
+      {
+        message:
+          "--max-assignments-per-runner must be a whole number from 1 to 100.",
+      },
+      value,
+    );
+});
+
+test("serve parses --public-origin", () => {
+  const flags = parseServeArgs(["--public-origin", "https://board.example"]);
+  if (flags === "help") assert.fail();
+  assert.deepEqual(
+    flags.publicOrigin,
+    parsePublicOrigin("https://board.example", "--public-origin"),
+  );
+  assert.throws(
+    () => parseServeArgs(["--public-origin", "https://board.example/x"]),
+    {
+      message:
+        "--public-origin must be an http or https origin such as https://board.example, with no path, query, fragment or user info.",
+    },
+  );
+  assert.throws(
+    () =>
+      parseServeArgs([
+        "--public-origin",
+        "https://a.example",
+        "--public-origin",
+        "https://b.example",
+      ]),
+    { message: /^Use --sample, .*--public-origin URL/ },
+  );
 });

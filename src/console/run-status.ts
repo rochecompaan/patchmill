@@ -10,7 +10,7 @@ const labels = {
   deriving: "preparing",
   "gate-wait": "awaiting approval",
   "review-wait": "awaiting review — merge the PR, then tell me to continue",
-  blocked: "blocked",
+  blocked: "blocked — answer the worker's question",
   ended: "ended",
 };
 

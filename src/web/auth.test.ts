@@ -60,3 +60,19 @@ test("generated tokens rotate, configured tokens persist, invalid config fails s
   for (const value of ["", "ü".repeat(513)])
     assert.throws(() => createServeAuth(value), /1.*1024/);
 });
+test("the Secure cookie and the token source follow the options", () => {
+  const secure = createServeAuth("t", { secureCookie: true }).exchange(
+    "GET",
+    "/?token=t",
+  );
+  if (secure.kind !== "redirect") assert.fail();
+  assert.equal(
+    secure.cookie,
+    "patchmill_serve=t; HttpOnly; Secure; SameSite=Strict; Path=/",
+  );
+  const plain = createServeAuth("t").exchange("GET", "/?token=t");
+  if (plain.kind !== "redirect") assert.fail();
+  assert.doesNotMatch(plain.cookie, /Secure/);
+  assert.equal(createServeAuth("t").configured, true);
+  assert.equal(createServeAuth().configured, false);
+});

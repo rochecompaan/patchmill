@@ -438,3 +438,112 @@ test("connectControlPlane delegates the triage lock calls", async (t) => {
     { result: "free" },
   );
 });
+
+test("assignment methods send their method, path, and body and return typed results", async () => {
+  const requests: { method: string; url: string; body?: unknown }[] = [];
+  const assignment = {
+    id: "00000000-0000-4000-8000-000000000001",
+    issue: 1,
+    runner: "a",
+    state: "active",
+    mode: "unattended",
+    paused: false,
+    createdAt: "x",
+    updatedAt: "x",
+  };
+  const answers: unknown[] = [
+    { result: "none" },
+    {
+      assignments: [
+        { ...assignment, title: "T", status: "ready", issueState: "open" },
+      ],
+    },
+    { assignment },
+    { assignment },
+    { assignment },
+    { assignment },
+  ];
+  const client = createControlPlaneClient({
+    url: "http://cp.test/",
+    token: TOKEN,
+    repository: KEY,
+    fetch: async (target, init) => {
+      requests.push({
+        method: init?.method ?? "GET",
+        url: String(target),
+        ...(init?.body
+          ? { body: JSON.parse(String(init.body)) as unknown }
+          : {}),
+      });
+      return new Response(JSON.stringify(answers.shift()), { status: 200 });
+    },
+  });
+  const id = assignment.id;
+  assert.deepEqual(
+    await client.nextAssignment({ runner: "a", mode: "unattended" }),
+    { result: "none" },
+  );
+  assert.equal((await client.assignments({ runner: "a" }))[0]!.title, "T");
+  assert.equal((await client.completeAssignment(id, { runner: "a" })).id, id);
+  await client.abandonAssignment(id, {
+    requester: "op",
+    reason: "r",
+    runner: "a",
+  });
+  await client.pauseAssignment(id, { requester: "op" });
+  await client.resumeAssignment(id, { requester: "op" });
+  const repository = KEY;
+  assert.deepEqual(requests, [
+    {
+      method: "POST",
+      url: "http://cp.test/v1/assignments/next",
+      body: { repository, runner: "a", mode: "unattended" },
+    },
+    {
+      method: "GET",
+      url: `http://cp.test/v1/assignments?repository=${encodeURIComponent(KEY)}&state=active&runner=a`,
+    },
+    {
+      method: "POST",
+      url: `http://cp.test/v1/assignments/${id}/complete`,
+      body: { repository, runner: "a" },
+    },
+    {
+      method: "POST",
+      url: `http://cp.test/v1/assignments/${id}/abandon`,
+      body: { repository, requester: "op", reason: "r", runner: "a" },
+    },
+    {
+      method: "POST",
+      url: `http://cp.test/v1/assignments/${id}/pause`,
+      body: { repository, requester: "op" },
+    },
+    {
+      method: "POST",
+      url: `http://cp.test/v1/assignments/${id}/resume`,
+      body: { repository, requester: "op" },
+    },
+  ]);
+});
+
+test("an assignment conflict keeps its code", async () => {
+  const client = createControlPlaneClient({
+    url: "http://cp.test",
+    token: TOKEN,
+    repository: KEY,
+    fetch: async () =>
+      new Response(
+        JSON.stringify({
+          error: { code: "lifecycle-conflict", message: "completed" },
+        }),
+        { status: 409 },
+      ),
+  });
+  await assert.rejects(
+    client.pauseAssignment("x", { requester: "op" }),
+    (error: unknown) =>
+      error instanceof ControlPlaneError &&
+      error.kind === "conflict" &&
+      error.code === "lifecycle-conflict",
+  );
+});

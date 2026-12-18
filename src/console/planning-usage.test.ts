@@ -10,6 +10,12 @@ import { readSessionUsage, sumSessionUsage } from "../kernel/pi-cost.ts";
 import { readIssueCostReport } from "../kernel/issue-cost.ts";
 import type { PhaseLaunch } from "../kernel/launch.ts";
 import { recordPlanningUsage } from "./planning-usage.ts";
+import {
+  ATTEMPT_B,
+  usageFixture,
+} from "../../test-support/pi-usage-fixture.ts";
+import { readUsageEvidence } from "../usage/evidence.ts";
+import { sourceAt } from "../usage/source.ts";
 
 test("planning copies include prompt, human messages and tool results without thinking or attachments", async (t) => {
   const root = await fs.mkdtemp(join(tmpdir(), "planning-copy-"));
@@ -286,3 +292,67 @@ for (const closing of [false, true]) {
     });
   });
 }
+
+test("planning copies keep compaction usage and its model for the ledger", async (t) => {
+  const { runs } = await usageFixture(t);
+  const sessionDir = join(runs, ATTEMPT_B, "sessions", "1");
+  await fs.rm(join(sessionDir, "console-planning.jsonl"));
+  const session = SessionManager.inMemory();
+  session.appendModelChange("openai-codex", "gpt-5.6-sol");
+  session.appendMessage({ role: "user", content: "private", timestamp: 0 });
+  const usage = {
+    input: 100,
+    output: 20,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 120,
+    cost: { input: 0.1, output: 0.2, cacheRead: 0, cacheWrite: 0, total: 0.3 },
+  };
+  await recordPlanningUsage(session, sessionDir, async () => {
+    session.appendCompaction(
+      "private summary",
+      null,
+      5000,
+      undefined,
+      false,
+      usage,
+    );
+    return {
+      result: {
+        ok: true as const,
+        result: { status: "done" as const, summary: "done" },
+      },
+      session: { exitCode: 0, timedOut: false, aborted: false },
+    };
+  });
+  const text = await fs.readFile(
+    join(sessionDir, "console-planning.jsonl"),
+    "utf8",
+  );
+  assert.equal(text.includes("private"), false);
+  // The legacy cost reports do not count the summary row.
+  assert.deepEqual(
+    (await readSessionUsage(sessionDir))?.map((record) => record.model),
+    ["No reply"],
+  );
+  const source = await sourceAt(runs, join(runs, ATTEMPT_B));
+  const result = await readUsageEvidence(source!);
+  const facts = result.facts.filter(
+    (fact) => fact.payload.file === "sessions/1/console-planning.jsonl",
+  );
+  assert.deepEqual(
+    facts.map((fact) => [
+      fact.payload.provider,
+      fact.payload.model,
+      fact.payload.costUsd,
+      fact.payload.phase,
+    ]),
+    [["openai-codex", "gpt-5.6-sol", 0.3, "planning"]],
+  );
+  assert.deepEqual(
+    result.faults.filter(
+      (fault) => fault.payload.file === "sessions/1/console-planning.jsonl",
+    ),
+    [],
+  );
+});

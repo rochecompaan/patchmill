@@ -3,8 +3,14 @@ import type { Host } from "../host/types.ts";
 import { errorMessage } from "../kernel/errors.ts";
 import type { CommandRunner } from "../process/command.ts";
 import type {
+  Assignment,
+  AssignmentMode,
+  AssignmentResponse,
+  AssignmentRow,
+  AssignmentsResponse,
   ErrorCode,
   IssueRecord,
+  NextAssignmentResponse,
   IssuesResponse,
   StatusHistoryResponse,
   StatusWriteRequest,
@@ -82,12 +88,49 @@ export interface ControlPlaneClient {
     input: { requester: string; reason: string },
     options?: RequestOptions,
   ): Promise<TriageLockForceReleaseResponse>;
+  /** Issue selection for one runner. */
+  nextAssignment(
+    input: { runner: string; mode: AssignmentMode },
+    options?: RequestOptions,
+  ): Promise<NextAssignmentResponse>;
+  /** Active assignments, of one runner when `runner` is set. */
+  assignments(
+    filter: { runner?: string },
+    options?: RequestOptions,
+  ): Promise<AssignmentRow[]>;
+  completeAssignment(
+    id: string,
+    input: { runner: string },
+    options?: RequestOptions,
+  ): Promise<Assignment>;
+  /** With `runner`, a hand-back; without it, an operator abandonment. */
+  abandonAssignment(
+    id: string,
+    input: { requester: string; reason: string; runner?: string },
+    options?: RequestOptions,
+  ): Promise<Assignment>;
+  pauseAssignment(
+    id: string,
+    input: { requester: string },
+    options?: RequestOptions,
+  ): Promise<Assignment>;
+  resumeAssignment(
+    id: string,
+    input: { requester: string },
+    options?: RequestOptions,
+  ): Promise<Assignment>;
 }
 
 /** The part of the client that one holder of the triage lock uses. */
 export type TriageLockClient = Pick<
   ControlPlaneClient,
   "takeTriageLock" | "renewTriageLock" | "releaseTriageLock"
+>;
+
+/** The part of the client that a control-plane runner uses for its assignments. */
+export type AssignmentClient = Pick<
+  ControlPlaneClient,
+  "nextAssignment" | "assignments" | "completeAssignment" | "abandonAssignment"
 >;
 
 /** Longer than one poll, because a sync waits behind a running poll. */
@@ -244,7 +287,48 @@ export function createControlPlaneClient(input: {
           signal: options?.signal,
         },
       ),
+    nextAssignment: (body, options) =>
+      request<NextAssignmentResponse>("POST", "/v1/assignments/next", {
+        body,
+        signal: options?.signal,
+      }),
+    async assignments(filter, options) {
+      const body = await request<AssignmentsResponse>(
+        "GET",
+        "/v1/assignments",
+        {
+          query: {
+            state: "active",
+            ...(filter.runner !== undefined ? { runner: filter.runner } : {}),
+          },
+          signal: options?.signal,
+        },
+      );
+      return body.assignments;
+    },
+    completeAssignment: (id, body, options) =>
+      assignmentAction(id, "complete", body, options),
+    abandonAssignment: (id, body, options) =>
+      assignmentAction(id, "abandon", body, options),
+    pauseAssignment: (id, body, options) =>
+      assignmentAction(id, "pause", body, options),
+    resumeAssignment: (id, body, options) =>
+      assignmentAction(id, "resume", body, options),
   };
+
+  async function assignmentAction(
+    id: string,
+    action: "complete" | "abandon" | "pause" | "resume",
+    body: Record<string, unknown>,
+    options: RequestOptions | undefined,
+  ): Promise<Assignment> {
+    const answer = await request<AssignmentResponse>(
+      "POST",
+      `/v1/assignments/${encodeURIComponent(id)}/${action}`,
+      { body, signal: options?.signal },
+    );
+    return answer.assignment;
+  }
 }
 
 /**
@@ -306,5 +390,17 @@ export function connectControlPlane(input: {
       (await resolve()).releaseTriageLock(body, options),
     forceReleaseTriageLock: async (body, options) =>
       (await resolve()).forceReleaseTriageLock(body, options),
+    nextAssignment: async (body, options) =>
+      (await resolve()).nextAssignment(body, options),
+    assignments: async (filter, options) =>
+      (await resolve()).assignments(filter, options),
+    completeAssignment: async (id, body, options) =>
+      (await resolve()).completeAssignment(id, body, options),
+    abandonAssignment: async (id, body, options) =>
+      (await resolve()).abandonAssignment(id, body, options),
+    pauseAssignment: async (id, body, options) =>
+      (await resolve()).pauseAssignment(id, body, options),
+    resumeAssignment: async (id, body, options) =>
+      (await resolve()).resumeAssignment(id, body, options),
   };
 }

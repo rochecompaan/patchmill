@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { loadConfig } from "../../../config/config.ts";
 import { errorMessage } from "../../../kernel/errors.ts";
@@ -6,7 +7,6 @@ import {
   acquireLifetimeLock,
   LifetimeLockHeldError,
 } from "../../../kernel/runner/lifetime-lock.ts";
-import { localTriageGate } from "../../../kernel/runner/local-triage-gate.ts";
 import { runRunnerShell } from "../../../kernel/runner/shell.ts";
 import {
   stateTrackingMode,
@@ -14,13 +14,15 @@ import {
 } from "../../../kernel/state-tracking-mode.ts";
 import { runTriage } from "../../../kernel/triage.ts";
 import { EventLedgerError, type EventLedger } from "../../../ledger/types.ts";
+import { createUsageRecorder } from "../../../usage/recorder.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
 import { DEFAULT_OUTPUT, type CliOutput } from "../../output.ts";
 import { createRunOnceDeps } from "../run-once/deps.ts";
 import { createTriageProgressReporter } from "../triage/progress-output.ts";
 
-const HELP = `Usage: patchmill run
+const HELP = `Usage: patchmill run [--runner <name>]
 Triage and run issues one at a time until stopped.
+In control-plane mode, --runner <name> or PATCHMILL_RUNNER names this runner.
 Send SIGINT or SIGTERM once to stop after the active run pauses; send it
 again to force an exit. Exit codes: 0 clean stop, 1 error, 2 another runner
 owns this clone.`;
@@ -39,8 +41,21 @@ type Options = {
   acquireLifetimeLock?: typeof acquireLifetimeLock;
   stateTrackingMode?: typeof stateTrackingMode;
   openEventLedger?: StateTrackingMode["openEventLedger"];
+  createUsageRecorder?: typeof createUsageRecorder;
   exit?: (code: number) => void;
+  env?: NodeJS.ProcessEnv;
 };
+
+const RUNNER_NAME = /^[A-Za-z0-9._-]{1,200}$/u;
+
+/** The `--runner` value, or an error text. */
+function parseArgs(args: string[]): { runner?: string } | { error: string } {
+  if (args.length === 0) return {};
+  if (args[0] === "--runner" && args.length === 2) return { runner: args[1]! };
+  if (args[0] === "--runner" && args.length === 1)
+    return { error: "--runner needs a name." };
+  return { error: `Unknown argument: ${args[0]}. Use --help for options.` };
+}
 
 /** Resolves after `ms`, or at once when `signal` aborts. */
 /** The one stderr line for an Event ledger that cannot be used. */
@@ -70,10 +85,12 @@ export async function main(
     output.stdout(HELP);
     return 0;
   }
-  if (args.length) {
-    output.stderr(`Unknown argument: ${args[0]}. Use --help for options.`);
+  const parsed = parseArgs(args);
+  if ("error" in parsed) {
+    output.stderr(parsed.error);
     return 1;
   }
+  const env = options.env ?? process.env;
   const controller = new AbortController();
   let signals = 0;
   const onSignal = () => {
@@ -94,6 +111,29 @@ export async function main(
     const mode = (options.stateTrackingMode ?? stateTrackingMode)(config);
     if (!mode.run.allowed) {
       output.stderr(mode.run.reason);
+      return 1;
+    }
+    const fromEnv = env.PATCHMILL_RUNNER;
+    let runnerName: string | undefined;
+    if (mode.run.needsRunnerName) {
+      runnerName = parsed.runner ?? (fromEnv || undefined);
+      if (runnerName === undefined) {
+        output.stderr(
+          "patchmill run needs a runner name: use --runner <name> or PATCHMILL_RUNNER.",
+        );
+        return 1;
+      }
+      if (!RUNNER_NAME.test(runnerName)) {
+        output.stderr(
+          `Invalid runner name: ${runnerName}. Use 1 to 200 letters, digits, dots, underscores, or hyphens.`,
+        );
+        return 1;
+      }
+    } else if (parsed.runner !== undefined) {
+      output.stderr("--runner works only in control-plane mode.");
+      return 1;
+    } else if (fromEnv) {
+      output.stderr("PATCHMILL_RUNNER works only in control-plane mode.");
       return 1;
     }
     const runner = options.runner ?? runCommand;
@@ -144,16 +184,39 @@ export async function main(
       }
       for (const signal of SIGNALS) process.on(signal, onSignal);
       output.stderr(
-        `${PREFIX} started (instance ${lock.record.instanceId}, lock ${lock.path})`,
+        `${PREFIX} started (${runnerName !== undefined ? `runner ${runnerName}, ` : ""}instance ${lock.record.instanceId}, lock ${lock.path})`,
       );
+      if (ledger) {
+        const recorder = (options.createUsageRecorder ?? createUsageRecorder)({
+          ledger,
+          runsDir: resolve(repoRoot, config.paths.runsDir),
+          runner: {
+            name: lock.record.host,
+            instanceId: lock.record.instanceId,
+          },
+          host: lock.record.host,
+          now,
+          log: output.stderr,
+        });
+        deps.usage = {
+          sourceEnded: (dir) => recorder.sourceEnded(dir),
+          beforeSelection: () => recorder.catchUp(),
+        };
+        // Usage of earlier runs that is not in the ledger yet.
+        await recorder.catchUp();
+      }
       const triage = options.runTriage ?? runTriage;
       const result = await (options.runRunnerShell ?? runRunnerShell)({
         workSource: mode.run.createWorkSource({
           config,
           deps,
           runOneIssue: options.runOneIssue ?? runOneIssue,
+          ...(runnerName !== undefined ? { runnerName } : {}),
+          env,
+          random: Math.random,
+          sleep,
         }),
-        triageGate: localTriageGate({
+        triageGate: mode.run.createTriageGate({
           intervalMs: config.run.triageIntervalMinutes * 60_000,
           now,
         }),

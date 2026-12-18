@@ -66,14 +66,16 @@ The `run` section controls `patchmill run`. Other commands ignore it, except
 `run.conflictRetryMinutes`, which also applies to `patchmill run-once` without
 `--issue`.
 
-| Key                               | Default | Meaning                                                            |
-| --------------------------------- | ------- | ------------------------------------------------------------------ |
-| `run.triageIntervalMinutes`       | `5`     | Minimum time between two triage runs.                              |
-| `run.conflictRetryMinutes`        | `30`    | Minimum time between two conflict resolutions of one pull request. |
-| `run.idleBackoff.initialSeconds`  | `60`    | First wait when no issue is eligible.                              |
-| `run.idleBackoff.maxSeconds`      | `900`   | Longest wait when no issue is eligible.                            |
-| `run.errorBackoff.initialSeconds` | `30`    | First wait after a failed pass.                                    |
-| `run.errorBackoff.maxSeconds`     | `1800`  | Longest wait after failed passes.                                  |
+| Key                               | Default | Meaning                                                                |
+| --------------------------------- | ------- | ---------------------------------------------------------------------- |
+| `run.triageIntervalMinutes`       | `5`     | Minimum time between two triage runs.                                  |
+| `run.conflictRetryMinutes`        | `30`    | Minimum time between two conflict resolutions of one pull request.     |
+| `run.idleBackoff.initialSeconds`  | `60`    | First wait when no issue is eligible.                                  |
+| `run.idleBackoff.maxSeconds`      | `900`   | Longest wait when no issue is eligible.                                |
+| `run.errorBackoff.initialSeconds` | `30`    | First wait after a failed pass.                                        |
+| `run.errorBackoff.maxSeconds`     | `1800`  | Longest wait after failed passes.                                      |
+| `run.waitBackoff.initialSeconds`  | `60`    | First wait before a control-plane runner checks an assignment again.   |
+| `run.waitBackoff.maxSeconds`      | `900`   | Longest wait before a control-plane runner checks an assignment again. |
 
 Each wait doubles after each pass of the same kind, up to its maximum. Jitter
 makes the actual wait between half and all of that value. A pass that does work
@@ -290,7 +292,8 @@ shell without opening Pi chat. See
     "triageIntervalMinutes": 5,
     "conflictRetryMinutes": 30,
     "idleBackoff": { "initialSeconds": 60, "maxSeconds": 900 },
-    "errorBackoff": { "initialSeconds": 30, "maxSeconds": 1800 }
+    "errorBackoff": { "initialSeconds": 30, "maxSeconds": 1800 },
+    "waitBackoff": { "initialSeconds": 60, "maxSeconds": 900 }
   }
 }
 ```

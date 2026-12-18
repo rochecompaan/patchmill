@@ -45,6 +45,7 @@
     "patchmill": "node bin/patchmill.ts",
     "triage": "node bin/patchmill.ts triage",
     "run-once": "node bin/patchmill.ts run-once",
+    "smoke:control-plane": "node scripts/smoke-control-plane.ts",
     "check:dependencies": "npm ls --depth=0",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "prepack": "npm run build",

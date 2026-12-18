@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { startWebFixture } from "../../test-support/web-fixture.ts";
+import { createServeAuth } from "./auth.ts";
+import { parsePublicOrigin } from "./request-policy.ts";
 test("authentication gates page, API, assets, previews, unknown routes, and HEAD", async (t) => {
   const f = await startWebFixture(t);
   for (const path of [
@@ -127,4 +129,36 @@ test("the Mermaid renderer frame needs the serve cookie", async (t) => {
       401,
     );
   }
+});
+test("a public origin reaches token auth through the proxy host", async (t) => {
+  const f = await startWebFixture(t, {
+    publicOrigin: parsePublicOrigin("https://board.example", "x"),
+    auth: createServeAuth("test-token", { secureCookie: true }),
+  });
+  for (const host of ["board.example", "board.example:443"])
+    assert.equal(
+      (await f.request("/", { headers: { Host: host } })).status,
+      401,
+      host,
+    );
+  assert.equal(
+    (await f.request("/", { headers: { Host: "board.example:80" } })).status,
+    421,
+  );
+  const post = (origin: string) =>
+    f.request("/api/board", {
+      method: "POST",
+      cookie: f.cookie,
+      headers: { Host: "board.example", Origin: origin },
+    });
+  const allowed = await post("https://board.example");
+  assert.equal(allowed.status, 405);
+  assert.equal(allowed.headers.allow, "GET, HEAD");
+  assert.equal((await post("https://evil.example")).status, 403);
+  assert.match(f.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+  const strict = await startWebFixture(t);
+  assert.equal(
+    (await strict.request("/", { headers: { Host: "board.example" } })).status,
+    421,
+  );
 });

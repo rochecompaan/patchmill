@@ -108,6 +108,7 @@ async function setup(
   return {
     root,
     config,
+    deps,
     stdout,
     stderr,
     launches,
@@ -210,3 +211,35 @@ test("a second call for the same end starts nothing", async (t) => {
   assert.equal((await c.launches()).length, 1);
   assert.equal((await c.retros()).length, 1);
 });
+
+for (const [name, output, status] of [
+  ["a done", { stdout: done }, "done"],
+  ["a failing", { stdout: done, code: 1 }, "failed"],
+] as const)
+  test(`${name} Retro ends its usage source after retro.json`, async (t) => {
+    const c = await setup(t, [output]);
+    const ended: { dir: string; source: unknown; retro: unknown }[] = [];
+    const read = async (path: string) =>
+      JSON.parse(await fs.readFile(path, "utf8")) as Record<string, unknown>;
+    Object.assign(c.deps, {
+      usage: {
+        async sourceEnded(dir: string) {
+          ended.push({
+            dir,
+            source: await read(join(dir, "source.json")),
+            retro: (await read(join(dir, "retro.json"))).status,
+          });
+        },
+        async beforeSelection() {},
+      },
+    });
+    await c.run();
+    const [retro] = await c.retros();
+    assert.equal(ended.length, 1);
+    assert.equal(ended[0]!.dir, retro!.dir);
+    assert.equal(ended[0]!.retro, status);
+    const source = ended[0]!.source as Record<string, unknown>;
+    assert.equal(source.issue, 9);
+    assert.equal(source.pid, process.pid);
+    assert.equal(source.endedAt, "2026-11-27T09:15:00.000Z");
+  });

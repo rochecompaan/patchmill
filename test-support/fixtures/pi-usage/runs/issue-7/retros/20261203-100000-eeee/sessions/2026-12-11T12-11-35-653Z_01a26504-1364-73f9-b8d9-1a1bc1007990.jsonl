@@ -1,0 +1,3 @@
+{"type":"session","version":3,"id":"01a26504-1364-73f9-b8d9-1a1bc1007990","timestamp":"2026-12-11T12:11:35.653Z"}
+{"type":"model_change","id":"d3eec746","parentId":null,"timestamp":"2026-12-11T12:11:36.185Z","provider":"claude-bridge","modelId":"claude-opus-5-5"}
+{"type":"message","id":"cba7f695","parentId":"9d00aab3","timestamp":"2026-12-11T12:11:38.928Z","message":{"role":"assistant","api":"claude-bridge","provider":"claude-bridge","model":"claude-opus-5-5","content":[{"type":"text","text":"…"}],"usage":{"input":2,"output":133,"cacheRead":20886,"cacheWrite":3235,"totalTokens":24256,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0,"totalFromProvider":false},"reasoning":0},"stopReason":"toolUse","timestamp":1796991096790}}

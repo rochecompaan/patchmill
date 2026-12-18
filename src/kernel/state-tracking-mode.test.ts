@@ -76,8 +76,26 @@ test("labels and local modes allow run with the local work source", () => {
       parseConfig({ workflow: { stateTracking } }),
     );
     assert.equal(mode.run.allowed, true);
-    if (mode.run.allowed)
-      assert.equal(mode.run.createWorkSource, localWorkSource);
+    if (!mode.run.allowed) return;
+    assert.equal(mode.run.createWorkSource, localWorkSource);
+    assert.equal(mode.run.needsRunnerName, false);
+  }
+});
+
+test("label and local triage gates grant at first call; control-plane never grants", async () => {
+  for (const stateTracking of ["labels", "local", "control-plane"] as const) {
+    const mode = stateTrackingMode(
+      parseConfig({ workflow: { stateTracking } }),
+    );
+    assert.ok(mode.run.allowed);
+    if (!mode.run.allowed) return;
+    const gate = mode.run.createTriageGate({
+      intervalMs: 60_000,
+      now: () => new Date(2026, 11, 12),
+    });
+    const grant = await gate.tryGrant();
+    assert.equal(grant !== undefined, stateTracking !== "control-plane");
+    await grant?.release();
   }
 });
 
@@ -120,19 +138,17 @@ test("control-plane mode answers and refuses later-slice commands", () => {
     allowed: false,
     reason: "Control-plane mode does not use labels.",
   });
-  assert.deepEqual(mode.run, {
-    allowed: false,
-    reason: "patchmill run does not support control-plane mode yet (#360).",
-  });
+  assert.equal(mode.run.allowed, true);
+  assert.equal(mode.run.allowed && mode.run.needsRunnerName, true);
   assert.deepEqual(mode.release, {
     allowed: false,
     reason:
-      "patchmill release does not work in control-plane mode. Use patchmill control-plane abandon (#360).",
+      "patchmill release does not work in control-plane mode. Use patchmill control-plane abandon.",
   });
   assert.deepEqual(mode.runOnce, {
     allowed: false,
     reason:
-      "patchmill run-once without --interactive does not work in control-plane mode. Use patchmill run (#360).",
+      "patchmill run-once without --interactive does not work in control-plane mode. Use patchmill run.",
   });
   assert.deepEqual(mode.interactiveRunOnce, {
     allowed: false,
@@ -198,11 +214,11 @@ test("control-plane createWorkflowState builds the backend without running anyth
   );
 });
 
-test("control-plane openEventLedger rejects until #491", async () => {
+test("control-plane mode has no Event ledger and runs nothing", async () => {
   const config = parseConfig({ workflow: { stateTracking: "control-plane" } });
   let runs = 0;
-  await assert.rejects(
-    stateTrackingMode(config).openEventLedger({
+  assert.equal(
+    await stateTrackingMode(config).openEventLedger({
       repoRoot: "/nonexistent",
       runner: async () => {
         runs++;
@@ -210,10 +226,7 @@ test("control-plane openEventLedger rejects until #491", async () => {
       },
       now: () => new Date(2026, 11, 12),
     }),
-    {
-      message:
-        "The Event ledger does not support control-plane mode yet (#491).",
-    },
+    undefined,
   );
   assert.equal(runs, 0);
 });

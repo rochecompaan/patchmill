@@ -52,6 +52,51 @@ export type TriageLockForceReleaseResponse =
   | { result: "released"; holder: string }
   | { result: "free" };
 
+export type AssignmentState = "active" | "completed" | "abandoned";
+export type AssignmentMode = "unattended" | "interactive";
+export type Assignment = {
+  id: string;
+  issue: number;
+  runner: string;
+  state: AssignmentState;
+  mode: AssignmentMode;
+  paused: boolean;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  abandonedAt?: string;
+  abandonedBy?: string;
+  abandonReason?: string;
+};
+/** An active assignment with the issue's title, status, and state. */
+export type AssignmentRow = Assignment & {
+  title: string;
+  status: IssueRecord["status"];
+  issueState: "open" | "closed";
+};
+export type NextAssignmentRequest = {
+  repository: string;
+  runner: string;
+  mode: AssignmentMode;
+};
+export type NextAssignmentResponse =
+  | { result: "assigned"; assignment: Assignment; issue: IssueRecord }
+  | { result: "none" }
+  | { result: "at-capacity" };
+export type AssignmentsResponse = { assignments: AssignmentRow[] };
+export type CompleteAssignmentRequest = { repository: string; runner: string };
+export type AbandonAssignmentRequest = {
+  repository: string;
+  requester: string;
+  reason: string;
+  /** Set for a hand-back: the runner must own the assignment. */
+  runner?: string;
+};
+export type PauseAssignmentRequest = { repository: string; requester: string };
+export type AssignmentResponse = { assignment: Assignment };
+/** The default Runner capacity. */
+export const DEFAULT_MAX_ASSIGNMENTS_PER_RUNNER = 3;
+
 export type ErrorCode =
   | "invalid-input"
   | "unauthorized"
@@ -59,6 +104,8 @@ export type ErrorCode =
   | "repository-conflict"
   | "revision-conflict"
   | "lock-conflict"
+  | "ownership-conflict"
+  | "lifecycle-conflict"
   | "too-large"
   | "internal"
   | "download-failed"
@@ -70,6 +117,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   "repository-conflict": 409,
   "revision-conflict": 409,
   "lock-conflict": 409,
+  "ownership-conflict": 409,
+  "lifecycle-conflict": 409,
   "too-large": 413,
   internal: 500,
   "download-failed": 502,
@@ -80,5 +129,5 @@ export type ErrorBody = { error: { code: ErrorCode; message: string } };
 export const MAX_BODY_BYTES = 1_048_576;
 /** The longest `ifRevision`, `writeId`, `runner`, `lockId`, or `holder` value. */
 export const MAX_ID_LENGTH = 200;
-/** The longest reason of a forced triage lock release. */
+/** The longest reason of a forced triage lock release or an abandonment. */
 export const MAX_REASON_LENGTH = 1000;

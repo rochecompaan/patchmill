@@ -292,6 +292,27 @@ test("syncIssue stores the issue and its links and does not set the due flag", a
   assert.deepEqual(repo.depCalls, [5]);
 });
 
+test("fetchIssue stores nothing", async (t) => {
+  const { download, repo, store } = await setup(t);
+  repo.issues = [issue(5)];
+  repo.deps.set(5, [{ repository: "o/r", number: 1, state: "closed" }]);
+  const fetched = await download.fetchIssue(5);
+  assert.equal(fetched.issue.number, 5);
+  assert.deepEqual(fetched.dependencies, [
+    { repository: "o/r", number: 1, state: "closed" },
+  ]);
+  assert.equal(store.issue(5), undefined);
+  repo.fail = "view";
+  await assert.rejects(download.fetchIssue(5), DownloadError);
+});
+
+test("a download that answers with another issue is a DownloadError", async (t) => {
+  const { download, repo } = await setup(t);
+  repo.issues = [issue(2)];
+  repo.viewIssue = async () => structuredClone(issue(2));
+  await assert.rejects(download.fetchIssue(1), DownloadError);
+});
+
 test("syncIssue throws DownloadError when viewIssue fails", async (t) => {
   const { download, repo } = await setup(t);
   repo.fail = "view";

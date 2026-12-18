@@ -11,6 +11,11 @@ import type {
   RunnerStartedPayload,
   RunnerStoppedPayload,
 } from "./types.ts";
+import {
+  parseUsageFaultCleared,
+  parseUsageFaulted,
+  parseUsageRecorded,
+} from "./usage-events.ts";
 
 const OUTCOME_LABELS: readonly OutcomeLabel[] = [
   "done",
@@ -94,6 +99,31 @@ export const EVENT_CATALOG: EventCatalog = eventCatalog([
     oldestVersion: 1,
     envelope: RUN_ATTEMPT_ENVELOPE,
     parse: parseRunAttemptFinished,
+    upcast: {},
+  },
+  // Triage and Issue ranking have no Run attempt, so usage needs neither field.
+  {
+    type: "usage.recorded",
+    version: 1,
+    oldestVersion: 1,
+    envelope: NO_ENVELOPE,
+    parse: parseUsageRecorded,
+    upcast: {},
+  },
+  {
+    type: "usage.faulted",
+    version: 1,
+    oldestVersion: 1,
+    envelope: NO_ENVELOPE,
+    parse: parseUsageFaulted,
+    upcast: {},
+  },
+  {
+    type: "usage.fault-cleared",
+    version: 1,
+    oldestVersion: 1,
+    envelope: NO_ENVELOPE,
+    parse: parseUsageFaultCleared,
     upcast: {},
   },
 ]);

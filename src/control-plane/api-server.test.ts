@@ -264,7 +264,6 @@ test("POST /v1/status/{n} records, conflicts, repeats, and validates", async (t)
   const first = await write({
     ifRevision: "0",
     writeId: "w1",
-    runner: "local-0",
     change: { status: "ready", summary: "s", warnings: ["x"] },
   });
   assert.equal(first.status, 200);

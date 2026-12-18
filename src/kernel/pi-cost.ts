@@ -42,6 +42,31 @@ export function totalUsage(entries: PiUsage[]): PiUsage | undefined {
   };
 }
 
+/** One non-blank line of a session file, 1-based. */
+export type SessionRow =
+  | { line: number; value: unknown }
+  | { line: number; error: "unreadable" };
+
+/** Parses the lines of a session file. A line that is not JSON stays a row. */
+export function parseSessionRows(bytes: Buffer): SessionRow[] {
+  const rows: SessionRow[] = [];
+  for (const [index, text] of bytes.toString("utf8").split("\n").entries()) {
+    if (!text.trim()) continue;
+    const line = index + 1;
+    try {
+      rows.push({ line, value: JSON.parse(text) as unknown });
+    } catch {
+      rows.push({ line, error: "unreadable" });
+    }
+  }
+  return rows;
+}
+
+/** Reads the rows of one session file. Throws when the file cannot be read. */
+export async function readSessionRows(path: string): Promise<SessionRow[]> {
+  return parseSessionRows(await fs.readFile(path));
+}
+
 export type SessionFileUsage = {
   path: string;
   /** Path relative to the session directory, with `/` separators. */
@@ -72,14 +97,21 @@ export async function readSessionFiles(
       if (entry.isDirectory()) {
         await walk(path, name);
       } else if (entry.name.endsWith(".jsonl")) {
+        let rows: SessionRow[];
         try {
-          const records: ParsedRecord[] = [];
-          for (const line of (await fs.readFile(path, "utf8")).split("\n"))
-            if (line.trim()) records.push(parseUsageRecord(JSON.parse(line)));
-          files.push({ path, relative: name, records });
+          rows = await readSessionRows(path);
         } catch {
           unreadable.push(path);
+          continue;
         }
+        const records: ParsedRecord[] = [];
+        for (const row of rows) {
+          if ("error" in row) break;
+          records.push(parseUsageRecord(row.value));
+        }
+        if (records.length === rows.length)
+          files.push({ path, relative: name, records });
+        else unreadable.push(path);
       }
     }
   }

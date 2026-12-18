@@ -98,9 +98,9 @@ clone and its worktrees have at most one Runner. _Avoid_: Issue lock, Console
 session lock
 
 **Control plane**: The `patchmill serve` process and its database in
-control-plane mode. It is the single authority for the Issue copy and the Status
-changes of one repository. It only reads the repository and never runs
-workflows. _Avoid_: Server, hub
+control-plane mode. It is the single authority for the Issue copy, the Status
+changes, and the Assignments of one repository. It only reads the repository and
+never runs workflows. _Avoid_: Server, hub
 
 **Issue copy**: Patchmill's stored copy of the repository's issues and their
 comments. Local state mode keeps one per checkout. The Control plane keeps one
@@ -120,6 +120,20 @@ writer cannot overwrite a newer status. _Avoid_: Version, ETag
 mode, held by one Runner or person at a time. It has a lease, so a lock whose
 holder stops is freed. A Triage gate decides when its Runner asks for it.
 _Avoid_: Triage mutex, triage slot
+
+**Assignment**: A record in the Control plane that one Runner owns one issue.
+Its state is active, completed, or abandoned, and its mode is unattended or
+interactive. An active Assignment can be paused. It stays with its Runner until
+the merge and cleanup, or until it is abandoned. _Avoid_: Lease, slot
+
+**Runner capacity**: The largest number of active Assignments that one Runner
+name may hold, unattended and interactive together. The Control plane enforces
+it. _Avoid_: Slots, concurrency
+
+**Issue selection**: In control-plane mode, the choice of the issue that a
+Runner works on next. The Runner asks only when none of its own Assignments can
+run. The Control plane selects the oldest eligible issue and makes the
+Assignment in one transaction. _Avoid_: Selection skill, Issue ranking
 
 **Event ledger**: The canonical durable ordered record of normalized Patchmill
 lifecycle, control, usage, approval, failure, quarantine, and notification
@@ -181,8 +195,10 @@ one or more Interactive Issue runs. It never decides a phase.
 
 **Console agent**: The agent in the Console session. It plans with the
 maintainer, calls Patchmill tools, and makes the pull request changes that the
-maintainer asks for during a Review wait. After a run ends, it explains a stop
-and resolves the problem when the maintainer agrees. It never chooses a phase.
+maintainer asks for during a Review wait. During a Guidance wait, it discusses
+the worker's question with the maintainer and sends the agreed answer. After a
+run ends, it explains a stop and resolves the problem when the maintainer
+agrees. It never chooses a phase.
 
 **Web session**: One Pi RPC process, started by `patchmill serve`, that drives a
 Run attempt of an Interactive Issue run from the issue's web page. Every browser
@@ -197,6 +213,11 @@ _Avoid_: Issue lock
 **Session hub**: The part of `patchmill serve` that holds at most one Web
 session per issue, its input queue and its open question. _Avoid_: Session
 manager
+
+**Public origin**: The one `http` or `https` origin, set with `--public-origin`
+or `PATCHMILL_SERVE_PUBLIC_ORIGIN`, where people open a `patchmill serve` board
+through a reverse proxy. The board accepts it in addition to its bound
+addresses. It has no path. _Avoid_: External URL, root URL, forwarded host
 
 **Presence**: The names of the people who have an issue page open in one
 `patchmill serve` process, taken from the open event streams of that issue,
@@ -229,6 +250,11 @@ Typing event
 **Review wait**: The part of an Interactive Issue run after the implementation
 pull request is verified and labeled `agent-done`, and before it is merged. The
 pull request can be ready or, after a Draft handoff, a draft.
+
+**Guidance wait**: The part of an Interactive Issue run after the implementation
+worker stops with `needs-input` and before the maintainer's answer goes to it.
+The run stays open. The answer resumes the same worker in the same Issue run. A
+Guidance wait is not an Issue run end. _Avoid_: Blocked run
 
 **Draft handoff**: The end of implementation in which the worker puts the
 closing reference in the pull request body but keeps the pull request as a
@@ -280,6 +306,11 @@ source after ingestion. _Avoid_: Event ledger
 exactly zero, for example from a subscription-billed model. Cost reports show it
 as unpriced, and a dollar sum that leaves it out as partial. A cost that Pi did
 not record is unavailable, not unpriced. _Avoid_: free usage, $0 usage
+
+**Usage-data fault**: Pi usage evidence that Patchmill cannot turn into a
+trusted usage fact, because it is missing, malformed, or conflicting. Patchmill
+records it as a Ledger event and never as usage with zero cost. _Avoid_: usage
+error, $0 usage
 
 **Command timeout**: The time limit that Patchmill gives one agent `bash` call
 in a phase session, Console session, or Web session of an Issue run, or in a

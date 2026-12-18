@@ -80,7 +80,7 @@ function harness(repoRoot: string) {
 }
 
 const FLAG_REFUSAL =
-  'Use --api-host, --api-port, --db, and --poll-interval only with workflow.stateTracking "control-plane".';
+  'Use --api-host, --api-port, --db, --poll-interval, and --max-assignments-per-runner only with workflow.stateTracking "control-plane".';
 
 for (const stateTracking of ["labels", "local"])
   test(`${stateTracking} mode keeps the Session hub and never starts the control plane`, async (t) => {
@@ -93,6 +93,7 @@ for (const stateTracking of ["labels", "local"])
       ["--api-port", "5000"],
       ["--db", "/tmp/x.db"],
       ["--poll-interval", "1m"],
+      ["--max-assignments-per-runner", "5"],
     ]) {
       const refused = harness(await repo(t, stateTracking));
       assert.equal(await main(flags, refused.options), 1);
@@ -126,10 +127,42 @@ test("control-plane mode serves its board without a Session hub", async (t) => {
   ]);
   assert.equal(h.server()?.sessions, undefined);
   assert.ok(h.server()?.presence);
-  assert.deepEqual(h.out, [
-    "Patchmill control-plane API: http://127.0.0.1:4281",
-    "Patchmill board: http://127.0.0.1:4280/?token=test",
-  ]);
+  assert.equal(h.out.length, 2);
+  assert.equal(h.out[0], "Patchmill control-plane API: http://127.0.0.1:4281");
+  const prefix = "Patchmill board: http://127.0.0.1:4280/?token=";
+  assert.ok(h.out[1]!.startsWith(prefix), h.out[1]);
+  const link = new URL(h.out[1]!.slice("Patchmill board: ".length));
+  assert.equal(
+    h.server()!.auth.exchange("GET", link.pathname + link.search).kind,
+    "redirect",
+  );
+});
+
+test("control-plane mode refuses a bad public origin before it starts", async (t) => {
+  const h = harness(await repo(t, "control-plane"));
+  h.options.env = { PATCHMILL_SERVE_PUBLIC_ORIGIN: "https://env.example/x" };
+  assert.equal(await main([], h.options), 1);
+  assert.deepEqual(h.events, []);
+  assert.match(h.err[0]!, /^PATCHMILL_SERVE_PUBLIC_ORIGIN must be/);
+});
+
+test("an http public origin gives a cookie without Secure", async (t) => {
+  const h = harness(await repo(t, "control-plane"));
+  assert.equal(
+    await main(["--public-origin", "http://board.example"], h.options),
+    0,
+  );
+  assert.equal(
+    h.out[1],
+    `Patchmill board: http://board.example/?token=${encodeURIComponent(h.server()!.auth.token)}`,
+  );
+  const auth = h.server()!.auth;
+  const result = auth.exchange(
+    "GET",
+    "/?token=" + encodeURIComponent(auth.token),
+  );
+  if (result.kind !== "redirect") assert.fail();
+  assert.doesNotMatch(result.cookie, /Secure/);
 });
 
 test("control-plane mode closes the control plane when the web server cannot start", async (t) => {

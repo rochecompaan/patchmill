@@ -17,7 +17,10 @@ import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
 import { openCloneLocalLedger } from "../../../ledger/clone-local.ts";
 import type { CommandRunner } from "../../../process/command.ts";
 import type { EventLedger } from "../../../ledger/types.ts";
+import type { createUsageRecorder } from "../../../usage/recorder.ts";
 import { main } from "./main.ts";
+
+type RecorderInput = Parameters<typeof createUsageRecorder>[0];
 
 const gh: CommandRunner = async () => ({ code: 0, stdout: "", stderr: "" });
 
@@ -50,6 +53,7 @@ async function harness(t: TestContext, config: object = {}) {
   const options = {
     repoRoot: root,
     runner: gh,
+    env: {} as NodeJS.ProcessEnv,
     output: {
       stdout: (s: string) => stdout.push(s),
       stderr: (s: string) => stderr.push(s),
@@ -108,15 +112,105 @@ test("help prints usage without configuration", async () => {
 
 test("unknown arguments exit 1", async (t) => {
   const h = await harness(t);
-  assert.equal(await main(["--runner", "a"], h.options), 1);
+  assert.equal(await main(["--bogus"], h.options), 1);
   assert.equal(h.lockRequests(), 0);
-  assert.match(h.stderr.join("\n"), /Unknown argument: --runner/);
+  assert.match(h.stderr.join("\n"), /Unknown argument: --bogus/);
+});
+
+test("label mode refuses --runner and PATCHMILL_RUNNER", async (t) => {
+  const h = await harness(t);
+  assert.equal(await main(["--runner", "a"], h.options), 1);
+  assert.equal(
+    await main([], { ...h.options, env: { PATCHMILL_RUNNER: "a" } }),
+    1,
+  );
+  assert.deepEqual(h.stderr, [
+    "--runner works only in control-plane mode.",
+    "PATCHMILL_RUNNER works only in control-plane mode.",
+  ]);
+  assert.equal(h.lockRequests(), 0);
+});
+
+/** A control-plane harness whose mode records what it builds. */
+async function controlPlane(t: TestContext) {
+  const h = await harness(t, { workflow: { stateTracking: "control-plane" } });
+  const seen: { workSource?: string; gate?: boolean } = {};
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { openEventLedger, ...rest } = h.options;
+  const options = {
+    ...rest,
+    stateTrackingMode: (config: Parameters<typeof stateTrackingMode>[0]) => {
+      const mode = stateTrackingMode(config);
+      if (!mode.run.allowed) throw new Error("refused");
+      const run = mode.run;
+      return {
+        ...mode,
+        run: {
+          ...run,
+          createWorkSource: (input: { runnerName?: string }) => {
+            seen.workSource = input.runnerName ?? "";
+            return { pass: async () => ({ kind: "worked" as const }) };
+          },
+          createTriageGate: (input: {
+            intervalMs: number;
+            now: () => Date;
+          }) => {
+            seen.gate = true;
+            return run.createTriageGate(input);
+          },
+        },
+      };
+    },
+  };
+  return { ...h, options, seen };
+}
+
+test("control-plane mode without a runner name exits 1", async (t) => {
+  const h = await controlPlane(t);
+  assert.equal(await main([], h.options), 1);
+  assert.deepEqual(h.stderr, [
+    "patchmill run needs a runner name: use --runner <name> or PATCHMILL_RUNNER.",
+  ]);
+  assert.equal(h.lockRequests(), 0);
+});
+
+test("control-plane mode refuses an invalid runner name", async (t) => {
+  const h = await controlPlane(t);
+  assert.equal(await main(["--runner", "a b"], h.options), 1);
+  assert.match(h.stderr.join("\n"), /Invalid runner name: a b/);
+  assert.equal(h.lockRequests(), 0);
+});
+
+test("--runner wins over PATCHMILL_RUNNER, and control-plane mode opens no ledger", async (t) => {
+  const h = await controlPlane(t);
+  const code = await main(["--runner", "local-0"], {
+    ...h.options,
+    env: { PATCHMILL_RUNNER: "other" },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(h.seen, { workSource: "local-0", gate: true });
+  assert.ok(h.stderr.some((line) => line.includes("runner local-0")));
+  assert.equal(
+    h.stderr.some((line) => line.includes("Event ledger")),
+    false,
+  );
+  assert.equal(h.releases(), 1);
+  assert.equal(await h.shellInput().triageGate.tryGrant(), undefined);
+});
+
+test("PATCHMILL_RUNNER names the runner without --runner", async (t) => {
+  const h = await controlPlane(t);
+  const code = await main([], {
+    ...h.options,
+    env: { PATCHMILL_RUNNER: "from-env" },
+  });
+  assert.equal(code, 0);
+  assert.equal(h.seen.workSource, "from-env");
 });
 
 test("a refused mode exits 1 before the lock", async (t) => {
   const h = await harness(t);
-  const reason =
-    "patchmill run does not support control-plane mode yet (#360).";
+  const reason = "patchmill run does not work here.";
   const code = await main([], {
     ...h.options,
     stateTrackingMode: (config) => ({
@@ -317,4 +411,81 @@ test("a clean stop closes the ledger before the lock is released", async (t) => 
   const h = await harness(t);
   assert.equal(await main([], h.options), 0);
   assert.deepEqual(h.order, ["close", "release"]);
+});
+
+/** A fake usage recorder that records its input and its calls. */
+function fakeRecorder(order: string[]) {
+  const made: RecorderInput[] = [];
+  const ended: string[] = [];
+  return {
+    made,
+    ended,
+    createUsageRecorder: (input: RecorderInput) => {
+      made.push(input);
+      return {
+        async catchUp() {
+          order.push("catchUp");
+        },
+        async sourceEnded(dir: string) {
+          ended.push(dir);
+        },
+      };
+    },
+  };
+}
+
+test("with a ledger, usage is caught up before the shell and reaches the runs", async (t) => {
+  const h = await harness(t);
+  const fake = fakeRecorder(h.order);
+  let runUsage: unknown;
+  let triageUsage: unknown;
+  const code = await main([], {
+    ...h.options,
+    createUsageRecorder: fake.createUsageRecorder,
+    runOneIssue: async (_config, deps) => {
+      runUsage = deps.usage;
+      return { status: "no-work" };
+    },
+    runTriage: async (_config, deps) => {
+      triageUsage = deps.usage;
+      return [];
+    },
+    runRunnerShell: async (input) => {
+      h.order.push("shell");
+      await input.workSource.pass(new AbortController().signal);
+      await input.triage(
+        { release: async () => {} },
+        new AbortController().signal,
+      );
+      return { kind: "stopped" };
+    },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(h.order.slice(0, 2), ["catchUp", "shell"]);
+  assert.equal(fake.made.length, 1);
+  const input = fake.made[0]!;
+  assert.deepEqual(input.runner, { name: "h", instanceId: "i-1" });
+  assert.equal(input.host, "h");
+  assert.equal(input.runsDir, join(h.root, ".patchmill/runs"));
+  assert.ok(runUsage);
+  assert.equal(triageUsage, runUsage);
+  const usage = runUsage as {
+    beforeSelection(): Promise<void>;
+    sourceEnded(dir: string): Promise<void>;
+  };
+  await usage.beforeSelection();
+  assert.equal(h.order.filter((entry) => entry === "catchUp").length, 2);
+  await usage.sourceEnded("/x");
+  assert.deepEqual(fake.ended, ["/x"]);
+});
+
+test("without a ledger, no usage recorder is made", async (t) => {
+  const h = await controlPlane(t);
+  const fake = fakeRecorder(h.order);
+  const code = await main(["--runner", "local-0"], {
+    ...h.options,
+    createUsageRecorder: fake.createUsageRecorder,
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(fake.made, []);
 });

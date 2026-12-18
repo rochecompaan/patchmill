@@ -63,6 +63,26 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE triage_lock ADD COLUMN taken_at TEXT;
   ALTER TABLE triage_lock ADD COLUMN lease_ends_at TEXT;
   `,
+  `
+  CREATE TABLE assignments (
+    id TEXT PRIMARY KEY,
+    issue INTEGER NOT NULL,
+    runner TEXT NOT NULL,
+    state TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    paused INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    completed_at TEXT,
+    abandoned_at TEXT,
+    abandoned_by TEXT,
+    abandon_reason TEXT
+  );
+  CREATE UNIQUE INDEX one_active_assignment
+    ON assignments (issue) WHERE state = 'active';
+  CREATE INDEX assignments_by_runner ON assignments (runner, state, created_at);
+  CREATE INDEX assignments_by_issue ON assignments (issue, state);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

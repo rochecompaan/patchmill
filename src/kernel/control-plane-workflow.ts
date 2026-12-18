@@ -19,7 +19,7 @@ import type {
  * A Run attempt waits until it answers or the signal aborts; triage fails.
  */
 export type OutagePolicy =
-  | { kind: "fail" }
+  | { kind: "fail"; signal?: AbortSignal }
   | {
       kind: "wait";
       signal: AbortSignal;
@@ -46,6 +46,8 @@ export class ControlPlaneWorkflowState implements WorkflowState {
   private readonly host: Pick<Host, "commentIssue">;
   private readonly outages: OutagePolicy;
   private readonly newWriteId: () => string;
+  private readonly runner: string | undefined;
+  private readonly onConflict: ((error: ControlPlaneError) => void) | undefined;
   /** The revision of each issue this instance read or wrote last. */
   private readonly revisions = new Map<number, string>();
 
@@ -54,11 +56,17 @@ export class ControlPlaneWorkflowState implements WorkflowState {
     host: Pick<Host, "commentIssue">;
     outages: OutagePolicy;
     newWriteId?: () => string;
+    /** The runner name that each status write sends, in `patchmill run`. */
+    runner?: string;
+    /** Called with each conflict the control plane answers, before it is wrapped. */
+    onConflict?: (error: ControlPlaneError) => void;
   }) {
     this.client = input.client;
     this.host = input.host;
     this.outages = input.outages;
     this.newWriteId = input.newWriteId ?? randomUUID;
+    this.runner = input.runner;
+    this.onConflict = input.onConflict;
   }
 
   async sync(issue?: number): Promise<void> {
@@ -105,7 +113,16 @@ export class ControlPlaneWorkflowState implements WorkflowState {
         try {
           // Only the status write is retried, never the question post.
           const { revision } = await this.call((options) =>
-            this.client.setStatus(n, { ifRevision, writeId, change }, options),
+            this.client.setStatus(
+              n,
+              {
+                ifRevision,
+                writeId,
+                ...(this.runner !== undefined ? { runner: this.runner } : {}),
+                change,
+              },
+              options,
+            ),
           );
           this.revisions.set(n, revision);
         } catch (error) {
@@ -139,12 +156,25 @@ export class ControlPlaneWorkflowState implements WorkflowState {
     };
   }
 
-  /** Runs one client call under the outage policy. */
+  /** Runs one client call under the outage policy and reports conflicts. */
   private async call<T>(
     fn: (options: RequestOptions) => Promise<T>,
   ): Promise<T> {
+    try {
+      return await this.attempt(fn);
+    } catch (error) {
+      if (error instanceof ControlPlaneError && error.kind === "conflict")
+        this.onConflict?.(error);
+      throw error;
+    }
+  }
+
+  private async attempt<T>(
+    fn: (options: RequestOptions) => Promise<T>,
+  ): Promise<T> {
     const policy = this.outages;
-    if (policy.kind === "fail") return fn({});
+    if (policy.kind === "fail")
+      return fn(policy.signal ? { signal: policy.signal } : {});
     for (let attempt = 1; ; attempt++) {
       if (policy.signal.aborted) throw policy.signal.reason;
       try {

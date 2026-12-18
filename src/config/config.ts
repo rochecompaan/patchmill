@@ -73,6 +73,8 @@ export type RunConfig = {
   conflictRetryMinutes: number;
   idleBackoff: BackoffSettings;
   errorBackoff: BackoffSettings;
+  /** The next-check time of one waiting assignment in control-plane mode. */
+  waitBackoff: BackoffSettings;
 };
 export const DEFAULT_CONFIG: PatchmillConfig = {
   host: { provider: "github-gh", login: "", trustedAuthors: [] },
@@ -118,6 +120,7 @@ export const DEFAULT_CONFIG: PatchmillConfig = {
     conflictRetryMinutes: 30,
     idleBackoff: { initialSeconds: 60, maxSeconds: 900 },
     errorBackoff: { initialSeconds: 30, maxSeconds: 1800 },
+    waitBackoff: { initialSeconds: 60, maxSeconds: 900 },
   },
   controlPlane: { url: null },
 };
@@ -170,6 +173,8 @@ const schema: { path: string; kind: Kind }[] = [
   { path: "run.idleBackoff.maxSeconds", kind: "number" },
   { path: "run.errorBackoff.initialSeconds", kind: "number" },
   { path: "run.errorBackoff.maxSeconds", kind: "number" },
+  { path: "run.waitBackoff.initialSeconds", kind: "number" },
+  { path: "run.waitBackoff.maxSeconds", kind: "number" },
   { path: "controlPlane.url", kind: "string|null" },
 ];
 
@@ -182,7 +187,7 @@ function checkRun(run: RunConfig) {
   };
   positive("triageIntervalMinutes", run.triageIntervalMinutes);
   positive("conflictRetryMinutes", run.conflictRetryMinutes);
-  for (const key of ["idleBackoff", "errorBackoff"] as const) {
+  for (const key of ["idleBackoff", "errorBackoff", "waitBackoff"] as const) {
     positive(`${key}.initialSeconds`, run[key].initialSeconds);
     positive(`${key}.maxSeconds`, run[key].maxSeconds);
     // Node runs a longer timer after 1 ms, which would make backoff a tight loop.
