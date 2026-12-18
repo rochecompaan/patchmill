@@ -221,6 +221,18 @@ test("cleanup reads no Planning pull request when Git proves the branch (R1-7)",
   assertGone(fixture);
 });
 
+test("cleanup ignores a local replace object (R2-3)", async () => {
+  const fixture = await mergedFixture({ deleteRemote: true });
+  const tip = fixture.commit(fixture.issue, "later.txt", "later\n");
+  fixture.git(["worktree", "remove", fixture.issue]);
+  // Locally, the tip now looks like the squash commit on main.
+  fixture.git(["replace", tip, fixture.issueMerge]);
+  const result = await fixture.run("cleanup", [], withBranch);
+  assert.equal(result.code, 1, result.stderr);
+  assert.ok(fixture.localBranches().split("\n").includes(ISSUE));
+  assert.equal(fixture.git(["--no-replace-objects", "rev-parse", ISSUE]), tip);
+});
+
 test("cleanup keeps a revert after a squash merge", async () => {
   const fixture = await mergedFixture({ deleteRemote: true });
   fixture.git(["revert", "--no-edit", "HEAD"], fixture.issue);

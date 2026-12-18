@@ -208,6 +208,9 @@ cmd_cleanup() {
     die "PATCHMILL_BRANCH is not an Issue branch of #$n: $PATCHMILL_BRANCH"
   fi
   cleanup_confirm_merge
+  # Prove coverage with the real objects: a local replace object must not make
+  # a tip look like the merge.
+  export GIT_NO_REPLACE_OBJECTS=1
   fetch_origin -c maintenance.auto=false -c gc.auto=0
 
   regs=$(tmp_file)

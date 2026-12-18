@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-18T14:30:38.410Z",
+  "installedAt": "2026-12-18T14:47:41.665Z",
   "sources": {
     "patchmill": "1.4.0"
   },
@@ -74,7 +74,7 @@
     },
     {
       "path": "lib/cleanup.sh",
-      "sha256": "ce0b841001168a28392de2e14a1b2a2eed1c490eec3a3eef762c9da76e273b0a"
+      "sha256": "6e2e9983426e866545ae9168af0f7709f2a3f7d97f5c423a1b7c9ad014cafca2"
     },
     {
       "path": "lib/common.sh",
