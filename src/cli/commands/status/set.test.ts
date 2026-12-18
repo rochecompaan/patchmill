@@ -137,6 +137,17 @@ test("set records labels in labels mode", async (t) => {
   assert.match(body, /Back to queue/);
 });
 
+// Text that looks like an option needs the --summary=TEXT form.
+test("set records a literal summary with --summary=TEXT", async (t) => {
+  const h = await harness(t, "local");
+  assert.equal(
+    await h.run(["--issue", "9", "ready", "--summary=--- -h = done"]),
+    0,
+  );
+  const changes = await new StateStore(stateDir(h.root)).readStatus(9);
+  assert.equal(changes.at(-1)!.summary, "--- -h = done");
+});
+
 // The status was recorded, so a script must not retry the label change.
 test("set reports a comment failure as a warning", async (t) => {
   const h = await harness(t, "labels");
@@ -187,6 +198,8 @@ test("set rejects bad arguments", async (t) => {
     ["--issue", "9", "ready", "--summary", "  "],
     ["--issue", "9", "ready", "--summary"],
     ["--issue", "9", "ready", "--summary", "--force"],
+    ["--issue", "9", "ready", "--summary", "-h"],
+    ["--issue", "9", "ready", "--summary="],
     ["--issue", "9", "--summary", "--issue", "ready"],
     ["--issue", "9", "--issue", "9", "ready"],
     ["--issue", "9", "ready", "--summary", "a", "--summary", "b"],

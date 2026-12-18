@@ -12,10 +12,10 @@ import { DEFAULT_OUTPUT } from "../../output.ts";
 import { errorText, isHelp, issueMessage, issueNumber } from "../issue-args.ts";
 import type { StatusOptions } from "./main.ts";
 
-export const SET_HELP = `Usage: patchmill status set --issue N <status> [--summary TEXT]
+export const SET_HELP = `Usage: patchmill status set --issue N <status> [--summary TEXT | --summary=TEXT]
 Record a Status change for an issue through the workflow state of the configured state tracking mode.
 <status> is one of: ${WORKFLOW_STATUSES.join(", ")}.
-In labels mode, --summary also posts the summary as a kernel comment.
+Use --summary=TEXT for a summary that starts with -. In labels mode, the summary is also posted as a kernel comment.
 The command does not check the transition and does not take the issue lock.`;
 
 type Parsed = { issue: number; status: WorkflowStatus; summary?: string };
@@ -31,12 +31,15 @@ function parse(args: string[]): Parsed | string {
       issue = issueNumber(args[++i]);
       if (issue === undefined)
         return "Use --issue N with a positive integer issue number.";
-    } else if (arg === "--summary") {
+    } else if (arg === "--summary" || arg.startsWith("--summary=")) {
       if (summary !== undefined) return "Use --summary once.";
-      summary = args[++i];
+      const literal = arg.startsWith("--summary=");
+      summary = literal ? arg.slice("--summary=".length) : args[++i];
+      if (summary === undefined || !summary.trim())
+        return "Use --summary TEXT with a text that is not empty.";
       // A missing value must not swallow the next option as the summary.
-      if (summary === undefined || !summary.trim() || summary.startsWith("--"))
-        return "Use --summary TEXT with a text that is not empty and does not start with --.";
+      if (!literal && summary.startsWith("-"))
+        return "Use --summary=TEXT for a summary that starts with -.";
     } else if (arg.startsWith("-")) {
       return `Unexpected argument: ${arg}`;
     } else if (status !== undefined) {
