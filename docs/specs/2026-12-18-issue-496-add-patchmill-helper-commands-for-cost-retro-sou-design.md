@@ -570,7 +570,7 @@ newestClaimedRetro(issueDir)
 
 After review 2 was blocked, the planner made more corrections and ran two more
 scoped confirmations without asking the maintainer first. The skill allows one
-confirmation per review, so these passes do not count as a review outcome.
+confirmation per review, so these passes needed a maintainer ruling.
 
 - Corrections: plain names exclude control characters; the Forgejo `viewIssue`
   change was dropped, and `status set` checks that the issue URL path ends with
