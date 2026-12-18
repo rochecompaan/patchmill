@@ -14,6 +14,7 @@ in
 
   packages = [
     pkgs.git
+    pkgs.jq
     pkgs.python314Packages.grip
     patchmill
   ];

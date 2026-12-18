@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Patchmill Shared script: planning-pr-create [--draft]
+# Host: github-gh. The contract is in ../README.md.
+LIB=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/../lib" && pwd -P) || exit 2
+# shellcheck source=../lib/common.sh
+source "$LIB/common.sh"
+load_context github-gh
+cmd_planning_pr_create "$@"
