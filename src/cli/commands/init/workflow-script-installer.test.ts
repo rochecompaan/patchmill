@@ -5,14 +5,16 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   rm,
   stat,
+  symlink,
   utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import {
   assertWorkflowScriptsInstallable,
   installWorkflowScripts,
@@ -89,4 +91,46 @@ test("refuses to overwrite a local script that the manifest does not list (R1-3)
   assert.equal(await readFile(local, "utf8"), "local bytes\n");
   await rm(local);
   await assertWorkflowScriptsInstallable(repoRoot, packageRoot);
+});
+
+async function installedFixture(t: TestContext) {
+  const repoRoot = await mkdtemp(join(tmpdir(), "patchmill-script-installer-"));
+  t.after(() => rm(repoRoot, { recursive: true, force: true }));
+  const packageRoot = join(repoRoot, "package");
+  const source = join(packageRoot, "workflow-scripts", "github-gh/has-label");
+  await mkdir(dirname(source), { recursive: true });
+  await writeFile(source, "#!/bin/bash\n");
+  await writeFile(join(packageRoot, "package.json"), '{"version":"1.2.3"}');
+  await installWorkflowScripts({ repoRoot, packageRoot });
+  const installed = join(repoRoot, ".patchmill/workflow-scripts");
+  return { repoRoot, packageRoot, installed };
+}
+
+test("refuses a manifest path outside the tree (R2-1)", async (t) => {
+  const { repoRoot, packageRoot, installed } = await installedFixture(t);
+  const manifestPath = join(installed, "patchmill-workflow-scripts.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  manifest.files.push({ path: "../outside", sha256: "0".repeat(64) });
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await assert.rejects(
+    assertWorkflowScriptsInstallable(repoRoot, packageRoot),
+    /Invalid workflow scripts manifest/,
+  );
+});
+
+test("refuses a symlink in the installed tree before any write (R2-1)", async (t) => {
+  const { repoRoot, packageRoot, installed } = await installedFixture(t);
+  const outside = join(repoRoot, "outside");
+  await mkdir(outside);
+  await rm(join(installed, "github-gh"), { recursive: true });
+  await symlink(outside, join(installed, "github-gh"));
+  await assert.rejects(
+    assertWorkflowScriptsInstallable(repoRoot, packageRoot),
+    /symbolic link/,
+  );
+  await assert.rejects(
+    installWorkflowScripts({ repoRoot, packageRoot }),
+    /symbolic link/,
+  );
+  assert.deepEqual(await readdir(outside), []);
 });

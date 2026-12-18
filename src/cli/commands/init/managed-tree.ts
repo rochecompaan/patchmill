@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   chmod,
+  lstat,
   mkdir,
   readFile,
   readdir,
@@ -28,6 +29,37 @@ async function readOptional(path: string): Promise<Buffer | undefined> {
   }
 }
 
+/** A normalized relative path below the tree root: no `.`, `..`, or empty part. */
+export function isSafeRelativePath(path: string): boolean {
+  return (
+    path.length > 0 &&
+    !path.startsWith("/") &&
+    path
+      .split("/")
+      .every((part) => part !== "" && part !== "." && part !== "..")
+  );
+}
+
+/** Throw when the tree root or any entry below it is a symbolic link. */
+export async function assertNoSymlinks(root: string): Promise<void> {
+  try {
+    if ((await lstat(root)).isSymbolicLink())
+      throw new Error(`Refusing to use ${root}: it is a symbolic link.`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  async function walk(dir: string): Promise<void> {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isSymbolicLink())
+        throw new Error(`Refusing to use ${path}: it is a symbolic link.`);
+      if (entry.isDirectory()) await walk(path);
+    }
+  }
+  await walk(root);
+}
+
 function isManagedManifest(value: unknown): value is ManagedManifest {
   if (typeof value !== "object" || value === null) return false;
   const { sources, files } = value as Record<string, unknown>;
@@ -41,6 +73,7 @@ function isManagedManifest(value: unknown): value is ManagedManifest {
         typeof file === "object" &&
         file !== null &&
         typeof (file as Record<string, unknown>).path === "string" &&
+        isSafeRelativePath(String((file as Record<string, unknown>).path)) &&
         typeof (file as Record<string, unknown>).sha256 === "string",
     )
   );
@@ -94,6 +127,8 @@ export async function installManagedTree({
   sources: ManagedManifest["sources"];
   entries: ManagedEntry[];
 }): Promise<{ written: number; unchanged: number }> {
+  // A link in the tree could send a write outside it.
+  await assertNoSymlinks(destination);
   const counts = { written: 0, unchanged: 0 };
   const files: ManagedManifest["files"] = [];
   async function copyFile(source: string, path: string): Promise<void> {
@@ -187,6 +222,8 @@ export async function removeManagedFile(
   destination: string,
   path: string,
 ): Promise<void> {
+  if (!isSafeRelativePath(path))
+    throw new Error(`Refusing to remove ${path}: it is not inside the tree.`);
   await rm(join(destination, path), { force: true });
   for (let dir = dirname(path); dir !== "."; dir = dirname(dir)) {
     try {

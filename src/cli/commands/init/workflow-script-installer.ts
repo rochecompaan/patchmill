@@ -1,6 +1,7 @@
 import { access, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  assertNoSymlinks,
   installManagedTree,
   listTreeFiles,
   readManagedManifest,
@@ -37,6 +38,7 @@ export async function assertWorkflowScriptsInstallable(
     throw error;
   }
   if (entries.length === 0) return;
+  await assertNoSymlinks(destination);
   const manifestPath = join(destination, WORKFLOW_SCRIPT_MANIFEST);
   let manifest;
   try {
