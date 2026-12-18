@@ -85,7 +85,10 @@ export async function main(
   }
   try {
     const repoRoot = options.repoRoot ?? process.cwd();
-    await assertWorkflowScriptsInstallable(repoRoot);
+    const packageRoot =
+      options.packageRoot ??
+      findPackageRoot(dirname(fileURLToPath(import.meta.url)));
+    await assertWorkflowScriptsInstallable(repoRoot, packageRoot);
     const skills = join(repoRoot, SKILL_DIR);
     const scriptDir = join(repoRoot, WORKFLOW_SCRIPT_DIR);
     const manifestPath = join(skills, SKILL_PACK_MANIFEST);
@@ -102,9 +105,6 @@ export async function main(
     await assertUnedited(skills, before, "skills");
     await assertUnedited(scriptDir, scriptsBefore, "workflow scripts");
 
-    const packageRoot =
-      options.packageRoot ??
-      findPackageRoot(dirname(fileURLToPath(import.meta.url)));
     const counts = await installSkills({
       repoRoot,
       skillDir: SKILL_DIR,

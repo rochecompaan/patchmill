@@ -28,11 +28,51 @@ async function readOptional(path: string): Promise<Buffer | undefined> {
   }
 }
 
+function isManagedManifest(value: unknown): value is ManagedManifest {
+  if (typeof value !== "object" || value === null) return false;
+  const { sources, files } = value as Record<string, unknown>;
+  return (
+    typeof sources === "object" &&
+    sources !== null &&
+    !Array.isArray(sources) &&
+    Array.isArray(files) &&
+    files.every(
+      (file: unknown) =>
+        typeof file === "object" &&
+        file !== null &&
+        typeof (file as Record<string, unknown>).path === "string" &&
+        typeof (file as Record<string, unknown>).sha256 === "string",
+    )
+  );
+}
+
+/** Read a manifest. Absent is undefined; an invalid manifest throws. */
 export async function readManagedManifest(
   path: string,
 ): Promise<ManagedManifest | undefined> {
   const bytes = await readOptional(path);
-  return bytes && (JSON.parse(bytes.toString()) as ManagedManifest);
+  if (!bytes) return undefined;
+  const value: unknown = JSON.parse(bytes.toString());
+  if (!isManagedManifest(value))
+    throw new Error(`Invalid managed manifest at ${path}`);
+  return value;
+}
+
+/** The relative paths of the files under a directory, sorted. */
+export async function listTreeFiles(root: string): Promise<string[]> {
+  const files: string[] = [];
+  async function walk(relative: string): Promise<void> {
+    const entries = await readdir(join(root, relative), {
+      withFileTypes: true,
+    });
+    for (const entry of entries) {
+      const path = relative ? join(relative, entry.name) : entry.name;
+      if (entry.isDirectory()) await walk(path);
+      else files.push(path);
+    }
+  }
+  await walk("");
+  return files.sort();
 }
 
 export async function readPackageVersion(root: string): Promise<string> {

@@ -300,3 +300,28 @@ test("refuses unmanaged workflow scripts before updating the skill pack", async 
   assert.equal(await readFile(local, "utf8"), "local bytes\n");
   assert.equal(await readFile(manifestPath, "utf8"), originalManifest);
 });
+
+for (const [name, text] of [
+  ["null", "null"],
+  ["invalid JSON", "{"],
+  ["a files field that is not a list", '{"sources":{},"files":{}}'],
+] as const) {
+  test(`refuses a workflow scripts manifest with ${name} before any write (R1-3)`, async (t) => {
+    const { repoRoot, packageRoot, run, errors, skills, scripts } =
+      await setup(t);
+    await installSkills({ repoRoot, skillDir: SKILL_DIR, packageRoot });
+    const manifestPath = join(skills, "patchmill-skill-pack.json");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    manifest.sources.patchmill = "0.0.1";
+    const originalManifest = JSON.stringify(manifest);
+    await writeFile(manifestPath, originalManifest);
+    await mkdir(join(scripts, "github-gh"), { recursive: true });
+    await writeFile(join(scripts, "patchmill-workflow-scripts.json"), text);
+    const local = join(scripts, SCRIPT);
+    await writeFile(local, "local bytes\n");
+    assert.equal(await run(), 1);
+    assert.match(errors.join("\n"), /workflow scripts manifest/);
+    assert.equal(await readFile(local, "utf8"), "local bytes\n");
+    assert.equal(await readFile(manifestPath, "utf8"), originalManifest);
+  });
+}

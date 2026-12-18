@@ -13,7 +13,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { installWorkflowScripts } from "./workflow-script-installer.ts";
+import {
+  assertWorkflowScriptsInstallable,
+  installWorkflowScripts,
+} from "./workflow-script-installer.ts";
 
 test("installs workflow scripts with modes and a stable manifest", async (t) => {
   const repoRoot = await mkdtemp(join(tmpdir(), "patchmill-script-installer-"));
@@ -61,4 +64,29 @@ test("installs workflow scripts with modes and a stable manifest", async (t) => 
   });
   assert.equal(await readFile(manifestPath, "utf8"), original);
   assert.equal((await stat(manifestPath)).mtimeMs, old.getTime());
+});
+
+test("refuses to overwrite a local script that the manifest does not list (R1-3)", async (t) => {
+  const repoRoot = await mkdtemp(join(tmpdir(), "patchmill-script-installer-"));
+  t.after(() => rm(repoRoot, { recursive: true, force: true }));
+  const packageRoot = join(repoRoot, "package");
+  const source = join(packageRoot, "workflow-scripts", "github-gh/has-label");
+  await mkdir(dirname(source), { recursive: true });
+  await writeFile(source, "#!/bin/bash\n");
+  await writeFile(join(packageRoot, "package.json"), '{"version":"1.2.3"}');
+  await installWorkflowScripts({ repoRoot, packageRoot });
+  const added = join(packageRoot, "workflow-scripts", "github-gh/pr-ready");
+  await writeFile(added, "#!/bin/bash\n");
+  const local = join(
+    repoRoot,
+    ".patchmill/workflow-scripts/github-gh/pr-ready",
+  );
+  await writeFile(local, "local bytes\n");
+  await assert.rejects(
+    assertWorkflowScriptsInstallable(repoRoot, packageRoot),
+    /github-gh\/pr-ready/,
+  );
+  assert.equal(await readFile(local, "utf8"), "local bytes\n");
+  await rm(local);
+  await assertWorkflowScriptsInstallable(repoRoot, packageRoot);
 });

@@ -85,7 +85,10 @@ export async function main(
       config.host.provider = flags.provider;
       config.host.login = flags.login ?? "";
     }
-    await assertWorkflowScriptsInstallable(repoRoot);
+    const packageRoot =
+      options.packageRoot ??
+      findPackageRoot(dirname(fileURLToPath(import.meta.url)));
+    await assertWorkflowScriptsInstallable(repoRoot, packageRoot);
     const host =
       options.host ??
       createHost(config, options.runner ?? runCommand, repoRoot);
@@ -109,9 +112,6 @@ export async function main(
     if (!exists)
       await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
     output.stdout(`Configuration: ${exists ? "unchanged" : "written"}`);
-    const packageRoot =
-      options.packageRoot ??
-      findPackageRoot(dirname(fileURLToPath(import.meta.url)));
     const counts = await installSkills({
       repoRoot,
       skillDir: ".patchmill/skills",
