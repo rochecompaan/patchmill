@@ -641,7 +641,11 @@ The tests prove these behaviors for each forge where the forge matters:
   manifest and leave its bytes unchanged.
 - The release configuration test lists the new manifest.
 - A Superpowers upgrade that fails after `skills update` wrote a new scripts
-  tree restores `.patchmill/workflow-scripts/` as it was.
+  tree restores the tracked files of `.patchmill/workflow-scripts/` as they
+  were: files that the run added are removed. Like the other tracked roots,
+  rollback restores files only, not empty directories. An empty
+  `.patchmill/workflow-scripts/` from before the run may be gone after a
+  rollback. Git does not track empty directories, so this loses nothing.
 - `skills:check` fails when an installed script differs from `workflow-scripts/`
   or is missing, and passes after `skills:sync`.
 - `.patchmill/skills/patchmill-workflow-scripts/` does not exist.

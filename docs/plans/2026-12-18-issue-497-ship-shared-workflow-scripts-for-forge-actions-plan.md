@@ -639,10 +639,13 @@ review runs through `pr-review-loop`, as the implementation skill says.
   - `skill-pack-lib.test.mjs`: `skillPackProblems` reports a changed, a missing,
     and a non-executable installed script, and nothing after `syncSkillPack`.
     The message names `.patchmill/workflow-scripts/`.
-  - `scripts/update-superpowers.test.mjs`: in the success-summary failure test,
-    the fixture has no `.patchmill/workflow-scripts/` before the run; after the
-    failed run it is still absent (the snapshot includes it), and a successful
-    run lists `.patchmill/workflow-scripts/...` in `changedFiles`.
+    - `scripts/update-superpowers.test.mjs`: the success-summary failure test
+      and the successful-upgrade test start without
+      `.patchmill/workflow-scripts/`; the validate-only tests start with it
+      installed. After the failed run, no file below
+      `.patchmill/workflow-scripts/` exists (rollback restores files only, not
+      empty directories). The successful run lists
+      `.patchmill/workflow-scripts/...` in `changedFiles`.
   - `bin/release-config.test.ts`: `extra-files` also has
     `{ type: "json", path: ".patchmill/workflow-scripts/patchmill-workflow-scripts.json", jsonpath: "$.sources.patchmill" }`.
 - [ ] **Step 3: Run them.** Expected: FAIL.
