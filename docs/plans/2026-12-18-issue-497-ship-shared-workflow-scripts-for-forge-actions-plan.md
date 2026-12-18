@@ -139,7 +139,9 @@ review runs through `pr-review-loop`, as the implementation skill says.
   `createScriptFixture({ host, issue = 7, title, labels = [], pulls = [] })`. It
   returns
   `{ root, origin, env, run(name, args = [], { stdin, env }), git(args, cwd = root), state(), update(fn), calls(), failNext(pattern) }`.
-  `run` resolves to `{ code, stdout, stderr }`. The state file holds
+  `run` executes `<checkout>/workflow-scripts/<host>/<name>` of this checkout,
+  not an installed copy. `run` resolves to `{ code, stdout, stderr }`. The state
+  file holds
   `{ repo: "acme/widgets", issues: { [n]: { title, labels, state } }, pulls: [{ number, state, merged, draft, title, body, head, headRepo, headLabel, mergeCommit, base, url }] }`.
   `root` is a main checkout with a bare `origin` that has `main`.
 - The fakes answer only the calls in this plan and exit 1 with `unknown call`
@@ -583,7 +585,9 @@ review runs through `pr-review-loop`, as the implementation skill says.
 - Modify: `src/cli/commands/skills/main.ts`,
   `src/cli/commands/skills/main.test.ts`
 - Modify: `scripts/skill-pack-lib.mjs`, `scripts/skill-pack-lib.test.mjs`,
-  `scripts/skill-pack.mjs`
+  `scripts/skill-pack.mjs`, `scripts/skill-pack-fixture.mjs`,
+  `scripts/update-superpowers.test.mjs`
+- Modify: `release-please-config.json`, `bin/release-config.test.ts`
 - Modify: `package.json` (`files`), `nix/package.nix` (`postInstall` copy)
 - Create: `.patchmill/workflow-scripts/` (generated)
 
@@ -591,8 +595,9 @@ review runs through `pr-review-loop`, as the implementation skill says.
 
 - Produces in `managed-tree.ts`:
   `installManagedTree({ destination, manifestName, sources, entries })`, where
-  `entries` is a list of `{ source, path }` directories. It copies each
-  directory, keeps the mode as `skill-installer.ts` does today, writes the
+  `entries` is a list of `{ source, path }` mappings. A `source` is a file or a
+  directory; `path: "."` maps a directory to the destination root. It copies
+  each entry, keeps the mode as `skill-installer.ts` does today, writes the
   manifest only when `sources` or `files` change, and returns
   `{ written, unchanged }`. Also `readManagedManifest`, `editedManagedFiles`,
   and `removeManagedFile`, moved from `skills/main.ts`.
@@ -601,9 +606,13 @@ review runs through `pr-review-loop`, as the implementation skill says.
   (`.patchmill/workflow-scripts`), `WORKFLOW_SCRIPT_MANIFEST`
   (`patchmill-workflow-scripts.json`), and
   `installWorkflowScripts({ repoRoot, packageRoot })`. The manifest sources are
-  `{ patchmill: <version> }`.
+  `{ patchmill: <version> }`. Also `assertWorkflowScriptsInstallable(repoRoot)`:
+  it throws with the path when the directory is not empty and has no manifest.
 
-- [ ] **Step 1: Move the copy and manifest code** into `managed-tree.ts`. Run
+- [ ] **Step 1: Move the copy and manifest code** into `managed-tree.ts`, with
+      file and directory mappings (the `LICENSE` copies stay). Add
+      `src/cli/commands/init/managed-tree.ts` to the copied list of
+      `writeSkillPackSources` in `scripts/skill-pack-fixture.mjs`. Run
       `node --test src/cli/commands/init/skill-installer.test.ts src/cli/commands/skills/main.test.ts scripts/skill-pack-lib.test.mjs`.
       Expected: PASS with no test change.
 - [ ] **Step 2: Write the failing tests:**
@@ -613,20 +622,35 @@ review runs through `pr-review-loop`, as the implementation skill says.
     gives `written: 0` and does not rewrite the manifest.
   - `init/main.test.ts`: `patchmill init` creates
     `.patchmill/workflow-scripts/github-gh/cleanup` and prints
-    `Workflow scripts:`. `.patchmill/skills/` has no `workflow-scripts` file.
+    `Workflow scripts:`. `.patchmill/skills/patchmill-workflow-scripts/` does
+    not exist. With a non-empty `.patchmill/workflow-scripts/` that has no
+    manifest, `init` exits 1, names the path, and leaves the bytes unchanged;
+    with an empty directory it installs.
   - `skills/main.test.ts`: `update` removes a script that the new package
     dropped; refuses an edited managed script and names it; installs into an
     absent `.patchmill/workflow-scripts/`; refuses a non-empty directory without
-    a manifest and names the path; prints one line for each tree.
+    a manifest, names the path, and leaves the bytes unchanged; prints one line
+    for each tree.
   - `skill-pack-lib.test.mjs`: `skillPackProblems` reports a changed, a missing,
     and a non-executable installed script, and nothing after `syncSkillPack`.
+    The message names `.patchmill/workflow-scripts/`.
+  - `bin/release-config.test.ts`: `extra-files` also has
+    `{ type: "json", path: ".patchmill/workflow-scripts/patchmill-workflow-scripts.json", jsonpath: "$.sources.patchmill" }`.
 - [ ] **Step 3: Run them.** Expected: FAIL.
 - [ ] **Step 4: Implement** the installer, `init`, `skills update`, and the sync
-      and check of both trees. Add `workflow-scripts` to `files` in
-      `package.json`, and
+      and check of both trees. `init` and `update` call
+      `assertWorkflowScriptsInstallable` before their first write. Sync and
+      check messages name the tree. In `scripts/skill-pack-fixture.mjs`, also
+      copy `workflow-script-installer.ts` and write a small fake
+      `workflow-scripts/` tree. In `scripts/update-superpowers.test.mjs`,
+      install both trees in the fixture before the check. Add the release
+      `extra-files` entry. Add `workflow-scripts` to `files` in `package.json`,
+      and
       `cp -R "$package_dir/workflow-scripts" "$out/share/${pname}/workflow-scripts"`
       to `nix/package.nix`.
-- [ ] **Step 5: Run the tests again.** Expected: PASS.
+- [ ] **Step 5: Run the tests again**, and
+      `node --test scripts/update-superpowers.test.mjs bin/release-config.test.ts`.
+      Expected: PASS.
 - [ ] **Step 6:** Run `npm run skills:sync`. Expected:
       `.patchmill/workflow-scripts/` exists, entry scripts are executable
       (`test -x`), and `patchmill-workflow-scripts.json` lists them.

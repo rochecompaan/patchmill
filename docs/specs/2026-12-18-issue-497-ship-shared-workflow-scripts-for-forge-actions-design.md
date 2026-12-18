@@ -150,10 +150,10 @@ workflow-scripts/
 ## Installation
 
 The installed copy is `.patchmill/workflow-scripts/` in each repository, next to
-`.patchmill/skills/`. The engine (#499) loads
+`.patchmill/skills/`. The engine (#498) runs
 `.patchmill/workflow-scripts/<host>/<name>` from the base branch in the main
-checkout. The repository commits the directory, as it commits
-`.patchmill/skills/`.
+checkout when the `issue` workflow (#499) calls a script. The repository commits
+the directory, as it commits `.patchmill/skills/`.
 
 - **Package.** `package.json` `files` gets `workflow-scripts`, and the
   `postInstall` of `nix/package.nix` copies it next to `skills`.
@@ -166,19 +166,29 @@ checkout. The repository commits the directory, as it commits
   `sources.patchmill`, and `files` with path and SHA-256). Like the skill
   manifest, it is rewritten only when the sources or files change. The copy and
   manifest code moves from `skill-installer.ts` into a shared module
-  `managed-tree.ts` that both installers use. The skill pack output does not
+  `managed-tree.ts` that both installers use. It takes file and directory
+  mappings, because the skill pack also copies a single upstream `LICENSE` file
+  into some skills. The scripts map the whole `workflow-scripts/` directory,
+  with its `README.md`, to the destination root. The skill pack output does not
   change.
+- **Existing files.** A non-empty `.patchmill/workflow-scripts/` without a
+  manifest may hold files of the repository. `patchmill init` and
+  `patchmill skills update` both check this before they write anything, refuse
+  with the path, and exit 1. An absent or empty directory is a first install.
 - **`patchmill init`** installs the scripts after the skills and prints
   `Workflow scripts: <n> written, <m> unchanged`.
 - **`patchmill skills update`** updates both trees with the same rules: it
   refuses edited or missing managed files, and removes files that the new
-  version dropped. For the scripts, a missing manifest is a first install when
-  `.patchmill/workflow-scripts/` is absent or empty. A non-empty directory
-  without a manifest is refused with its path, because the files may belong to
-  the repository. The command prints one summary line for each tree.
+  version dropped. A missing scripts manifest follows **Existing files**. The
+  command prints one summary line for each tree.
 - **`npm run skills:sync` and `npm run skills:check`** cover both trees in this
   repository, so `.patchmill/workflow-scripts/` can never differ from
-  `workflow-scripts/` without a failed check.
+  `workflow-scripts/` without a failed check. A difference names the tree it is
+  in.
+- **Release.** `release-please-config.json` gets an `extra-files` entry for
+  `$.sources.patchmill` of
+  `.patchmill/workflow-scripts/patchmill-workflow-scripts.json`, as it has for
+  the skill manifest. Else the release pull request fails `skills:check`.
 
 This is a change in `src/cli`, not in the kernel. The kernel behavior does not
 change.
@@ -621,11 +631,13 @@ The tests prove these behaviors for each forge where the forge matters:
   the manifest, and reports everything unchanged on a second run. The skill pack
   tests pass without a change after the move to `managed-tree.ts`.
 - `patchmill init` installs both trees. `patchmill skills update` updates both,
-  removes a dropped script, refuses an edited script, installs into an absent
-  directory, and refuses a non-empty directory without a manifest.
+  removes a dropped script, refuses an edited script, and installs into an
+  absent directory. Both commands refuse a non-empty directory without a
+  manifest and leave its bytes unchanged.
+- The release configuration test lists the new manifest.
 - `skills:check` fails when an installed script differs from `workflow-scripts/`
   or is missing, and passes after `skills:sync`.
-- `.patchmill/skills/` has no workflow scripts.
+- `.patchmill/skills/patchmill-workflow-scripts/` does not exist.
 
 ## Visual explanation
 
