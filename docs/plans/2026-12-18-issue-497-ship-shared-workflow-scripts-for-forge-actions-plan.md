@@ -483,7 +483,9 @@ review runs through `pr-review-loop`, as the implementation skill says.
     and no worktree or local branch of the issue left, `agent/issue-70-y`
     untouched: a merge commit; a squash merge with the remote branches kept; a
     squash merge with the remote branches deleted and `mergeCommit` set to the
-    squash commit.
+    squash commit, on a `main` that did not move after the branch.
+  - `keeps a squash-merged branch when main moved and the remote is gone`: exit
+    1, the branch stays (a person decides).
   - `does not trust the forge merge commit`: remote branch deleted, and
     `mergeCommit` names a commit that is not on `main`, or a squash commit of
     another change: exit 1, the branch stays. One case has the same patch ID:
