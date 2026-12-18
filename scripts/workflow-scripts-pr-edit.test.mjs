@@ -338,3 +338,18 @@ test("forgejo-tea/pr-ready keeps Unicode and quotes in the title", async () => {
   assert.equal(result.code, 0, result.stderr);
   assert.equal(fixture.state().pulls[0].title, 'Add "é" $x');
 });
+
+test("forgejo-tea/pr-ready removes stacked prefixes in one write (R1-6)", async () => {
+  const fixture = createScriptFixture({
+    host: "forgejo-tea",
+    pulls: [pull({ title: "WIP: Draft: [wip] Add x" })],
+  });
+  const first = await fixture.run("pr-ready", [], withBranch());
+  assert.equal(first.code, 0, first.stderr);
+  assert.equal(fixture.state().pulls[0].title, "Add x");
+  assert.equal(fixture.writes().length, 1);
+  fixture.clearCalls();
+  const second = await fixture.run("pr-ready", [], withBranch());
+  assert.equal(second.code, 0, second.stderr);
+  assert.deepEqual(fixture.writes(), []);
+});

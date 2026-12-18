@@ -131,7 +131,8 @@ forge_set_pr_body() {
 }
 
 # Remove the work-in-progress prefix from the title, then leading spaces, as
-# markPullRequestReady does.
+# markPullRequestReady does. Repeat while a prefix is left, so one write makes
+# the pull request ready.
 forge_mark_ready() {
   local raw title new data sink
   raw=$(tmp_file) || return 1
@@ -147,7 +148,9 @@ forge_mark_ready() {
   fi
   # shellcheck disable=SC2016 # jq variables, not shell variables.
   jq_file "$new" "$raw" -j --arg draft_re "$TEA_DRAFT_RE" --arg sp "^[$JS_SPACE]+" \
-    '(.title // "") | sub($draft_re; "") | sub($sp; "")' || return 1
+    'def strip: if test($draft_re) then sub($draft_re; "") | sub($sp; "") | strip
+      else . end;
+    (.title // "") | strip' || return 1
   if cmp -s -- "$title" "$new"; then
     if [[ "$(jq -r '.draft == true' <"$raw")" == true ]]; then
       printf 'Pull request #%s is a draft, but its title has no known work-in-progress prefix.\n' "$1" >&2
