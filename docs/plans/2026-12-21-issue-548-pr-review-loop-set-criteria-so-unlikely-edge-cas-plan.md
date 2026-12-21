@@ -38,20 +38,23 @@ and no spec explainer. Issue #548 and, for alignment only, issue #534.
 
 ## Review Focus
 
-1. A reader can apply "trust the platform" to R2-3, R4-2, R4-1 and R5-1 and
-   reach Minor, but a logic error of the code's own still blocks. Check by
-   reading the final text against the spec's example table.
+1. A reader who applies "trust the platform" reaches the spec's table: R4-2
+   Minor, R2-3 and R6-1 Critical, R4-1 and R5-1 Minor only after a comparison
+   with `git worktree remove`. A logic error of the code's own still blocks.
 2. The data-loss rule and "trust the platform" do not contradict each other or
    the "Fail-closed" rule. One reading only.
-3. An interactive run asks before a revert, and an unattended run records the
-   revert as an Agent ruling. The two paths match section 12's rulings table.
+3. Step 6 fixes without waiting only the findings that need no ruling. A
+   regrade, choice 1 and choice 3 wait for the author, or become Agent rulings
+   in an unattended run. Choice 2 is a normal fix. A missing field never lowers
+   a grade.
 4. The known-limit record uses the existing `reverted by <sha>` form, so the
    evidence template and section 9 keep one format.
 5. `review-criteria.md` still governs the prompt where they overlap. The
    Calibration text must point to it, not repeat the rules.
 
-The verification for each line is the direct inspection in Task 4. These are
-text rules for agents, so the Testing Value Gate excludes automated tests.
+The verification for each line is the direct inspection and the walkthroughs in
+Task 4. These are text rules for agents, so the Testing Value Gate excludes
+automated tests.
 
 ---
 
@@ -76,8 +79,10 @@ unusual-setup examples), silent data loss with trust the platform, planned
 caller, cost if wrong (fail-closed lowers one level; silent, data-loss and
 security failures keep their level), smallest mechanism (new mechanism question,
 documented limit as correction, earlier finding ID and the revert question for a
-finding in an earlier fix). End with the sentence that an unusual-setup finding
-is a Minor finding, not a "Declined to judge" item.
+finding in an earlier fix). After "Required fields", add the spec's sentence for
+structural findings: the trigger is the change that adds the structure, and the
+cost is the maintenance work. End with the sentence that an unusual-setup
+finding is a Minor finding, not a "Declined to judge" item.
 
 - [ ] **Step 2: Link from "Finding filters"**
 
@@ -149,24 +154,31 @@ git commit -m "docs(pr-review-loop): ask reviewers for trigger and cost"
 
 - "Terms": add **Fix-caused finding** and **Known limit** with the spec's
   definitions.
-- Section 4 step 5: add the regrade rule. A Critical or Important finding with
-  no trigger or cost, or with a trigger that is not realistic by the Severity
-  rules, gets a proposed regrade to Minor with the reason. Interactive: the
-  author approves it. Unattended: an Agent ruling, then the usual Minor
-  deferral.
+- Section 4 step 5: add the regrade rule from the spec. Propose a regrade only
+  when the full Severity rules, with the silent-data-loss rule, make the finding
+  Minor. When a field is missing, find it in the code first. A missing field
+  never lowers a grade. Interactive: the author approves it. Unattended: an
+  Agent ruling, then the usual Minor deferral. A regraded finding does not stop
+  a clean round.
+- Section 4 step 6: change the first bullet. Fix without waiting only the
+  Critical and Important findings that need no ruling. A proposed regrade, and a
+  fix-caused finding with proposed choice 1 or 3, go in the ruling request (item
+  3 of the round message) and wait for the author.
 - Section 4: add `### Fix-caused findings` after step 6's list and before "Ask
-  the author for rulings". Give the three choices in order (revert and record a
-  known limit when the earlier finding is Minor by the Severity rules; the
-  smallest correcting change; a new mechanism last). Interactive: choice 2
-  without waiting, choices 1 and 3 in the ruling request with a recommendation.
-  Unattended: the agent picks and records an Agent ruling on the Fixed row. Then
-  the four known-limit record rules from the spec.
+  the author for rulings". Give the three choices in order. Choice 1 (revert and
+  record a known limit) needs all three conditions of the spec: the earlier
+  finding is Minor, the revert removes the new finding, and the revert undoes no
+  other accepted fix (check the finding IDs of the commit). Choice 2 is the
+  smallest correcting change. Choice 3, a new mechanism, is last. The ruling
+  request gives the choices and a recommendation. Then the four known-limit
+  record rules from the spec.
 - Section 6: add the rule "Prefer the smallest fix. Do not add a new mechanism
   for a Minor trigger when a documented limit answers it."
 - Section 9 step 2, "For you to check": add one line for each known limit, after
   the open Agent rulings.
-- Section 12, "Rulings": add that a regrade and a fix-caused choice are Agent
-  rulings.
+- Section 12, "Rulings": add that a regrade, choice 1 and choice 3 are Agent
+  rulings. Choice 2 is a normal fix. The Agent ruling for choice 1 or 3 goes on
+  the fix-caused finding's Fixed row.
 
 - [ ] **Step 2: `evidence-template.md`**
 
@@ -209,10 +221,19 @@ Run: `npm run lint && npm test` Expected: both pass.
 
 - [ ] **Step 3: Direct inspection against the Review Focus**
 
-Read the final `review-criteria.md`, `reviewer-prompt.md`, and `SKILL.md`. Apply
-them to each row of the spec's "Examples from #497" table, and to the "unpushed
-work in a normal setup" case. Each row must reach the grade that the table
-gives. Record the result in the PR description.
+Read the final `review-criteria.md`, `reviewer-prompt.md`, `SKILL.md`, and
+`evidence-template.md`.
+
+- Apply the Severity rules to each row of the spec's "Examples from #497" table
+  and to the "unpushed work in a normal setup" case. Each row must reach the
+  grade and the reason of the table.
+- Trace three cases through `SKILL.md` and `evidence-template.md`: an
+  interactive revert (choice 1), an unattended regrade plus a revert, and a
+  mixed round with one accepted blocker and one regrade. For each case, check
+  the fix order, who rules, the outcome, both Fixed rows, and the known-limit
+  line in "For you to check".
+- Fix any gap in the text, then repeat the trace. Record the results as
+  validation evidence in the PR description.
 
 - [ ] **Step 4: Commit**
 
