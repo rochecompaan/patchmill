@@ -1,6 +1,6 @@
 {
-  "version": "12.4.1",
-  "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-12.4.1.tgz",
-  "integrity": "sha512-8uCLCSeow+N6CrNzAB54lbNFipC1DOPXZeOTeSlfvJaNUohg0A9eebmJNxs4Ik/OyEDqmF2thvyCzkwkmNnTtg==",
-  "sha256": "9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820"
+  "version": "13.0.0",
+  "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+  "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ==",
+  "sha256": "bf855332d909c8a5ec994c173e012110dea009ff1fc5d562cd736a76d4971bc5"
 }

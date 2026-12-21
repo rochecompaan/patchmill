@@ -11,21 +11,10 @@
     suppressErrorRendering: true,
     flowchart: { htmlLabels: false, useMaxWidth: false },
   };
+  // Mermaid 13 has no API to list diagram configs. toXml gives every diagram
+  // a fixed intrinsic size instead, so the viewer can scroll wide diagrams
+  // instead of scaling them down.
   mermaid.initialize(base);
-  // Give every diagram type a fixed intrinsic size, so the viewer can scroll
-  // wide diagrams instead of scaling them down.
-  /** @type {Record<string, unknown>} */
-  const site = mermaid.mermaidAPI.getSiteConfig();
-  /** @type {Record<string, object>} */
-  const fixedSize = {};
-  for (const [key, value] of Object.entries(site)) {
-    if (value && typeof value === "object" && "useMaxWidth" in value)
-      fixedSize[key] = {
-        ...(key === "flowchart" ? base.flowchart : {}),
-        useMaxWidth: false,
-      };
-  }
-  mermaid.initialize({ ...base, ...fixedSize });
 
   let count = 0;
   let queue = Promise.resolve();

@@ -173,7 +173,7 @@ and removal conditions.
 
 ## Mermaid
 
-- Source: `mermaid@12.4.1` from the npm registry
+- Source: `mermaid@13.0.0` from the npm registry
 - Repository: <https://github.com/mermaid-js/mermaid>
 - License: MIT (`vendor/mermaid/LICENSE`)
 - Bundled dependency licenses: `vendor/mermaid/DEPENDENCY-LICENSES.md`
