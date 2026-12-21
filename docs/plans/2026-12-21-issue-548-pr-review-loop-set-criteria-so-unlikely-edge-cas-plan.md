@@ -172,6 +172,10 @@ git commit -m "docs(pr-review-loop): ask reviewers for trigger and cost"
   smallest correcting change. Choice 3, a new mechanism, is last. The ruling
   request gives the choices and a recommendation. Then the four known-limit
   record rules from the spec.
+- Section 4 step 6, last bullet ("Fix what the author changed to a fix"): add
+  that the agent then acts on the approved regrades and fix-caused choices. An
+  approved regrade follows the Minor rules. An approved choice 1 or 3 is made as
+  a fix, with its own commit.
 - Section 6: add the rule "Prefer the smallest fix. Do not add a new mechanism
   for a Minor trigger when a documented limit answers it."
 - Section 9 step 2, "For you to check": add one line for each known limit, after
@@ -203,39 +207,75 @@ git add skills/pr-review-loop
 git commit -m "docs(pr-review-loop): prefer the smallest fix for fix-caused findings"
 ```
 
-### Task 4: Sync the installed copy and verify
+### Task 4: Walk through the rules, sync, and verify
 
 **Files:**
 
+- Modify, only for gaps that the walkthrough finds: the files of Tasks 1 to 3
 - Modify: `.patchmill/skills/pr-review-loop/**`,
   `.patchmill/skills/patchmill-skill-pack.json` (made by the sync)
 
-- [ ] **Step 1: Sync**
-
-Run: `npm ci && npm run skills:sync && npm run skills:check` Expected: the check
-passes. `git status` shows changes only under `.patchmill/skills/`.
-
-- [ ] **Step 2: Repository checks**
-
-Run: `npm run lint && npm test` Expected: both pass.
-
-- [ ] **Step 3: Direct inspection against the Review Focus**
+- [ ] **Step 1: Direct inspection against the Review Focus**
 
 Read the final `review-criteria.md`, `reviewer-prompt.md`, `SKILL.md`, and
-`evidence-template.md`.
+`evidence-template.md`. Apply the Severity rules to each row of the spec's
+"Examples from #497" table and to the "unpushed work in a normal setup" case.
+Each row must reach the grade and the reason of the table.
 
-- Apply the Severity rules to each row of the spec's "Examples from #497" table
-  and to the "unpushed work in a normal setup" case. Each row must reach the
-  grade and the reason of the table.
-- Trace three cases through `SKILL.md` and `evidence-template.md`: an
-  interactive revert (choice 1), an unattended regrade plus a revert, and a
-  mixed round with one accepted blocker and one regrade. For each case, check
-  the fix order, who rules, the outcome, both Fixed rows, and the known-limit
-  line in "For you to check".
-- Fix any gap in the text, then repeat the trace. Record the results as
-  validation evidence in the PR description.
+- [ ] **Step 2: Trace three cases**
 
-- [ ] **Step 4: Commit**
+Trace each case through `SKILL.md` and `evidence-template.md`. The expected
+result is given for each case.
+
+1. **Interactive revert.** Round 3 finds Important R3-1 in the fix for R2-4.
+   R2-4 is Minor by the Severity rules, and its fix commit fixes nothing else.
+   Expected: R3-1 waits in the ruling request with choice 1 recommended. After
+   approval, one revert commit. The R2-4 Fixed row gets
+   `reverted by <sha> (known limit: <limit>)`. An R3-1 Fixed row has the revert
+   commit. "For you to check" has one known-limit line. The round has an
+   accepted Important fix, so it is not clean.
+2. **Unattended regrade and revert.** Round 2 has R2-1, Critical with an unusual
+   trigger and no data loss, and R2-2, Important in the fix for R1-3, where R1-3
+   is Minor. Expected: no question. R2-1 has a Deferred row that starts with
+   `Agent ruling, awaiting the author:` and ends with `Follow-up: not filed`.
+   R2-2 has a Fixed row with an Agent ruling for choice 1, and R1-3 gets the
+   "reverted by" form. "For you to check" has an Agent ruling line for each and
+   one known-limit line. The Result line ends with
+   `Awaiting a ruling: R2-1, R2-2.`
+3. **Mixed interactive round.** Round 1 has R1-1, Important with a realistic
+   trigger and not fix-caused, and R1-2, Critical with an unusual trigger and no
+   data loss. Expected: R1-1 is fixed before the round message. R1-2 waits in
+   the ruling request as a proposed regrade. After approval, R1-2 follows the
+   Minor rules. No row uses the "reverted by" form, and "For you to check" has
+   no known-limit line. The round is not clean because of R1-1.
+
+- [ ] **Step 3: Correct gaps and commit them**
+
+If a step finds a gap, correct the text in the file of Tasks 1 to 3. Then repeat
+Steps 1 and 2. Commit each correction with its source file:
+
+```bash
+git add skills/pr-review-loop
+git commit -m "docs(pr-review-loop): <correction>"
+```
+
+Record the results of Steps 1 and 2 as validation evidence in the PR
+description.
+
+- [ ] **Step 4: Sync**
+
+Run: `npm ci && npm run skills:sync && npm run skills:check`
+
+Expected: the check passes. `git status` shows changes only under
+`.patchmill/skills/`.
+
+- [ ] **Step 5: Repository checks**
+
+Run: `npm run lint && npm test`
+
+Expected: both pass.
+
+- [ ] **Step 6: Commit**
 
 ```bash
 git add .patchmill/skills
@@ -250,6 +290,6 @@ Task order and the files that each task owns:
 flowchart LR
     T1["Task 1<br/>review-criteria.md<br/>Severity section"] --> T2["Task 2<br/>reviewer-prompt.md<br/>pointer + fields"]
     T1 --> T3["Task 3<br/>SKILL.md, evidence-template.md,<br/>README.md"]
-    T2 --> T4["Task 4<br/>sync .patchmill/skills,<br/>lint, test, inspect"]
+    T2 --> T4["Task 4<br/>walk through, correct,<br/>then sync, lint, test"]
     T3 --> T4
 ```

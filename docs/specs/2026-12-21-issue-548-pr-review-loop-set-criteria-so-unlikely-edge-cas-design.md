@@ -65,9 +65,11 @@ The maintainer made these decisions in the planning conversation.
 3. **Fix-caused findings use option (c).** Criterion 4 becomes part of the
    smallest-mechanism rule. There is no special stop. The loop continues up to
    the cap, with the new grading. For a finding in an earlier fix, the loop
-   picks the correction in a fixed order (see "Fix-caused findings"). In an
-   interactive run, the author picks in the normal ruling request. In an
-   unattended run, the agent picks and records an Agent ruling.
+   picks the correction in a fixed order (see "Fix-caused findings"). The
+   smallest correcting change is a normal fix. A revert or a new mechanism needs
+   a ruling: in an interactive run, the author picks in the normal ruling
+   request, and in an unattended run, the agent picks and records an Agent
+   ruling.
 4. **Trust the platform.** The issue's data-loss exception alone keeps four of
    its own examples Critical (R2-3, R4-2, R4-1, R5-1): each one can make
    `cleanup` remove unmerged or changed work. The maintainer chose this rule: a
@@ -284,7 +286,7 @@ named safe command, and the grade follows from that comparison.
 | R2-3: replace objects fool a tree compare   | Critical  | Critical           | The squash-tree compare is `cleanup`'s own logic. `git branch -d` refuses a squash-only proof, so `cleanup` is less safe. |
 | R4-1, R5-1: hidden untracked files or edits | Critical  | Minor, if it holds | Unusual setup. Minor only if the reviewer shows that `git worktree remove` also treats that state as clean.               |
 | R6-1: write in place through a hard link    | Critical  | Critical           | Silent change to a file outside the tree. Git does not report a wrong state here, so trust the platform does not apply.   |
-| R5-2: configured fetch ref mappings         | Critical  | Minor              | Unusual setup, no data loss.                                                                                              |
+| R5-2: configured fetch ref mappings         | Critical  | Minor              | Unusual setup. Git reports the ref update in its output, so the change is not silent.                                     |
 | R2-6: tab in a worktree path                | Important | Minor              | Patchmill never makes such a path, and the scripts fail closed.                                                           |
 | R1-8: apostrophe in `TMPDIR`                | Important | Minor              | Unusual setup, no data loss.                                                                                              |
 
@@ -308,8 +310,9 @@ Testing Value Gate. The checks are:
 - Walkthroughs: a reader traces three cases through the final `SKILL.md` and
   `evidence-template.md`. They are an interactive revert, an unattended regrade
   and revert, and a mixed round with one accepted blocker and one regrade. Each
-  walkthrough checks the fix order, who rules, the outcome, both evidence rows,
-  and the known-limit line.
+  walkthrough checks the fix order, who rules, and the outcome. It also checks
+  which evidence rows and lines exist, and which must be absent. The plan lists
+  the expected result of each case.
 
 ## Visual explanation
 
@@ -320,7 +323,7 @@ flowchart TD
     F[Reviewer finds a problem] --> T{Trigger realistic?<br/>own code, named caller,<br/>normal setup, untrusted input}
     T -- no --> D{Silent loss of user data?}
     D -- no --> M[Minor: does not block]
-    D -- yes --> P{Platform reports the wrong state,<br/>and the code is as safe as the<br/>platform's own safe command?}
+    D -- yes --> P{Platform reports the wrong state,<br/>the code is as safe as the<br/>platform's own safe command,<br/>and has no logic error of its own?}
     P -- yes --> M
     P -- no --> K[Keep severity]
     T -- yes --> K
