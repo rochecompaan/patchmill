@@ -1,0 +1,112 @@
+{
+  "installedAt": "2026-12-18T17:27:26.376Z",
+  "sources": {
+    "patchmill": "1.4.0"
+  },
+  "files": [
+    {
+      "path": "forgejo-tea/cleanup",
+      "sha256": "15a2220926797bb19081b01ca956155886081cf3d28bb1fba3496ea39fec329d"
+    },
+    {
+      "path": "forgejo-tea/has-label",
+      "sha256": "e983ca4fff800b417540817fcc69ce8c7e144093a2cc8d39aa7cd5aa2108673e"
+    },
+    {
+      "path": "forgejo-tea/planning-pr-create",
+      "sha256": "0e75fc9362c7cb1df70842a3c80a58a800970f6c0eb080974e668c1b64941644"
+    },
+    {
+      "path": "forgejo-tea/pr-body-section",
+      "sha256": "8c39cb5d55654f6bd2e711ae0a4b38fb7b34f445a251a265e4ee89f4a21fce51"
+    },
+    {
+      "path": "forgejo-tea/pr-check",
+      "sha256": "55ba2c4c2e333bb6d289f36f5a8edc056ba51838ded62ef0e181427f3a62dec1"
+    },
+    {
+      "path": "forgejo-tea/pr-merged",
+      "sha256": "85e0325fbd3e9fb732ab8b557dc1659269b4fc16803b14f1028d9371acaaea38"
+    },
+    {
+      "path": "forgejo-tea/pr-ready",
+      "sha256": "994b22eeeda1624c3a8745b54f9cbcabeed02c393ed99af806fb3fdf0fb86659"
+    },
+    {
+      "path": "forgejo-tea/workspace",
+      "sha256": "c173b1c269be95313f76790ff3177179d9a840e26c429b5bcca78a41990f7f70"
+    },
+    {
+      "path": "github-gh/cleanup",
+      "sha256": "7501dc218e8341a486e53f098096402c6b8dabdc882149b2a533e459b3d2a8e5"
+    },
+    {
+      "path": "github-gh/has-label",
+      "sha256": "6d42099b2af77200193c7365e73eabf3fcae5ecceb513da74dfc94c7ef24831c"
+    },
+    {
+      "path": "github-gh/planning-pr-create",
+      "sha256": "69cde2a4d438e91ebe3c95e84ef9720f84e70a3d6ab7abc98ea834e39b3c449e"
+    },
+    {
+      "path": "github-gh/pr-body-section",
+      "sha256": "f141ed0559b5b45e537eb52eb9e78353991084ed139c20c3041e4dcaf48f4de3"
+    },
+    {
+      "path": "github-gh/pr-check",
+      "sha256": "c777d450feec0181ace0de62d9346280539b20789fb9e19b4e4cadb9f0043b72"
+    },
+    {
+      "path": "github-gh/pr-merged",
+      "sha256": "a860746bfa9135e5381239355a64bd91707e39ccf87d978a96353fe563431c37"
+    },
+    {
+      "path": "github-gh/pr-ready",
+      "sha256": "796b72b51310f632c81ba66ccbced4f03173258acdaa451d89c0902d25520958"
+    },
+    {
+      "path": "github-gh/workspace",
+      "sha256": "a6794e9005cdd6107946ac122b758cb0e723095a320668e34da009666257a4d3"
+    },
+    {
+      "path": "lib/body.sh",
+      "sha256": "609d7f4e07a1d147c2e22d8325ff102d4eef71398fc75d0c8466ad0e16da9c41"
+    },
+    {
+      "path": "lib/cleanup.sh",
+      "sha256": "2dbc1237ac8e33be48d5f2ec634a8779808cfb1729cc35a30b6031afdd3a8d96"
+    },
+    {
+      "path": "lib/common.sh",
+      "sha256": "6b3b59d79a817f06793a645ec1214aef65833c907ec328620f0e704d87c1b60d"
+    },
+    {
+      "path": "lib/forge-forgejo-tea.sh",
+      "sha256": "4b30379feb06116d8682439afd58463d259f3bba79922989a991da821b2e3391"
+    },
+    {
+      "path": "lib/forge-github-gh.sh",
+      "sha256": "6f2c49130c904b4b186b3864de3418cc37f5bb106d163c9adaf7de4a91d4d209"
+    },
+    {
+      "path": "lib/issue.sh",
+      "sha256": "2d8eac930f3d09124d9b53b3655036cc8c52ce2c153c65a483ba7b4adc92a9d0"
+    },
+    {
+      "path": "lib/names.sh",
+      "sha256": "62f40fdd8baa7b8a63c94211adabae20e8a1ff04d04b86ac5782386c2c36158d"
+    },
+    {
+      "path": "lib/pr.sh",
+      "sha256": "1b25de629bbc565d76255c22dd0c0d66adeba505ade01a4dbcbb15809a77c966"
+    },
+    {
+      "path": "lib/workspace.sh",
+      "sha256": "60aa6f4432c8f68880f957497de4a89cdb5f234a7fb98a08714c21b8b47d05d4"
+    },
+    {
+      "path": "README.md",
+      "sha256": "d422375c419573756cb8b27f3113d4eb7a6d521c12e3eb006998bf93bb9ae433"
+    }
+  ]
+}

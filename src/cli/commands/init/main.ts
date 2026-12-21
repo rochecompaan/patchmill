@@ -17,12 +17,20 @@ import {
   provisionAgentDir,
   provisionReviewerAgent,
 } from "./agent-dir.ts";
+import { assertNoLinkBelow } from "./managed-tree.ts";
 import { installSkills } from "./skill-installer.ts";
+
+const SKILL_DIR = ".patchmill/skills";
+import {
+  assertWorkflowScriptsInstallable,
+  installWorkflowScripts,
+} from "./workflow-script-installer.ts";
 
 const HELP =
   "Usage: patchmill init [--provider github-gh|forgejo-tea] [--login NAME]";
 type Options = {
   repoRoot?: string;
+  packageRoot?: string;
   runner?: CommandRunner;
   host?: Pick<Host, "checkCli">;
   output?: CliOutput;
@@ -80,6 +88,11 @@ export async function main(
       config.host.provider = flags.provider;
       config.host.login = flags.login ?? "";
     }
+    const packageRoot =
+      options.packageRoot ??
+      findPackageRoot(dirname(fileURLToPath(import.meta.url)));
+    await assertNoLinkBelow(repoRoot, SKILL_DIR);
+    await assertWorkflowScriptsInstallable(repoRoot, packageRoot);
     const host =
       options.host ??
       createHost(config, options.runner ?? runCommand, repoRoot);
@@ -105,11 +118,15 @@ export async function main(
     output.stdout(`Configuration: ${exists ? "unchanged" : "written"}`);
     const counts = await installSkills({
       repoRoot,
-      skillDir: ".patchmill/skills",
-      packageRoot: findPackageRoot(dirname(fileURLToPath(import.meta.url))),
+      skillDir: SKILL_DIR,
+      packageRoot,
     });
     output.stdout(
       `Skills: ${counts.written} written, ${counts.unchanged} unchanged`,
+    );
+    const scripts = await installWorkflowScripts({ repoRoot, packageRoot });
+    output.stdout(
+      `Workflow scripts: ${scripts.written} written, ${scripts.unchanged} unchanged, ${scripts.removed} removed`,
     );
     const reviewer = await provisionReviewerAgent(
       repoRoot,
