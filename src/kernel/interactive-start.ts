@@ -1,5 +1,5 @@
 import type { PatchmillConfig } from "../config/config.ts";
-import { collectFacts } from "./facts.ts";
+import { passFactsReader } from "./facts.ts";
 import { rankingInputs } from "./issue-ranking.ts";
 import { selectRunIssue } from "./issue-selection.ts";
 import { sweepMergedIssues } from "./merged-cleanup-sweep.ts";
@@ -36,7 +36,7 @@ export async function prepareInteractiveRun(input: {
     host: deps.host,
     workflow: deps.workflow,
     ...(input.issue !== undefined ? { issue: input.issue } : {}),
-    readFacts: (issue) => collectFacts({ ...deps, config }, issue),
+    readFacts: passFactsReader({ ...deps, config }),
     warn: (issue, message) => report(`Warning: Issue #${issue}: ${message}`),
     ...rankingInputs({ config, deps, ...(signal ? { signal } : {}), report }),
   });

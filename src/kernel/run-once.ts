@@ -7,6 +7,7 @@ import type { PiCommandSpec } from "../cli/pi-cli.ts";
 import type { KernelGit } from "./git.ts";
 import {
   collectFacts,
+  passFactsReader,
   provisionWorkspace,
   resolveBaseBranch,
   type Facts,
@@ -216,7 +217,7 @@ export async function runOneIssue(
         host,
         workflow,
         ...(options.issue !== undefined ? { issue: options.issue } : {}),
-        readFacts: (issue) => collectFacts({ ...deps, config }, issue),
+        readFacts: passFactsReader({ ...deps, config }),
         warn: (issue, message) =>
           output.stderr(`Warning: Issue #${issue}: ${message}`),
         ...rankingInputs({

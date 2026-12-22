@@ -61,6 +61,27 @@ export async function collectFacts(
   return observe(deps, issue, selection.workspace);
 }
 
+/**
+ * Observes facts for many issues in one selection pass. All reads share one
+ * `git fetch`, so a pass over N candidates fetches once, not N times. A failed
+ * fetch is not kept: the next read fetches again.
+ */
+export function passFactsReader(
+  deps: Deps,
+): (issue: Issue) => Promise<FactsResult> {
+  let fetched: Promise<void> | undefined;
+  const fetch = () =>
+    (fetched ??= deps.git.fetch().catch((error: unknown) => {
+      fetched = undefined;
+      throw error;
+    }));
+  let git: KernelGit | undefined;
+  return (issue) => {
+    git ??= Object.create(deps.git, { fetch: { value: fetch } }) as KernelGit;
+    return collectFacts({ ...deps, git }, issue);
+  };
+}
+
 /** Creates the selected worktree, then observes it. Hold the issue lock. */
 export async function provisionWorkspace(
   deps: Deps,
