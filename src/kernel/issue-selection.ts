@@ -82,22 +82,16 @@ export async function selectRunIssue(
   return { kind: "selected", ...ranked[0] };
 }
 
-/** The automatic checks: no open dependency and no Planning pull request wait. */
+/**
+ * The automatic checks: no open dependency and no Planning pull request wait.
+ * A listing that reports no open blocker saves the dependency read.
+ */
 async function canStart(
   input: SelectionInput,
   issue: TrackedIssue,
 ): Promise<boolean> {
-  try {
-    const dependencies = await input.host.listIssueDependencies(issue.number);
-    if (dependencies.some((dependency) => dependency.state === "open"))
-      return false;
-  } catch (error) {
-    input.warn(
-      issue.number,
-      `Cannot read dependencies for issue #${issue.number}: ${error instanceof Error ? error.message : String(error)}`,
-    );
+  if (issue.openBlockerCount !== 0 && !(await unblocked(input, issue)))
     return false;
-  }
   const pullRequest = await waitingPullRequest(
     input.host,
     input.readFacts,
@@ -109,6 +103,23 @@ async function canStart(
     `planning pull request #${pullRequest} is waiting for review; skipping it.`,
   );
   return false;
+}
+
+/** Reads the dependencies: false for an open one, or for a read error. */
+async function unblocked(
+  input: SelectionInput,
+  issue: TrackedIssue,
+): Promise<boolean> {
+  try {
+    const dependencies = await input.host.listIssueDependencies(issue.number);
+    return !dependencies.some((dependency) => dependency.state === "open");
+  } catch (error) {
+    input.warn(
+      issue.number,
+      `Cannot read dependencies for issue #${issue.number}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return false;
+  }
 }
 
 /** A held issue lock excludes the issue; a probe error does not. */

@@ -512,3 +512,35 @@ test("an aborted rank returns none", async (t) => {
   assert.deepEqual(await f.ranked({ rank: fake.rank }), { kind: "none" });
   assert.deepEqual(fake.calls, [[9, 10]]);
 });
+
+test("a listed count of no open blockers skips the dependency read", async (t) => {
+  const f = await setup(t);
+  const state = f.host.state();
+  state.issues.find((i) => i.number === 9)!.openBlockerCount = 0;
+  state.issues.find((i) => i.number === 10)!.openBlockerCount = 1;
+  state.dependencies = {
+    10: [{ repository: "fixture/repo", number: 1, state: "open" }],
+  };
+  writeFakeHostState(f.stateFile, state);
+  for (const select of [
+    () => f.select(),
+    () => f.ranked({ rank: fakeRank([9]).rank }),
+  ]) {
+    const selected = await select();
+    assert.equal(selected.kind === "selected" && selected.issue.number, 9);
+  }
+  const reads = f.host
+    .state()
+    .calls.filter((call) => call.startsWith("listIssueDependencies"));
+  assert.deepEqual(reads, ["listIssueDependencies:10"]);
+});
+
+test("an explicit issue reads its dependencies despite a listed count", async (t) => {
+  const f = await setup(t, [
+    { repository: "fixture/repo", number: 1, state: "open" },
+  ]);
+  const state = f.host.state();
+  state.issues.find((i) => i.number === 9)!.openBlockerCount = 0;
+  writeFakeHostState(f.stateFile, state);
+  assert.equal((await f.select(9)).kind, "refused");
+});

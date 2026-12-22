@@ -16,6 +16,18 @@ export type Issue = {
   author: string;
   createdAt: string;
   comments: IssueComment[];
+  /**
+   * The number of open issues that block this issue, when a batch listing
+   * reports it. Absent when the host does not report it; read
+   * `listIssueDependencies` then.
+   */
+  openBlockerCount?: number;
+  /**
+   * The same-repository parent issue, when a batch listing reports it. `null`
+   * means no parent, or a parent in another repository. Absent when the host
+   * does not report it; `parentIssue` asks the host then.
+   */
+  parentNumber?: number | null;
 };
 export type IssueDependency = {
   repository: string;
