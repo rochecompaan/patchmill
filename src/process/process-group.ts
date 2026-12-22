@@ -8,8 +8,10 @@ export function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
     return true;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    // We only signal groups we spawned, so EPERM means the group is exiting:
-    // macOS reports EPERM while its members are zombies awaiting reaping.
+    // macOS reports EPERM while a group's members are zombies awaiting
+    // reaping, so EPERM counts as gone. Known limit: on every platform, a
+    // group we may not signal, such as a descendant group whose processes
+    // changed user, is also reported as gone instead of as an error.
     if (code === "ESRCH" || code === "EPERM") return false;
     throw error;
   }
