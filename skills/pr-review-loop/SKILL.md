@@ -326,7 +326,7 @@ Repeat these steps until a stop condition in section 7 is met.
      author approves, apply that disposition. If the author keeps the original
      grade, the finding is an accepted Critical or Important finding: fix it
      before validation, with the order of "Fix-caused findings" when it applies.
-     Section 7 uses the grade after the ruling.
+     Section 7 and the finding's row use the grade after the ruling.
 6. **Fix and ask.**
    - Fix, without waiting, the Critical and Important findings you propose to
      fix that need no ruling: correctness findings first, then structural
