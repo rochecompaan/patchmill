@@ -75,8 +75,9 @@ The maintainer made these decisions in the planning conversation.
    `cleanup` remove unmerged or changed work. The maintainer chose this rule: a
    setup that makes the platform itself report a wrong state is Minor, also for
    data loss, when the code does what the platform's own safe command does with
-   that state. The exception still applies when the code is less safe than that
-   command, or when the trigger is realistic.
+   that state. The finding keeps its severity when the code is less safe than
+   that command, when the code has a logic error of its own, or when the trigger
+   is realistic.
 5. **#548 goes before #534.** The shared criteria live in
    `references/review-criteria.md` of `pr-review-loop`. #534 can link to that
    section from `planning-review.md`, as the planning skill already links to
@@ -190,7 +191,7 @@ can grade it.
   issue: the trigger, and the cost if wrong. For a finding in an earlier fix,
   the issue names the earlier finding ID.
 - **Rules, Do not** adds: "grade a trigger that needs an unusual setup as
-  Critical or Important, unless it loses user data silently".
+  Critical or Important, unless the Severity rules keep its severity".
 
 ### Loop rules in `SKILL.md`
 
@@ -208,11 +209,23 @@ Severity rules make a Critical or Important finding Minor, propose a regrade to
 Minor with the reason. The full rules include the silent-data-loss rule, so a
 finding that keeps its severity there is never regraded. When a finding has no
 trigger or no cost, the agent finds them in the code before it rules. A missing
-field is never a reason for a lower grade. A regrade is a ruling. In an
-interactive run, the author approves it. In an unattended run, it is an Agent
-ruling, and the Minor finding is deferred as usual. A regraded finding is not an
-accepted Critical or Important finding, so it does not stop a clean round. The
-clean-round rule of section 7 does not change.
+field is never a reason for a lower grade.
+
+A regrade is a ruling, and it always comes with a disposition. The proposal
+names the new grade and what happens to the finding at that grade: fix, decline,
+or defer, as for any Minor finding.
+
+- In an interactive run, the author rules on the grade and the disposition in
+  one item. If the author approves, the agent applies that disposition. If the
+  author keeps the original grade, the finding is an accepted Critical or
+  Important finding. The agent fixes it before validation, with the fix-caused
+  order when it applies.
+- In an unattended run, the regrade is an Agent ruling, and the Minor finding is
+  deferred as usual.
+
+The clean-round check of section 7 uses the grade after the ruling. A finding
+that the author regraded to Minor does not stop a clean round. A finding whose
+regrade the author rejected does. The clean-round rule itself does not change.
 
 **Fix-caused findings.** Add a subsection to section 4 after step 6. Choose the
 correction in this order:
@@ -245,6 +258,19 @@ In an unattended run, the agent picks. Only the choices that need an interactive
 ruling become Agent rulings: a regrade, choice 1, and choice 3. Choice 2 is a
 normal fix. The Agent ruling for choice 1 or 3 goes on the fix-caused finding's
 Fixed row, in the existing Fixed form of Agent rulings.
+
+**Changing an applied Agent ruling.** Section 3 ("Open Agent rulings") gets one
+rule. An unattended choice 1 or 3 already changed the code. When the author
+confirms it, remove the prefix only, as today. When the author changes it, the
+agent makes the change in a new commit and validates it. For example, the author
+can ask for choice 2 in place of a revert. The agent then updates the evidence
+for every finding the choice touched:
+
+- The fix-caused finding's Fixed row keeps its ID and gets the new fix commit.
+- When the change undoes a revert, the earlier finding's Fix cell keeps its
+  "reverted by" text and adds `restored by <sha>`. Its known-limit line leaves
+  "For you to check", and the code comment or docs line for the limit goes.
+- When the change makes a new revert, the known-limit rules below apply.
 
 **Recording a known limit.** When a revert makes a known limit:
 
@@ -280,15 +306,15 @@ These show how the new rules grade some #497 findings. The grade is not fixed in
 advance for the data-loss cases. The reviewer must compare the code with the
 named safe command, and the grade follows from that comparison.
 
-| Finding                                     | Old grade | New grade          | Reason                                                                                                                    |
-| ------------------------------------------- | --------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| R4-2: graft file changes Git's ancestry     | Critical  | Minor              | Unusual setup. Git reports the wrong state, and `git branch -d` trusts the same answer.                                   |
-| R2-3: replace objects fool a tree compare   | Critical  | Critical           | The squash-tree compare is `cleanup`'s own logic. `git branch -d` refuses a squash-only proof, so `cleanup` is less safe. |
-| R4-1, R5-1: hidden untracked files or edits | Critical  | Minor, if it holds | Unusual setup. Minor only if the reviewer shows that `git worktree remove` also treats that state as clean.               |
-| R6-1: write in place through a hard link    | Critical  | Critical           | Silent change to a file outside the tree. Git does not report a wrong state here, so trust the platform does not apply.   |
-| R5-2: configured fetch ref mappings         | Critical  | Minor              | Unusual setup. Git reports the ref update in its output, so the change is not silent.                                     |
-| R2-6: tab in a worktree path                | Important | Minor              | Patchmill never makes such a path, and the scripts fail closed.                                                           |
-| R1-8: apostrophe in `TMPDIR`                | Important | Minor              | Unusual setup, no data loss.                                                                                              |
+| Finding                                     | Old grade | New grade          | Reason                                                                                                                         |
+| ------------------------------------------- | --------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| R4-2: graft file changes Git's ancestry     | Critical  | Minor              | Unusual setup. Git reports the wrong state, and `git branch -d` trusts the same answer.                                        |
+| R2-3: replace objects fool a tree compare   | Critical  | Critical           | The squash-tree compare is `cleanup`'s own logic. `git branch -d` refuses a squash-only proof, so `cleanup` is less safe.      |
+| R4-1, R5-1: hidden untracked files or edits | Critical  | Minor, if it holds | Unusual setup. Minor only if the reviewer shows that `git worktree remove` also treats that state as clean.                    |
+| R6-1: write in place through a hard link    | Critical  | Critical           | Silent change to a file outside the tree. Git does not report a wrong state here, so trust the platform does not apply.        |
+| R5-2: configured fetch ref mappings         | Critical  | Minor              | Unusual setup. Git reports the ref update in its output, so the change is not silent.                                          |
+| R2-6: tab in a worktree path                | Important | Minor              | Needs an unusual checkout or configured worktree path. The scripts refuse to reuse or remove the worktree, so no work is lost. |
+| R1-8: apostrophe in `TMPDIR`                | Important | Minor              | Unusual setup, no data loss.                                                                                                   |
 
 A finding where `cleanup` removes unpushed work in a normal setup stays
 Critical. That is silent data loss with a realistic trigger.
@@ -307,12 +333,13 @@ Testing Value Gate. The checks are:
 - Direct inspection: each rule in "Design" is in the named file. A reader who
   applies the text to the #497 examples reaches the grades and the reasons in
   the table.
-- Walkthroughs: a reader traces three cases through the final `SKILL.md` and
+- Walkthroughs: a reader traces four cases through the final `SKILL.md` and
   `evidence-template.md`. They are an interactive revert, an unattended regrade
-  and revert, and a mixed round with one accepted blocker and one regrade. Each
-  walkthrough checks the fix order, who rules, and the outcome. It also checks
-  which evidence rows and lines exist, and which must be absent. The plan lists
-  the expected result of each case.
+  and revert that a later author changes, a mixed round with one accepted
+  blocker and one regrade, and a rejected regrade. Each walkthrough checks the
+  fix order, who rules, and the outcome. It also checks which evidence rows and
+  lines exist, and which must be absent. The plan lists the expected result of
+  each case.
 
 ## Visual explanation
 

@@ -157,9 +157,12 @@ git commit -m "docs(pr-review-loop): ask reviewers for trigger and cost"
 - Section 4 step 5: add the regrade rule from the spec. Propose a regrade only
   when the full Severity rules, with the silent-data-loss rule, make the finding
   Minor. When a field is missing, find it in the code first. A missing field
-  never lowers a grade. Interactive: the author approves it. Unattended: an
-  Agent ruling, then the usual Minor deferral. A regraded finding does not stop
-  a clean round.
+  never lowers a grade. The proposal names the new grade and the disposition at
+  that grade (fix, decline, or defer) in one item. Interactive: if the author
+  approves, apply the disposition. If the author keeps the original grade, fix
+  the finding before validation, with the fix-caused order when it applies.
+  Unattended: an Agent ruling, then the usual Minor deferral. The clean-round
+  check uses the grade after the ruling.
 - Section 4 step 6: change the first bullet. Fix without waiting only the
   Critical and Important findings that need no ruling. A proposed regrade, and a
   fix-caused finding with proposed choice 1 or 3, go in the ruling request (item
@@ -178,6 +181,11 @@ git commit -m "docs(pr-review-loop): ask reviewers for trigger and cost"
   a fix, with its own commit.
 - Section 6: add the rule "Prefer the smallest fix. Do not add a new mechanism
   for a Minor trigger when a documented limit answers it."
+- Section 3, "Open Agent rulings": add the spec's rule for a changed choice 1
+  or 3. Make and validate a new commit. The fix-caused finding's Fixed row gets
+  the new fix commit. When the change undoes a revert, the earlier finding's Fix
+  cell adds `restored by <sha>`, and its known-limit line and code comment go.
+  When the change makes a new revert, apply the known-limit rules.
 - Section 9 step 2, "For you to check": add one line for each known limit, after
   the open Agent rulings.
 - Section 12, "Rulings": add that a regrade, choice 1 and choice 3 are Agent
@@ -186,10 +194,10 @@ git commit -m "docs(pr-review-loop): ask reviewers for trigger and cost"
 
 - [ ] **Step 2: `evidence-template.md`**
 
-Add `reverted by <sha> (known limit: <limit>)` to the `{{FIX_SHORT}}` forms. Add
-a `{{KNOWN_LIMIT}}` value, "one line for each known limit, as
-`<ID> known limit: <limit>.`", and put it in "For you to check" after the Agent
-ruling lines. Add it to the list of parts to leave out when empty.
+Add `reverted by <sha> (known limit: <limit>)` and `restored by <sha>` to the
+`{{FIX_SHORT}}` forms. Add a `{{KNOWN_LIMIT}}` value, "one line for each known
+limit, as `<ID> known limit: <limit>.`", and put it in "For you to check" after
+the Agent ruling lines. Add it to the list of parts to leave out when empty.
 
 - [ ] **Step 3: `README.md`**
 
@@ -222,10 +230,10 @@ Read the final `review-criteria.md`, `reviewer-prompt.md`, `SKILL.md`, and
 "Examples from #497" table and to the "unpushed work in a normal setup" case.
 Each row must reach the grade and the reason of the table.
 
-- [ ] **Step 2: Trace three cases**
+- [ ] **Step 2: Trace four cases**
 
-Trace each case through `SKILL.md` and `evidence-template.md`. The expected
-result is given for each case.
+Trace each of the four cases through `SKILL.md` and `evidence-template.md`. The
+expected result is given for each case.
 
 1. **Interactive revert.** Round 3 finds Important R3-1 in the fix for R2-4.
    R2-4 is Minor by the Severity rules, and its fix commit fixes nothing else.
@@ -241,13 +249,24 @@ result is given for each case.
    R2-2 has a Fixed row with an Agent ruling for choice 1, and R1-3 gets the
    "reverted by" form. "For you to check" has an Agent ruling line for each and
    one known-limit line. The Result line ends with
-   `Awaiting a ruling: R2-1, R2-2.`
+   `Awaiting a ruling: R2-1, R2-2.` Then a later interactive run: the author
+   confirms R2-1 and changes R2-2 to choice 2. Expected: a new commit restores
+   the R1-3 fix and corrects it. The R2-2 Fixed row has the new commit and no
+   Agent ruling prefix. The R1-3 Fix cell has
+   `reverted by <sha> (known limit: <limit>)` and `restored by <sha>`. "For you
+   to check" has no known-limit line. The Result line has no
+   `Awaiting a ruling:` part.
 3. **Mixed interactive round.** Round 1 has R1-1, Important with a realistic
    trigger and not fix-caused, and R1-2, Critical with an unusual trigger and no
    data loss. Expected: R1-1 is fixed before the round message. R1-2 waits in
-   the ruling request as a proposed regrade. After approval, R1-2 follows the
-   Minor rules. No row uses the "reverted by" form, and "For you to check" has
-   no known-limit line. The round is not clean because of R1-1.
+   the ruling request as one item: regrade to Minor, defer. After approval, R1-2
+   has a Deferred row with severity Minor. No row uses the "reverted by" form,
+   and "For you to check" has no known-limit line. The round is not clean
+   because of R1-1.
+4. **Rejected regrade.** As case 3, but without R1-1, and the author keeps R1-2
+   Critical. Expected: R1-2 is fixed before validation and push, and has a Fixed
+   row with severity Critical. The round is not clean, so the loop starts
+   another round.
 
 - [ ] **Step 3: Correct gaps and commit them**
 
