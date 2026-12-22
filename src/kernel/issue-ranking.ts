@@ -1,5 +1,5 @@
 import fs from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import type { PatchmillConfig } from "../config/config.ts";
 import { renderSelectionEnvelope } from "./envelope.ts";
 import { probeIssueLock } from "./lock.ts";
@@ -10,8 +10,10 @@ import {
   lastProviderFailure,
   providerFailureNotice,
 } from "./provider-failure.ts";
+import type { EligibilityProgress } from "./issue-selection.ts";
 import { parseJsonBlock } from "./result.ts";
 import type { RunOnceDeps } from "./run-once.ts";
+import { durationText } from "./stall-text.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
 
 /** One eligible issue in its final Issue ranking position. */
@@ -39,6 +41,8 @@ export type RankingInput = {
   deps: RankingDeps;
   signal?: AbortSignal;
   warn: (message: string) => void;
+  /** Writes one progress line about the ranking session. */
+  progress?: (line: string) => void;
 };
 
 type Entry = { issue: number; reason: string };
@@ -125,6 +129,11 @@ async function runSession(input: RankingInput): Promise<SessionOutcome> {
     }),
   );
   const sessionDir = join(runDir, "sessions", "1");
+  const logPath = join(runDir, "session-1.log");
+  const started = deps.now().getTime();
+  input.progress?.(
+    `Selection: ranking ${input.eligible.length} issues with the skill.`,
+  );
   let session: Awaited<ReturnType<typeof supervisePi>>;
   try {
     session = await supervisePi({
@@ -134,7 +143,7 @@ async function runSession(input: RankingInput): Promise<SessionOutcome> {
       sessionDir,
       skillPath,
       promptPath,
-      logPath: join(runDir, "session-1.log"),
+      logPath,
       onOutput: () => {},
       extensionPaths: [],
       timeoutMs: selectionTimeoutMs(config.pi.timeoutMinutes),
@@ -146,6 +155,9 @@ async function runSession(input: RankingInput): Promise<SessionOutcome> {
       now: deps.now,
       warn: input.warn,
     });
+    input.progress?.(
+      `Selection: skill finished after ${durationText(deps.now().getTime() - started)}; log: ${relative(deps.repoRoot, logPath)}`,
+    );
   }
   if (session.aborted || signal?.aborted) return { kind: "aborted" };
   if (session.timedOut)
@@ -217,11 +229,23 @@ export function rankingInputs(input: {
 }): {
   rank?: (eligible: TrackedIssue[]) => Promise<RankedIssue[] | "aborted">;
   lockHeld?: (issue: number) => Promise<boolean>;
+  progress?: EligibilityProgress;
 } {
   const { config, deps, signal, report } = input;
   if (config.skills.selection === null) return {};
   const skillPath = resolve(deps.repoRoot, config.skills.selection);
+  let started = 0;
   return {
+    progress: {
+      checking: (candidates) => {
+        started = deps.now().getTime();
+        report(`Selection: checking ${candidates} candidate issues.`);
+      },
+      checked: (eligible, candidates) =>
+        report(
+          `Selection: ${eligible} of ${candidates} eligible after ${durationText(deps.now().getTime() - started)}.`,
+        ),
+    },
     rank: (eligible) =>
       rankEligibleIssues({
         eligible,
@@ -230,6 +254,7 @@ export function rankingInputs(input: {
         deps,
         ...(signal ? { signal } : {}),
         warn: (message) => report(`Warning: ${message}`),
+        progress: report,
       }),
     lockHeld: (issue) =>
       probeIssueLock(

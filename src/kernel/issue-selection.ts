@@ -32,6 +32,14 @@ type SelectionInput = {
   rank?: (eligible: TrackedIssue[]) => Promise<RankedIssue[] | "aborted">;
   /** Whether another Run attempt holds the issue lock. Used only with `rank`. */
   lockHeld?: (issue: number) => Promise<boolean>;
+  /** Progress of the eligibility checks. Used only with `rank`. */
+  progress?: EligibilityProgress;
+};
+
+/** Reports the eligibility checks that come before an Issue ranking. */
+export type EligibilityProgress = {
+  checking(candidates: number): void;
+  checked(eligible: number, candidates: number): void;
 };
 
 /**
@@ -61,9 +69,11 @@ export async function selectRunIssue(
     return { kind: "none" };
   }
   const eligible: TrackedIssue[] = [];
+  input.progress?.checking(candidates.length);
   for (const issue of candidates)
     if ((await canStart(input, issue)) && !(await locked(input, issue)))
       eligible.push(issue);
+  input.progress?.checked(eligible.length, candidates.length);
   if (!eligible.length) return { kind: "none" };
   if (eligible.length === 1)
     return { kind: "selected", issue: eligible[0]!, reason: ONLY_REASON };
