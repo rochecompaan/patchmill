@@ -95,3 +95,33 @@ test("parent lookup uses a listed parent without calling gh", async () => {
   );
   assert.deepEqual(runner.calls, []);
 });
+
+test("issue sync rows carry no listed relations, so stored copies never go stale", async () => {
+  // Local and control-plane state store sync rows. A blocker can reopen
+  // without the blocked issue appearing in a later `since` listing.
+  const runner = recordingRunner([
+    {
+      match: /gh api/,
+      result: {
+        stdout: JSON.stringify([
+          [
+            raw(1, {
+              ...summary(0),
+              parent_issue_url:
+                "https://api.github.com/repos/owner/repo/issues/7",
+            }),
+            raw(2, { ...summary(0), sub_issues_summary: { total: 0 } }),
+          ],
+        ]),
+      },
+    },
+  ]);
+  const issues = await new GitHubHost({
+    runner,
+    repoRoot: "/repo",
+  }).listIssuesSince("2026-11-07T10:00:00.000Z");
+  for (const issue of issues) {
+    assert.equal("openBlockerCount" in issue, false);
+    assert.equal("parentNumber" in issue, false);
+  }
+});

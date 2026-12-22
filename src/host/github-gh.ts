@@ -116,7 +116,16 @@ function listedRelations(
   }
   return relations;
 }
-function mapApiIssues(stdout: string): Issue[] {
+/**
+ * Maps REST issue list pages. `relations` adds the listed open-blocker count
+ * and parent: only a live open-issue listing may set it. Stored copies, such
+ * as issue sync rows, must not, because a blocker can reopen without the
+ * blocked issue appearing in a later incremental listing.
+ */
+function mapApiIssues(
+  stdout: string,
+  { relations }: { relations: boolean },
+): Issue[] {
   return (parseJson(stdout, "gh api issues") as ApiIssue[][])
     .flat()
     .filter((raw) => !raw.pull_request)
@@ -130,7 +139,7 @@ function mapApiIssues(stdout: string): Issue[] {
         url: raw.html_url,
         createdAt: raw.created_at,
       }),
-      ...listedRelations(raw),
+      ...(relations ? listedRelations(raw) : {}),
     }));
 }
 const mapPullRequest = (raw: RawPullRequest): PullRequest => ({
@@ -227,7 +236,7 @@ export class GitHubHost implements Host, RepositorySetupHost {
       "--slurp",
       "repos/{owner}/{repo}/issues?state=open&per_page=100",
     ]);
-    return mapApiIssues(result.stdout);
+    return mapApiIssues(result.stdout, { relations: true });
   }
 
   async listIssuesSince(since?: string): Promise<Issue[]> {
@@ -238,7 +247,7 @@ export class GitHubHost implements Host, RepositorySetupHost {
       "repos/{owner}/{repo}/issues?state=all&per_page=100" +
         (since ? `&since=${encodeURIComponent(since)}` : ""),
     ]);
-    return mapApiIssues(result.stdout);
+    return mapApiIssues(result.stdout, { relations: false });
   }
 
   async listCommentsSince(since?: string): Promise<SyncedComment[]> {
