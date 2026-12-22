@@ -49,6 +49,11 @@ uses the matching commands in `references/hosts.md`.
   from. See "Trusted report comments" in section 3.
 - **Evidence head:** the last commit the run produced or reviewed that is on the
   remote branch. See section 9.
+- **Fix-caused finding:** a Critical or Important finding in code that an
+  earlier round's fix added or changed.
+- **Known limit:** an edge case that the PR does not handle on purpose. The PR
+  records it in the evidence and next to the code.
+- **Severity rules:** the "Severity" section of `references/review-criteria.md`.
 
 ## Rules that always apply
 
@@ -245,6 +250,18 @@ it, and the author has not confirmed it.
   rest of the cell, such as the reason and `Follow-up: not filed`.
 - When the author changes it, update the row and keep the ID. A change to a fix
   moves the row to the Fixed table with the same ID and the fix commit.
+- An unattended fix-caused choice 1 or 3 (section 4) already changed the code.
+  When the author changes it, make the change in a new commit and validate it.
+  Push it before round 1 starts, with the check of section 4 step 8 against the
+  PR head from section 1. Round 1 then reviews it. If the push fails, stop
+  early, and keep the ruling open in the evidence. Then update the evidence for
+  every finding the change touched:
+  - The fix-caused finding's Fixed row keeps its ID and gets the new fix commit.
+  - When the change undoes a revert, the earlier finding's Fix cell keeps its
+    `reverted by` text and adds `restored by <sha>`. Its known-limit line leaves
+    "For you to check", and the code comment or docs line for the limit goes.
+  - When the change makes a new revert, apply "Recording a known limit" in
+    section 4.
 - An interactive run never makes Agent rulings. An unattended run keeps open
   Agent rulings as they are.
 - The new evidence, written in section 9, records the author's rulings.
@@ -298,10 +315,24 @@ Repeat these steps until a stop condition in section 7 is met.
      title, in one line.
    - When it names a code change or new evidence, treat it as new: give it an
      ID, propose a ruling, and name the earlier ID in the finding.
+   - **Regrade.** When the full Severity rules make a Critical or Important
+     finding Minor, propose a regrade to Minor with the reason. The full rules
+     include the silent-data-loss rule, so a finding that keeps its severity
+     there is never regraded. When a finding has no trigger or no cost if wrong,
+     find them in the code before you rule. A missing field is never a reason
+     for a lower grade. The proposal names the new grade and what happens to the
+     finding at that grade: fix, decline, or defer, as for any Minor finding.
+     The author rules on the grade and the disposition in one item. If the
+     author approves, apply that disposition. If the author keeps the original
+     grade, the finding is an accepted Critical or Important finding: fix it
+     before validation, with the order of "Fix-caused findings" when it applies.
+     Section 7 and the finding's row use the grade after the ruling.
 6. **Fix and ask.**
-   - Fix the Critical and Important findings you propose to fix, without
-     waiting: correctness findings first, then structural findings. See
-     section 6.
+   - Fix, without waiting, the Critical and Important findings you propose to
+     fix that need no ruling: correctness findings first, then structural
+     findings. See section 6. A proposed regrade, and a fix-caused finding with
+     proposed choice 1 or 3 (see "Fix-caused findings" below), wait for the
+     author's ruling. They go in item 3 of the round message.
    - Then tell the author about the round, in this order:
      1. The Critical and Important fixes you made, one line each with the
         finding ID, the fix commit, and what was wrong in plain words, so the
@@ -319,7 +350,9 @@ Repeat these steps until a stop condition in section 7 is met.
      scope, such as a new ADR or a change to another component, recommend a
      separate PR or issue before you make it in this PR.
    - Fix what the author changed to a fix, then the Minor findings the author
-     approved.
+     approved. Then act on the approved regrades and fix-caused choices. An
+     approved regrade follows the rules for Minor findings. Make an approved
+     choice 1 or 3 as a fix, with its own commit.
 7. **Validate** on the new head (section 8). Skip this when the round made no
    commits.
 8. **Push.** Check that `git ls-remote origin refs/heads/<headRefName>` still
@@ -329,6 +362,34 @@ Repeat these steps until a stop condition in section 7 is met.
 9. **Record the round.** Unless the run stops here, write the evidence as
    section 9 describes, with outcome `In progress`. A later session can then
    pick up the run from the PR alone.
+
+### Fix-caused findings
+
+For a fix-caused finding, choose the correction in this order:
+
+1. **Revert the earlier fix and record a known limit.** Use this only when all
+   of these are true:
+   - the earlier finding is Minor by the Severity rules;
+   - the revert removes the new finding;
+   - the revert undoes no other accepted fix. One commit can fix several
+     findings (section 6), so check the finding IDs of the commit. If the commit
+     also fixes another accepted finding, revert only the part for the Minor
+     finding, or use choice 2.
+2. **The smallest change that corrects the fix.** This is a normal fix and needs
+   no ruling.
+3. **A new mechanism.** Use this only when neither of the first two works.
+
+Choice 1 changes an earlier ruling, and choice 3 is the costly choice, so both
+need a ruling. The ruling request gives the three choices and a recommendation.
+
+**Recording a known limit.** When a revert makes a known limit:
+
+- The earlier finding's Fixed row keeps its ID. Its Fix cell gets
+  `reverted by <sha> (known limit: <limit>)`.
+- The fix-caused finding gets a Fixed row with the revert commit as its fix.
+- The revert commit adds a short comment next to the code, or a line in the docs
+  that describe the code, that names the limit.
+- "For you to check" gets one line for each known limit.
 
 ### Ask the author for rulings
 
@@ -412,6 +473,8 @@ evidence.
   after, unless the project's testing rules rule out a new test. Run the test
   before the fix and see it fail.
 - A structural fix is proven by a green suite.
+- Prefer the smallest fix. Do not add a new mechanism for a Minor trigger when a
+  documented limit answers it.
 - When no new test is written, record the direct check you used instead.
 - You may hand a fix to one worker agent. It commits its own fix. Do not let two
   writers work in the checkout at the same time.
@@ -478,8 +541,8 @@ run to review them.
      `Awaiting a ruling: <IDs>.` for every outcome, and include those IDs.
    - **For you to check:** the last round's callouts, merged with earlier
      callouts that still apply, then one line for each open Agent ruling, then
-     one line for the fixes made in the final round of this run, which no fresh
-     reviewer has seen.
+     one line for each known limit (section 4), then one line for the fixes made
+     in the final round of this run, which no fresh reviewer has seen.
    - **Visible findings:** a short table of the fixed Critical and Important
      findings from all runs, a count of the fixed Minor findings, and one line
      for each declined or deferred finding.
@@ -488,8 +551,10 @@ run to review them.
      Report cell links the round's report comment, or says `-` when the round
      has no usable report.
    - When a later commit reverts or replaces an earlier fix, keep that row and
-     its ID, and add `Reverted by <sha> (<reason>)` or `Later replaced by <ID>`
-     to its Fix cell.
+     its ID, and add `reverted by <sha> (<reason>)` or `later replaced by <ID>`
+     to its Fix cell. A revert for a known limit uses
+     `reverted by <sha> (known limit: <limit>)`. A later commit that brings the
+     fix back adds `restored by <sha>`.
    - **Validation:** the results on the evidence head.
    - Never put full reports in the PR body. They live in the report comments.
 3. Read the PR body again right before writing, with
@@ -649,6 +714,9 @@ short reason of their own.
 - An Agent ruling is any ruling that the interactive loop would ask the author
   to approve. This includes each Minor deferral. Apply it, and record it as
   waiting for the author's ruling.
+- A regrade (section 4 step 5) is an Agent ruling. The regraded finding is then
+  deferred as Minor. For a fix-caused finding, choice 1 and choice 3 are Agent
+  rulings, on the fix-caused finding's Fixed row. Choice 2 is a normal fix.
 - Each Agent ruling gets its normal row in the Fixed, Declined, or Deferred
   table. The last cell of the row starts with the exact text
   `Agent ruling, awaiting the author:`, then the reason and the cost if wrong,

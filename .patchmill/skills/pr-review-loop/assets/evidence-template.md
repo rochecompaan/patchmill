@@ -25,6 +25,9 @@ Values:
   `Awaiting a ruling: <IDs>.` for every outcome.
 - `{{AGENT_RULING}}`: one line for each open Agent ruling, as
   `<ID> agent ruling: <ruling>. <reason>. Cost if wrong: <cost>.`
+- `{{KNOWN_LIMIT}}`: one line for each known limit, as
+  `<ID> known limit: <limit>.`, where `<ID>` is the earlier finding whose fix
+  was reverted.
 - `{{ROUNDS_WORD}}`: `round` or `rounds`.
 - `{{UNREVIEWED}}`: a check item for fixes made in the final round of the latest
   run, such as
@@ -34,10 +37,13 @@ Values:
   when any fixed finding is Critical. Start a Critical row's finding with
   `**Critical:**`.
 - `{{FIX_SHORT}}`: the fix commit. Add `not reviewed again`,
-  `reverted by <sha> (<reason>)`, or `later replaced by <ID>` when they apply.
+  `reverted by <sha> (<reason>)`, `reverted by <sha> (known limit: <limit>)`,
+  `restored by <sha>`, or `later replaced by <ID>` when they apply.
 - `{{FIX}}`: the fix commit, then the test that failed before and passes after,
   or the direct check used instead. Mark fixes made in the final round of a run
-  with `not reviewed by a fresh reviewer`.
+  with `not reviewed by a fresh reviewer`. Add the same `reverted by`,
+  `restored by`, and `later replaced by` forms as `{{FIX_SHORT}}` when they
+  apply.
 - `{{REASON}}`, `{{FOLLOW_UP}}`, and `{{FIX}}`: for an Agent ruling, the cell
   starts with the exact text `Agent ruling, awaiting the author:`. Use one of
   these forms:
@@ -62,8 +68,9 @@ Values:
 - When only one model family was available, end the Result line with
   `Only one model family was available.`
 
-Leave out these parts when they are empty: "For you to check", the Critical and
-Important fixes table, the Minor fixes line, "Declined", "Deferred", and the
+Leave out these parts when they are empty: "For you to check", its
+`{{AGENT_RULING}}`, `{{KNOWN_LIMIT}}`, and `{{UNREVIEWED}}` lines, the Critical
+and Important fixes table, the Minor fixes line, "Declined", "Deferred", and the
 Fixed, Declined, and Deferred tables in the log. Leave out the heading with the
 part. Never write a table row or line of `(none)`.
 
@@ -84,6 +91,7 @@ pushes are not reviewed.
 
 - {{CALLOUT}}
 - {{AGENT_RULING}}
+- {{KNOWN_LIMIT}}
 - {{UNREVIEWED}}
 
 **{{IMPORTANT_HEADING}}**
