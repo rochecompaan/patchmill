@@ -13,7 +13,7 @@
         "@earendil-works/pi-tui": "1.10.0",
         "fs-ext": "2.1.1",
         "mattpocock-skills": "https://github.com/mattpocock/skills/archive/5863806dd4e15c63174bee4e7515a4256792ecfa.tar.gz",
-        "pi-subagents": "0.90.0",
+        "pi-subagents": "0.91.0",
         "simple-english": "file:vendor/simple-english",
         "superpowers": "https://github.com/obra/superpowers/archive/refs/tags/v7.1.0.tar.gz",
         "typebox": "1.3.7"
@@ -3770,9 +3770,9 @@
       }
     },
     "node_modules/pi-subagents": {
-      "version": "0.90.0",
-      "resolved": "https://registry.npmjs.org/pi-subagents/-/pi-subagents-0.90.0.tgz",
-      "integrity": "sha512-C8fc4uXluFCiE9GhTlepSeYPOCZ44v4DfUMa8KTy7DS/6YKGay+ap96d7BzenlkUlM17dnlLUtbB5DlDJOMJ5Q==",
+      "version": "0.91.0",
+      "resolved": "https://registry.npmjs.org/pi-subagents/-/pi-subagents-0.91.0.tgz",
+      "integrity": "sha512-dLDCSAYWqO9kRz92hA1JFnj7cBA32PDg0Q9TrHSkrx7h/qT3aceG0bNQIMWm6oBSd8Ao7x/Oz1VKyBOzraw9wg==",
       "license": "MIT",
       "dependencies": {
         "@js-temporal/polyfill": "0.5.1",
