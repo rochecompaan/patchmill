@@ -242,7 +242,9 @@ correction in this order:
      findings (section 6), so check the finding IDs of the commit. If the commit
      also fixes another accepted finding, revert only the part for the Minor
      finding, or use choice 2.
-2. **The smallest change that corrects the fix.**
+2. **The smallest change that corrects the fix, inside the existing mechanism.**
+   A change that adds a new mechanism, as the Smallest mechanism rule defines
+   it, is choice 3.
 3. **A new mechanism.** Use this only when neither of the first two works.
 
 **Step 6 (fix and ask) changes.** Today, step 6 fixes the proposed Critical and
