@@ -15,7 +15,9 @@ agent answers it, and people pass messages between agents.
 2. Runs up to three rounds. Each round starts a fresh reviewer on the whole
    branch, fixes accepted findings with one commit each, validates, and pushes.
    Reviewers use only the models the project or the author allows. Model
-   families alternate between rounds when more than one is allowed.
+   families alternate between rounds when more than one is allowed. Reviewers
+   grade each finding by its trigger and its cost if wrong, and fixes prefer the
+   smallest mechanism.
 3. Asks the author to approve every declined or deferred finding. Each request
    explains the problem, why it matters, and a recommendation, so the author can
    decide without reading the report. The author chooses to go through them one

@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-12T16:07:57.446Z",
+  "installedAt": "2026-12-22T07:49:12.565Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -209,7 +209,7 @@
     },
     {
       "path": "pr-review-loop/assets/evidence-template.md",
-      "sha256": "dcb75300ba58ce6ab77a32620ea9d08b6495ea1083869c9c160d000ff9189d2b"
+      "sha256": "c8eefc588edd79b850578a1921585594b11e1a87bfb66b42cf13e321e55ff091"
     },
     {
       "path": "pr-review-loop/assets/pr-review-guidance.md",
@@ -217,7 +217,7 @@
     },
     {
       "path": "pr-review-loop/README.md",
-      "sha256": "80014c55c762f47a922355afb7ec77951f4c656d4001cdb743b54e6a697021e6"
+      "sha256": "a7dcd90977c0787c2c2d6f73287cd2fe6de98b1946adc5399bf85462813fa75a"
     },
     {
       "path": "pr-review-loop/references/agent-notes.md",
@@ -229,15 +229,15 @@
     },
     {
       "path": "pr-review-loop/references/review-criteria.md",
-      "sha256": "3f98aa99800acafa2ee4b69cf6e51515fa6338ef49360292f4aff06432a93d0b"
+      "sha256": "173f27a114be2894a0dde2bac8a98fc93223b92021beeda52e8127416fdc4fa0"
     },
     {
       "path": "pr-review-loop/references/reviewer-prompt.md",
-      "sha256": "3ace782798e9d8101b107000a38d916b96f7ae5b77eed96e37d9936873ce0a56"
+      "sha256": "e3eca2d9f6337b4ead831fd16f869b3c7da0aad5259eadee5e401c3014dcf08c"
     },
     {
       "path": "pr-review-loop/SKILL.md",
-      "sha256": "fe3ffd1709c48a3eb5058245524a91ef2ca3c75e14e6009316dde66498625e2f"
+      "sha256": "22b8904ed9c345d0f5c9a9dd1d8a8f9c8dbeb6c15c9c630f38bc42ddd095e231"
     },
     {
       "path": "receiving-code-review/SKILL.md",
