@@ -317,3 +317,75 @@ flowchart LR
     T2 --> T4["Task 4<br/>walk through, correct,<br/>then sync, lint, test"]
     T3 --> T4
 ```
+
+## Planning review
+
+### Review 1 (combined pass: spec and plan)
+
+- Scope: this document, together with
+  `docs/specs/2026-12-21-issue-548-pr-review-loop-set-criteria-so-unlikely-edge-cas-design.md`.
+- Reviewer: canonical `reviewer` agent, model `openai-codex/gpt-6.2-sol`,
+  thinking `xhigh`, configured (user override in
+  `.patchmill/pi-agent/settings.json`). Base revision `b585fda`.
+- Reviewed body SHA-256: spec
+  `e986f4f9ad71164be991ccbd09ce26450aeaeca4fba873015e14de01ab8cf532`, plan
+  `6f9f93b52152a45505ac79bad03192bcbca168dd1003e4931faec8cf5049f774`. The plan
+  was compared with that spec.
+- Survey: the loop owns grading, rulings and evidence. The Severity section
+  improves locality. No module, seam or adapter changes. Packaging tests cover
+  the installed files, not the rules.
+- Findings:
+  - B1 (blocker, accepted): the example table contradicted the data-loss rule.
+    The table now keeps R2-3 and R6-1 Critical and makes R4-1 and R5-1
+    conditional.
+  - B2 (blocker, accepted): a regrade could undo the exceptions. Regrades now
+    use the full rules, and a missing field never lowers a grade.
+  - B3 (blocker, accepted): the new rulings were not wired into step 6. Step 6
+    now waits for a regrade, choice 1 and choice 3.
+  - B4 (blocker, accepted): a revert could undo another accepted fix. Choice 1
+    now has three conditions.
+  - B5 (blocker, accepted): the verification missed the ruling paths. Task 4 now
+    has walkthroughs.
+  - S1 (suggestion, accepted): fields for structural findings.
+- Confirmation (body SHA-256 spec
+  `81fbe6a0489c9bf71cfd12bd72388cf969c98370782ed40b909ed8641156ad8d`, plan
+  `c4bf79c463ea2028d95deb98320b7f8f1035c4b7a03a4187b0f7fb8a5ea8b790`): B1, B4
+  and S1 resolved. B2, B3 and B5 partly open, and N1 (walkthrough after the
+  sync) was new. All four were corrected after the confirmation.
+- Inspection limits: Mermaid read as source. No live loop run.
+- Outcome: `blocked`. The maintainer asked for a new Planning review.
+
+### Review 2 (combined pass: spec and plan, on maintainer request)
+
+- Scope: this document, together with
+  `docs/specs/2026-12-21-issue-548-pr-review-loop-set-criteria-so-unlikely-edge-cas-design.md`.
+- Reviewer: canonical `reviewer` agent, model `openai-codex/gpt-6.2-sol`,
+  thinking `xhigh`, configured. Base revision `b585fda`.
+- Reviewed body SHA-256: spec
+  `1b868245782b558748d39910ffe2094cfcfaa11f77f6e7152ba999fbe7478f91`, plan
+  `28af15d3447b386b3766105c8165b1c9be2af239abc7f953d1b3e4e21d32e127`. The plan
+  was compared with that spec.
+- Survey: the grading policy and file ownership are sound. The earlier
+  corrections are present.
+- Findings:
+  - B1 (blocker, accepted): an interactive regrade had no disposition. The
+    regrade item now carries its disposition, and a rejected regrade is fixed.
+  - B2 (blocker, accepted): a later change to an applied revert was not defined.
+    The spec now has "Changing an applied Agent ruling" and `restored by <sha>`.
+  - S1 (suggestion, accepted): the R2-6 reason now cites the real trigger.
+  - S2 (suggestion, accepted): the short prompt rule defers to the Severity
+    rules.
+- Confirmation (body SHA-256 spec
+  `5b300e7588357a80456706cea444643b15e50aed48580cd8950186831b2256d9`, plan
+  `bca0bbb492f60d9d2c1af16a5ca71e4af24bb45b151ae15e4a623242d301b070`): B1 and S1
+  resolved. N1 (blocker, accepted): push the changed-ruling commit before
+  round 1. N2 (blocker, accepted): trust the platform only for an unusual
+  trigger. One suggestion (accepted): `restored by` in the log's Fix cell. All
+  were corrected after the confirmation.
+- Maintainer ruling: the maintainer ruled that the corrections after the
+  confirmation settle N1 and N2, without a further review.
+- Inspection limits: Mermaid read as source. No live loop run.
+- Final body SHA-256: spec
+  `f09a5869949e36ee6696a16db4998beca940c3c95bc096d1bd87a22d0d63c322`, plan
+  `90c10f9877396726af74a730354bee2f58b38936eda2282550c542d4559e8b85`.
+- Outcome: `ready`.
