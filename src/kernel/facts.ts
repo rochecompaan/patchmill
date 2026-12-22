@@ -37,6 +37,8 @@ type Deps = {
   config: PatchmillConfig;
   repoRoot: string;
   now: () => Date;
+  /** Replaces `git.fetch`, so a selection pass can share one fetch. */
+  fetch?: () => Promise<void>;
 };
 type Workspace = Pick<
   Facts,
@@ -75,11 +77,7 @@ export function passFactsReader(
       fetched = undefined;
       throw error;
     }));
-  let git: KernelGit | undefined;
-  return (issue) => {
-    git ??= Object.create(deps.git, { fetch: { value: fetch } }) as KernelGit;
-    return collectFacts({ ...deps, git }, issue);
-  };
+  return (issue) => collectFacts({ ...deps, fetch }, issue);
 }
 
 /** Creates the selected worktree, then observes it. Hold the issue lock. */
@@ -99,7 +97,7 @@ async function selectWorkspace(
   selected?: Pick<Facts, "stage" | "branch">,
 ): Promise<WorkspaceResult> {
   const { git, host, config, repoRoot } = deps;
-  await git.fetch();
+  await (deps.fetch ? deps.fetch() : git.fetch());
   const baseBranch = await resolveBaseBranch(deps);
   const branches = await git.remoteBranches(issue.number);
   const implementation = branches.filter(
