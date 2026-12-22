@@ -274,11 +274,12 @@ Repeat these steps until a stop condition in section 7 is met.
 
 1. **Record the reviewed commit:** `git rev-parse HEAD`.
 2. **Validate, round 1 only.** In round 1 of a run, run the validation commands
-   on the reviewed commit, as section 8 describes. In later rounds, the previous
-   round's step 7 already validated this commit. If a command fails on the
-   branch but not on the merge base, the branch is not ready for review: stop
-   early before starting a reviewer, and ask the author to fix the branch and
-   run the skill again.
+   on the reviewed commit, as section 8 describes. When section 3 already
+   validated this commit for a changed Agent ruling, use those results. In later
+   rounds, the previous round's step 7 already validated this commit. If a
+   command fails on the branch but not on the merge base, the branch is not
+   ready for review: stop early before starting a reviewer, and ask the author
+   to fix the branch and run the skill again.
 3. **Start a fresh reviewer.** See section 5. Fill in
    `references/reviewer-prompt.md`:
    - `{{PR_DESCRIPTION}}`: the PR body, without the evidence section;
