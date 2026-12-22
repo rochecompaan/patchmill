@@ -256,7 +256,9 @@ it, and the author has not confirmed it.
   the new head once, and push all the commits in one push before round 1 starts,
   with the check of section 4 step 8 against the PR head from section 1. Round 1
   then reviews them. If the push fails, stop early, and keep each of these
-  rulings open in the evidence. Then update the evidence for every finding the
+  rulings open in the evidence. After the push, and before round 1 starts, write
+  the evidence as section 9 describes, with outcome `In progress`. A later
+  session then sees the new rulings. Update the evidence for every finding the
   change touched:
   - The fix-caused finding's Fixed row keeps its ID and gets the new fix commit.
   - When the change undoes a revert, the earlier finding's Fix cell keeps its
