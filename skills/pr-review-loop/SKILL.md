@@ -250,6 +250,11 @@ it, and the author has not confirmed it.
   rest of the cell, such as the reason and `Follow-up: not filed`.
 - When the author changes it, update the row and keep the ID. A change to a fix
   moves the row to the Fixed table with the same ID and the fix commit.
+- When the author rejects an Agent ruling's regrade (section 4 step 5), the
+  finding takes back the grade of its report. It is then an accepted Critical or
+  Important finding, as when the author rejects a regrade in a round. Fix it
+  before round 1 validation, and move its row to the Fixed table with the same
+  ID and the fix commit.
 - An unattended fix-caused choice 1 or 3 (section 4) already changed the code.
   When the author changes it, make the change in a new commit. When the author
   changes several of these rulings, make all their commits first. Then validate
