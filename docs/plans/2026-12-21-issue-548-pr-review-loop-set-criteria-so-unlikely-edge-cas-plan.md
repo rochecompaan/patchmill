@@ -75,14 +75,15 @@ automated tests.
 
 Write the section from the spec's "Severity rules", in this order: required
 fields (Trigger, Cost if wrong), realistic trigger (the three sources and the
-unusual-setup examples), silent data loss with trust the platform, planned
-caller, cost if wrong (fail-closed lowers one level; silent, data-loss and
-security failures keep their level), smallest mechanism (new mechanism question,
-documented limit as correction, earlier finding ID and the revert question for a
-finding in an earlier fix). After "Required fields", add the spec's sentence for
-structural findings: the trigger is the change that adds the structure, and the
-cost is the maintenance work. End with the sentence that an unusual-setup
-finding is a Minor finding, not a "Declined to judge" item.
+unusual-setup examples), silent data loss with trust the platform (only for an
+unusual-setup trigger; a realistic trigger with silent loss always keeps its
+severity), planned caller, cost if wrong (fail-closed lowers one level; silent,
+data-loss and security failures keep their level), smallest mechanism (new
+mechanism question, documented limit as correction, earlier finding ID and the
+revert question for a finding in an earlier fix). After "Required fields", add
+the spec's sentence for structural findings: the trigger is the change that adds
+the structure, and the cost is the maintenance work. End with the sentence that
+an unusual-setup finding is a Minor finding, not a "Declined to judge" item.
 
 - [ ] **Step 2: Link from "Finding filters"**
 
@@ -182,10 +183,12 @@ git commit -m "docs(pr-review-loop): ask reviewers for trigger and cost"
 - Section 6: add the rule "Prefer the smallest fix. Do not add a new mechanism
   for a Minor trigger when a documented limit answers it."
 - Section 3, "Open Agent rulings": add the spec's rule for a changed choice 1
-  or 3. Make and validate a new commit. The fix-caused finding's Fixed row gets
-  the new fix commit. When the change undoes a revert, the earlier finding's Fix
-  cell adds `restored by <sha>`, and its known-limit line and code comment go.
-  When the change makes a new revert, apply the known-limit rules.
+  or 3. Make and validate a new commit. Push it before round 1, with the step 8
+  guard against the PR head from section 1. If the push fails, stop early and
+  keep the ruling open. The fix-caused finding's Fixed row gets the new fix
+  commit. When the change undoes a revert, the earlier finding's Fix cell adds
+  `restored by <sha>`, and its known-limit line and code comment go. When the
+  change makes a new revert, apply the known-limit rules.
 - Section 9 step 2, "For you to check": add one line for each known limit, after
   the open Agent rulings.
 - Section 12, "Rulings": add that a regrade, choice 1 and choice 3 are Agent
@@ -195,9 +198,10 @@ git commit -m "docs(pr-review-loop): ask reviewers for trigger and cost"
 - [ ] **Step 2: `evidence-template.md`**
 
 Add `reverted by <sha> (known limit: <limit>)` and `restored by <sha>` to the
-`{{FIX_SHORT}}` forms. Add a `{{KNOWN_LIMIT}}` value, "one line for each known
-limit, as `<ID> known limit: <limit>.`", and put it in "For you to check" after
-the Agent ruling lines. Add it to the list of parts to leave out when empty.
+`{{FIX_SHORT}}` forms and to the log's `{{FIX}}` cell. Add a `{{KNOWN_LIMIT}}`
+value, "one line for each known limit, as `<ID> known limit: <limit>.`", and put
+it in "For you to check" after the Agent ruling lines. Add it to the list of
+parts to leave out when empty.
 
 - [ ] **Step 3: `README.md`**
 
@@ -251,10 +255,11 @@ expected result is given for each case.
    one known-limit line. The Result line ends with
    `Awaiting a ruling: R2-1, R2-2.` Then a later interactive run: the author
    confirms R2-1 and changes R2-2 to choice 2. Expected: a new commit restores
-   the R1-3 fix and corrects it. The R2-2 Fixed row has the new commit and no
-   Agent ruling prefix. The R1-3 Fix cell has
-   `reverted by <sha> (known limit: <limit>)` and `restored by <sha>`. "For you
-   to check" has no known-limit line. The Result line has no
+   the R1-3 fix and corrects it, and the agent pushes it before round 1. Round 1
+   reviews it. If round 1 is clean, the evidence head is that pushed commit. The
+   R2-2 Fixed row has the new commit and no Agent ruling prefix. The R1-3 Fix
+   cell has `reverted by <sha> (known limit: <limit>)` and `restored by <sha>`.
+   "For you to check" has no known-limit line. The Result line has no
    `Awaiting a ruling:` part.
 3. **Mixed interactive round.** Round 1 has R1-1, Important with a realistic
    trigger and not fix-caused, and R1-2, Critical with an unusual trigger and no

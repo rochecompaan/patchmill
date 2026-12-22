@@ -151,11 +151,13 @@ no caller makes is also Minor.
 data and tell nobody, the finding keeps its severity, also with an unusual
 setup. One exception applies: **trust the platform**. Some setups make the
 platform itself report a wrong state. For example, a graft can make Git report
-an unmerged tip as merged. In that case, the finding is Minor when the code is
-no less safe than the platform's own safe command for the same state, for
-example `git branch -d` or `git worktree remove`. The reviewer names that
-command in the finding. When the code is less safe than the command, or when it
-has its own logic error, the exception does not apply.
+an unmerged tip as merged. In that case, the finding is Minor when the trigger
+is an unusual setup and the code is no less safe than the platform's own safe
+command for the same state, for example `git branch -d` or
+`git worktree remove`. The reviewer names that command in the finding. When the
+code is less safe than the command, or when it has its own logic error, the
+exception does not apply. A realistic trigger that loses data silently always
+keeps its severity.
 
 **Planned caller.** For code that nothing calls yet, judge the trigger by the
 planned caller that the requirements name. The lack of a caller does not lower
@@ -262,9 +264,12 @@ Fixed row, in the existing Fixed form of Agent rulings.
 **Changing an applied Agent ruling.** Section 3 ("Open Agent rulings") gets one
 rule. An unattended choice 1 or 3 already changed the code. When the author
 confirms it, remove the prefix only, as today. When the author changes it, the
-agent makes the change in a new commit and validates it. For example, the author
-can ask for choice 2 in place of a revert. The agent then updates the evidence
-for every finding the choice touched:
+agent makes the change in a new commit and validates it. The agent pushes it
+before round 1 starts, with the guard of section 4 step 8 against the PR head
+from section 1. Round 1 then reviews it. If the push fails, the run stops early,
+and the evidence keeps the ruling open. For example, the author can ask for
+choice 2 in place of a revert. The agent then updates the evidence for every
+finding the choice touched:
 
 - The fix-caused finding's Fixed row keeps its ID and gets the new fix commit.
 - When the change undoes a revert, the earlier finding's Fix cell keeps its
