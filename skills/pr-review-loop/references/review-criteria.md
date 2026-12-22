@@ -45,11 +45,12 @@ cost if wrong is the maintenance work that it causes.
 - a normal user setup, with default or common configuration;
 - untrusted input that crosses a trust boundary.
 
-A trigger that needs a deliberately unusual local setup is Minor. Examples are
-Git replace objects or graft files, changed fetch ref mappings, hidden index
-flags such as assume-unchanged or skip-worktree, `status.showUntrackedFiles=no`,
-hard links into installed files, and control characters in paths. An input that
-no caller makes is also Minor.
+A trigger that needs a deliberately unusual local setup is Minor by default. The
+silent-data-loss rule below can keep its severity. Examples are Git replace
+objects or graft files, changed fetch ref mappings, hidden index flags such as
+assume-unchanged or skip-worktree, `status.showUntrackedFiles=no`, hard links
+into installed files, and control characters in paths. An input that no caller
+makes is also Minor by default.
 
 **Silent data loss.** If the trigger makes the software lose or overwrite user
 data and tell nobody, the finding keeps its severity, also with an unusual
@@ -69,8 +70,9 @@ the severity by itself.
 
 **Cost if wrong.** Fail-closed behavior lowers the severity by one level.
 Fail-closed means that the software stops with a clear error and changes
-nothing. A failure that is silent, loses data, or crosses a security boundary
-keeps its level.
+nothing. This lowering does not apply to a failure that is silent, loses data,
+or crosses a security boundary. Such a failure keeps the grade that the rules
+above give it.
 
 **Smallest mechanism.** For each correction, say whether it adds a new
 mechanism: a new branch, mode, flag, configuration check, or guard layer. When
@@ -79,8 +81,9 @@ documented limit as the correction. When a finding is in code that an earlier
 round's fix added, name that earlier finding ID. Also say whether a revert of
 that fix, with a recorded known limit, is the smaller correction.
 
-A finding with an unusual-setup trigger is a Minor finding, not a "Declined to
-judge" item, because the reviewer can grade it.
+Report a finding with an unusual-setup trigger in Issues, with the grade that
+these rules give it. It is not a "Declined to judge" item, because the reviewer
+can grade it.
 
 ## Error boundaries
 
