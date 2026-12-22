@@ -141,12 +141,14 @@ structural rules of `review-criteria.md` as they are.
 - a normal user setup, with default or common configuration;
 - untrusted input that crosses a trust boundary.
 
-A trigger that needs a deliberately unusual local setup is Minor by default. The
-silent-data-loss rule below can keep its severity. Examples are Git replace
-objects or graft files, changed fetch ref mappings, hidden index flags such as
-assume-unchanged or skip-worktree, `status.showUntrackedFiles=no`, hard links
-into installed files, and control characters in paths. An input that no caller
-makes is also Minor by default.
+A trigger that needs a deliberately unusual local setup is Minor by default,
+when none of the realistic sources above can also make it. Untrusted input that
+crosses a trust boundary is always realistic, so a security finding keeps its
+severity also in an unusual setup. The silent-data-loss rule below can also keep
+the severity. Examples are Git replace objects or graft files, changed fetch ref
+mappings, hidden index flags such as assume-unchanged or skip-worktree,
+`status.showUntrackedFiles=no`, hard links into installed files, and control
+characters in paths. An input that no caller makes is also Minor by default.
 
 **Silent data loss.** If the trigger makes the software lose or overwrite user
 data and tell nobody, the finding keeps its severity, also with an unusual
