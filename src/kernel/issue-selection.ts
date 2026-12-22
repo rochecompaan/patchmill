@@ -3,11 +3,12 @@ import {
   type TrackedIssue,
   type WorkflowState,
 } from "./workflow-state.ts";
-import type { Host } from "../host/types.ts";
+import type { Host, PullRequest } from "../host/types.ts";
 import type { FactsResult } from "./facts.ts";
 import type { RankedIssue } from "./issue-ranking.ts";
 import { derivedStop } from "./interactive-loop.ts";
 import { derivePhase } from "./phase.ts";
+import { linkedPullRequests } from "./pull-request.ts";
 
 export type RunIssueSelection =
   | { kind: "selected"; issue: TrackedIssue; reason: string }
@@ -54,6 +55,10 @@ export async function selectRunIssue(
   input: SelectionInput,
 ): Promise<RunIssueSelection> {
   if (input.issue !== undefined) return selectExplicit(input, input.issue);
+  const pass: PassInput = {
+    ...input,
+    hasOpenPullRequest: openPullRequestCheck(input.host),
+  };
   const candidates = (await input.workflow.openIssues())
     .filter(
       (issue) =>
@@ -64,14 +69,14 @@ export async function selectRunIssue(
   const { rank } = input;
   if (!rank) {
     for (const issue of candidates)
-      if (await canStart(input, issue))
+      if (await canStart(pass, issue))
         return { kind: "selected", issue, reason: OLDEST_REASON };
     return { kind: "none" };
   }
   const eligible: TrackedIssue[] = [];
   input.progress?.checking(candidates.length);
   for (const issue of candidates)
-    if ((await canStart(input, issue)) && !(await locked(input, issue)))
+    if ((await canStart(pass, issue)) && !(await locked(input, issue)))
       eligible.push(issue);
   input.progress?.checked(eligible.length, candidates.length);
   if (!eligible.length) return { kind: "none" };
@@ -87,11 +92,13 @@ export async function selectRunIssue(
  * A listing that reports no open blocker saves the dependency read.
  */
 async function canStart(
-  input: SelectionInput,
+  input: PassInput,
   issue: TrackedIssue,
 ): Promise<boolean> {
   if (issue.openBlockerCount !== 0 && !(await unblocked(input, issue)))
     return false;
+  // Only an open pull request can wait for review: skip the facts read.
+  if (!(await input.hasOpenPullRequest(issue.number))) return true;
   const pullRequest = await waitingPullRequest(
     input.host,
     input.readFacts,
@@ -103,6 +110,40 @@ async function canStart(
     `planning pull request #${pullRequest} is waiting for review; skipping it.`,
   );
   return false;
+}
+
+/** One automatic selection pass. */
+type PassInput = SelectionInput & {
+  hasOpenPullRequest: (issue: number) => Promise<boolean>;
+};
+
+/**
+ * Whether an issue has an open pull request from one of its branches in the
+ * push repository. The pass lists open pull requests once. A failed listing
+ * answers true, so every candidate gets the full check.
+ */
+function openPullRequestCheck(host: Host): (issue: number) => Promise<boolean> {
+  let listing:
+    | Promise<{ pullRequests: PullRequest[]; repository: string } | undefined>
+    | undefined;
+  return async (issue) => {
+    listing ??= (async () => {
+      try {
+        const [pullRequests, repository] = await Promise.all([
+          host.listOpenPullRequests(),
+          host.pushRepository(),
+        ]);
+        return { pullRequests, repository };
+      } catch {
+        return undefined;
+      }
+    })();
+    const found = await listing;
+    return (
+      !found ||
+      linkedPullRequests(issue, found.pullRequests, found.repository).length > 0
+    );
+  };
 }
 
 /** Reads the dependencies: false for an open one, or for a read error. */
