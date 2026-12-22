@@ -11,7 +11,8 @@ Report only discrete, actionable problems that this diff introduces or makes
 worse. For each finding, identify an affected path, proven impact, and an
 actionable correction. Do not report speculation about unknown callers or author
 intent. An unsupported concern belongs only in Declined to judge, for an author
-ruling. Do not also list it in Issues, even as an explanatory bullet.
+ruling. Do not also list it in Issues, even as an explanatory bullet. Grade each
+finding that passes these filters with the Severity rules below.
 
 A structural finding needs concrete evidence, not user impact. The added
 branches, flags, or wrappers, the duplicated helper, or a line count are proof.
@@ -21,6 +22,65 @@ An intentional required change is not a defect by itself. Intent does not excuse
 a security fault or a broken requirement. Keep reasonable user expectations in
 scope even when the specification has no example. Keep pre-existing problems out
 of the fix step unless this diff makes them worse.
+
+## Severity
+
+These rules decide the severity of each finding. They apply to all kinds of
+software under review.
+
+**Required fields.** Each Critical or Important finding states:
+
+- **Trigger:** who or what makes the bad input or state, and whether the
+  software under review or its callers can make it in normal use.
+- **Cost if wrong:** what goes wrong in production, and the cost of a fix after
+  merge.
+
+A Critical or Important finding without these two fields is not complete. For a
+structural finding, the trigger is the change that adds the structure, and the
+cost if wrong is the maintenance work that it causes.
+
+**Realistic trigger.** A trigger is realistic when one of these can make it:
+
+- the software under review, or a caller that the requirements name;
+- a normal user setup, with default or common configuration;
+- untrusted input that crosses a trust boundary.
+
+A trigger that needs a deliberately unusual local setup is Minor. Examples are
+Git replace objects or graft files, changed fetch ref mappings, hidden index
+flags such as assume-unchanged or skip-worktree, `status.showUntrackedFiles=no`,
+hard links into installed files, and control characters in paths. An input that
+no caller makes is also Minor.
+
+**Silent data loss.** If the trigger makes the software lose or overwrite user
+data and tell nobody, the finding keeps its severity, also with an unusual
+setup. One exception applies: **trust the platform**. Some setups make the
+platform itself report a wrong state. For example, a graft can make Git report
+an unmerged tip as merged. In that case, the finding is Minor when the trigger
+is an unusual setup and the code is no less safe than the platform's own safe
+command for the same state, for example `git branch -d` or
+`git worktree remove`. Name that command in the finding. When the code is less
+safe than the command, or when it has its own logic error, the exception does
+not apply. A realistic trigger that loses data silently always keeps its
+severity.
+
+**Planned caller.** For code that nothing calls yet, judge the trigger by the
+planned caller that the requirements name. The lack of a caller does not lower
+the severity by itself.
+
+**Cost if wrong.** Fail-closed behavior lowers the severity by one level.
+Fail-closed means that the software stops with a clear error and changes
+nothing. A failure that is silent, loses data, or crosses a security boundary
+keeps its level.
+
+**Smallest mechanism.** For each correction, say whether it adds a new
+mechanism: a new branch, mode, flag, configuration check, or guard layer. When
+the trigger is Minor, or a documented limit answers the finding, give the
+documented limit as the correction. When a finding is in code that an earlier
+round's fix added, name that earlier finding ID. Also say whether a revert of
+that fix, with a recorded known limit, is the smaller correction.
+
+A finding with an unusual-setup trigger is a Minor finding, not a "Declined to
+judge" item, because the reviewer can grade it.
 
 ## Error boundaries
 
