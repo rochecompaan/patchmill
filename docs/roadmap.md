@@ -64,9 +64,9 @@ These rules decide the order of work:
 
 Inside each group, priority labels decide first, then the age of the issue. The
 repository's Selection skill, `.agents/skills/patchmill-roadmap-selection`,
-applies these rules when Patchmill ranks the eligible issues. Patchmill then
-starts In Progress issues before Ready issues, so an In Progress milestone issue
-starts before a Ready bug.
+applies these rules with `scripts/roadmap-selection.mjs` when Patchmill ranks
+the eligible issues. Patchmill then starts In Progress issues before Ready
+issues, so an In Progress milestone issue starts before a Ready bug.
 
 When a milestone is complete, close it and add the next one. Create a milestone
 for a phase below only when its first issues exist. Write documentation for a
