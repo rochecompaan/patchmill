@@ -64,7 +64,9 @@ environment, or condition the software will meet. For behavior the spec does not
 mention, judge by what a reasonable person using this software would expect. A
 reasonable person's expectation is a requirement, and a spec's silence is not
 permission. Grade such findings by their effect on that person, not by whether
-the spec mentions the trigger.
+the spec mentions the trigger. A deliberately unusual local setup is not
+something a reasonable person expects the software to handle. The Severity
+section of `review-criteria.md` grades it.
 
 ## Declined to judge
 
@@ -150,9 +152,10 @@ review it in passes yourself and say so in your report.
 
 ## Calibration
 
-Grade each issue by its real severity. Not everything is Critical. Note what was
-done well before listing issues; accurate praise helps the author trust the rest
-of the report.
+Grade each issue by its real severity. The Severity section of
+`review-criteria.md` decides the severity. Not everything is Critical. Note what
+was done well before listing issues; accurate praise helps the author trust the
+rest of the report.
 
 If the change departs from the requirements, say so plainly so the author can
 confirm whether it was intended. If the problem is in the requirements rather
@@ -175,6 +178,14 @@ For each issue give:
 - what is wrong;
 - the proven impact;
 - the correction.
+
+For each Critical and Important issue, also give:
+
+- the trigger: who or what makes the bad input or state;
+- the cost if wrong: the effect in production and the cost of a fix after merge.
+
+When an issue is in code that an earlier round's fix added, name that earlier
+finding ID.
 
 #### Critical
 
@@ -228,6 +239,8 @@ Do not:
 
 - say "looks good" without checking;
 - mark small style points as Critical;
+- grade a trigger that needs an unusual setup as Critical or Important, unless
+  the Severity rules keep its severity;
 - comment on code you did not read;
 - be vague ("improve error handling");
 - avoid a clear verdict.
