@@ -251,11 +251,13 @@ it, and the author has not confirmed it.
 - When the author changes it, update the row and keep the ID. A change to a fix
   moves the row to the Fixed table with the same ID and the fix commit.
 - An unattended fix-caused choice 1 or 3 (section 4) already changed the code.
-  When the author changes it, make the change in a new commit and validate it.
-  Push it before round 1 starts, with the check of section 4 step 8 against the
-  PR head from section 1. Round 1 then reviews it. If the push fails, stop
-  early, and keep the ruling open in the evidence. Then update the evidence for
-  every finding the change touched:
+  When the author changes it, make the change in a new commit. When the author
+  changes several of these rulings, make all their commits first. Then validate
+  the new head once, and push all the commits in one push before round 1 starts,
+  with the check of section 4 step 8 against the PR head from section 1. Round 1
+  then reviews them. If the push fails, stop early, and keep each of these
+  rulings open in the evidence. Then update the evidence for every finding the
+  change touched:
   - The fix-caused finding's Fixed row keeps its ID and gets the new fix commit.
   - When the change undoes a revert, the earlier finding's Fix cell keeps its
     `reverted by` text and adds `restored by <sha>`. Its known-limit line leaves

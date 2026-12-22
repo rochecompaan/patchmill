@@ -268,12 +268,13 @@ Fixed row, in the existing Fixed form of Agent rulings.
 **Changing an applied Agent ruling.** Section 3 ("Open Agent rulings") gets one
 rule. An unattended choice 1 or 3 already changed the code. When the author
 confirms it, remove the prefix only, as today. When the author changes it, the
-agent makes the change in a new commit and validates it. The agent pushes it
-before round 1 starts, with the guard of section 4 step 8 against the PR head
-from section 1. Round 1 then reviews it. If the push fails, the run stops early,
-and the evidence keeps the ruling open. For example, the author can ask for
-choice 2 in place of a revert. The agent then updates the evidence for every
-finding the choice touched:
+agent makes the change in a new commit. When the author changes several of these
+rulings, the agent makes all their commits first. It validates the new head once
+and pushes all the commits in one push before round 1 starts, with the guard of
+section 4 step 8 against the PR head from section 1. Round 1 then reviews them.
+If the push fails, the run stops early, and the evidence keeps each of these
+rulings open. For example, the author can ask for choice 2 in place of a revert.
+The agent then updates the evidence for every finding the choice touched:
 
 - The fix-caused finding's Fixed row keeps its ID and gets the new fix commit.
 - When the change undoes a revert, the earlier finding's Fix cell keeps its
