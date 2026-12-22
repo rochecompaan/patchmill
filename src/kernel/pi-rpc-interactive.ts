@@ -209,10 +209,11 @@ export function startInteractivePi(
     closed.resolve({ code, signal });
   });
   void closed.promise.then(async ({ code, signal }) => {
+    // Cleanup is best effort: each step is isolated so exited always resolves.
     // Pi's own children can outlive it; never leave them behind.
-    if (pid && signalGroup(pid, 0)) await killGroup().catch(() => undefined);
-    await writes;
-    await (await logFile)?.close().catch(() => undefined);
+    await killGroup().catch(() => undefined);
+    await writes.catch(() => undefined);
+    await logFile.then((file) => file?.close()).catch(() => undefined);
     exited.resolve({ exitCode: code, signal, requested });
   });
   void send("get_state").then(

@@ -242,6 +242,28 @@ test("a crash resolves exited with requested: false and rejects pending commands
   await assert.rejects(f.pi.prompt("Ann: again"), /Pi/);
 });
 
+test("exited resolves when the close-time group cleanup throws", async (t) => {
+  const f = await fake(t, { exitAfterPrompt: 3 });
+  await f.pi.ready;
+  const kill = process.kill.bind(process);
+  t.mock.method(process, "kill", (pid: number, signal?: NodeJS.Signals | 0) => {
+    if (pid < 0)
+      throw Object.assign(new Error("kill EINVAL"), { code: "EINVAL" });
+    return kill(pid, signal);
+  });
+  await f.pi.prompt("Ann: hi").catch(() => undefined);
+  const exit = await Promise.race([
+    f.pi.exited,
+    new Promise((_, reject) =>
+      setTimeout(
+        () => reject(new Error("exited did not resolve")),
+        5000,
+      ).unref(),
+    ),
+  ]);
+  assert.deepEqual(exit, { exitCode: 3, signal: null, requested: false });
+});
+
 test("ready rejects if Pi exits before get_state", async (t) => {
   const f = await fake(t, { exitBeforeReady: 2 });
   await assert.rejects(f.pi.ready, /exited/);

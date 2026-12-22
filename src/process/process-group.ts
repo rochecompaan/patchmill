@@ -7,7 +7,12 @@ export function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
     process.kill(-pid, signal);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    const code = (error as NodeJS.ErrnoException).code;
+    // macOS reports EPERM while a group's members are zombies awaiting
+    // reaping, so EPERM counts as gone. Known limit: on every platform, a
+    // group we may not signal, such as a descendant group whose processes
+    // changed user, is also reported as gone instead of as an error.
+    if (code === "ESRCH" || code === "EPERM") return false;
     throw error;
   }
 }

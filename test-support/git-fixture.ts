@@ -11,7 +11,11 @@ export async function createGitFixture(): Promise<{
   /** Only the variables that the fixture adds, without the process.env copy. */
   gitEnv: Record<string, string>;
 }> {
-  const dir = await fs.mkdtemp(join(tmpdir(), "patchmill-git-"));
+  // Resolve symlinked temp roots (macOS /var -> /private/var) so paths match
+  // what spawned processes report as their cwd.
+  const dir = await fs.realpath(
+    await fs.mkdtemp(join(tmpdir(), "patchmill-git-")),
+  );
   const originPath = join(dir, "origin.git");
   const repoRoot = join(dir, "repo");
   const gitEnv: Record<string, string> = {
