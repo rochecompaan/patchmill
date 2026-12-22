@@ -148,7 +148,8 @@ severity also in an unusual setup. The silent-data-loss rule below can also keep
 the severity. Examples are Git replace objects or graft files, changed fetch ref
 mappings, hidden index flags such as assume-unchanged or skip-worktree,
 `status.showUntrackedFiles=no`, hard links into installed files, and control
-characters in paths. An input that no caller makes is also Minor by default.
+characters in paths. An input that no caller makes is also Minor by default,
+under the same condition: none of the realistic sources above can make it.
 
 **Silent data loss.** If the trigger makes the software lose or overwrite user
 data and tell nobody, the finding keeps its severity, also with an unusual

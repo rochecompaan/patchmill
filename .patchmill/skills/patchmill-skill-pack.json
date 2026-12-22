@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-22T07:39:27.441Z",
+  "installedAt": "2026-12-22T07:48:47.267Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -229,7 +229,7 @@
     },
     {
       "path": "pr-review-loop/references/review-criteria.md",
-      "sha256": "08eff4be3f10da26ee551349e688274aeb0ed152154f814e1010c486dec34686"
+      "sha256": "173f27a114be2894a0dde2bac8a98fc93223b92021beeda52e8127416fdc4fa0"
     },
     {
       "path": "pr-review-loop/references/reviewer-prompt.md",
