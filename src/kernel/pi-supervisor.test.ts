@@ -678,3 +678,20 @@ test("supervisePi without timeoutMs does not time out", async (t) => {
   assert.equal(result.exitCode, 0);
   assert.ok(result.stdout.includes("ready"));
 });
+
+for (const code of ["ESRCH", "EPERM"]) {
+  test(`signalGroup treats ${code} as a group that is gone`, (t) => {
+    t.mock.method(process, "kill", () => {
+      throw Object.assign(new Error(`kill ${code}`), { code });
+    });
+    assert.equal(signalGroup(4242, 0), false);
+    assert.equal(signalGroup(4242, "SIGKILL"), false);
+  });
+}
+
+test("signalGroup rethrows unexpected kill errors", (t) => {
+  t.mock.method(process, "kill", () => {
+    throw Object.assign(new Error("kill EINVAL"), { code: "EINVAL" });
+  });
+  assert.throws(() => signalGroup(4242, 0), /EINVAL/);
+});

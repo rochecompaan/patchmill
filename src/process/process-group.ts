@@ -7,7 +7,10 @@ export function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
     process.kill(-pid, signal);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    const code = (error as NodeJS.ErrnoException).code;
+    // We only signal groups we spawned, so EPERM means the group is exiting:
+    // macOS reports EPERM while its members are zombies awaiting reaping.
+    if (code === "ESRCH" || code === "EPERM") return false;
     throw error;
   }
 }

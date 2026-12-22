@@ -1,3 +1,4 @@
-import { register } from "node:module";
+import { registerHooks } from "node:module";
+import { resolve } from "./patchmill-bootstrap-loader.mjs";
 
-register("./patchmill-bootstrap-loader.mjs", import.meta.url);
+registerHooks({ resolve });

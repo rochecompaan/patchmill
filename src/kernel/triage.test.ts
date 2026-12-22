@@ -91,7 +91,10 @@ async function setup(
   issues = [issue(9)],
   hostState: Partial<FakeHostState> = {},
 ) {
-  const root = await fs.mkdtemp(join(tmpdir(), "patchmill-triage-"));
+  // Resolve macOS /var -> /private/var so paths match the child cwd.
+  const root = await fs.realpath(
+    await fs.mkdtemp(join(tmpdir(), "patchmill-triage-")),
+  );
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const state = join(root, "host.json");
   writeFakeHostState(state, { issues, ...hostState });

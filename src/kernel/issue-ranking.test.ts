@@ -57,7 +57,10 @@ async function setup(
   outputs: string[],
   eligible = [tracked(10), tracked(11)],
 ) {
-  const root = await fs.mkdtemp(join(tmpdir(), "patchmill-ranking-"));
+  // Resolve macOS /var -> /private/var so paths match the child cwd.
+  const root = await fs.realpath(
+    await fs.mkdtemp(join(tmpdir(), "patchmill-ranking-")),
+  );
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const state = join(root, "host.json");
   writeFakeHostState(state, { issues: [] });
