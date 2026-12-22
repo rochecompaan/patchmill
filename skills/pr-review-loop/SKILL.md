@@ -18,6 +18,8 @@ Files that come with this skill:
 
 - `references/reviewer-prompt.md`: the prompt each reviewer gets.
 - `references/review-criteria.md`: the criteria each reviewer gets.
+- `references/writing-for-people-examples.md`: findings written for a reader who
+  has not seen the review.
 - `references/agent-notes.md`: how to start a fresh reviewer and pick its model
   in specific coding agents.
 - `references/hosts.md`: the GitHub and Forgejo commands for each host step.
@@ -76,6 +78,29 @@ uses the matching commands in `references/hosts.md`.
   closed, fix, fixes, fixed, resolve, resolves, resolved) and whitespace. For
   example, write `Closes \#12`. Markdown still shows `#`. A host or a caller
   that reads closing references then does not see one in the evidence.
+
+## Writing for people
+
+Your messages to the author, ruling requests, Agent rulings, the evidence, and
+follow-up issues go to a reader who has not seen the review: not the code you
+read, not the reviewer's report, and not earlier rounds. Write so that reader
+can follow each item without them.
+
+- Name the code, the behavior, and who is affected, in the words the reader
+  would use. Explain any name the review coined along the way.
+- Write a finding as what goes wrong, when, and for whom.
+- Write an outcome as what was done or left alone, and why. A commit hash or an
+  issue number points to the evidence; it does not replace the explanation.
+- Use full sentences, as many as the item needs. A short item still states every
+  premise the reader needs.
+- Write in your own words from the report and the code. The reviewer's wording
+  belongs in the report.
+- Use a finding ID only to point to a finding. When an item depends on another
+  finding, say what that finding was.
+
+Before you send a message or write the evidence, reread each item as that
+reader. Rewrite any item that leaves them to guess a premise.
+`references/writing-for-people-examples.md` has examples.
 
 ## Caller facts
 
@@ -429,8 +454,7 @@ Let the author choose how to go through the items:
 4. **All at once:** send every item in one message, in the format below, and end
    with `Reply "approve all", or name the items you want changed.`
 
-Write each item in this format, in plain words, and explain any term the author
-may not know:
+Write each item in this format, as "Writing for people" describes:
 
 ```markdown
 **R3-3 (Important, proposed: defer): <short title>**
@@ -531,8 +555,9 @@ run to review them.
 1. Post the full reports (see "Post the full reports" below), so each round of
    this run has a report link for the rounds table.
 2. Fill in `assets/evidence-template.md` from all runs. A human reviewer reads
-   only the part above the review log, so keep it short: one plain sentence per
-   item, and leave out empty parts.
+   only the part above the review log, so keep it short: a few plain sentences
+   at most per item, and leave out empty parts. Write every item as "Writing for
+   people" describes.
    - **Evidence head:** the last commit the run reviewed or produced that is on
      the remote branch. This is the last pushed fix commit when the final round
      made fixes, and otherwise the commit the final round reviewed. Never name a

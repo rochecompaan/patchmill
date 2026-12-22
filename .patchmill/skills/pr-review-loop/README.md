@@ -47,6 +47,9 @@ human reviewer sees only a short summary:
 - the fixed Critical and Important findings, and a count of Minor fixes;
 - one line for each declined or deferred finding.
 
+Each item is written in full sentences for a reader who has not seen the review:
+what goes wrong and for whom, and what was done and why.
+
 A collapsed review log holds the rest: the rounds, every finding, and the
 validation results.
 
@@ -73,7 +76,7 @@ Copy this folder into the project and link it for Claude Code:
 
 ```bash
 mkdir -p .agents/skills .claude/skills
-cp -R /path/to/the-promptorium/skills/pr-review-loop .agents/skills/
+cp -R /path/to/patchmill/skills/pr-review-loop .agents/skills/
 ln -s ../../.agents/skills/pr-review-loop .claude/skills/pr-review-loop
 ```
 
@@ -86,13 +89,12 @@ Then add the text in
 
 ### For yourself
 
-Link the folder into your personal skills directory, as
-[Agent Skills + Claude Code Integration](https://github.com/sixfeetup/the-promptorium/blob/main/docs/claude-code-integration.md)
-describes:
+Link the folder into your personal skills directory:
 
 ```bash
-ln -s /path/to/the-promptorium/skills/pr-review-loop ~/.agents/skills/pr-review-loop
-ln -s /path/to/the-promptorium/skills/pr-review-loop ~/.claude/skills/pr-review-loop
+mkdir -p ~/.agents/skills ~/.claude/skills
+ln -s /path/to/patchmill/skills/pr-review-loop ~/.agents/skills/pr-review-loop
+ln -s /path/to/patchmill/skills/pr-review-loop ~/.claude/skills/pr-review-loop
 ```
 
 ## Guidance for human reviewers

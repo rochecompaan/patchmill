@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-22T07:49:12.565Z",
+  "installedAt": "2026-12-22T12:56:57.630Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -209,7 +209,7 @@
     },
     {
       "path": "pr-review-loop/assets/evidence-template.md",
-      "sha256": "c8eefc588edd79b850578a1921585594b11e1a87bfb66b42cf13e321e55ff091"
+      "sha256": "da4924fe63f1723bf4b06709eaabcc5d20491d7d4935dbfe0ded7bb1531d27b8"
     },
     {
       "path": "pr-review-loop/assets/pr-review-guidance.md",
@@ -217,7 +217,7 @@
     },
     {
       "path": "pr-review-loop/README.md",
-      "sha256": "a7dcd90977c0787c2c2d6f73287cd2fe6de98b1946adc5399bf85462813fa75a"
+      "sha256": "cc0913e379bf952b904f93b74f8945963c7859dcf0a4e64743d6b79d084f48c1"
     },
     {
       "path": "pr-review-loop/references/agent-notes.md",
@@ -236,8 +236,12 @@
       "sha256": "e3eca2d9f6337b4ead831fd16f869b3c7da0aad5259eadee5e401c3014dcf08c"
     },
     {
+      "path": "pr-review-loop/references/writing-for-people-examples.md",
+      "sha256": "f33aa1ea08a9ffc8c068df061b575e171e56b92756b422bf87861961220804f2"
+    },
+    {
       "path": "pr-review-loop/SKILL.md",
-      "sha256": "22b8904ed9c345d0f5c9a9dd1d8a8f9c8dbeb6c15c9c630f38bc42ddd095e231"
+      "sha256": "e25f5d18f40dc6854ebd84d7d634d93d027a5209ab9e1162500ebc604d5d152e"
     },
     {
       "path": "receiving-code-review/SKILL.md",

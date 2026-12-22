@@ -5,9 +5,10 @@ Only the text from `<!-- pr-review-loop:start -->` to
 go in the body: each one is a PR comment, linked from the rounds table. Fill in
 every `{{...}}` placeholder. Repeat a line or table row once for each item.
 
-The part above the review log is what a human reviewer reads. Keep it short: one
-plain sentence per item, no file paths, and no section that has nothing in it.
-Everything else goes in the collapsed review log.
+The part above the review log is what a human reviewer reads. Keep it short: a
+few plain sentences at most per item, no file paths, and no section that has
+nothing in it. Everything else goes in the collapsed review log. Write every
+item as "Writing for people" in `SKILL.md` describes.
 
 Values:
 
@@ -33,24 +34,29 @@ Values:
   run, such as
   `3 Minor fixes made after the last review were not reviewed again (R4-1 to R4-3).`
   Leave it out when there are none.
+- `{{FINDING}}`: what goes wrong, when, and for whom, in full sentences a reader
+  can follow without the report.
+- `{{REASON}}`: what was decided, then why, such as
+  `Not changed. This only happens if ...`.
 - `{{IMPORTANT_HEADING}}`: `Important fixes`, or `Critical and Important fixes`
   when any fixed finding is Critical. Start a Critical row's finding with
   `**Critical:**`.
-- `{{FIX_SHORT}}`: the fix commit. Add `not reviewed again`,
-  `reverted by <sha> (<reason>)`, `reverted by <sha> (known limit: <limit>)`,
-  `restored by <sha>`, or `later replaced by <ID>` when they apply.
-- `{{FIX}}`: the fix commit, then the test that failed before and passes after,
-  or the direct check used instead. Mark fixes made in the final round of a run
-  with `not reviewed by a fresh reviewer`. Add the same `reverted by`,
-  `restored by`, and `later replaced by` forms as `{{FIX_SHORT}}` when they
-  apply.
+- `{{FIX_SHORT}}`: a brief description of what changed, then the fix commit. Add
+  `not reviewed again`, `reverted by <sha> (<reason>)`,
+  `reverted by <sha> (known limit: <limit>)`, `restored by <sha>`, or
+  `later replaced by <ID>` when they apply.
+- `{{FIX}}`: what changed and why, then the fix commit, then the test that
+  failed before and passes after, or the direct check used instead. Mark fixes
+  made in the final round of a run with `not reviewed by a fresh reviewer`. Add
+  the same `reverted by`, `restored by`, and `later replaced by` forms as
+  `{{FIX_SHORT}}` when they apply.
 - `{{REASON}}`, `{{FOLLOW_UP}}`, and `{{FIX}}`: for an Agent ruling, the cell
   starts with the exact text `Agent ruling, awaiting the author:`. Use one of
   these forms:
   - Declined:
     `Agent ruling, awaiting the author: <reason>. Cost if wrong: <cost>.`
   - Fixed:
-    `Agent ruling, awaiting the author: <reason>. Cost if wrong: <cost>. Fix: <fix commit>, <test or direct check>.`
+    `Agent ruling, awaiting the author: <reason>. Cost if wrong: <cost>. Fix: <what changed>, <fix commit>, <test or direct check>.`
   - Deferred:
     `Agent ruling, awaiting the author: <reason>. Cost if wrong: <cost>. Follow-up: not filed.`
 
@@ -61,7 +67,8 @@ Values:
   such as `4 (repeats R1-3)`.
 - `{{SEVERITY}}`: `Critical`, `Important`, `Minor`, or `Not graded` for a
   "Declined to judge" item the author set aside.
-- `{{FOLLOW_UP}}`: an issue reference such as `#831`, or `not filed`.
+- `{{FOLLOW_UP}}`: why the work was deferred, then an issue reference such as
+  `#831`, or `not filed`.
 - `{{REPORT_LINK}}`: `[report](<comment URL>)` for the round's report comment,
   `-` when the round has no usable report, or `removed for size` for a report an
   earlier version of the skill removed.
@@ -104,11 +111,11 @@ pushes are not reviewed.
 
 **Declined**
 
-- {{ID}}: {{FINDING}}. {{REASON}}
+- {{ID}}: {{FINDING}} {{REASON}}
 
 **Deferred**
 
-- {{ID}}: {{FINDING}}. {{FOLLOW_UP}}
+- {{ID}}: {{FINDING}} {{FOLLOW_UP}}
 
 <details><summary>Review log: rounds, all findings, validation</summary>
 

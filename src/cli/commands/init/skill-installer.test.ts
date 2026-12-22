@@ -132,6 +132,7 @@ test("installs complete real packs with hashes, repairs files and preserves unch
     "pr-review-loop/references/review-criteria.md",
     "pr-review-loop/references/agent-notes.md",
     "pr-review-loop/references/hosts.md",
+    "pr-review-loop/references/writing-for-people-examples.md",
     "pr-review-loop/assets/evidence-template.md",
     "pr-review-loop/assets/pr-review-guidance.md",
   ])
