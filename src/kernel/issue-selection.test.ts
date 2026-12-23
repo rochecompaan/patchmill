@@ -535,7 +535,7 @@ test("an aborted rank returns none", async (t) => {
   assert.deepEqual(fake.calls, [[9, 10]]);
 });
 
-test("a listed count of no open blockers skips the dependency read", async (t) => {
+test("a listed count of no open blockers skips the read until the issue wins", async (t) => {
   const f = await setup(t);
   const state = f.host.state();
   state.issues.find((i) => i.number === 9)!.openBlockerCount = 0;
@@ -554,7 +554,29 @@ test("a listed count of no open blockers skips the dependency read", async (t) =
   const reads = f.host
     .state()
     .calls.filter((call) => call.startsWith("listIssueDependencies"));
-  assert.deepEqual(reads, ["listIssueDependencies:10"]);
+  // Oldest first reads only its winner, #9. The ranked scan reads only #10,
+  // whose listing shows a blocker, then confirms the winner, #9.
+  assert.deepEqual(reads, [
+    "listIssueDependencies:9",
+    "listIssueDependencies:10",
+    "listIssueDependencies:9",
+  ]);
+});
+
+test("a blocker that reopens after the listing stops the winner", async (t) => {
+  const f = await setup(t);
+  const state = f.host.state();
+  for (const listed of state.issues) listed.openBlockerCount = 0;
+  // The listing said no open blocker, but #9's blocker reopened since.
+  state.dependencies = {
+    9: [{ repository: "fixture/repo", number: 1, state: "open" }],
+  };
+  writeFakeHostState(f.stateFile, state);
+  assert.equal(selectedNumber(await f.select()), 10);
+  assert.equal(
+    selectedNumber(await f.ranked({ rank: fakeRank([9, 10]).rank })),
+    10,
+  );
 });
 
 test("an explicit issue reads its dependencies despite a listed count", async (t) => {

@@ -47,7 +47,9 @@ export type EligibilityProgress = {
  * The issue that runs next. Automatic selection takes the oldest open Ready or
  * In Progress issue that has no open dependency and does not wait on an open
  * Planning pull request. With `rank`, it finds every eligible issue that no
- * other Run attempt holds and takes the first issue of the ranking.
+ * other Run attempt holds and takes the first issue of the ranking. A winner
+ * whose listed blocker count skipped the dependency read gets the read before
+ * it wins; an open dependency passes the turn to the next issue.
  * `readFacts` must be read-only; selection calls it only in automatic
  * selection, after the dependency check passes.
  */
@@ -69,7 +71,7 @@ export async function selectRunIssue(
   const { rank } = input;
   if (!rank) {
     for (const issue of candidates)
-      if (await canStart(pass, issue))
+      if ((await canStart(pass, issue)) && (await confirmed(pass, issue)))
         return { kind: "selected", issue, reason: OLDEST_REASON };
     return { kind: "none" };
   }
@@ -81,10 +83,26 @@ export async function selectRunIssue(
   input.progress?.checked(eligible.length, candidates.length);
   if (!eligible.length) return { kind: "none" };
   if (eligible.length === 1)
-    return { kind: "selected", issue: eligible[0]!, reason: ONLY_REASON };
+    return (await confirmed(pass, eligible[0]!))
+      ? { kind: "selected", issue: eligible[0]!, reason: ONLY_REASON }
+      : { kind: "none" };
   const ranked = await rank(eligible);
-  if (ranked === "aborted" || !ranked[0]) return { kind: "none" };
-  return { kind: "selected", ...ranked[0] };
+  if (ranked === "aborted") return { kind: "none" };
+  for (const entry of ranked)
+    if (await confirmed(pass, entry.issue))
+      return { kind: "selected", ...entry };
+  return { kind: "none" };
+}
+
+/**
+ * Reads the dependencies of a winner whose listed count skipped the read. The
+ * listing is older than the pass, and a blocker can reopen in between.
+ */
+async function confirmed(
+  input: PassInput,
+  issue: TrackedIssue,
+): Promise<boolean> {
+  return issue.openBlockerCount !== 0 || unblocked(input, issue);
 }
 
 /**
