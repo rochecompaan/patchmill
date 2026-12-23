@@ -40,10 +40,11 @@ export async function prepareInteractiveRun(input: {
     warn: (issue, message) => report(`Warning: Issue #${issue}: ${message}`),
     ...rankingInputs({ config, deps, ...(signal ? { signal } : {}), report }),
   });
+  // A cancel during selection wins, even when selection found an issue.
+  if (signal?.aborted) return { kind: "cancelled" };
   if (selection.kind === "refused")
     return { kind: "refused", reason: selection.reason };
-  if (selection.kind === "none")
-    return signal?.aborted ? { kind: "cancelled" } : { kind: "none" };
+  if (selection.kind === "none") return { kind: "none" };
   if (config.skills.selection !== null && input.issue === undefined)
     report(`Selected issue #${selection.issue.number}: ${selection.reason}`);
   return { kind: "ready", issue: selection.issue.number };

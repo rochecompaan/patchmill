@@ -106,6 +106,24 @@ test("prepareInteractiveRun returns cancelled when the signal aborts during the 
   assert.deepEqual(d.synced, []);
 });
 
+test("prepareInteractiveRun returns cancelled when the signal aborts during a dependency read", async () => {
+  const d = deps();
+  const controller = new AbortController();
+  d.deps.host.listIssueDependencies = async () => {
+    controller.abort();
+    return [];
+  };
+  const start = await prepareInteractiveRun({
+    config,
+    deps: d.deps,
+    issue: 7,
+    report: () => {},
+    signal: controller.signal,
+    sweep: async () => {},
+  });
+  assert.deepEqual(start, { kind: "cancelled" });
+});
+
 test("prepareInteractiveRun returns ready with the selected issue", async () => {
   const d = deps();
   const reports: string[] = [];
