@@ -252,7 +252,9 @@ export async function runOneIssue(
   const collect = (issue: Issue, workspace?: Pick<Facts, "stage" | "branch">) =>
     collectFacts({ ...deps, config }, issue, workspace);
   if (options.dryRun) {
-    const result = await collect(selected);
+    // The listed parent is as old as the pass; read the current one.
+    const { parentNumber: _listed, ...current } = selected;
+    const result = await collect(current);
     const derived =
       result.kind === "facts"
         ? derivePhase(result.facts)
