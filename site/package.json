@@ -12,6 +12,11 @@
     "preview": "astro preview",
     "test": "node --test test/*.test.mjs"
   },
+  "overrides": {
+    "css-select@6": {
+      "domutils": "^4.1.2"
+    }
+  },
   "dependencies": {
     "@astrojs/starlight": "^0.41.3",
     "astro": "^7.0.6",
