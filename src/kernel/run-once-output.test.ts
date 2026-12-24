@@ -274,3 +274,20 @@ test("with a selection skill, an issue that another run holds is skipped", async
   assert.match(text, /Selection:\s+only eligible issue/);
   await assert.rejects(fs.stat(join(c.dir, "launches")), { code: "ENOENT" });
 });
+
+test("a dry run cancelled during the winner's dependency read reports no result", async (t) => {
+  const c = await setupRun(t);
+  await c.mutate((s) => (s.issues[0]!.openBlockerCount = 0));
+  const controller = new AbortController();
+  const host = Object.create(c.host) as typeof c.host;
+  host.listIssueDependencies = async (n) => {
+    controller.abort();
+    return c.host.listIssueDependencies(n);
+  };
+  const outcome = await c.run(
+    { dryRun: true, signal: controller.signal },
+    { host },
+  );
+  assert.deepEqual(outcome, { status: "no-work" });
+  assert.doesNotMatch(c.output.join("\n"), /Dry run/);
+});
