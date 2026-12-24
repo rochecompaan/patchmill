@@ -6,6 +6,7 @@ import {
 import type { Host, PullRequest } from "../host/types.ts";
 import type { FactsResult } from "./facts.ts";
 import type { RankedIssue } from "./issue-ranking.ts";
+import { errorMessage } from "./errors.ts";
 import { derivedStop } from "./interactive-loop.ts";
 import { derivePhase } from "./phase.ts";
 import { linkedPullRequests } from "./pull-request.ts";
@@ -26,6 +27,8 @@ type SelectionInput = {
   issue?: number;
   readFacts: (issue: TrackedIssue) => Promise<FactsResult>;
   warn: (issue: number, message: string) => void;
+  /** Warns about the whole selection pass, not one issue. */
+  warnPass?: (message: string) => void;
   /**
    * Orders two or more eligible issues, oldest first in, for a Selection
    * skill. Without it, selection takes the oldest eligible issue.
@@ -59,7 +62,7 @@ export async function selectRunIssue(
   if (input.issue !== undefined) return selectExplicit(input, input.issue);
   const pass: PassInput = {
     ...input,
-    hasOpenPullRequest: openPullRequestCheck(input.host),
+    hasOpenPullRequest: openPullRequestCheck(input.host, input.warnPass),
   };
   const candidates = (await input.workflow.openIssues())
     .filter(
@@ -138,9 +141,12 @@ type PassInput = SelectionInput & {
 /**
  * Whether an issue has an open pull request from one of its branches in the
  * push repository. The pass lists open pull requests once. A failed listing
- * answers true, so every candidate gets the full check.
+ * answers true, so every candidate gets the full check, and warns once.
  */
-function openPullRequestCheck(host: Host): (issue: number) => Promise<boolean> {
+function openPullRequestCheck(
+  host: Host,
+  warn: ((message: string) => void) | undefined,
+): (issue: number) => Promise<boolean> {
   let listing:
     | Promise<{ pullRequests: PullRequest[]; repository: string } | undefined>
     | undefined;
@@ -152,7 +158,11 @@ function openPullRequestCheck(host: Host): (issue: number) => Promise<boolean> {
           host.pushRepository(),
         ]);
         return { pullRequests, repository };
-      } catch {
+      } catch (error) {
+        warn?.(
+          `could not list open pull requests (${errorMessage(error)}); ` +
+            "checking each candidate's progress instead.",
+        );
         return undefined;
       }
     })();

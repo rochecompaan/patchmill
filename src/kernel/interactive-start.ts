@@ -38,6 +38,7 @@ export async function prepareInteractiveRun(input: {
     ...(input.issue !== undefined ? { issue: input.issue } : {}),
     readFacts: passFactsReader({ ...deps, config }),
     warn: (issue, message) => report(`Warning: Issue #${issue}: ${message}`),
+    warnPass: (message) => report(`Warning: Selection: ${message}`),
     ...rankingInputs({ config, deps, ...(signal ? { signal } : {}), report }),
   });
   // A cancel during selection wins, even when selection found an issue.

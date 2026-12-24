@@ -110,6 +110,7 @@ async function setup(
         ...(n === undefined ? {} : { issue: n }),
         readFacts,
         warn: (n, reason) => warnings.push(`#${n}: ${reason}`),
+        warnPass: (message) => warnings.push(`pass: ${message}`),
       }),
     ranked: (
       seam: {
@@ -124,6 +125,7 @@ async function setup(
         ...(n === undefined ? {} : { issue: n }),
         readFacts,
         warn: (n, reason) => warnings.push(`#${n}: ${reason}`),
+        warnPass: (message) => warnings.push(`pass: ${message}`),
         ...seam,
       }),
   };
@@ -616,4 +618,12 @@ test("a failed open pull request listing reads every candidate", async (t) => {
   };
   await f.ranked({ rank: fakeRank([10, 9]).rank });
   assert.deepEqual(f.readIssues, [9, 10]);
+  // The slower per-issue checks are announced once per pass.
+  assert.deepEqual(
+    f.warnings.filter((w) => w.startsWith("pass: ")),
+    [
+      "pass: could not list open pull requests (listing failed); " +
+        "checking each candidate's progress instead.",
+    ],
+  );
 });

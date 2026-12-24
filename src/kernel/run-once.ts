@@ -220,6 +220,7 @@ export async function runOneIssue(
         readFacts: passFactsReader({ ...deps, config }),
         warn: (issue, message) =>
           output.stderr(`Warning: Issue #${issue}: ${message}`),
+        warnPass: (message) => output.stderr(`Warning: Selection: ${message}`),
         ...rankingInputs({
           config,
           deps,
