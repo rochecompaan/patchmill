@@ -22,12 +22,6 @@ export type Issue = {
    * `listIssueDependencies` then.
    */
   openBlockerCount?: number;
-  /**
-   * The same-repository parent issue, when a batch listing reports it. `null`
-   * means no parent, or a parent in another repository. Absent when the host
-   * does not report it; `parentIssue` asks the host then.
-   */
-  parentNumber?: number | null;
 };
 export type IssueDependency = {
   repository: string;

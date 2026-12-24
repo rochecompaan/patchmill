@@ -69,52 +69,16 @@ type ApiIssue = Omit<RawIssue, "comments" | "body"> & {
   html_url: string;
   created_at: string;
   pull_request?: unknown;
-  repository_url?: string;
   /** `blocked_by` counts only open blockers; `total_blocked_by` counts all. */
   issue_dependencies_summary?: { blocked_by?: unknown } | null;
-  /** Omitted when the issue has no parent. */
-  parent_issue_url?: string | null;
-  /** Present whenever the API reports sub-issue relations. */
-  sub_issues_summary?: unknown;
 };
 
-/** The REST API path of a repository, lowercase: `/repos/owner/repo`. */
-function apiRepositoryPath(url: string): string | undefined {
-  try {
-    return new URL(url).pathname
-      .match(/^\/repos\/[^/]+\/[^/]+/)?.[0]
-      ?.toLowerCase();
-  } catch {
-    return undefined;
-  }
-}
-
-/** The listing fields that let selection skip per-issue host calls. */
-function listedRelations(
-  raw: ApiIssue,
-): Pick<Issue, "openBlockerCount" | "parentNumber"> {
-  const relations: Pick<Issue, "openBlockerCount" | "parentNumber"> = {};
+/** The listing field that lets selection skip per-issue dependency reads. */
+function listedBlockerCount(raw: ApiIssue): Pick<Issue, "openBlockerCount"> {
   const blockedBy = raw.issue_dependencies_summary?.blocked_by;
-  if (typeof blockedBy === "number" && Number.isSafeInteger(blockedBy))
-    relations.openBlockerCount = blockedBy;
-  if (
-    raw.parent_issue_url === null ||
-    (raw.parent_issue_url === undefined && raw.sub_issues_summary != null)
-  )
-    relations.parentNumber = null;
-  else if (
-    typeof raw.parent_issue_url === "string" &&
-    typeof raw.repository_url === "string"
-  ) {
-    const own = apiRepositoryPath(raw.repository_url);
-    const parent = raw.parent_issue_url.match(/\/issues\/(\d+)$/);
-    if (own && parent)
-      relations.parentNumber =
-        apiRepositoryPath(raw.parent_issue_url) === own
-          ? Number(parent[1])
-          : null;
-  }
-  return relations;
+  return typeof blockedBy === "number" && Number.isSafeInteger(blockedBy)
+    ? { openBlockerCount: blockedBy }
+    : {};
 }
 /** The issues of REST issue list pages, without pull requests. */
 function apiIssues(stdout: string): ApiIssue[] {
@@ -226,12 +190,12 @@ export class GitHubHost implements Host, RepositorySetupHost {
       "--slurp",
       "repos/{owner}/{repo}/issues?state=open&per_page=100",
     ]);
-    // Only this live listing adds the listed relations. Stored copies, such as
-    // issue sync rows, must not: a blocker can reopen without the blocked
-    // issue appearing in a later incremental listing.
+    // Only this live listing adds the listed blocker count. Stored copies,
+    // such as issue sync rows, must not: a blocker can reopen without the
+    // blocked issue appearing in a later incremental listing.
     return apiIssues(result.stdout).map((raw) => ({
       ...mapApiIssue(raw),
-      ...listedRelations(raw),
+      ...listedBlockerCount(raw),
     }));
   }
 
@@ -295,8 +259,6 @@ export class GitHubHost implements Host, RepositorySetupHost {
         return undefined;
       }
     };
-    if (issue.parentNumber !== undefined)
-      return issue.parentNumber ?? undefined;
     const ownRepository = repository(issue.url);
     if (!ownRepository) throw new Error("Issue URL is not an issue URL");
     const args = [

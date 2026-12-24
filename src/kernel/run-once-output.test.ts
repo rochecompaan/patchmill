@@ -274,21 +274,3 @@ test("with a selection skill, an issue that another run holds is skipped", async
   assert.match(text, /Selection:\s+only eligible issue/);
   await assert.rejects(fs.stat(join(c.dir, "launches")), { code: "ENOENT" });
 });
-
-test("a dry run reads the selected issue's current parent, not the listed one", async (t) => {
-  const c = await setupRun(t);
-  // The listing named parent #11; the issue has moved to #12 since.
-  await c.mutate((s) => {
-    s.issues[0]!.parentNumber = 11;
-    s.parents = { 9: 12 };
-  });
-  const listed: (number | null | undefined)[] = [];
-  const host = Object.create(c.host) as typeof c.host;
-  host.parentIssue = (issue) => {
-    listed.push(issue.parentNumber);
-    return c.host.parentIssue(issue);
-  };
-  const outcome = await c.run({ dryRun: true }, { host });
-  assert.equal(outcome.status, "dry-run");
-  assert.deepEqual(listed, [undefined]);
-});
