@@ -130,6 +130,8 @@ async function runSession(input: RankingInput): Promise<SessionOutcome> {
   );
   const sessionDir = join(runDir, "sessions", "1");
   const logPath = join(runDir, "session-1.log");
+  // A cancel while the prompt was prepared starts no session to report.
+  if (signal?.aborted) return { kind: "aborted" };
   const started = deps.now().getTime();
   input.progress?.(
     `Selection: ranking ${input.eligible.length} issues with the skill.`,

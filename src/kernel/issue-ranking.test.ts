@@ -327,6 +327,28 @@ test("returns aborted when the signal aborts during the session", async (t) => {
   assert.deepEqual(f.warnings, []);
 });
 
+test("a cancel before the session starts reports no session", async (t) => {
+  const f = await setup(t, [order([[11, "first"]])]);
+  const controller = new AbortController();
+  const repository = f.host.repository.bind(f.host);
+  f.host.repository = async () => {
+    controller.abort();
+    return repository();
+  };
+  const progress: string[] = [];
+  const result = await rankEligibleIssues({
+    eligible: [tracked(10), tracked(11)],
+    skillPath: join(f.root, ".patchmill/skills/selection"),
+    config: f.config,
+    deps: f.deps,
+    signal: controller.signal,
+    warn: (message) => f.warnings.push(message),
+    progress: (line) => progress.push(line),
+  });
+  assert.equal(result, "aborted");
+  assert.deepEqual(progress, []);
+});
+
 test("writes prompt.md under runsDir/selection with the issue list", async (t) => {
   const f = await setup(
     t,
