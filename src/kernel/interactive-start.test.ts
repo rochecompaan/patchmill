@@ -55,6 +55,8 @@ function deps(options: { issues?: TrackedIssue[]; blockers?: number[] } = {}): {
             repository: "o/r",
           })),
         repository: async () => ({ owner: "o", repo: "r" }),
+        listOpenPullRequests: async () => [],
+        pushRepository: async () => "o/r",
       },
     } as unknown as RunOnceDeps,
   };
