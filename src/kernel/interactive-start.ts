@@ -1,5 +1,5 @@
 import type { PatchmillConfig } from "../config/config.ts";
-import { collectFacts } from "./facts.ts";
+import { passFactsReader } from "./facts.ts";
 import { rankingInputs } from "./issue-ranking.ts";
 import { selectRunIssue } from "./issue-selection.ts";
 import { sweepMergedIssues } from "./merged-cleanup-sweep.ts";
@@ -36,14 +36,16 @@ export async function prepareInteractiveRun(input: {
     host: deps.host,
     workflow: deps.workflow,
     ...(input.issue !== undefined ? { issue: input.issue } : {}),
-    readFacts: (issue) => collectFacts({ ...deps, config }, issue),
+    readFacts: passFactsReader({ ...deps, config }),
     warn: (issue, message) => report(`Warning: Issue #${issue}: ${message}`),
+    warnPass: (message) => report(`Warning: Selection: ${message}`),
     ...rankingInputs({ config, deps, ...(signal ? { signal } : {}), report }),
   });
+  // A cancel during selection wins, even when selection found an issue.
+  if (signal?.aborted) return { kind: "cancelled" };
   if (selection.kind === "refused")
     return { kind: "refused", reason: selection.reason };
-  if (selection.kind === "none")
-    return signal?.aborted ? { kind: "cancelled" } : { kind: "none" };
+  if (selection.kind === "none") return { kind: "none" };
   if (config.skills.selection !== null && input.issue === undefined)
     report(`Selected issue #${selection.issue.number}: ${selection.reason}`);
   return { kind: "ready", issue: selection.issue.number };

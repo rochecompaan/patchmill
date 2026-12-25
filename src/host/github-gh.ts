@@ -69,23 +69,33 @@ type ApiIssue = Omit<RawIssue, "comments" | "body"> & {
   html_url: string;
   created_at: string;
   pull_request?: unknown;
+  /** `blocked_by` counts only open blockers; `total_blocked_by` counts all. */
+  issue_dependencies_summary?: { blocked_by?: unknown } | null;
 };
-function mapApiIssues(stdout: string): Issue[] {
+
+/** The listing field that lets selection skip per-issue dependency reads. */
+function listedBlockerCount(raw: ApiIssue): Pick<Issue, "openBlockerCount"> {
+  const blockedBy = raw.issue_dependencies_summary?.blocked_by;
+  return typeof blockedBy === "number" && Number.isSafeInteger(blockedBy)
+    ? { openBlockerCount: blockedBy }
+    : {};
+}
+/** The issues of REST issue list pages, without pull requests. */
+function apiIssues(stdout: string): ApiIssue[] {
   return (parseJson(stdout, "gh api issues") as ApiIssue[][])
     .flat()
-    .filter((raw) => !raw.pull_request)
-    .map((raw) =>
-      mapIssue({
-        ...raw,
-        // GitHub REST returns null for an empty description.
-        body: raw.body ?? "",
-        author: raw.user,
-        comments: [],
-        url: raw.html_url,
-        createdAt: raw.created_at,
-      }),
-    );
+    .filter((raw) => !raw.pull_request);
 }
+const mapApiIssue = (raw: ApiIssue): Issue =>
+  mapIssue({
+    ...raw,
+    // GitHub REST returns null for an empty description.
+    body: raw.body ?? "",
+    author: raw.user,
+    comments: [],
+    url: raw.html_url,
+    createdAt: raw.created_at,
+  });
 const mapPullRequest = (raw: RawPullRequest): PullRequest => ({
   number: raw.number,
   url: raw.url,
@@ -180,7 +190,13 @@ export class GitHubHost implements Host, RepositorySetupHost {
       "--slurp",
       "repos/{owner}/{repo}/issues?state=open&per_page=100",
     ]);
-    return mapApiIssues(result.stdout);
+    // Only this live listing adds the listed blocker count. Stored copies,
+    // such as issue sync rows, must not: a blocker can reopen without the
+    // blocked issue appearing in a later incremental listing.
+    return apiIssues(result.stdout).map((raw) => ({
+      ...mapApiIssue(raw),
+      ...listedBlockerCount(raw),
+    }));
   }
 
   async listIssuesSince(since?: string): Promise<Issue[]> {
@@ -191,7 +207,7 @@ export class GitHubHost implements Host, RepositorySetupHost {
       "repos/{owner}/{repo}/issues?state=all&per_page=100" +
         (since ? `&since=${encodeURIComponent(since)}` : ""),
     ]);
-    return mapApiIssues(result.stdout);
+    return apiIssues(result.stdout).map(mapApiIssue);
   }
 
   async listCommentsSince(since?: string): Promise<SyncedComment[]> {

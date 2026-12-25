@@ -3,11 +3,13 @@ import {
   type TrackedIssue,
   type WorkflowState,
 } from "./workflow-state.ts";
-import type { Host } from "../host/types.ts";
+import type { Host, PullRequest } from "../host/types.ts";
 import type { FactsResult } from "./facts.ts";
 import type { RankedIssue } from "./issue-ranking.ts";
+import { errorMessage } from "./errors.ts";
 import { derivedStop } from "./interactive-loop.ts";
 import { derivePhase } from "./phase.ts";
+import { linkedPullRequests } from "./pull-request.ts";
 
 export type RunIssueSelection =
   | { kind: "selected"; issue: TrackedIssue; reason: string }
@@ -25,6 +27,8 @@ type SelectionInput = {
   issue?: number;
   readFacts: (issue: TrackedIssue) => Promise<FactsResult>;
   warn: (issue: number, message: string) => void;
+  /** Warns about the whole selection pass, not one issue. */
+  warnPass?: (message: string) => void;
   /**
    * Orders two or more eligible issues, oldest first in, for a Selection
    * skill. Without it, selection takes the oldest eligible issue.
@@ -32,13 +36,23 @@ type SelectionInput = {
   rank?: (eligible: TrackedIssue[]) => Promise<RankedIssue[] | "aborted">;
   /** Whether another Run attempt holds the issue lock. Used only with `rank`. */
   lockHeld?: (issue: number) => Promise<boolean>;
+  /** Progress of the eligibility checks. Used only with `rank`. */
+  progress?: EligibilityProgress;
+};
+
+/** Reports the eligibility checks that come before an Issue ranking. */
+export type EligibilityProgress = {
+  checking(candidates: number): void;
+  checked(eligible: number, candidates: number): void;
 };
 
 /**
  * The issue that runs next. Automatic selection takes the oldest open Ready or
  * In Progress issue that has no open dependency and does not wait on an open
  * Planning pull request. With `rank`, it finds every eligible issue that no
- * other Run attempt holds and takes the first issue of the ranking.
+ * other Run attempt holds and takes the first issue of the ranking. A winner
+ * whose listed blocker count skipped the dependency read gets the read before
+ * it wins; an open dependency passes the turn to the next issue.
  * `readFacts` must be read-only; selection calls it only in automatic
  * selection, after the dependency check passes.
  */
@@ -46,6 +60,10 @@ export async function selectRunIssue(
   input: SelectionInput,
 ): Promise<RunIssueSelection> {
   if (input.issue !== undefined) return selectExplicit(input, input.issue);
+  const pass: PassInput = {
+    ...input,
+    hasOpenPullRequest: openPullRequestCheck(input.host, input.warnPass),
+  };
   const candidates = (await input.workflow.openIssues())
     .filter(
       (issue) =>
@@ -56,38 +74,52 @@ export async function selectRunIssue(
   const { rank } = input;
   if (!rank) {
     for (const issue of candidates)
-      if (await canStart(input, issue))
+      if ((await canStart(pass, issue)) && (await confirmed(pass, issue)))
         return { kind: "selected", issue, reason: OLDEST_REASON };
     return { kind: "none" };
   }
   const eligible: TrackedIssue[] = [];
+  input.progress?.checking(candidates.length);
   for (const issue of candidates)
-    if ((await canStart(input, issue)) && !(await locked(input, issue)))
+    if ((await canStart(pass, issue)) && !(await locked(input, issue)))
       eligible.push(issue);
+  input.progress?.checked(eligible.length, candidates.length);
   if (!eligible.length) return { kind: "none" };
   if (eligible.length === 1)
-    return { kind: "selected", issue: eligible[0]!, reason: ONLY_REASON };
+    return (await confirmed(pass, eligible[0]!))
+      ? { kind: "selected", issue: eligible[0]!, reason: ONLY_REASON }
+      : { kind: "none" };
   const ranked = await rank(eligible);
-  if (ranked === "aborted" || !ranked[0]) return { kind: "none" };
-  return { kind: "selected", ...ranked[0] };
+  if (ranked === "aborted") return { kind: "none" };
+  for (const entry of ranked)
+    if (await confirmed(pass, entry.issue))
+      return { kind: "selected", ...entry };
+  return { kind: "none" };
 }
 
-/** The automatic checks: no open dependency and no Planning pull request wait. */
-async function canStart(
-  input: SelectionInput,
+/**
+ * Reads the dependencies of a winner whose listed count skipped the read. The
+ * listing is older than the pass, and a blocker can reopen in between.
+ */
+async function confirmed(
+  input: PassInput,
   issue: TrackedIssue,
 ): Promise<boolean> {
-  try {
-    const dependencies = await input.host.listIssueDependencies(issue.number);
-    if (dependencies.some((dependency) => dependency.state === "open"))
-      return false;
-  } catch (error) {
-    input.warn(
-      issue.number,
-      `Cannot read dependencies for issue #${issue.number}: ${error instanceof Error ? error.message : String(error)}`,
-    );
+  return issue.openBlockerCount !== 0 || unblocked(input, issue);
+}
+
+/**
+ * The automatic checks: no open dependency and no Planning pull request wait.
+ * A listing that reports no open blocker saves the dependency read.
+ */
+async function canStart(
+  input: PassInput,
+  issue: TrackedIssue,
+): Promise<boolean> {
+  if (issue.openBlockerCount !== 0 && !(await unblocked(input, issue)))
     return false;
-  }
+  // Only an open pull request can wait for review: skip the facts read.
+  if (!(await input.hasOpenPullRequest(issue.number))) return true;
   const pullRequest = await waitingPullRequest(
     input.host,
     input.readFacts,
@@ -99,6 +131,64 @@ async function canStart(
     `planning pull request #${pullRequest} is waiting for review; skipping it.`,
   );
   return false;
+}
+
+/** One automatic selection pass. */
+type PassInput = SelectionInput & {
+  hasOpenPullRequest: (issue: number) => Promise<boolean>;
+};
+
+/**
+ * Whether an issue has an open pull request from one of its branches in the
+ * push repository. The pass lists open pull requests once. A failed listing
+ * answers true, so every candidate gets the full check, and warns once.
+ */
+function openPullRequestCheck(
+  host: Host,
+  warn: ((message: string) => void) | undefined,
+): (issue: number) => Promise<boolean> {
+  let listing:
+    | Promise<{ pullRequests: PullRequest[]; repository: string } | undefined>
+    | undefined;
+  return async (issue) => {
+    listing ??= (async () => {
+      try {
+        const [pullRequests, repository] = await Promise.all([
+          host.listOpenPullRequests(),
+          host.pushRepository(),
+        ]);
+        return { pullRequests, repository };
+      } catch (error) {
+        warn?.(
+          `could not list open pull requests (${errorMessage(error)}); ` +
+            "checking each candidate's progress instead.",
+        );
+        return undefined;
+      }
+    })();
+    const found = await listing;
+    return (
+      !found ||
+      linkedPullRequests(issue, found.pullRequests, found.repository).length > 0
+    );
+  };
+}
+
+/** Reads the dependencies: false for an open one, or for a read error. */
+async function unblocked(
+  input: SelectionInput,
+  issue: TrackedIssue,
+): Promise<boolean> {
+  try {
+    const dependencies = await input.host.listIssueDependencies(issue.number);
+    return !dependencies.some((dependency) => dependency.state === "open");
+  } catch (error) {
+    input.warn(
+      issue.number,
+      `Cannot read dependencies for issue #${issue.number}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return false;
+  }
 }
 
 /** A held issue lock excludes the issue; a probe error does not. */

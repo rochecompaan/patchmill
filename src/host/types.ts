@@ -16,6 +16,12 @@ export type Issue = {
   author: string;
   createdAt: string;
   comments: IssueComment[];
+  /**
+   * The number of open issues that block this issue, when a batch listing
+   * reports it. Absent when the host does not report it; read
+   * `listIssueDependencies` then.
+   */
+  openBlockerCount?: number;
 };
 export type IssueDependency = {
   repository: string;

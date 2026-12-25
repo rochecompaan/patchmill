@@ -192,6 +192,36 @@ test("dry run with a selection skill shows the skill's reason", async (t) => {
   assert.doesNotMatch(text, /Selected issue/);
 });
 
+test("a selection skill run reports eligibility and ranking progress", async (t) => {
+  const c = await setupRun(t);
+  await withSecondIssue(c);
+  const piCommand = await createTriagePi(c.dir, [ranking(10, "milestone v1")]);
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  await c.run(
+    { dryRun: true },
+    {
+      piCommand,
+      output: { stdout: (s) => stdout.push(s), stderr: (s) => stderr.push(s) },
+    },
+  );
+  // Progress goes to stderr, so the dry-run result on stdout stays the same.
+  assert.deepEqual(
+    stdout.filter((line) => line.startsWith("Selection: ")),
+    [],
+  );
+  assert.match(stdout.join("\n"), /Issue:\s+#10/);
+  const progress = stderr.filter((line) => line.startsWith("Selection: "));
+  assert.equal(progress.length, 4, progress.join("\n"));
+  assert.equal(progress[0], "Selection: checking 2 candidate issues.");
+  assert.match(progress[1]!, /^Selection: 2 of 2 eligible after \d+ s\.$/);
+  assert.equal(progress[2], "Selection: ranking 2 issues with the skill.");
+  assert.match(
+    progress[3]!,
+    /^Selection: skill finished after \d+ s; log: \S+session-1\.log$/,
+  );
+});
+
 test("a run with a selection skill prints the selected line", async (t) => {
   const c = await setupRun(t);
   await withSecondIssue(c);

@@ -55,6 +55,23 @@ function facts(pullRequest?: Partial<PullRequest>): FactsResult {
     },
   };
 }
+let pullRequestNumber = 100;
+function openPullRequest(
+  headBranch: string,
+  headRepository = "fixture/repo",
+): PullRequest {
+  const number = pullRequestNumber++;
+  return {
+    number,
+    url: `https://example.invalid/pulls/${number}`,
+    state: "open",
+    draft: false,
+    body: "",
+    headRepository,
+    headBranch,
+    baseBranch: "main",
+  };
+}
 async function setup(
   t: TestContext,
   dependencies: IssueDependency[] = [],
@@ -66,6 +83,11 @@ async function setup(
   writeFakeHostState(stateFile, {
     issues: [issue(10), issue(9), issue(1, [])],
     dependencies: { 9: dependencies },
+    // An issue with observed facts has an open pull request, so selection
+    // reads its facts.
+    pullRequests: Object.keys(observed).map((n) =>
+      openPullRequest(`agent/issue-${n}-spec`),
+    ),
   });
   const host = new FakeHost(stateFile);
   const warnings: string[] = [];
@@ -88,6 +110,7 @@ async function setup(
         ...(n === undefined ? {} : { issue: n }),
         readFacts,
         warn: (n, reason) => warnings.push(`#${n}: ${reason}`),
+        warnPass: (message) => warnings.push(`pass: ${message}`),
       }),
     ranked: (
       seam: {
@@ -102,6 +125,7 @@ async function setup(
         ...(n === undefined ? {} : { issue: n }),
         readFacts,
         warn: (n, reason) => warnings.push(`#${n}: ${reason}`),
+        warnPass: (message) => warnings.push(`pass: ${message}`),
         ...seam,
       }),
   };
@@ -511,4 +535,95 @@ test("an aborted rank returns none", async (t) => {
   const fake = fakeRank("aborted");
   assert.deepEqual(await f.ranked({ rank: fake.rank }), { kind: "none" });
   assert.deepEqual(fake.calls, [[9, 10]]);
+});
+
+test("a listed count of no open blockers skips the read until the issue wins", async (t) => {
+  const f = await setup(t);
+  const state = f.host.state();
+  state.issues.find((i) => i.number === 9)!.openBlockerCount = 0;
+  state.issues.find((i) => i.number === 10)!.openBlockerCount = 1;
+  state.dependencies = {
+    10: [{ repository: "fixture/repo", number: 1, state: "open" }],
+  };
+  writeFakeHostState(f.stateFile, state);
+  for (const select of [
+    () => f.select(),
+    () => f.ranked({ rank: fakeRank([9]).rank }),
+  ]) {
+    const selected = await select();
+    assert.equal(selected.kind === "selected" && selected.issue.number, 9);
+  }
+  const reads = f.host
+    .state()
+    .calls.filter((call) => call.startsWith("listIssueDependencies"));
+  // Oldest first reads only its winner, #9. The ranked scan reads only #10,
+  // whose listing shows a blocker, then confirms the winner, #9.
+  assert.deepEqual(reads, [
+    "listIssueDependencies:9",
+    "listIssueDependencies:10",
+    "listIssueDependencies:9",
+  ]);
+});
+
+test("a blocker that reopens after the listing stops the winner", async (t) => {
+  const f = await setup(t);
+  const state = f.host.state();
+  for (const listed of state.issues) listed.openBlockerCount = 0;
+  // The listing said no open blocker, but #9's blocker reopened since.
+  state.dependencies = {
+    9: [{ repository: "fixture/repo", number: 1, state: "open" }],
+  };
+  writeFakeHostState(f.stateFile, state);
+  assert.equal(selectedNumber(await f.select()), 10);
+  assert.equal(
+    selectedNumber(await f.ranked({ rank: fakeRank([9, 10]).rank })),
+    10,
+  );
+});
+
+test("an explicit issue reads its dependencies despite a listed count", async (t) => {
+  const f = await setup(t, [
+    { repository: "fixture/repo", number: 1, state: "open" },
+  ]);
+  const state = f.host.state();
+  state.issues.find((i) => i.number === 9)!.openBlockerCount = 0;
+  writeFakeHostState(f.stateFile, state);
+  assert.equal((await f.select(9)).kind, "refused");
+});
+
+test("a candidate without an open pull request of its own is not read", async (t) => {
+  const f = await setup(t);
+  const state = f.host.state();
+  state.pullRequests = [
+    // Another issue whose number starts with 9, and a fork of issue 9.
+    openPullRequest("agent/issue-90-other"),
+    openPullRequest("agent/issue-9-fork", "someone/fork"),
+  ];
+  writeFakeHostState(f.stateFile, state);
+  assert.equal(selectedNumber(await f.select()), 9);
+  const ranked = await f.ranked({ rank: fakeRank([10, 9]).rank });
+  assert.equal(selectedNumber(ranked), 10);
+  assert.deepEqual(f.readIssues, []);
+  assert.equal(
+    f.host.state().calls.filter((call) => call === "listOpenPullRequests")
+      .length,
+    2,
+  );
+});
+
+test("a failed open pull request listing reads every candidate", async (t) => {
+  const f = await setup(t);
+  f.host.listOpenPullRequests = async () => {
+    throw new Error("listing failed");
+  };
+  await f.ranked({ rank: fakeRank([10, 9]).rank });
+  assert.deepEqual(f.readIssues, [9, 10]);
+  // The slower per-issue checks are announced once per pass.
+  assert.deepEqual(
+    f.warnings.filter((w) => w.startsWith("pass: ")),
+    [
+      "pass: could not list open pull requests (listing failed); " +
+        "checking each candidate's progress instead.",
+    ],
+  );
 });

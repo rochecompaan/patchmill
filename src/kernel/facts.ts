@@ -37,6 +37,8 @@ type Deps = {
   config: PatchmillConfig;
   repoRoot: string;
   now: () => Date;
+  /** Replaces `git.fetch`, so a selection pass can share one fetch. */
+  fetch?: () => Promise<void>;
 };
 type Workspace = Pick<
   Facts,
@@ -61,6 +63,23 @@ export async function collectFacts(
   return observe(deps, issue, selection.workspace);
 }
 
+/**
+ * Observes facts for many issues in one selection pass. All reads share one
+ * `git fetch`, so a pass over N candidates fetches once, not N times. A failed
+ * fetch is not kept: the next read fetches again.
+ */
+export function passFactsReader(
+  deps: Deps,
+): (issue: Issue) => Promise<FactsResult> {
+  let fetched: Promise<void> | undefined;
+  const fetch = () =>
+    (fetched ??= deps.git.fetch().catch((error: unknown) => {
+      fetched = undefined;
+      throw error;
+    }));
+  return (issue) => collectFacts({ ...deps, fetch }, issue);
+}
+
 /** Creates the selected worktree, then observes it. Hold the issue lock. */
 export async function provisionWorkspace(
   deps: Deps,
@@ -78,7 +97,7 @@ async function selectWorkspace(
   selected?: Pick<Facts, "stage" | "branch">,
 ): Promise<WorkspaceResult> {
   const { git, host, config, repoRoot } = deps;
-  await git.fetch();
+  await (deps.fetch ? deps.fetch() : git.fetch());
   const baseBranch = await resolveBaseBranch(deps);
   const branches = await git.remoteBranches(issue.number);
   const implementation = branches.filter(

@@ -55,6 +55,8 @@ function deps(options: { issues?: TrackedIssue[]; blockers?: number[] } = {}): {
             repository: "o/r",
           })),
         repository: async () => ({ owner: "o", repo: "r" }),
+        listOpenPullRequests: async () => [],
+        pushRepository: async () => "o/r",
       },
     } as unknown as RunOnceDeps,
   };
@@ -106,6 +108,24 @@ test("prepareInteractiveRun returns cancelled when the signal aborts during the 
   assert.deepEqual(d.synced, []);
 });
 
+test("prepareInteractiveRun returns cancelled when the signal aborts during a dependency read", async () => {
+  const d = deps();
+  const controller = new AbortController();
+  d.deps.host.listIssueDependencies = async () => {
+    controller.abort();
+    return [];
+  };
+  const start = await prepareInteractiveRun({
+    config,
+    deps: d.deps,
+    issue: 7,
+    report: () => {},
+    signal: controller.signal,
+    sweep: async () => {},
+  });
+  assert.deepEqual(start, { kind: "cancelled" });
+});
+
 test("prepareInteractiveRun returns ready with the selected issue", async () => {
   const d = deps();
   const reports: string[] = [];
@@ -120,6 +140,9 @@ test("prepareInteractiveRun returns ready with the selected issue", async () => 
   assert.deepEqual(d.synced, [7]);
   assert.deepEqual(reports, ["swept"]);
 });
+
+const withoutProgress = (reports: string[]) =>
+  reports.filter((line) => !line.startsWith("Selection: "));
 
 async function withSelectionSkill(t: TestContext) {
   const root = await fs.mkdtemp(join(tmpdir(), "patchmill-interactive-"));
@@ -150,7 +173,9 @@ test("prepareInteractiveRun reports the selected line with a selection skill", a
     sweep: async () => {},
   });
   assert.deepEqual(start, { kind: "ready", issue: 8 });
-  assert.deepEqual(reports, ["Selected issue #8: milestone v1"]);
+  assert.deepEqual(withoutProgress(reports), [
+    "Selected issue #8: milestone v1",
+  ]);
 });
 
 test("prepareInteractiveRun returns cancelled when the signal aborts during ranking", async (t) => {
@@ -169,5 +194,5 @@ test("prepareInteractiveRun returns cancelled when the signal aborts during rank
   await Promise.race([waitForLaunch(s.root), started]);
   controller.abort();
   assert.deepEqual(await started, { kind: "cancelled" });
-  assert.deepEqual(reports, []);
+  assert.deepEqual(withoutProgress(reports), []);
 });

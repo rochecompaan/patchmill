@@ -10,7 +10,7 @@ import {
   runCommand,
   type CommandRunner,
 } from "../process/command.ts";
-import { collectFacts, provisionWorkspace } from "./facts.ts";
+import { collectFacts, passFactsReader, provisionWorkspace } from "./facts.ts";
 import { createKernelGit } from "./git.ts";
 
 const issue: Issue = {
@@ -398,6 +398,40 @@ test("fetch, host and non-missing filesystem errors stay visible", async (t) => 
   await assert.rejects(c.provision(), (error) => error === failure);
   await fs.rename(join(c.repoRoot, ".git"), join(c.repoRoot, "saved-git"));
   await assert.rejects(c.provision(), CommandFailedError);
+});
+
+test("a pass facts reader fetches once for many issues", async (t) => {
+  const c = await setup(t);
+  let fetches = 0;
+  const { fetch } = c.deps.git;
+  c.deps.git.fetch = () => {
+    fetches++;
+    return fetch();
+  };
+  const read = passFactsReader(c.deps);
+  const results = await Promise.all([
+    read(issue),
+    read({ ...issue, number: 10 }),
+  ]);
+  await read({ ...issue, number: 11 });
+  assert.deepEqual(
+    results.map((result) => result.kind),
+    ["facts", "facts"],
+  );
+  assert.equal(fetches, 1);
+});
+
+test("a pass facts reader fetches again after a failed fetch", async (t) => {
+  const c = await setup(t);
+  const failure = new Error("fetch failure");
+  let fetches = 0;
+  const { fetch } = c.deps.git;
+  c.deps.git.fetch = () =>
+    ++fetches === 1 ? Promise.reject(failure) : fetch();
+  const read = passFactsReader(c.deps);
+  await assert.rejects(read(issue), (error) => error === failure);
+  assert.equal((await read(issue)).kind, "facts");
+  assert.equal(fetches, 2);
 });
 
 for (const key of ["specsDir", "plansDir"] as const) {
