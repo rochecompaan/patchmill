@@ -42,6 +42,12 @@
 .back:hover {
   color: var(--text);
 }
+.ihead-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
 .ihead-top {
   display: flex;
   justify-content: space-between;

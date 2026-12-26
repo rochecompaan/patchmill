@@ -1,4 +1,5 @@
 import { el, icon, externalLink, person, elapsed } from "./dom.js";
+import { renderLabel } from "./labels.js";
 import { renderThread } from "./thread.js";
 import {
   presentationFor,
@@ -251,11 +252,13 @@ function renderHeader(doc, detail, name, p, live = false) {
     control.append(b);
   }
   top.append(title, control);
-  inner.append(
-    top,
-    renderRail(doc, detail),
-    renderMeta(doc, detail, name, p, live),
-  );
+  inner.append(top);
+  if (issue.labels.length) {
+    const labels = el(doc, "div", "ihead-labels");
+    for (const label of issue.labels) labels.append(renderLabel(doc, label));
+    inner.append(labels);
+  }
+  inner.append(renderRail(doc, detail), renderMeta(doc, detail, name, p, live));
   const reason = detail.run?.reason;
   if (typeof reason === "string" && reason.trim())
     inner.append(renderStopReason(doc, reason));

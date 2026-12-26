@@ -115,10 +115,10 @@ test("file-backed snapshots classify current fixture files, preserve immutabilit
   );
   assert.equal(first.source, "live");
   assert.equal(first.issues.find((i) => i.number === 4)?.live, true);
-  assert.equal(
-    first.issues.find((i) => i.number === 2)?.labels[0]?.tone,
-    "ready",
-  );
+  assert.deepEqual(first.issues.find((i) => i.number === 2)?.labels[0], {
+    name: "queue",
+    color: null,
+  });
   assert.doesNotMatch(
     JSON.stringify(first),
     /private-token|\/private\/log|Private issue body|Private PR body/,

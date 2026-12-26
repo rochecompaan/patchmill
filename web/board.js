@@ -1,4 +1,5 @@
 import { el, icon, externalLink } from "./dom.js";
+import { renderLabel } from "./labels.js";
 import { presentationFor, boardMarkers } from "./state.js";
 /** @typedef {import('../src/web/api-types.ts').BoardResponse} BoardResponse */
 const columns = [
@@ -50,21 +51,7 @@ function card(doc, issue) {
   }
   if (markers.childElementCount) node.append(markers);
   const labels = el(doc, "div", "card-row");
-  for (const label of issue.labels)
-    labels.append(
-      el(
-        doc,
-        "span",
-        "label " +
-          {
-            ready: "l-ready",
-            info: "l-info",
-            blocked: "l-blocked",
-            neutral: "",
-          }[label.tone],
-        label.name,
-      ),
-    );
+  for (const label of issue.labels) labels.append(renderLabel(doc, label));
   if (labels.childElementCount) node.append(labels);
   const links = el(doc, "div", "card-row card-links");
   for (const link of issue.documentLinks)

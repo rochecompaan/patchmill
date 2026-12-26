@@ -24,7 +24,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "needs-info",
-        tone: "info",
+        color: "#8957e5",
       },
     ],
     column: "triage",
@@ -44,15 +44,15 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "bug",
-        tone: "neutral",
+        color: "#d73a4a",
       },
       {
         name: "needs-info",
-        tone: "info",
+        color: "#8957e5",
       },
       {
         name: "priority:critical",
-        tone: "neutral",
+        color: "#b60205",
       },
     ],
     column: "triage",
@@ -71,7 +71,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
     ],
     column: "planning",
@@ -90,7 +90,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
     ],
     column: "ready",
@@ -109,7 +109,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
     ],
     column: "ready",
@@ -129,11 +129,11 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "bug",
-        tone: "neutral",
+        color: "#d73a4a",
       },
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
     ],
     column: "ready",
@@ -153,7 +153,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
     ],
     column: "ready",
@@ -172,7 +172,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
     ],
     column: "ready",
@@ -192,7 +192,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
     ],
     column: "planning",
@@ -212,11 +212,11 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
       {
         name: "priority:high",
-        tone: "neutral",
+        color: "#d93f0b",
       },
     ],
     column: "review",
@@ -251,11 +251,11 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "bug",
-        tone: "neutral",
+        color: "#d73a4a",
       },
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
     ],
     column: "implementing",
@@ -275,11 +275,11 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "bug",
-        tone: "neutral",
+        color: "#d73a4a",
       },
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
     ],
     column: "implementing",
@@ -298,7 +298,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
     ],
     column: "code",
@@ -325,11 +325,11 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
       {
         name: "priority:medium",
-        tone: "neutral",
+        color: null,
       },
     ],
     column: "code",
@@ -357,15 +357,15 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "bug",
-        tone: "neutral",
+        color: "#d73a4a",
       },
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
       {
         name: "priority:high",
-        tone: "neutral",
+        color: "#d93f0b",
       },
     ],
     column: "blocked",
@@ -384,7 +384,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "blocked",
-        tone: "blocked",
+        color: "#d876e3",
       },
     ],
     column: "blocked",
@@ -403,7 +403,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "blocked",
-        tone: "blocked",
+        color: "#d876e3",
       },
     ],
     column: "blocked",
@@ -422,7 +422,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "blocked",
-        tone: "blocked",
+        color: "#d876e3",
       },
     ],
     column: "blocked",
@@ -441,7 +441,7 @@ export const sampleBoard: readonly Omit<
     labels: [
       {
         name: "agent-ready",
-        tone: "ready",
+        color: "#2ea043",
       },
     ],
     column: "planning",
