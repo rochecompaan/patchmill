@@ -150,9 +150,11 @@ export async function planningWorkspace(input: {
       kept.add(stage);
     }
   }
-  const planCarriesSpec = async () =>
-    planningBranches("plan").length > 0 ||
-    passed((found.plan ?? (await stageBranch("plan"))).pullRequest);
+  const specCarrier = async () => {
+    const plan = found.plan ?? (await stageBranch("plan"));
+    if (passed(plan.pullRequest)) return "merged";
+    return planningBranches("plan").length > 0 ? "branch" : undefined;
+  };
   // Then select the first incomplete stage.
   for (const stage of ["spec", "plan"] as const) {
     const at = found[stage];
@@ -174,11 +176,16 @@ export async function planningWorkspace(input: {
       stage === "spec" &&
       choice.label !== undefined &&
       own === undefined &&
-      at.pullRequest === undefined &&
-      (await planCarriesSpec())
+      at.pullRequest === undefined
     ) {
-      approvals.spec = carriedByPlan(choice);
-      continue;
+      const carrier = await specCarrier();
+      if (carrier !== undefined) {
+        // The spec is still required, so its merged document is checked, also
+        // when the plan gate is off.
+        if (carrier === "merged") merged.push(stage);
+        approvals.spec = carriedByPlan(choice);
+        continue;
+      }
     }
     // After a chat approval, a later gate continues on the Issue branch, but
     // not past its own open PR or the unusable PR of a kept gate.
