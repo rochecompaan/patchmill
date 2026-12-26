@@ -31,13 +31,81 @@ label. Otherwise, it asks the maintainer. Patchmill never removes the label.
 mode. In the `local` and `control-plane` modes, create it by hand on the host.
 It must differ from every status label.
 
+## Approval labels
+
+Approval labels are not states. They select the planning gates of one issue. An
+issue without them follows `workflow.specApproval.required` and
+`workflow.planApproval.required`.
+
+| Label                   | Configuration key            | Effect on the issue    | Set and removed by |
+| ----------------------- | ---------------------------- | ---------------------- | ------------------ |
+| `require-spec-approval` | `labels.requireSpecApproval` | The Spec gate applies. | Human              |
+| `skip-spec-approval`    | `labels.skipSpecApproval`    | The Spec gate is off.  | Human              |
+| `require-plan-approval` | `labels.requirePlanApproval` | The Plan gate applies. | Human              |
+| `skip-plan-approval`    | `labels.skipPlanApproval`    | The Plan gate is off.  | Human              |
+
+For each stage, the first rule that applies decides:
+
+1. The issue has the `require` label: approval is required.
+2. The issue has the `skip` label: approval is skipped.
+3. The repository configuration.
+
+The two stages are independent, so you can require the spec only, the plan only,
+both, or neither. Patchmill compares these names without letter case. A label
+selects a gate. It never grants approval: only a merge, or an approval in an
+interactive run, passes a gate. An interactive run still asks you to review the
+documents when a gate is off.
+
+Each run comment shows the decision for both stages. In the `local` and
+`control-plane` modes, it is in the status history instead:
+
+```text
+Spec approval: skipped, repository default.
+Plan approval: required by label `require-plan-approval`.
+```
+
+`patchmill labels setup` creates the labels, and so does the kernel in the
+`labels` mode. In the `local` and `control-plane` modes, create them by hand on
+the host. Patchmill never removes them.
+
+### Change a decision
+
+Change the labels before the stage starts. The next phase uses the new decision.
+A stage that already started keeps its decision:
+
+- A stage is complete when its planning pull request merged, or when its
+  document is on the pushed implementation branch. A late `require` label does
+  not reopen it.
+- A gate applies until its pull request merges when its planning branch exists.
+  A late `skip` label, a removed `require` label, or a configuration change does
+  not drop it.
+- A late `require-spec-approval` does not start a separate spec pull request
+  when the plan branch already has the spec. You review both documents in the
+  plan pull request.
+
+To drop a started gate, close its pull request, delete its branch on the host,
+and set the `skip` label.
+
+### Who can skip an approval
+
+:::caution
+
+Each person who can set labels can skip an approval that the configuration
+requires. On most hosts, this includes people with triage access who cannot
+merge pull requests. Do not use a planning gate as a control against them.
+Protect the base branch instead.
+
+:::
+
 ## Review and resume
 
-Spec and plan gates default off. Each required gate uses a separate planning
-pull request. Only merging that PR into the base unlocks the next stage. Review
-approval and issue labels do not grant approval. The issue stays `in-progress`
-while waiting. Rerun after the merge without adding approval or ready labels. An
-open planning PR does not start another Pi session.
+Spec and plan gates default off. The configuration or an
+[approval label](#approval-labels) turns them on. Each required gate uses a
+separate planning pull request. Only merging that PR into the base unlocks the
+next stage. Review approval and issue labels do not grant approval. A label only
+selects whether a gate applies. The issue stays `in-progress` while waiting.
+Rerun after the merge without adding approval or ready labels. An open planning
+PR does not start another Pi session.
 
 Retired spec/plan review and approval labels are not created or used. Old
 configuration keys for these labels are accepted but ignored. Patchmill does not

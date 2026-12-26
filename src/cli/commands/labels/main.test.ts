@@ -142,7 +142,7 @@ test("labels setup refuses in local mode", async (t) => {
     },
   });
   assert.equal(code, 1);
-  assert.deepEqual(h.stderr, ["Local state mode does not use labels."]);
+  assert.deepEqual(h.stderr, ["Local state mode does not use status labels."]);
   assert.deepEqual(h.stdout, []);
   assert.equal(calls, 0);
 });

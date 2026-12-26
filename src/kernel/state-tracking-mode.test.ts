@@ -64,7 +64,7 @@ test("local state mode answers from local state", async (t) => {
   assert.deepEqual(mode.statusTitles(config), WORKFLOW_STATUS_TITLES);
   assert.deepEqual(mode.labelsSetup, {
     allowed: false,
-    reason: "Local state mode does not use labels.",
+    reason: "Local state mode does not use status labels.",
   });
   assert.equal(mode.doctorWorkflowCheck, "state");
   assert.deepEqual(mode.ignoredStatePaths, [".patchmill/state/"]);
@@ -134,7 +134,7 @@ test("control-plane mode answers and refuses later-slice commands", () => {
   assert.equal(mode.serve, "control-plane");
   assert.deepEqual(mode.labelsSetup, {
     allowed: false,
-    reason: "Control-plane mode does not use labels.",
+    reason: "Control-plane mode does not use status labels.",
   });
   assert.equal(mode.run.allowed, true);
   assert.equal(mode.run.allowed && mode.run.needsRunnerName, true);
