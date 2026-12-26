@@ -575,13 +575,24 @@ try {
     ),
     "the issue header shows long label names in full on a phone",
   );
-  await evaluate(`window.scrollTo(0, 900)`);
-  check(
-    await evaluate(
-      `document.querySelector(".ihead").getBoundingClientRect().bottom < innerHeight / 2`,
-    ),
-    "a header with many labels does not cover the thread on a phone",
-  );
+  for (const [width, height] of [
+    [320, 568],
+    [430, 932],
+  ]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: true,
+    });
+    await evaluate(`window.scrollTo(0, 900)`);
+    check(
+      await evaluate(
+        `scrollY > 600 && document.querySelector(".ihead").getBoundingClientRect().bottom < innerHeight / 4`,
+      ),
+      `a header with many labels does not cover the thread at ${width}x${height}`,
+    );
+  }
   await send("Emulation.clearDeviceMetricsOverride");
   detail = { ...reasoned, summary: plain, artifacts };
 

@@ -177,8 +177,9 @@
     z-index: 3;
   }
 }
-/* Labels can wrap to many lines on a phone, so the same applies there. */
-@media (max-height: 900px) and (max-width: 760px) {
+/* Labels can wrap to many lines on a phone of any height, so the header
+   scrolls with the page there too. */
+@media (max-width: 760px) {
   .ihead:has(.ihead-labels) {
     position: relative;
     top: auto;
