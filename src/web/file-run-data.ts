@@ -345,7 +345,6 @@ export function createFileRunDataSource(input: {
       run,
       pullRequests: associated.pullRequests,
       documentLinks,
-      labels: config.labels,
     });
     if (!summary) return null;
     if (!withDetail) return { summary, detail: null };

@@ -35,7 +35,8 @@ export interface Repository {
 
 export interface Label {
   readonly name: string;
-  readonly tone: "neutral" | "ready" | "info" | "blocked";
+  /** The host colour as `#rrggbb`, or null when the host gives none. */
+  readonly color: string | null;
 }
 
 export interface PullRequest {

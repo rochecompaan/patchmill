@@ -977,3 +977,24 @@ test("a comment body loses the repository root and the home directory", async ()
     "Log at .patchmill/runs/x.log and ~/y",
   );
 });
+
+test("github keeps label colours in the live listing only", async () => {
+  const raw = {
+    number: 12,
+    title: "Fix",
+    body: "Details",
+    labels: [{ name: "bug", color: "D73A4A" }],
+    state: "open",
+    html_url: "https://host/12",
+    user: { login: "author" },
+    created_at: "today",
+  };
+  const runner = recordingRunner([
+    { match: /gh api/, result: { stdout: JSON.stringify([[raw]]) } },
+  ]);
+  const host = new GitHubHost({ runner, repoRoot: "/repo" });
+  assert.deepEqual((await host.listOpenIssues())[0]?.labelColors, {
+    bug: "#d73a4a",
+  });
+  assert.equal("labelColors" in (await host.listIssuesSince())[0]!, false);
+});
