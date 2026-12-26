@@ -530,8 +530,60 @@ try {
     await evaluate(composerOnTop),
     "an expanded header stays under the composer on a short screen",
   );
+  // Many long labels on a phone: each shows its full name, which touch users
+  // cannot read in a tooltip, and the header leaves room for the thread.
+  const reasoned = detail;
+  const longLabel = "area/" + "unbroken".repeat(5);
+  detail = {
+    ...detail,
+    run: { ...detail.run, reason: null },
+    thread: Array.from({ length: 30 }, (_, i) => ({
+      id: `label-${i}`,
+      at: "2026-11-19T10:06:00Z",
+      kind: "message",
+      role: "person",
+      author: "Reviewer",
+      note: null,
+      blocks: [
+        { kind: "paragraph", content: [{ kind: "text", text: `Row ${i}` }] },
+      ],
+    })),
+    summary: {
+      ...detail.summary,
+      labels: Array.from({ length: 8 }, (_, i) => ({
+        name: longLabel + i,
+        color: "#2ea043",
+      })),
+    },
+  };
+  for (const listener of listeners)
+    listener({
+      id: `0000000a-${++sequence}`,
+      kind: "reset",
+      issue: response(),
+    });
+  await until(`document.querySelectorAll(".ihead .label").length === 8`);
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 320,
+    height: 568,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  check(
+    await evaluate(
+      `[...document.querySelectorAll(".ihead .label")].every((l) => l.scrollWidth <= l.clientWidth) && document.documentElement.scrollWidth === 320`,
+    ),
+    "the issue header shows long label names in full on a phone",
+  );
+  await evaluate(`window.scrollTo(0, 900)`);
+  check(
+    await evaluate(
+      `document.querySelector(".ihead").getBoundingClientRect().bottom < innerHeight / 2`,
+    ),
+    "a header with many labels does not cover the thread on a phone",
+  );
   await send("Emulation.clearDeviceMetricsOverride");
-  detail = { ...detail, summary: plain, artifacts };
+  detail = { ...reasoned, summary: plain, artifacts };
 
   // A refused start says why, and focus stays on the header control.
   detail = {
