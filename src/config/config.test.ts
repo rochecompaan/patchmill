@@ -97,6 +97,33 @@ test("labels.specExplainer must differ from the status labels", () => {
   );
 });
 
+test("the approval labels have defaults, keep a custom name, and refuse a non-string", () => {
+  const { labels } = parseConfig({ labels: { skipPlanApproval: "go-ahead" } });
+  assert.equal(labels.requireSpecApproval, "require-spec-approval");
+  assert.equal(labels.skipSpecApproval, "skip-spec-approval");
+  assert.equal(labels.requirePlanApproval, "require-plan-approval");
+  assert.equal(labels.skipPlanApproval, "go-ahead");
+  assert.equal(parseConfig({}).labels.skipPlanApproval, "skip-plan-approval");
+  assert.throws(
+    () => parseConfig({ labels: { skipPlanApproval: 3 } }),
+    new ConfigError("Invalid type for labels.skipPlanApproval"),
+  );
+});
+
+// One name for both would make the skip label require the approval.
+test("the require and skip labels of a stage must differ", () => {
+  assert.throws(
+    () =>
+      parseConfig({
+        labels: {
+          requireSpecApproval: "spec-approval",
+          skipSpecApproval: "Spec-Approval",
+        },
+      }),
+    /Workflow labels must be distinct: labels\.requireSpecApproval and labels\.skipSpecApproval/,
+  );
+});
+
 test("cleanupHook accepts a script path or omission without allowing unknown keys", () => {
   assert.equal(
     parseConfig({ cleanupHook: "./scripts/cleanup.sh" }).cleanupHook,

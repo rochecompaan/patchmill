@@ -71,6 +71,10 @@ test("labels setup creates missing labels and prints each created name, then rep
     "agent-done",
     "agent-unsuitable",
     "spec-explainer",
+    "require-spec-approval",
+    "skip-spec-approval",
+    "require-plan-approval",
+    "skip-plan-approval",
   ]);
   assert.deepEqual(
     h.stdout,

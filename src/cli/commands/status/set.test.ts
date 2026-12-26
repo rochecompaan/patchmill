@@ -24,6 +24,10 @@ const CATALOG = [
   "agent-done",
   "agent-unsuitable",
   "spec-explainer",
+  "require-spec-approval",
+  "skip-spec-approval",
+  "require-plan-approval",
+  "skip-plan-approval",
 ];
 
 async function harness(
