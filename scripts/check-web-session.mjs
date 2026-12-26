@@ -594,6 +594,24 @@ try {
     );
   }
   await send("Emulation.clearDeviceMetricsOverride");
+
+  // A label changed on the host reaches an open page as a header update.
+  // `detail` keeps the old labels, so a reload of the issue cannot pass this.
+  const { thread: _thread, session: _session, ...issueHeader } = detail;
+  const showLabels = (labels) =>
+    push({
+      kind: "header",
+      header: { ...issueHeader, summary: { ...detail.summary, labels } },
+      syncedAt: null,
+    });
+  const labelNames = `[...document.querySelectorAll(".ihead .label")].map((l) => l.textContent).join()`;
+  showLabels([
+    { name: "bug", color: "#d73a4a" },
+    { name: "needs-info", color: null },
+  ]);
+  await until(`${labelNames} === "bug,needs-info"`);
+  showLabels([]);
+  await until(`!document.querySelector(".ihead-labels")`);
   detail = { ...reasoned, summary: plain, artifacts };
 
   // A refused start says why, and focus stays on the header control.
