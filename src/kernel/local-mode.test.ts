@@ -71,6 +71,10 @@ test("local mode posts no status comments and changes no labels", async (t) => {
     (await c.store.readStatus(9)).map((change) => change.status),
     ["ready", "inProgress", "done"],
   );
+  assert.match(
+    (await c.store.readStatus(9)).at(-1)!.summary!,
+    /\n\nSpec approval: skipped, repository default\.\nPlan approval: skipped, repository default\.$/,
+  );
   assert.match(state.pullRequests[0]!.body, /## Patchmill run cost/);
   assert.match(
     state.pullRequests[0]!.body,

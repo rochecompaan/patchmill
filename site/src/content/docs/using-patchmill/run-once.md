@@ -80,14 +80,19 @@ Several implementation branches stop with `needs-info`.
 | Implementation PR is merged and closes the issue                    | Stop with `agent-done`.                         |
 
 While a required planning PR is open, an unattended run posts the waiting
-comment once. A later run with the same gate summary does not post it again. It
-writes `"republished": false` in its `result.json`. A changed gate, or a failed
-earlier comment, posts again.
+comment once. A later run with the same gate summary does not post it again, and
+it writes `"republished": false` in its `result.json`. A changed approval
+decision changes the summary, so the run posts once more. A changed gate, or a
+failed earlier comment, also posts again.
 
 `workflow.specApproval.required` and `workflow.planApproval.required` both
-default off. With both on, merge the spec PR, then the plan PR, before
-implementation. Review approval or an approval label does not unlock either
-gate. Adding `agent-ready` cannot bypass an open required PR.
+default off. They are defaults: an
+[approval label](/reference/workflow-labels/#approval-labels) can require or
+skip each gate for one issue. The dry run and each run comment show the decision
+for both stages and its reason. With both gates on, merge the spec PR, then the
+plan PR, before implementation. Review approval or a label does not unlock a
+gate that applies. A `skip` label that you add after the planning branch exists
+does not drop the gate. Adding `agent-ready` cannot bypass an open required PR.
 
 When a gate is off, its document goes into the next required planning PR. With
 no later gate, it goes into the implementation PR. Planning PR bodies use

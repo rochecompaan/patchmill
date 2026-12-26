@@ -10,7 +10,12 @@ import type { PatchmillConfig } from "../config/config.ts";
 import type { Host, Issue, PullRequest } from "../host/types.ts";
 import { refArtifacts, worktreeArtifacts } from "./artifact-source.ts";
 import type { KernelGit, MergeConflict } from "./git.ts";
-import { planningWorkspace, type WorkflowStage } from "./planning-workspace.ts";
+import type { Approvals } from "./approval.ts";
+import {
+  planningWorkspace,
+  type SelectedWorkspace,
+  type WorkflowStage,
+} from "./planning-workspace.ts";
 
 export type Facts = {
   stage: WorkflowStage;
@@ -26,6 +31,7 @@ export type Facts = {
   pullRequest?: PullRequest;
   /** Set when the open implementation pull request conflicts with base. */
   mergeConflict?: MergeConflict;
+  approvals: Approvals;
 };
 export type FactsResult =
   | { kind: "facts"; facts: Facts }
@@ -48,6 +54,7 @@ type Workspace = Pick<
   | "worktree"
   | "baseBranch"
   | "pullRequest"
+  | "approvals"
 > & { merged: ("spec" | "plan")[] };
 type WorkspaceResult =
   | { kind: "workspace"; workspace: Workspace }
@@ -56,7 +63,7 @@ type WorkspaceResult =
 export async function collectFacts(
   deps: Deps,
   issue: Issue,
-  selected?: Pick<Facts, "stage" | "branch">,
+  selected?: SelectedWorkspace,
 ): Promise<FactsResult> {
   const selection = await selectWorkspace(deps, issue, selected);
   if (selection.kind === "ambiguous-branches") return selection;
@@ -94,7 +101,7 @@ export async function provisionWorkspace(
 async function selectWorkspace(
   deps: Deps,
   issue: Issue,
-  selected?: Pick<Facts, "stage" | "branch">,
+  selected?: SelectedWorkspace,
 ): Promise<WorkspaceResult> {
   const { git, host, config, repoRoot } = deps;
   await (deps.fetch ? deps.fetch() : git.fetch());
@@ -110,6 +117,7 @@ async function selectWorkspace(
   const selection = await planningWorkspace({
     host,
     workflow: config.workflow,
+    labels: config.labels,
     issue,
     branches,
     baseBranch,

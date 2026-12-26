@@ -44,9 +44,12 @@ parent".
 
 Both planning gates default off. Enable `workflow.specApproval.required` for a
 separate spec PR, or `workflow.planApproval.required` for a separate plan PR.
-Only merging a required planning PR into the base unlocks the next stage. Review
-approval or an approval label is not enough. An open planning PR causes no
-further Pi sessions, even if the issue also has `agent-ready`.
+These settings are defaults. An
+[approval label](/reference/workflow-labels/#approval-labels) can require or
+skip each gate for one issue. Only merging a required planning PR into the base
+unlocks the next stage. Review approval or a label is not enough. An open
+planning PR causes no further Pi sessions, even if the issue also has
+`agent-ready`.
 
 With both gates enabled, merge the spec PR first, then the plan PR. Run
 `patchmill run-once --issue N` after each merge. Each later branch starts from
@@ -54,10 +57,10 @@ the fetched base and must contain the merged artifacts. A closed, unmerged
 planning PR, missing artifact, or stale copy of a merged artifact needs human
 input.
 
-If a gate is off, its document accompanies the next required planning PR.
-Without any remaining gate, missing documents go into the implementation branch.
-Planning PRs use `Refs #N`, never an issue-closing reference. Merging a planning
-PR never marks the issue done.
+If a gate is off for the issue, its document accompanies the next required
+planning PR. Without any remaining gate, missing documents go into the
+implementation branch. Planning PRs use `Refs #N`, never an issue-closing
+reference. Merging a planning PR never marks the issue done.
 
 ## From planning to ready implementation
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { skippedApprovals } from "../../test-support/approvals.ts";
 import type { Facts } from "./facts.ts";
 import { derivePhase, type Derived } from "./phase.ts";
 
@@ -9,6 +10,7 @@ const base: Facts = {
   remoteBranchExists: false,
   worktree: "/fixture/worktree",
   baseBranch: "main",
+  approvals: skippedApprovals,
   expectedSpecPath: "docs/specs/2026-10-15-issue-9-x-design.md",
   expectedPlanPath: "docs/plans/2026-10-15-issue-9-x-plan.md",
 };

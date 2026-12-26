@@ -160,6 +160,7 @@ test("the envelope template stays under 150 lines", () => {
   );
 });
 import { mock, test } from "node:test";
+import { skippedApprovals } from "../../test-support/approvals.ts";
 import { DEFAULT_CONFIG } from "../config/config.ts";
 import type { Issue, IssueDependency } from "../host/types.ts";
 import type { Facts } from "./facts.ts";
@@ -196,6 +197,7 @@ const facts: Facts = {
   branch: "agent/issue-9-x",
   baseBranch: "main",
   remoteBranchExists: false,
+  approvals: skippedApprovals,
   expectedSpecPath: "docs/specs/2026-10-15-issue-9-x-design.md",
   expectedPlanPath: "docs/plans/2026-10-15-issue-9-x-plan.md",
   stage: "spec",

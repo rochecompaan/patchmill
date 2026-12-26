@@ -71,6 +71,10 @@ test("labels setup creates missing labels and prints each created name, then rep
     "agent-done",
     "agent-unsuitable",
     "spec-explainer",
+    "require-spec-approval",
+    "skip-spec-approval",
+    "require-plan-approval",
+    "skip-plan-approval",
   ]);
   assert.deepEqual(
     h.stdout,
@@ -138,7 +142,7 @@ test("labels setup refuses in local mode", async (t) => {
     },
   });
   assert.equal(code, 1);
-  assert.deepEqual(h.stderr, ["Local state mode does not use labels."]);
+  assert.deepEqual(h.stderr, ["Local state mode does not use status labels."]);
   assert.deepEqual(h.stdout, []);
   assert.equal(calls, 0);
 });
