@@ -12,6 +12,7 @@ import {
   resolveBaseBranch,
   type Facts,
 } from "./facts.ts";
+import { approvalLines } from "./approval.ts";
 import type { SelectedWorkspace } from "./planning-workspace.ts";
 import { derivePhase, type Derived, type Phase } from "./phase.ts";
 import { acquireLock, LockHeldError, type IssueLock } from "./lock.ts";
@@ -272,7 +273,12 @@ export async function runOneIssue(
         issue: selected,
         selectionReason: selection.reason,
         transition: derived,
-        ...(result.kind === "facts" ? { facts: result.facts } : {}),
+        ...(result.kind === "facts"
+          ? {
+              facts: result.facts,
+              summary: approvalLines(result.facts.approvals),
+            }
+          : {}),
       }),
     );
     return { status: "dry-run", issue: issueNumber, derived };
@@ -356,6 +362,11 @@ export async function runOneIssue(
   let published = false;
   // An unattended gate stop derived before any session in this attempt.
   let derivedGateStop = false;
+  // The stop as people see it: with the Approval choice of both stages.
+  const publishedSummary = () =>
+    displayFacts
+      ? `${stop.summary}\n\n${approvalLines(displayFacts.approvals)}`
+      : stop.summary;
   const publicationErrors: string[] = [];
   const publish = async () => {
     publicationErrors.push(
@@ -366,7 +377,8 @@ export async function runOneIssue(
         issueDir,
         current: { runId, sessions },
         ...(displayFacts ? { facts: displayFacts } : {}),
-        stop,
+        // The same warnings array: a cost report failure adds to it.
+        stop: { ...stop, summary: publishedSummary() },
       })),
     );
   };
@@ -821,7 +833,11 @@ export async function runOneIssue(
       !published &&
       !paused &&
       stop.label === "inProgress" &&
-      (await gateWaitPublished({ issueDir, runId, summary: stop.summary }));
+      (await gateWaitPublished({
+        issueDir,
+        runId,
+        summary: publishedSummary(),
+      }));
     if (unchangedGateWait)
       output.stderr("Unchanged planning gate wait; not republished.");
     if (!published && !paused && !unchangedGateWait) await publish();
@@ -847,7 +863,7 @@ export async function runOneIssue(
             status: "stopped",
             issue: issueNumber,
             label: stop.label,
-            summary: stop.summary,
+            summary: publishedSummary(),
             ...publication,
           };
     await fs.mkdir(runDir, { recursive: true });

@@ -671,3 +671,56 @@ test("a skip label keeps the gate of an open spec PR without a remote branch", a
     "required, because its planning pull request is still open; label `skip-spec-approval` does not apply",
   );
 });
+
+test("a gate stop and a completed run show the decision for both stages", async (t) => {
+  const c = await setupRun(t, [
+    planning({ [spec]: "spec" }),
+    planning({ [plan]: "plan" }, false),
+    implement,
+  ]);
+  gates(c, false, false);
+  await relabel(c, ["require-spec-approval"]);
+  const lastComment = () => c.host.state().issues[0]!.comments.at(-1)!.body;
+  const stopped = await c.run();
+  assert.equal(stopped.status, "stopped");
+  assert.match(
+    lastComment(),
+    /^Spec approval: required by label `require-spec-approval`\.\nPlan approval: skipped, repository default\.$/m,
+  );
+  assert.equal(
+    stopped.status === "stopped" && lastComment().includes(stopped.summary),
+    true,
+    "the outcome records the published text",
+  );
+  await merge(c, specBranch);
+  assert.equal((await c.run()).status, "completed");
+  assert.match(
+    lastComment(),
+    /^Spec approval: required by label `require-spec-approval`; its planning pull request merged\.$/m,
+  );
+});
+
+test("a completed run without labels shows the repository default", async (t) => {
+  const c = await setupRun(t, [implement]);
+  gates(c, false, false);
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  assert.equal((await c.run()).status, "completed");
+  assert.match(
+    c.host.state().issues[0]!.comments.at(-1)!.body,
+    /^Spec approval: skipped, repository default\.\nPlan approval: skipped, repository default\.$/m,
+  );
+});
+
+test("a dry run shows the decision for both stages", async (t) => {
+  const c = await setupRun(t);
+  gates(c, true, false);
+  await relabel(c, ["require-plan-approval"]);
+  assert.equal((await c.run({ dryRun: true })).status, "dry-run");
+  // The terminal wraps long lines.
+  const output = c.output.join("\n").replace(/\s+/g, " ");
+  assert.match(output, /Spec approval: required, repository default\./);
+  assert.match(
+    output,
+    /Plan approval: required by label `require-plan-approval`\./,
+  );
+});

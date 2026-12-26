@@ -18,6 +18,7 @@ import {
 import { closesIssue, type Outcome, type OutcomeLabel } from "./verify.ts";
 import type { Facts } from "./facts.ts";
 import { parsePlanningBranch } from "./names.ts";
+import { approvalLine } from "./approval.ts";
 import { planningGateComment } from "./comments.ts";
 import { readStallBlock } from "./stall-block.ts";
 import { provisionSubagentLimits } from "../pi/subagent-limits.ts";
@@ -44,7 +45,10 @@ export async function continueGate(
     !!human &&
     (await human.awaitContinue({
       kind: "gate",
-      message: planningGateComment(facts),
+      message:
+        facts.stage === "implementation"
+          ? planningGateComment(facts)
+          : `${planningGateComment(facts)}\n\n${approvalLine(facts.stage, facts.approvals)}`,
     })) === "continue"
   );
 }

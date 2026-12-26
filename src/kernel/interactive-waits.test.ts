@@ -69,6 +69,12 @@ test("spec gate waits in the attempt and continues after the merge", async (t) =
     "wait:review",
   ]);
   assert.equal(messages[0], messages[1]);
+  assert.equal(
+    messages[0]!.split("Spec approval: required, repository default.").length,
+    2,
+    "the gate message has the line of its own stage once",
+  );
+  assert.doesNotMatch(messages[0]!, /Plan approval:/);
   assert.equal((await c.records()).result.sessions.length, 3);
 });
 
