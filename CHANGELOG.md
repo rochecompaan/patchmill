@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.5.0](https://github.com/rochecompaan/patchmill/compare/v1.4.0...v1.5.0) (2026-12-26)
+
+
+### Features
+
+* **cli:** add helper commands for cost, Retro sources and status ([#546](https://github.com/rochecompaan/patchmill/issues/546)) ([04c9e16](https://github.com/rochecompaan/patchmill/commit/04c9e1620beb4d9a1809fa9c214eddc6fdc364a5))
+* **control-plane:** add assignments and the patchmill run runner loop ([#524](https://github.com/rochecompaan/patchmill/issues/524)) ([0f11a56](https://github.com/rochecompaan/patchmill/commit/0f11a56d414c23318294dfd3ca516c9c708d8dbb))
+* **ledger:** add the Event ledger interface and the clone-local backend ([#519](https://github.com/rochecompaan/patchmill/issues/519)) ([1fd5e2e](https://github.com/rochecompaan/patchmill/commit/1fd5e2e34d20fd4fcd031ea04eb4b77df5547311))
+* **pr-review-loop:** write findings for a reader who has not seen the review ([6785230](https://github.com/rochecompaan/patchmill/commit/6785230b41d3e4b29632a539e0eb5e419e893932))
+* **usage:** record Pi usage in the Event ledger ([#531](https://github.com/rochecompaan/patchmill/issues/531)) ([579ff68](https://github.com/rochecompaan/patchmill/commit/579ff68bd60407cd6b00823ca3666aeeba6a988d))
+* **web:** notify the maintainer when an agent is waiting ([#537](https://github.com/rochecompaan/patchmill/issues/537)) ([4129d1c](https://github.com/rochecompaan/patchmill/commit/4129d1cc7ddc2709e8406fc9facdbddc8ba682d8))
+* **web:** serve the board at a public origin behind a TLS proxy ([#532](https://github.com/rochecompaan/patchmill/issues/532)) ([f801c19](https://github.com/rochecompaan/patchmill/commit/f801c198d92d0712b4e0488d660c4f5892fa4e3a))
+* **workflow-scripts:** ship shared workflow scripts for forge actions ([#545](https://github.com/rochecompaan/patchmill/issues/545)) ([b585fda](https://github.com/rochecompaan/patchmill/commit/b585fda135f411cbe31e5b24aee7faad4b8b5151))
+
+
+### Bug Fixes
+
+* **console:** show the Guidance wait to the Console agent ([#525](https://github.com/rochecompaan/patchmill/issues/525)) ([b00946f](https://github.com/rochecompaan/patchmill/commit/b00946fc17d35a5da2de2f076f53a72e6a26c5f0))
+* **git:** ignore the Nix result symlink ([#517](https://github.com/rochecompaan/patchmill/issues/517)) ([a6167b5](https://github.com/rochecompaan/patchmill/commit/a6167b5cd8697d4ee5b2ecddfc24002b7d5cd183))
+* **kernel:** treat EPERM as a gone process group and fix macOS test failures ([#552](https://github.com/rochecompaan/patchmill/issues/552)) ([795780a](https://github.com/rochecompaan/patchmill/commit/795780a4a6a20d93dd5761857df7e1cbb9a1c4d0))
+* **ledger:** let clone-local appends wait for the write lock ([#540](https://github.com/rochecompaan/patchmill/issues/540)) ([5ec04de](https://github.com/rochecompaan/patchmill/commit/5ec04de45ad8983891a7dfc73fac3d3b0b4b434c))
+* **run-once:** stop a dry run cancelled during selection (R5-1) ([#554](https://github.com/rochecompaan/patchmill/issues/554)) ([552dbab](https://github.com/rochecompaan/patchmill/commit/552dbab5c3ff09fdffb80812320daa8d70bfa614))
+* **scripts:** scope Superpowers notice check to wrappers section ([9403b30](https://github.com/rochecompaan/patchmill/commit/9403b30c26e3f45ac17a30986387d5c883a7e34f))
+* **site:** update lockfile to clear high-severity parse5 audit ([45c6823](https://github.com/rochecompaan/patchmill/commit/45c68237859f6aacf78b0e2d484dedd8458f7cbc))
+* **site:** use patched domutils for css-select ([8a88bca](https://github.com/rochecompaan/patchmill/commit/8a88bca11dad3a8ba5df32b424939782da0b2896))
+* **skills:** use the configured reviewer model in reviewer dispatches ([#518](https://github.com/rochecompaan/patchmill/issues/518)) ([e6ba10b](https://github.com/rochecompaan/patchmill/commit/e6ba10b0286b2cacf4bc0fac4aa8044fcc5f484a))
+* **web:** support Mermaid 13 in the renderer frame ([c128d4a](https://github.com/rochecompaan/patchmill/commit/c128d4a03338ceb3a80b94d9f81f7eb63ff169af))
+
+
+### Performance Improvements
+
+* **selection:** speed up issue selection and show its progress ([#553](https://github.com/rochecompaan/patchmill/issues/553)) ([4ded7f2](https://github.com/rochecompaan/patchmill/commit/4ded7f2ca86ba7874cd3f04f06e65a2dc4f6a82a))
+
 ## [1.4.0](https://github.com/rochecompaan/patchmill/compare/v1.3.0...v1.4.0) (2026-12-08)
 
 
