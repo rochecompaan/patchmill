@@ -317,3 +317,15 @@ flowchart TD
   `91f2dab0c844fc4231e107f990da10153c39e4dc9fb74035590f6885adbb25b2`, plan
   `fa5284830263926448f100b25aea75685a3f9c0c230ebcba5127cf7b7b81ba9a`.
 - **Outcome:** `blocked`. B2 and B5 wait for the maintainer.
+
+### Maintainer ruling
+
+- **B5:** accepted. A gate that the configuration turns off finishes when its
+  planning branch is unmerged.
+- **B2, S5 and S6:** the maintainer accepted the corrections after pass 2
+  without another review.
+- **Final body SHA-256:** specification
+  `91f2dab0c844fc4231e107f990da10153c39e4dc9fb74035590f6885adbb25b2`, plan
+  `fa5284830263926448f100b25aea75685a3f9c0c230ebcba5127cf7b7b81ba9a`. The bodies
+  did not change after the ruling.
+- **Outcome:** `ready`.
