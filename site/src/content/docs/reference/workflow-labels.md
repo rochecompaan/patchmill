@@ -84,7 +84,8 @@ A stage that already started keeps its decision:
   plan pull request.
 
 To drop a started gate, close its pull request, delete its branch on the host,
-and set the `skip` label.
+remove the `require` label if the issue has one, and set the `skip` label. If
+both labels stay, the `require` label wins and the gate still applies.
 
 ### Who can skip an approval
 

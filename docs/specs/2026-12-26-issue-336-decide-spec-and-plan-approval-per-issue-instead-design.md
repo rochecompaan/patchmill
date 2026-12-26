@@ -109,7 +109,8 @@ row keeps the gate of that later stage, a closed or wrongly merged pull request
 stops with `needs-info`.
 
 To drop a started gate, the maintainer closes its pull request, deletes its
-branch on the host, and sets the `skip` label.
+branch on the host, removes the `require` label if the issue has one, and sets
+the `skip` label.
 
 #### Effect on repositories without labels
 
@@ -329,3 +330,11 @@ flowchart TD
   `fa5284830263926448f100b25aea75685a3f9c0c230ebcba5127cf7b7b81ba9a`. The bodies
   did not change after the ruling.
 - **Outcome:** `ready`.
+
+### Correction after the pull request review
+
+- **R3-2:** the maintainer approved a text correction. The procedure to drop a
+  started gate now says to remove the `require` label.
+- **Final body SHA-256:** specification
+  `6acc25af46b58619b96e7f7b81db69cae54de5248028d9cb6f4924b5f2ba1e03`. The plan
+  did not change.

@@ -80,10 +80,10 @@ Several implementation branches stop with `needs-info`.
 | Implementation PR is merged and closes the issue                    | Stop with `agent-done`.                         |
 
 While a required planning PR is open, an unattended run posts the waiting
-comment once. A later run with the same gate summary does not post it again. A
-changed approval decision changes the summary, so it posts once more. It writes
-`"republished": false` in its `result.json`. A changed gate, or a failed earlier
-comment, posts again.
+comment once. A later run with the same gate summary does not post it again, and
+it writes `"republished": false` in its `result.json`. A changed approval
+decision changes the summary, so the run posts once more. A changed gate, or a
+failed earlier comment, also posts again.
 
 `workflow.specApproval.required` and `workflow.planApproval.required` both
 default off. They are defaults: an
