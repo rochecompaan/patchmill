@@ -17,12 +17,13 @@ import type {
   SyncedComment,
 } from "./types.ts";
 import { homedir } from "node:os";
+import { labelColors } from "./label-colors.ts";
 import { originRepository } from "./origin.ts";
 import { redactLocalPaths } from "./public-text.ts";
 import { parseGitHubOpenPullRequests } from "./github-open-pulls.ts";
 
 type RawIssue = Omit<Issue, "labels" | "author" | "comments" | "state"> & {
-  labels: { name: string }[];
+  labels: { name: string; color?: unknown }[];
   author: { login: string };
   state: string;
   comments?: {
@@ -192,10 +193,12 @@ export class GitHubHost implements Host, RepositorySetupHost {
     ]);
     // Only this live listing adds the listed blocker count. Stored copies,
     // such as issue sync rows, must not: a blocker can reopen without the
-    // blocked issue appearing in a later incremental listing.
+    // blocked issue appearing in a later incremental listing. Label colours,
+    // too, serve only the live board.
     return apiIssues(result.stdout).map((raw) => ({
       ...mapApiIssue(raw),
       ...listedBlockerCount(raw),
+      ...labelColors(raw.labels),
     }));
   }
 
