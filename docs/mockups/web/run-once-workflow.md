@@ -9,22 +9,59 @@ page needs a real server.
 
 ## How to use the mockup
 
-Open `run-once-workflow.html` in a browser. It needs no server and no build
-step. It loads its fonts from Google Fonts. Without a network connection, the
-page uses fallback fonts.
+Open `run-once-workflow.html` in a browser. It needs no server and no network
+connection.
 
-The striped **MOCKUP** bar at the bottom is not part of the design. Use it to:
+The page contains the real browser client from `web/`, with a pretend server.
+The striped **MOCKUP** bar at the top is not part of the design. Use it to:
 
-- open the board;
-- switch issue #227 between states: not started, agent working, waiting for a
-  reply, in review, paused and blocked;
-- open other example runs: implementing, running in a terminal, code review and
-  blocked by an error.
+- switch between **Current** (the client as it is) and **Proposed** (the client
+  with the changes below);
+- open the board, or an issue in a given state.
 
-The issues come from this repository. Their states, threads and times are made
-up. The chat replies, **Pause**, **Resume**, **Retry** and **Stop reply** are
-simulated. The page asks for your name the first time and saves it in the
-browser.
+The open issues, labels, milestones and comments are a snapshot of this
+repository. The eight example runs come from `patchmill serve --sample`. Their
+states, threads and times are made up, and so are the comment with pictures on
+issue #383 and the model list. Agent replies, **Start planning**, **Pause**,
+**Resume** and **Stop reply** are simulated.
+
+Do not edit the HTML file. Edit the files in `src/`, then run:
+
+```sh
+node docs/mockups/web/src/build.mjs
+```
+
+Run the same command after a change in `web/` to bring **Current** up to date.
+To take a new snapshot of the issues, run
+`node docs/mockups/web/src/snapshot.mjs` first.
+
+## Proposed changes (December 2026)
+
+These are proposals, unless marked as agreed.
+
+- **Labels** have a solid background in their GitHub colour.
+- **Three board views:** Columns, Rows and Queue. All three stay (agreed). Three
+  small icon buttons in the top bar switch between them. They show only on the
+  board.
+- **Columns view.** The board fills the window, so the sideways scrollbar is
+  always visible. Arrow buttons and the arrow keys also move the board sideways.
+  Each column scrolls by itself.
+- **Rows view.** One section for each stage, one line for each issue.
+- **Queue view.** The order in which Patchmill starts issues: work in progress,
+  then bugs and retro issues, then the milestones. The mockup gets the order
+  from `scripts/roadmap-selection-lib.mjs`. That script belongs to this
+  repository. Another repository can use another Selection skill, so the server
+  must supply the order, the reasons and maybe the groups.
+- **Issue text and comments** open in a side panel, from the board and from the
+  issue page (#432 asks for comments on the issue page).
+- **Images** show in issue text, comments and messages. The current client shows
+  only their alternative text.
+- **The issue page opens at the latest message.** New messages do not move the
+  page while you read older ones. A button shows how many there are.
+- **The issue header scrolls away.** One line with the title, phase, status and
+  main button stays. An arrow brings the full header back.
+- **Model and thinking level** can be changed below the message box, for one
+  issue. A change in a running session adds a line to the thread.
 
 ## How we get from the mockup to a working page
 

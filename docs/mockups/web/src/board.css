@@ -1,0 +1,543 @@
+/* ---------- proposed: shared ---------- */
+.label.is-solid {
+  color: var(--label-ink);
+  background: var(--label);
+  border-color: transparent;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  font: 12px var(--font-mono);
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-s);
+  cursor: pointer;
+}
+.icon-btn:hover {
+  color: var(--text);
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+.icon-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--bg-raise);
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+}
+.seg button {
+  font: 500 13px var(--font-ui);
+  color: var(--dim);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+.seg button:hover {
+  color: var(--text);
+}
+.seg button[aria-pressed="true"] {
+  background: var(--brass);
+  color: var(--on-brass);
+}
+.is-peeked {
+  outline: 2px solid var(--brass);
+  outline-offset: -1px;
+}
+
+/* ---------- proposed: view switch in the top bar ---------- */
+.view-switch {
+  display: flex;
+  gap: 2px;
+}
+.view-switch[hidden] {
+  display: none;
+}
+.view-switch button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--faint);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-s);
+  cursor: pointer;
+}
+.view-switch button:hover {
+  color: var(--text);
+}
+.view-switch button[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--panel-2);
+}
+.view-switch svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 640px) {
+  /* Room for the view switch; the initials stay. */
+  .proposed #me-name {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .proposed .topbar {
+    gap: 5px;
+    padding: 0 8px;
+  }
+  .view-switch {
+    gap: 0;
+  }
+}
+
+/* ---------- proposed: columns ---------- */
+/* The board fills the window. Each column scrolls by itself, so the sideways
+   scrollbar is always at the bottom of the window. */
+.proposed .board-shell {
+  position: relative;
+}
+.proposed .board-shell .board {
+  height: calc(100dvh - var(--topbar-h));
+  min-height: 0;
+  padding: 16px 24px 12px;
+  align-items: stretch;
+  scroll-behavior: smooth;
+}
+.proposed .board-shell .col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.proposed .board-shell .cards {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-hover) transparent;
+}
+.proposed .board-shell .card {
+  position: relative;
+  flex: none;
+}
+.proposed .card .card-num {
+  padding-right: 48px;
+}
+.proposed .card .peek-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.board-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 40px;
+  height: 72px;
+  margin-top: -36px;
+  display: grid;
+  place-items: center;
+  color: var(--on-brass);
+  background: var(--brass);
+  border: 0;
+  border-radius: var(--r-m);
+  box-shadow: 0 4px 18px var(--scrim);
+  cursor: pointer;
+}
+.board-arrow[hidden] {
+  display: none;
+}
+.board-arrow:hover {
+  filter: brightness(1.1);
+}
+.board-arrow:focus-visible {
+  outline-color: var(--text);
+}
+.board-arrow svg {
+  width: 20px;
+  height: 20px;
+}
+.board-arrow.is-left {
+  left: 6px;
+}
+.board-arrow.is-right {
+  right: 6px;
+}
+
+/* ---------- proposed: one issue on one line ---------- */
+.lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.line {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto auto 52px;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 42px;
+  padding: 5px 6px 5px 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.line:last-child {
+  border-bottom: 0;
+}
+.line:hover {
+  background: var(--panel);
+}
+.line.is-live {
+  box-shadow: inset 2px 0 0 var(--live);
+}
+.line.is-waiting {
+  box-shadow: inset 2px 0 0 var(--brass);
+}
+.line.is-blocked {
+  box-shadow: inset 2px 0 0 var(--stop);
+}
+.line-num {
+  font: 12.5px var(--font-mono);
+  color: var(--faint);
+}
+.line-main {
+  min-width: 0;
+}
+.line-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  text-decoration: none;
+}
+.line-title:hover {
+  text-decoration: underline;
+}
+.line-note {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px var(--font-mono);
+  color: var(--dim);
+}
+.line-note.is-stop {
+  color: var(--stop-text);
+}
+.line-labels,
+.line-state {
+  display: flex;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.line .peek-btn {
+  justify-self: end;
+}
+
+/* ---------- proposed: rows ---------- */
+.rows,
+.queue {
+  padding: 16px 24px 48px;
+  max-width: 1560px;
+  margin: 0 auto;
+}
+.stage {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+.stage-head {
+  padding: 14px 20px 14px 0;
+}
+.stage-title {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.stage-title span {
+  font: 500 14px/1.6 var(--font-mono);
+  color: var(--dim);
+}
+.stage-head p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--faint);
+}
+.stage-body {
+  background: color-mix(in srgb, var(--bg-raise) 60%, transparent);
+  border-left: 1px solid var(--line-soft);
+}
+.stage.is-empty .stage-title {
+  color: var(--faint);
+}
+.stage-none {
+  margin: 0;
+  padding: 16px 14px;
+  font-size: 13px;
+  color: var(--faint);
+}
+.more {
+  width: 100%;
+  padding: 9px 14px;
+  text-align: left;
+  font: 500 13px var(--font-ui);
+  color: var(--brass);
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  cursor: pointer;
+}
+.more:hover {
+  background: var(--panel);
+}
+
+/* ---------- proposed: queue ---------- */
+.lot {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+}
+.lot-head {
+  position: sticky;
+  top: var(--topbar-h);
+  align-self: start;
+  padding: 16px 28px 28px 0;
+}
+.lot-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.lot-about {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+.lot-count {
+  margin: 8px 0 0;
+  font: 12px var(--font-mono);
+  color: var(--faint);
+}
+/* One line runs through every group: the order never starts again. */
+.lot-body {
+  position: relative;
+  padding: 12px 0 22px;
+}
+.lot-body::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 21px;
+  width: 2px;
+  background: color-mix(in srgb, var(--brass) 45%, transparent);
+}
+.lot:last-child .lot-body::before {
+  bottom: 40px;
+}
+.lot.is-running .lot-body::before {
+  top: 34px;
+}
+.lot + .lot {
+  border-top: 1px solid var(--line-soft);
+}
+.lot .line {
+  grid-template-columns: 30px 46px minmax(0, 1fr) auto auto 52px;
+  padding-left: 7px;
+  box-shadow: none;
+}
+.place {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  font: 600 12.5px var(--font-mono);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--brass) 45%, transparent);
+  border-radius: 13px;
+}
+.place.is-dot {
+  width: 14px;
+  height: 14px;
+  margin-left: 8px;
+  background: var(--neutral);
+  border: 3px solid var(--bg);
+  outline: 1px solid var(--line-hover);
+}
+.is-live .place.is-dot {
+  background: var(--live);
+}
+.is-waiting .place.is-dot {
+  background: var(--brass);
+}
+.is-blocked .place.is-dot {
+  background: var(--stop);
+}
+.place.is-held {
+  color: var(--faint);
+  border-color: var(--line);
+  border-style: dashed;
+}
+.line.is-next {
+  margin: 2px 0 8px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+  background: var(--panel);
+  border: 1px solid var(--brass);
+  border-radius: var(--r-m);
+  /* Keep the number on the line, inside the border. */
+  padding-left: 6px;
+}
+.is-next .line-title {
+  font-size: 17px;
+}
+.is-next .place {
+  color: var(--on-brass);
+  background: var(--brass);
+}
+.held {
+  margin: 6px 0 0 44px;
+}
+.held summary {
+  width: fit-content;
+  padding: 4px 8px;
+  font-size: 13px;
+  color: var(--dim);
+  cursor: pointer;
+}
+.held .line {
+  margin-left: -44px;
+}
+.held .line-title {
+  color: var(--dim);
+}
+.progress {
+  margin-top: 12px;
+}
+.progress-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+.progress-bar i {
+  flex-basis: 0;
+  border-radius: 2px;
+}
+.progress-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 7px 0 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+.progress-text span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.progress-text i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+i.p-closed,
+.p-closed i {
+  background: var(--live);
+}
+i.p-running,
+.p-running i {
+  background: var(--brass);
+}
+i.p-ready,
+.p-ready i {
+  background: var(--neutral);
+}
+i.p-held,
+.p-held i {
+  background: var(--line);
+}
+
+@media (max-width: 1100px) {
+  .line,
+  .lot .line {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .line .line-main {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .line .line-title,
+  .line .line-note {
+    white-space: normal;
+  }
+  .line .line-labels,
+  .line .line-state {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .line .line-labels:empty,
+  .line .line-state:empty {
+    display: none;
+  }
+  .line .peek-btn {
+    grid-row: 1;
+    grid-column: -2;
+  }
+  .lot .line {
+    grid-template-columns: 30px auto minmax(0, 1fr) auto;
+  }
+  .lot .line .line-main,
+  .lot .line .line-labels,
+  .lot .line .line-state {
+    grid-column: 2 / -1;
+  }
+}
+@media (max-width: 760px) {
+  .stage,
+  .lot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lot-head {
+    position: static;
+    padding: 18px 0 8px;
+  }
+  .stage-head {
+    padding: 14px 0 10px;
+  }
+  .stage-title {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+  .rows,
+  .queue {
+    padding: 8px 12px 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .proposed .board-shell .board {
+    scroll-behavior: auto;
+  }
+}

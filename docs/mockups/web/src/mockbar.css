@@ -1,0 +1,54 @@
+/* The mockup bar sits above the page and pushes it down. */
+:root {
+  --mock-h: 32px;
+  --topbar-h: 88px;
+}
+body {
+  padding-top: var(--mock-h);
+}
+.topbar {
+  top: var(--mock-h);
+  height: calc(var(--topbar-h) - var(--mock-h));
+}
+.mockbar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: var(--mock-h);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  font: 12px var(--font-mono);
+  color: var(--dim);
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--mock-bg) 0 8px,
+    var(--panel-2) 8px 16px
+  );
+  border-bottom: 1px solid var(--line);
+}
+.mockbar span {
+  display: flex;
+  gap: 4px;
+}
+.mockbar a,
+.mockbar button {
+  font: inherit;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.mockbar [aria-pressed="true"],
+.mockbar a[aria-current] {
+  background: var(--brass);
+  border-color: var(--brass);
+  color: var(--on-brass);
+}

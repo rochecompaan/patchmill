@@ -1,0 +1,145 @@
+// Builds ../run-once-workflow.html from the real browser client in web/.
+// Run from anywhere: node docs/mockups/web/src/build.mjs
+//
+// The page keeps web/*.js and web/styles/*.css as they are. It replaces only
+// the server (server.js) and wraps the board and issue renderers (board.js,
+// issue.js) to add the proposed changes. So "Current" always shows the client
+// in this checkout.
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createSampleRunDataSource } from "../../../../src/web/sample-data.ts";
+import { rankRoadmapIssues } from "../../../../scripts/roadmap-selection-lib.mjs";
+import { mockData } from "./data.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "../../../..");
+const web = (path) => join(root, "web", path);
+const text = (path) => readFileSync(path, "utf8");
+const dataUri = (path, type) =>
+  `data:${type};base64,${readFileSync(path).toString("base64")}`;
+
+/** Replace text that must exist, so a client change cannot pass unnoticed. */
+function swap(source, from, to, where) {
+  if (!source.includes(from)) throw Error(`${where}: "${from}" not found`);
+  return source.replaceAll(from, to);
+}
+
+const files = {
+  "/samples/board-columns.png": dataUri(
+    web("samples/board-columns.png"),
+    "image/png",
+  ),
+  "/samples/blocked-card.png": dataUri(
+    web("samples/blocked-card.png"),
+    "image/png",
+  ),
+  "/samples/board-mobile.png": dataUri(
+    web("samples/board-mobile.png"),
+    "image/png",
+  ),
+};
+const previewCss = text(web("samples/preview.css"));
+for (const page of ["board", "design-review", "planning-flow"]) {
+  const html = text(web(`samples/${page}.html`)).replace(
+    /<link[^>]*preview\.css[^>]*>/,
+    () => `<style>${previewCss}</style>`,
+  );
+  files[`/samples/${page}.html`] =
+    "data:text/html;charset=utf-8;base64," +
+    Buffer.from(html).toString("base64");
+}
+
+// Browser modules become data URLs in an import map. Bare names replace the
+// relative ones, because a data URL has no folder.
+const modules = {};
+const skip = new Set(["theme-init.js", "mermaid-frame.js"]);
+const wrapped = new Set(["board.js", "issue.js"]);
+for (const name of readdirSync(web("")).filter((f) => f.endsWith(".js"))) {
+  if (skip.has(name)) continue;
+  let source = text(web(name)).replace(
+    /(from\s+)"\.\/([\w-]+\.js)"/g,
+    (_, from, target) =>
+      `${from}"${name === "page.js" && wrapped.has(target) ? "mock" : "web"}/${target}"`,
+  );
+  if (name === "artifacts.js") {
+    source = swap(
+      source,
+      "frame.src = local",
+      "frame.src = mockFile(local)",
+      name,
+    );
+    source = swap(
+      source,
+      "link.href = local",
+      "link.href = mockFile(local)",
+      name,
+    );
+    source = swap(source, "img.src = url", "img.src = mockFile(url)", name);
+  }
+  modules["web/" + name] = source;
+}
+for (const name of readdirSync(here).filter((f) => f.endsWith(".js")))
+  modules["mock/" + name] = text(join(here, name));
+const imports = Object.fromEntries(
+  Object.entries(modules).map(([name, source]) => [
+    name,
+    "data:text/javascript;charset=utf-8;base64," +
+      Buffer.from(source).toString("base64"),
+  ]),
+);
+
+const css = ["base", "board", "issue", "thread", "artifacts"]
+  .map((name) => text(web(`styles/${name}.css`)))
+  .concat(
+    ["mockbar", "board", "issue", "peek"].map((name) =>
+      text(join(here, name + ".css")),
+    ),
+  )
+  .join("\n")
+  .replace(/url\("(\/[^"]+)"\)/g, (_, path) => {
+    const type = path.endsWith(".svg") ? "image/svg+xml" : "font/woff2";
+    return `url("${dataUri(web(path.slice(1)), type)}")`;
+  });
+
+const json = (value) => JSON.stringify(value).replaceAll("<", "\\u003c");
+const data = mockData(
+  await createSampleRunDataSource().snapshot(),
+  JSON.parse(text(join(here, "issues.json"))),
+  rankRoadmapIssues,
+);
+data.mark = text(web("images/mark.svg"));
+
+const head = `<script>${text(web("theme-init.js"))}</script>
+<script>const MOCK_FILES=${json(files)};function mockFile(path){return MOCK_FILES[path]??path}</script>
+<script type="importmap">${json({ imports })}</script>
+<style>${css}</style>
+<link rel="icon" href="data:," />`;
+let html = text(web("index.html"));
+html = html.replace(/\s*<link rel="stylesheet"[^>]*>/g, "");
+html = html.replace(/\s*<link rel="icon"[^>]*>/, "");
+html = swap(
+  html,
+  '<script src="/theme-init.js"></script>',
+  "@@HEAD@@",
+  "index.html",
+);
+html = html.replace("@@HEAD@@", () => head);
+html = swap(
+  html,
+  '<script type="module" src="/app.js"></script>',
+  "@@APP@@",
+  "index.html",
+);
+html = html.replace(
+  "@@APP@@",
+  () => `<script type="application/json" id="mock-data">${json(data)}</script>
+<script type="module">
+import "mock/server.js";
+import "mock/mockbar.js";
+import "web/app.js";
+</script>`,
+);
+const out = join(here, "../run-once-workflow.html");
+writeFileSync(out, html);
+console.log(`${out}: ${(html.length / 1024).toFixed(0)} KB`);

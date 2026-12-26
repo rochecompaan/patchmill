@@ -1,0 +1,224 @@
+/* ---------- proposed: issue header ---------- */
+/* The full header is normal content. Pinned, it stays on screen. Neither
+   state changes its height, so the thread never jumps. */
+.proposed .ihead {
+  position: relative;
+  top: auto;
+}
+.proposed .ihead.is-pinned {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 6;
+  background: var(--bg);
+}
+.proposed .control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.head-collapse {
+  display: none;
+}
+.is-pinned .head-collapse {
+  display: inline-flex;
+}
+.ihead-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+.mini-slot {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 5;
+  height: 0;
+}
+.mini {
+  position: absolute;
+  inset: 0 0 auto;
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.12s,
+    visibility 0.12s;
+}
+.mini.is-shown {
+  opacity: 1;
+  visibility: visible;
+}
+.mini-inner {
+  max-width: calc(var(--thread-w) + 220px);
+  height: 46px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.mini-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.mini-phase,
+.mini-status {
+  flex: none;
+  font-size: 13px;
+  color: var(--dim);
+}
+.mini-status b {
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* ---------- proposed: issue text ---------- */
+.issue-fold {
+  margin-bottom: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--bg-raise);
+}
+.issue-fold > summary {
+  padding: 9px 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--dim);
+  cursor: pointer;
+}
+.issue-fold > .issue-text {
+  padding: 0 14px 4px;
+}
+
+/* ---------- proposed: jump to the latest message ---------- */
+.composer .jump {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 8px);
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: 0 4px 18px var(--scrim);
+}
+.composer .jump.has-new {
+  color: var(--on-brass);
+  background: var(--brass);
+  border-color: var(--brass);
+}
+.composer .jump[hidden] {
+  display: none;
+}
+
+/* ---------- proposed: model and thinking ---------- */
+.model {
+  position: relative;
+  margin-left: auto;
+  flex: none;
+}
+.model-btn {
+  font: 500 12.5px var(--font-ui);
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  padding: 3px 9px;
+  cursor: pointer;
+}
+.model-btn::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 1px 3px 8px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.model-btn:hover,
+.model-btn[aria-expanded="true"] {
+  border-color: var(--brass);
+}
+.model-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: 350px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line-hover);
+  border-radius: var(--r-l);
+  box-shadow: 0 12px 40px var(--scrim);
+}
+.model-menu[hidden] {
+  display: none;
+}
+.model-menu fieldset {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.model-menu legend {
+  padding: 0 0 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--dim);
+}
+.model-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  width: 100%;
+  padding: 7px 10px;
+  font: 500 14px var(--font-ui);
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-s);
+  cursor: pointer;
+}
+.model-row small {
+  font: 11.5px var(--font-mono);
+  color: var(--faint);
+}
+.model-row:hover {
+  background: var(--panel-2);
+}
+.model-row[aria-pressed="true"] {
+  background: var(--brass-soft);
+  box-shadow: inset 2px 0 0 var(--brass);
+}
+.level-list .seg {
+  display: flex;
+}
+.level-list .seg button {
+  flex: 1;
+  padding: 4px 6px;
+}
+.model-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.model-note {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--text);
+}
+@media (max-width: 760px) {
+  .mini-inner {
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .mini-phase,
+  .mini-status b {
+    display: none;
+  }
+}
