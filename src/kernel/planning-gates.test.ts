@@ -753,3 +753,27 @@ test("a dry run shows the decision for both stages", async (t) => {
     /Plan approval: required by label `require-plan-approval`\./,
   );
 });
+
+for (const row of [
+  {
+    stage: "spec",
+    state: "open",
+    outcome: "Specification approval required",
+  },
+  { stage: "plan", state: "open", outcome: "Plan approval required" },
+  { stage: "plan", state: "closed", outcome: "Needs information" },
+] as const) {
+  test(`a dry run names the outcome when the ${row.stage} PR is ${row.state}`, async (t) => {
+    const c = await setupRun(t, [planning({ [spec]: "spec", [plan]: "plan" })]);
+    gates(c, false, false);
+    await relabel(c, [`require-${row.stage}-approval`]);
+    await c.run();
+    await c.mutate((s) => {
+      s.pullRequests[0]!.state = row.state;
+    });
+    c.output.length = 0;
+    await c.run({ issue: 9, dryRun: true });
+    const output = c.output.join("\n").replace(/\s+/g, " ");
+    assert.match(output, new RegExp(`Next outcome:? ${row.outcome}`));
+  });
+}
