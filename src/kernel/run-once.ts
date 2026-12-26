@@ -242,6 +242,12 @@ export async function runOneIssue(
     );
     return { status: "no-work" };
   }
+  // A stop request that arrived during selection or before the claim leaves
+  // the issue untouched, and a dry run reports nothing.
+  if (options.signal?.aborted) {
+    await conflictLock?.release();
+    return { status: "no-work" };
+  }
   const selected = selection.issue;
   if (
     config.skills.selection !== null &&
@@ -271,11 +277,6 @@ export async function runOneIssue(
     return { status: "dry-run", issue: issueNumber, derived };
   }
   const issueDir = issueDirOf(issueNumber);
-  // A stop request that arrived before the claim leaves the issue untouched.
-  if (options.signal?.aborted) {
-    await conflictLock?.release();
-    return { status: "no-work" };
-  }
   let lock: IssueLock;
   try {
     lock =
