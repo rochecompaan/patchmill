@@ -600,28 +600,34 @@ test("a late spec label does not restart a spec in the plan PR", async (t) => {
   assert.deepEqual(heads(c), [planBranch, branch]);
 });
 
-test("a spec label that replaces the plan label keeps the check of the merged spec", async (t) => {
-  const c = await setupRun(t, [
-    planning({ [spec]: "approved spec", [plan]: "plan" }),
-    planning({ [spec]: "another spec", [plan]: "plan" }, false),
-  ]);
-  gates(c, false, false);
-  await relabel(c, ["require-plan-approval"]);
-  await c.run();
-  // An Issue branch from before the merge does not have the documents.
-  await c.seed({ "early.ts": "early" }, branch);
-  await c.git(["reset", "--hard", "origin/main"], join(c.dir, "seed"));
-  await relabel(c, ["require-spec-approval"], ["require-plan-approval"]);
-  await merge(c, planBranch);
-  await c.git(["push", "origin", "--delete", planBranch]);
-  assert.equal((await c.run()).status, "stopped");
-  assert.equal(await count(c), 1, "a missing spec must stop before Pi");
-  assert.ok(c.host.state().issues[0]!.labels.includes("needs-info"));
-  assert.match(
-    c.host.state().issues[0]!.comments.at(-1)!.body,
-    /Reconcile the merged documents/,
-  );
-});
+for (const row of [
+  { name: "missing", files: { "early.ts": "early" } },
+  { name: "older spec", files: { [spec]: "old spec" } },
+  { name: "older documents", files: { [spec]: "old spec", [plan]: "old" } },
+]) {
+  test(`a spec label that replaces the plan label checks the merged spec: ${row.name}`, async (t) => {
+    const c = await setupRun(t, [
+      planning({ [spec]: "approved spec", [plan]: "plan" }),
+      planning({ [spec]: "another spec", [plan]: "plan" }, false),
+    ]);
+    gates(c, false, false);
+    await relabel(c, ["require-plan-approval"]);
+    await c.run();
+    // This Issue branch is from before the merge.
+    await c.seed(row.files, branch);
+    await c.git(["reset", "--hard", "origin/main"], join(c.dir, "seed"));
+    await relabel(c, ["require-spec-approval"], ["require-plan-approval"]);
+    await merge(c, planBranch);
+    await c.git(["push", "origin", "--delete", planBranch]);
+    assert.equal((await c.run()).status, "stopped");
+    assert.equal(await count(c), 1, "an unreviewed spec must stop before Pi");
+    assert.ok(c.host.state().issues[0]!.labels.includes("needs-info"));
+    assert.match(
+      c.host.state().issues[0]!.comments.at(-1)!.body,
+      /Reconcile the merged documents/,
+    );
+  });
+}
 
 test("a late plan label does not reopen a plan on the issue branch", async (t) => {
   const c = await setupRun(t, [implement]);

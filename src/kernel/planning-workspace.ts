@@ -167,26 +167,27 @@ export async function planningWorkspace(input: {
       if (choice.required || choice.label !== undefined) merged.push(stage);
       continue;
     }
-    if (written[stage]) {
-      if (choice.required || own !== undefined) chatApproved = true;
-      continue;
-    }
-    if (!choice.required) continue;
     if (
       stage === "spec" &&
+      choice.required &&
       choice.label !== undefined &&
       own === undefined &&
       at.pullRequest === undefined
     ) {
       const carrier = await specCarrier();
-      if (carrier !== undefined) {
-        // The spec is still required, so its merged document is checked, also
-        // when the plan gate is off.
-        if (carrier === "merged") merged.push(stage);
+      // The spec is still required, so its merged document is checked, also
+      // when the plan gate is off or the Issue branch has its own copy.
+      if (carrier === "merged") merged.push(stage);
+      if (carrier === "merged" || (carrier === "branch" && !written.spec)) {
         approvals.spec = carriedByPlan(choice);
         continue;
       }
     }
+    if (written[stage]) {
+      if (choice.required || own !== undefined) chatApproved = true;
+      continue;
+    }
+    if (!choice.required) continue;
     // After a chat approval, a later gate continues on the Issue branch, but
     // not past its own open PR or the unusable PR of a kept gate.
     const waits =
