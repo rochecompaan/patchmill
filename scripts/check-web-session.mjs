@@ -578,6 +578,7 @@ try {
   for (const [width, height] of [
     [320, 568],
     [430, 932],
+    [844, 390],
   ]) {
     await send("Emulation.setDeviceMetricsOverride", {
       width,
