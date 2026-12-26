@@ -1,5 +1,12 @@
-import type { PatchmillConfig } from "../config/config.ts";
+import type { LabelsConfig, PatchmillConfig } from "../config/config.ts";
 import type { Host, Issue, PullRequest } from "../host/types.ts";
+import {
+  carriedByPlan,
+  chooseApprovals,
+  completed,
+  keepGate,
+  type Approvals,
+} from "./approval.ts";
 import {
   branchName,
   parsePlanningBranch,
@@ -15,6 +22,12 @@ export type PlanningWorkspace = {
   branch: string;
   pullRequest?: PullRequest;
   merged: ("spec" | "plan")[];
+  /** The Approval choice of both stages, with the rules of a started stage. */
+  approvals: Approvals;
+};
+/** The workspace of a running session. Its approvals, when set, are kept. */
+export type SelectedWorkspace = Pick<PlanningWorkspace, "stage" | "branch"> & {
+  approvals?: Approvals;
 };
 export type WorkspaceResult =
   | { kind: "workspace"; workspace: PlanningWorkspace }
@@ -31,12 +44,13 @@ type StageBranch = { branch: string; pullRequest?: PullRequest | undefined };
 export async function planningWorkspace(input: {
   host: Host;
   workflow: PatchmillConfig["workflow"];
+  labels: LabelsConfig;
   issue: Issue;
   branches: string[];
   baseBranch: string;
   /** Valid slugs of the newest spec and plan artifacts on base, spec first. */
   baseSlugs: string[];
-  selected?: Pick<PlanningWorkspace, "stage" | "branch"> | undefined;
+  selected?: SelectedWorkspace | undefined;
   implementationArtifacts?: Partial<Record<"spec" | "plan", boolean>>;
 }): Promise<WorkspaceResult> {
   const { host, workflow, issue, branches, baseBranch, selected } = input;
@@ -56,6 +70,13 @@ export async function planningWorkspace(input: {
     if (found.length > 1)
       return { kind: "ambiguous-branches", branches: found };
   }
+  const approvals =
+    selected?.approvals ??
+    chooseApprovals({
+      issueLabels: issue.labels,
+      labels: input.labels,
+      workflow,
+    });
   const merged: PlanningWorkspace["merged"] = [];
   let chatApproved = false;
   const workspace = async (
@@ -64,7 +85,13 @@ export async function planningWorkspace(input: {
     pr?: PullRequest,
   ): Promise<WorkspaceResult> => ({
     kind: "workspace",
-    workspace: { stage, branch, merged, ...(pr ? { pullRequest: pr } : {}) },
+    workspace: {
+      stage,
+      branch,
+      merged,
+      approvals,
+      ...(pr ? { pullRequest: pr } : {}),
+    },
   });
   // Post-session verification must inspect the same head the agent was given,
   // not silently switch to a later branch if a PR merged during its session.
@@ -96,22 +123,71 @@ export async function planningWorkspace(input: {
       "";
     return { branch: planningBranchName(issue.number, stage, slug) };
   };
-  for (const [stage, required] of [
-    ["spec", workflow.specApproval.required],
-    ["plan", workflow.planApproval.required],
-  ] as const) {
-    if (!required) continue;
-    const { branch, pullRequest: pr } = await stageBranch(stage);
-    // A merge into another branch stays at this gate; derivePhase reports it.
-    if (pr?.state === "merged" && !wrongTarget(pr, baseBranch)) {
-      merged.push(stage);
-    } else if (input.implementationArtifacts?.[stage]) {
-      chatApproved = true;
-    } else {
-      return chatApproved
-        ? workspace(stage, implementation[0]!)
-        : workspace(stage, branch, pr);
+  // First settle both choices, so that both reasons are correct also when the
+  // spec stage stops first.
+  const passed = (pr?: PullRequest) =>
+    pr?.state === "merged" && !wrongTarget(pr, baseBranch);
+  const written = input.implementationArtifacts ?? {};
+  const found: Partial<Record<ArtifactKind, StageBranch>> = {};
+  const kept = new Set<ArtifactKind>();
+  for (const stage of ["spec", "plan"] as const) {
+    const [own] = planningBranches(stage);
+    const choice = approvals[stage];
+    // Off by configuration and never started: no host request.
+    if (!choice.required && choice.label === undefined && own === undefined)
+      continue;
+    const at = await stageBranch(stage);
+    found[stage] = at;
+    if (passed(at.pullRequest)) {
+      approvals[stage] = completed(choice, "merged");
+    } else if (written[stage]) {
+      if (choice.required) approvals[stage] = completed(choice, "written");
+    } else if (
+      !choice.required &&
+      (own !== undefined || at.pullRequest?.state === "open")
+    ) {
+      approvals[stage] = keepGate(choice, own);
+      kept.add(stage);
     }
+  }
+  const planCarriesSpec = async () =>
+    planningBranches("plan").length > 0 ||
+    passed((found.plan ?? (await stageBranch("plan"))).pullRequest);
+  // Then select the first incomplete stage.
+  for (const stage of ["spec", "plan"] as const) {
+    const at = found[stage];
+    if (at === undefined) continue;
+    const [own] = planningBranches(stage);
+    const choice = approvals[stage];
+    // A merge into another branch stays at this gate; derivePhase reports it.
+    if (passed(at.pullRequest)) {
+      // A gate that only the configuration turned off gets no document check.
+      if (choice.required || choice.label !== undefined) merged.push(stage);
+      continue;
+    }
+    if (written[stage]) {
+      if (choice.required || own !== undefined) chatApproved = true;
+      continue;
+    }
+    if (!choice.required) continue;
+    if (
+      stage === "spec" &&
+      choice.label !== undefined &&
+      own === undefined &&
+      at.pullRequest === undefined &&
+      (await planCarriesSpec())
+    ) {
+      approvals.spec = carriedByPlan(choice);
+      continue;
+    }
+    // After a chat approval, a later gate continues on the Issue branch, but
+    // not past its own open PR or the unusable PR of a kept gate.
+    const waits =
+      at.pullRequest?.state === "open" ||
+      (at.pullRequest !== undefined && kept.has(stage));
+    return chatApproved && !waits
+      ? workspace(stage, implementation[0]!)
+      : workspace(stage, at.branch, at.pullRequest);
   }
   const branch = implementation[0] ?? branchName(issue.number, issue.title);
   return workspace("implementation", branch, await pullRequest(branch));

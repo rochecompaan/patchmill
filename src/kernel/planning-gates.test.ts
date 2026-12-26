@@ -12,6 +12,7 @@ import {
   merge,
 } from "../../test-support/run-once-fixture.ts";
 import { parseConfig } from "../config/config.ts";
+import { collectFacts } from "./facts.ts";
 import { acquireLock } from "./lock.ts";
 
 const specBranch = "agent/issue-9-add-login--spec";
@@ -30,6 +31,34 @@ function gates(c: Scenario, specRequired: boolean, planRequired: boolean) {
     specApproval: { required: specRequired },
     planApproval: { required: planRequired },
   });
+}
+/** Adds and removes labels of issue 9, as a maintainer does. */
+function relabel(c: Scenario, add: string[], remove: string[] = []) {
+  return c.mutate((s) => {
+    const issue = s.issues[0]!;
+    issue.labels = [
+      ...issue.labels.filter((label) => !remove.includes(label)),
+      ...add,
+    ];
+  });
+}
+const heads = (c: Scenario) =>
+  c.host.state().pullRequests.map((p) => p.headBranch);
+async function factsOf(c: Scenario) {
+  const result = await collectFacts(
+    { ...c.deps, config: c.config },
+    await c.host.viewIssue(9),
+  );
+  assert.equal(result.kind, "facts");
+  if (result.kind !== "facts") throw new Error("Expected facts");
+  return result.facts;
+}
+/** Issue 9 still waits at its first planning pull request. */
+async function assertStillWaiting(c: Scenario) {
+  assert.equal((await c.run({ issue: 9 })).status, "stopped");
+  assert.ok(c.host.state().issues[0]!.labels.includes("in-progress"));
+  assert.equal(await count(c), 1);
+  assert.equal(c.host.state().pullRequests.length, 1);
 }
 async function count(c: Scenario) {
   return Number(
@@ -436,4 +465,209 @@ test("resumed in-progress issue still respects the active issue lock", async (t)
   } finally {
     await lock.release();
   }
+});
+
+for (const row of [
+  {
+    choice: "spec only",
+    spec: true,
+    plan: false,
+    heads: [specBranch],
+    steps: [
+      planning({ [spec]: "spec" }),
+      planning({ [plan]: "plan" }, false),
+      implement,
+    ],
+  },
+  {
+    choice: "plan only",
+    spec: false,
+    plan: true,
+    heads: [planBranch],
+    steps: [planning({ [spec]: "spec", [plan]: "plan" }), implement],
+  },
+  {
+    choice: "both",
+    spec: true,
+    plan: true,
+    heads: [specBranch, planBranch],
+    steps: [
+      planning({ [spec]: "spec" }),
+      planning({ [plan]: "plan" }),
+      implement,
+    ],
+  },
+  {
+    choice: "neither",
+    spec: false,
+    plan: false,
+    heads: [],
+    steps: [planning({ [spec]: "spec", [plan]: "plan" }, false), implement],
+  },
+]) {
+  test(`labels choose ${row.choice} against the opposite configuration`, async (t) => {
+    const c = await setupRun(t, row.steps);
+    gates(c, !row.spec, !row.plan);
+    await relabel(c, [
+      `${row.spec ? "require" : "skip"}-spec-approval`,
+      `${row.plan ? "require" : "skip"}-plan-approval`,
+    ]);
+    for (const [index, head] of row.heads.entries()) {
+      assert.equal((await c.run()).status, "stopped");
+      assert.deepEqual(heads(c), row.heads.slice(0, index + 1));
+      await merge(c, head);
+      await c.git(["push", "origin", "--delete", head]);
+    }
+    assert.equal((await c.run()).status, "completed");
+    assert.deepEqual(heads(c), [...row.heads, branch]);
+    assert.equal(await count(c), row.steps.length);
+  });
+}
+
+test("a plan label added during the spec gate applies to the plan stage", async (t) => {
+  const c = await setupRun(t, [
+    planning({ [spec]: "spec" }),
+    planning({ [plan]: "plan" }),
+  ]);
+  gates(c, false, false);
+  await relabel(c, ["require-spec-approval"]);
+  assert.equal((await c.run()).status, "stopped");
+  await relabel(c, ["require-plan-approval"]);
+  await merge(c, specBranch);
+  assert.equal((await c.run()).status, "stopped");
+  assert.deepEqual(heads(c), [specBranch, planBranch]);
+});
+
+test("a late skip label keeps the open spec PR at its gate", async (t) => {
+  const c = await setupRun(t, [planning({ [spec]: "spec" })]);
+  gates(c, true, false);
+  await c.run();
+  await relabel(c, ["skip-spec-approval"]);
+  await assertStillWaiting(c);
+});
+
+test("a removed require label keeps the open spec PR at its gate", async (t) => {
+  const c = await setupRun(t, [planning({ [spec]: "spec" })]);
+  gates(c, false, false);
+  await relabel(c, ["require-spec-approval"]);
+  await c.run();
+  await relabel(c, [], ["require-spec-approval"]);
+  await assertStillWaiting(c);
+});
+
+test("a gate that the configuration turns off finishes", async (t) => {
+  const c = await setupRun(t, [planning({ [spec]: "spec" })]);
+  gates(c, true, false);
+  await c.run();
+  gates(c, false, false);
+  await assertStillWaiting(c);
+});
+
+test("a skip label applies after the PR is closed and its branch is deleted", async (t) => {
+  const c = await setupRun(t, [
+    planning({ [spec]: "spec" }),
+    planning({ [spec]: "spec", [plan]: "plan" }, false),
+    implement,
+  ]);
+  gates(c, true, false);
+  await c.run();
+  await c.mutate((s) => {
+    s.pullRequests[0]!.state = "closed";
+  });
+  await c.git(["push", "origin", "--delete", specBranch]);
+  await relabel(c, ["skip-spec-approval"]);
+  assert.equal((await c.run({ issue: 9 })).status, "completed");
+  assert.deepEqual(heads(c), [specBranch, branch]);
+  assert.equal(await count(c), 3);
+});
+
+test("a late spec label does not restart a spec in the plan PR", async (t) => {
+  const c = await setupRun(t, [
+    planning({ [spec]: "spec", [plan]: "plan" }),
+    implement,
+  ]);
+  gates(c, false, true);
+  await c.run();
+  await relabel(c, ["require-spec-approval"]);
+  await assertStillWaiting(c);
+  assert.match(
+    (await factsOf(c)).approvals.spec.reason,
+    /^no separate gate, because the plan branch already has the spec/,
+  );
+  await merge(c, planBranch);
+  await c.git(["push", "origin", "--delete", planBranch]);
+  assert.equal((await c.run()).status, "completed");
+  assert.deepEqual(heads(c), [planBranch, branch]);
+});
+
+test("a late plan label does not reopen a plan on the issue branch", async (t) => {
+  const c = await setupRun(t, [implement]);
+  gates(c, false, false);
+  await c.seed({ [spec]: "spec", [plan]: "plan" });
+  await relabel(c, ["require-plan-approval"]);
+  assert.equal((await c.run()).status, "completed");
+  assert.deepEqual(heads(c), [branch]);
+});
+
+test("a late skip label keeps the merged document check", async (t) => {
+  const c = await setupRun(t, [
+    planning({ [spec]: "approved spec" }),
+    implement,
+  ]);
+  gates(c, true, false);
+  await c.run();
+  await c.seed({ [spec]: "old spec", [plan]: "old plan" }, branch);
+  await c.git(["reset", "--hard", "origin/main"], join(c.dir, "seed"));
+  await merge(c, specBranch);
+  await c.git(["push", "origin", "--delete", specBranch]);
+  await relabel(c, ["skip-spec-approval"]);
+  assert.equal((await c.run()).status, "stopped");
+  assert.equal(await count(c), 1, "a stale artifact must stop before Pi");
+  assert.ok(c.host.state().issues[0]!.labels.includes("needs-info"));
+  assert.match(
+    c.host.state().issues[0]!.comments.at(-1)!.body,
+    /Reconcile the merged documents/,
+  );
+});
+
+test("both reasons are correct when the spec stage stops first", async (t) => {
+  const c = await setupRun(t);
+  gates(c, true, false);
+  await c.seed({ [plan]: "plan" }, planBranch);
+  await relabel(c, ["skip-plan-approval"]);
+  const facts = await factsOf(c);
+  assert.equal(facts.stage, "spec");
+  assert.deepEqual(facts.approvals, {
+    spec: { required: true, reason: "required, repository default" },
+    plan: {
+      required: true,
+      label: "skip-plan-approval",
+      reason: `required, because its planning branch \`${planBranch}\` already exists; label \`skip-plan-approval\` does not apply`,
+    },
+  });
+});
+
+test("a skip label keeps the gate of an open spec PR without a remote branch", async (t) => {
+  const c = await setupRun(t);
+  gates(c, true, false);
+  await relabel(c, ["skip-spec-approval"]);
+  await c.mutate((s) => {
+    s.pullRequests.push({
+      number: 1,
+      url: "https://example.invalid/1",
+      state: "open",
+      draft: false,
+      body: "Refs #9",
+      headRepository: "fixture/repo",
+      headBranch: specBranch,
+      baseBranch: "main",
+    });
+  });
+  const facts = await factsOf(c);
+  assert.equal(facts.stage, "spec");
+  assert.equal(facts.pullRequest?.number, 1);
+  assert.equal(
+    facts.approvals.spec.reason,
+    "required, because its planning pull request is still open; label `skip-spec-approval` does not apply",
+  );
 });

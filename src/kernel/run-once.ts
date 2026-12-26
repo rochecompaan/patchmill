@@ -12,6 +12,7 @@ import {
   resolveBaseBranch,
   type Facts,
 } from "./facts.ts";
+import type { SelectedWorkspace } from "./planning-workspace.ts";
 import { derivePhase, type Derived, type Phase } from "./phase.ts";
 import { acquireLock, LockHeldError, type IssueLock } from "./lock.ts";
 import type { WorkflowState } from "./workflow-state.ts";
@@ -256,7 +257,7 @@ export async function runOneIssue(
   )
     output.stderr(`Selected issue #${selected.number}: ${selection.reason}`);
   const issueNumber = selected.number;
-  const collect = (issue: Issue, workspace?: Pick<Facts, "stage" | "branch">) =>
+  const collect = (issue: Issue, workspace?: SelectedWorkspace) =>
     collectFacts({ ...deps, config }, issue, workspace);
   if (options.dryRun) {
     const result = await collect(selected);

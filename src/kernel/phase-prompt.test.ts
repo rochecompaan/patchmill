@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { skippedApprovals } from "../../test-support/approvals.ts";
 import { DEFAULT_CONFIG } from "../config/config.ts";
 import type { Issue } from "../host/types.ts";
 import type { Facts } from "./facts.ts";
@@ -24,6 +25,7 @@ const facts: Facts = {
   branch: "agent/issue-9-x",
   baseBranch: "main",
   remoteBranchExists: false,
+  approvals: skippedApprovals,
   expectedSpecPath: "docs/specs/x-design.md",
   expectedPlanPath: "docs/plans/x-plan.md",
   stage: "spec",

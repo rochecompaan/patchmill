@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { skippedApprovals } from "../../test-support/approvals.ts";
 import {
   parseRunProgress,
   projectRunProgress,
@@ -91,6 +92,7 @@ test("progress projections exclude private kernel paths and PR bodies", () => {
         baseBranch: "main",
         worktree: "/private/worktree",
         remoteBranchExists: false,
+        approvals: skippedApprovals,
         expectedSpecPath: "docs/specs/expected.md",
         expectedPlanPath: "docs/plans/expected.md",
         parentSpec: { issue: 5, path: "docs/specs/p.md" },
