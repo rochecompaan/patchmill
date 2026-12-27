@@ -134,7 +134,37 @@ export function createUsageRecorder(input: UsageRecorderInput): UsageRecorder {
     };
   }
 
-  /** One form for each async launch: the held form, else completion, else file. */
+  /** True when the source recorded this usage before Patchmill knew the child
+   * usage rows. */
+  function oldKeyHeld(source: UsageSource, fact: UsageFact): boolean {
+    return (fact.origin?.oldKeys ?? []).some((key) =>
+      index.holds(source.key, key),
+    );
+  }
+
+  /** True when the ledger holds this child in another form. A child usage row
+   * proves only a child with a known model. */
+  function alreadyRecorded(
+    source: UsageSource,
+    fact: UsageFact,
+    fromRows: boolean,
+  ): boolean {
+    if (!fact.origin) return false;
+    if (oldKeyHeld(source, fact)) return true;
+    const { runId, attributed } = fact.origin;
+    if (runId === undefined || !attributed) return false;
+    const holders = index.rowHolders(runId);
+    return fromRows
+      ? [...holders].some((holder) => holder !== source.key)
+      : holders.size > 0;
+  }
+
+  /**
+   * One form for each async run: the held form, else the completion, else the
+   * child file, else the child usage rows. The child file cannot follow rows
+   * that the ledger holds, because it repeats them. Then it drops each child
+   * that the ledger already holds.
+   */
   function choose(source: UsageSource, evidence: UsageEvidence): Chosen {
     const chosen: Chosen = {
       facts: [...evidence.facts],
@@ -146,7 +176,13 @@ export function createUsageRecorder(input: UsageRecorderInput): UsageRecorder {
       // so a later attempt that waits for the same run adds nothing.
       if (index.heldElsewhere(source.key, forms.asyncId)) continue;
       const held = index.heldForm(source.key, forms.asyncId);
-      const form = held ? forms[held] : (forms.completion ?? forms.file);
+      const rowsHeld =
+        index.rowHolders(forms.asyncId).size > 0 ||
+        (forms.rows?.facts.some((fact) => oldKeyHeld(source, fact)) ?? false);
+      const form = held
+        ? forms[held]
+        : (forms.completion ??
+          (rowsHeld ? forms.rows : (forms.file ?? forms.rows)));
       if (!form) {
         if (held)
           chosen.skipped.push({
@@ -155,7 +191,12 @@ export function createUsageRecorder(input: UsageRecorderInput): UsageRecorder {
           });
         continue;
       }
-      chosen.facts.push(...form.facts);
+      const fromRows = form === forms.rows;
+      chosen.facts.push(
+        ...form.facts.filter(
+          (fact) => !alreadyRecorded(source, fact, fromRows),
+        ),
+      );
       chosen.faults.push(...form.faults);
     }
     return chosen;

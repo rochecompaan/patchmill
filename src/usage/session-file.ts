@@ -17,6 +17,17 @@ import type {
   UsageRecordedPayload,
 } from "../ledger/types.ts";
 
+/** What the ledger can hold already for one child of a background run. */
+export type FactOrigin = {
+  /** The run ID that the child usage row of this child names. */
+  runId?: string;
+  /** pi-subagents writes a row for this child, because its model is known. */
+  attributed: boolean;
+  /** The keys that Patchmill gave to this usage before it knew the child usage
+   * rows and the 0.91 tools. */
+  oldKeys: string[];
+};
+
 export type UsageFact = {
   idempotencyKey: string;
   occurredAt: string;
@@ -25,6 +36,8 @@ export type UsageFact = {
   line: number;
   /** In memory only, for a conflict fault. */
   fileHash: string;
+  /** In memory only, on the facts of a completion or of child usage rows. */
+  origin?: FactOrigin;
 };
 
 export type UsageFault = {
@@ -45,6 +58,10 @@ const DETAILS: Record<UsageFaultReason, string> = {
 
 export function sha256(value: string | Buffer): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+function usageKey(source: string, identity: unknown[]): string {
+  return `usage:${source}:${sha256(JSON.stringify(identity))}`;
 }
 
 export function addFault(
@@ -129,6 +146,7 @@ export type RowContext = {
   entry: string | number | undefined;
   /** The model of a summary row. */
   inherited?: Model;
+  origin?: FactOrigin;
 };
 
 function modelOf(candidate: UsageCandidate, inherited?: Model): Model {
@@ -176,7 +194,7 @@ export function usageRow(
         ? "aggregate"
         : null,
   ];
-  const idempotencyKey = `usage:${context.source}:${sha256(JSON.stringify(identity))}`;
+  const idempotencyKey = usageKey(context.source, identity);
   const payload: UsageRecordedPayload = {
     source: context.source,
     file: context.keyFile,
@@ -212,6 +230,7 @@ export function usageRow(
     payload,
     line: context.line,
     fileHash: context.hash,
+    ...(context.origin ? { origin: context.origin } : {}),
   };
   byKey.set(idempotencyKey, fact);
   sink.facts.push(fact);
@@ -230,12 +249,33 @@ export type FileRead = {
   completions: Map<string, Completion>;
   /** The first child file that a notice names for each async run ID. */
   notices: Map<string, string>;
+  /** Child usage rows that no direct child entry of the file repeats, by the
+   * run ID that they name. */
+  rows: Map<string, Sink>;
+  /** The old keys of the child usage rows, by the run ID that they name. */
+  rowKeys: Map<string, string[]>;
+  /** The old keys of the tool results that return a child, by the run ID that
+   * its row names. */
+  resultKeys: Map<string, string[]>;
 };
+
+/** The run ID that the child usage row of a child entry names. */
+export function attributionOf(candidate: UsageCandidate): string | undefined {
+  return candidate.childRunId ?? candidate.runId;
+}
+
+function addTo(map: Map<string, string[]>, id: string, key: string): void {
+  const keys = map.get(id);
+  if (!keys) map.set(id, [key]);
+  else if (!keys.includes(key)) keys.push(key);
+}
 
 /**
  * Reads the own rows of one session file into `sink`. A file with a `session`
  * header skips the rows that a Pi fork copied: rows with a valid timestamp
- * earlier than the header. Completion children go to `completions`.
+ * earlier than the header. Completion children go to `completions`. A child
+ * usage row copies a child entry, so it goes to `rows`, or nowhere when a
+ * child entry of the file already counts for it.
  */
 export function readFileRows(
   sink: Sink,
@@ -253,6 +293,9 @@ export function readFileRows(
     launches: [],
     completions: new Map(),
     notices: new Map(),
+    rows: new Map(),
+    rowKeys: new Map(),
+    resultKeys: new Map(),
   };
   const rows = parseSessionRows(bytes);
   const keyFile = input.keyFile ?? input.file;
@@ -261,6 +304,24 @@ export function readFileRows(
     first && "value" in first && object(first.value)?.type === "session"
       ? Date.parse(timestamp(object(first.value)?.timestamp) ?? "")
       : undefined;
+  const copied = (occurredAt: string | undefined) =>
+    header !== undefined &&
+    !Number.isNaN(header) &&
+    occurredAt !== undefined &&
+    Date.parse(occurredAt) < header;
+  // A row comes before its tool result, so find the counted entries first. A
+  // recovered child file counts its completion children directly too.
+  const counted = new Set<string>();
+  for (const row of rows) {
+    if ("error" in row || copied(timestamp(object(row.value)?.timestamp)))
+      continue;
+    for (const candidate of usageCandidates(row.value)) {
+      if (candidate.kind !== "child") continue;
+      const id = attributionOf(candidate);
+      if (id && (candidate.runId === undefined || input.keyFile !== undefined))
+        counted.add(id);
+    }
+  }
   let latest: Model | undefined;
   for (const row of rows) {
     if ("error" in row) {
@@ -289,13 +350,7 @@ export function readFileRows(
         model: message.model as string,
       };
     const occurredAt = timestamp(top?.timestamp);
-    if (
-      header !== undefined &&
-      !Number.isNaN(header) &&
-      occurredAt !== undefined &&
-      Date.parse(occurredAt) < header
-    )
-      continue;
+    if (copied(occurredAt)) continue;
     for (const { runId, sessionFile } of notifiedChildFiles(row.value))
       if (!read.notices.has(runId)) read.notices.set(runId, sessionFile);
     const asyncId = asyncLaunch(row.value);
@@ -303,7 +358,31 @@ export function readFileRows(
     const entry = text(top?.id) ?? row.line;
     const summary =
       top?.type === "compaction" || top?.type === "branch_summary";
+    const oldKey = usageKey(input.source, [keyFile, entry, null]);
     for (const candidate of usageCandidates(row.value)) {
+      const child = attributionOf(candidate);
+      if (candidate.kind === "row" && child !== undefined) {
+        addTo(read.rowKeys, child, oldKey);
+        if (counted.has(child)) continue;
+        if (input.keyFile === undefined) {
+          const rowSink = read.rows.get(child) ?? { facts: [], faults: [] };
+          read.rows.set(child, rowSink);
+          usageRow(rowSink, candidate, {
+            source: input.source,
+            phase: input.phase,
+            keyFile: `async/${child}/rows`,
+            faultFile: keyFile,
+            hash: input.hash,
+            line: row.line,
+            occurredAt,
+            entry,
+            origin: { runId: child, attributed: true, oldKeys: [oldKey] },
+          });
+          continue;
+        }
+      }
+      if (candidate.kind === "child" && child !== undefined)
+        addTo(read.resultKeys, child, oldKey);
       if (
         candidate.kind === "child" &&
         candidate.runId !== undefined &&
@@ -346,9 +425,13 @@ export function completionRows(
     asyncId: string;
     file: string;
     hash: string;
+    /** The old keys of the usage of one child. */
+    oldKeys: (runId: string, attributed: boolean) => string[];
   },
 ): void {
-  for (const candidate of completion.children)
+  for (const candidate of completion.children) {
+    const runId = attributionOf(candidate) ?? input.asyncId;
+    const attributed = candidate.provider !== undefined;
     usageRow(sink, candidate, {
       source: input.source,
       phase: input.phase,
@@ -358,5 +441,7 @@ export function completionRows(
       line: completion.line,
       occurredAt: completion.occurredAt,
       entry: undefined,
+      origin: { runId, attributed, oldKeys: input.oldKeys(runId, attributed) },
     });
+  }
 }
