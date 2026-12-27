@@ -336,13 +336,18 @@ test("parallel children with one run ID are both charged", async (t) => {
   );
 });
 
-test("a child file in one Run attempt and the result in another charge the child once", async (t) => {
-  const { header, reply, row, result } = await backgroundRows();
+/** The cost of a child whose session file is in the first of two attempts. */
+async function childFileThen(
+  t: TestContext,
+  first: unknown[],
+  second: unknown[],
+): Promise<number | undefined> {
+  const { header, reply, row } = await backgroundRows();
   const root = await fs.mkdtemp(join(tmpdir(), "patchmill-issue-cost-"));
   t.after(() => fs.rm(root, { force: true, recursive: true }));
   for (const [name, rows] of [
-    ["run-0", [header, reply, row]],
-    ["run-1", [header, result]],
+    ["run-0", [header, reply, ...first]],
+    ["run-1", [header, ...second]],
   ] as const) {
     await fs.mkdir(join(root, name, "sessions", "1"), { recursive: true });
     await fs.writeFile(
@@ -363,8 +368,29 @@ test("a child file in one Run attempt and the result in another charge the child
     },
   ]);
   const report = await readIssueCostReport(root);
-  assert.equal(
-    report?.rows.find((entry) => entry.model === row.model)?.usage.costUsd,
-    CHILD_COST,
-  );
+  return report?.rows.find((entry) => entry.model === row.model)?.usage.costUsd;
+}
+
+test("a child file in one Run attempt and its later rows in another charge the child once", async (t) => {
+  const { row, result } = await backgroundRows();
+  for (const [first, second] of [
+    [[row], [result]],
+    [[], [row, result]],
+    [[], [result]],
+    [[], [row]],
+  ] as const)
+    assert.equal(
+      await childFileThen(t, [...first], [...second]),
+      CHILD_COST,
+      `${first.length} rows, then ${second.length}`,
+    );
+});
+
+test("a child file in one Run attempt does not hide a parallel child without a file", async (t) => {
+  const { result } = await backgroundRows();
+  const { results } = completionOf(result);
+  const parallel = structuredClone(results[0]!);
+  parallel.sessionFile = parallel.sessionFile!.replace("run-0", "run-1");
+  results.push(parallel);
+  assert.equal(await childFileThen(t, [], [result]), 2 * CHILD_COST);
 });

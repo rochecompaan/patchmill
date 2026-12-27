@@ -143,6 +143,22 @@ const TRANSCRIPT =
 const runKey = (kind: "run" | "row-run" | "child-run", ...parts: unknown[]) =>
   JSON.stringify([kind, ...parts]);
 
+/** The key of a counted session file, so that a later session, which does not
+ * hold the file, does not count its child again. */
+const FILE_KEY = "file:";
+const fileKey = ({ path, relative }: SessionFileUsage) =>
+  FILE_KEY + JSON.stringify({ path, relative });
+
+function countedFiles(
+  seen: Set<string>,
+): Pick<SessionFileUsage, "path" | "relative">[] {
+  return [...seen]
+    .filter((key) => key.startsWith(FILE_KEY))
+    .map((key) => JSON.parse(key.slice(FILE_KEY.length)));
+}
+
+const foldersOf = (relative: string) => relative.split("/").slice(0, -1);
+
 /** What the walked files show about the subagent runs below a directory. */
 function runEvidence(files: SessionFileUsage[]) {
   const transcripts = new Set<string>();
@@ -150,8 +166,7 @@ function runEvidence(files: SessionFileUsage[]) {
   const entries = new Set<string>();
   const rows = new Set<string>();
   for (const file of files) {
-    for (const folder of file.relative.split("/").slice(0, -1))
-      folders.add(folder);
+    for (const folder of foldersOf(file.relative)) folders.add(folder);
     for (const record of file.records) {
       for (const child of record.childFiles)
         if (child.transcriptPath) transcripts.add(child.transcriptPath);
@@ -186,7 +201,8 @@ function runEvidence(files: SessionFileUsage[]) {
  * child once: its session file, else its last child entry, else its child
  * usage rows. `seen` holds the keys already counted by the caller, for example
  * in an earlier session of the same run. This function adds the key of each
- * record it counts or skips, and the run keys of each child.
+ * record it counts or skips, the run keys of each child, and the key of each
+ * session file it counts.
  *
  * Returns `[]` when usage records exist but all are already counted, and
  * `undefined` on a read or parse failure or when no usage record exists.
@@ -201,10 +217,15 @@ export async function readSessionUsage(
   // Run keys compare with earlier calls only: the children of one session can
   // share a run ID.
   const earlier = new Set(seen);
-  // A child record whose session file is walked counts through that file.
+  // A child record whose session file is walked, here or in an earlier call,
+  // counts through that file.
+  const before = countedFiles(seen);
+  for (const { relative } of before)
+    for (const folder of foldersOf(relative)) folders.add(folder);
+  const walked = [...files, ...before];
   const covered = (sessionFile: string | undefined) =>
     sessionFile !== undefined &&
-    files.some((file) => matchesFile(file, [sessionFile]));
+    walked.some((file) => matchesFile(file, [sessionFile]));
   const records: PiUsageRecord[] = [];
   let found = false;
   const count = (record: PiUsageRecord, skip: boolean) => {
@@ -243,6 +264,8 @@ export async function readSessionUsage(
   };
   for (const file of files) {
     const skipFile = copies.has(file);
+    if (!skipFile && file.records.some((record) => record.own.length > 0))
+      seen.add(fileKey(file));
     for (const parsed of file.records) {
       if (
         parsed.own.length + parsed.children.length + parsed.childRows.length >
