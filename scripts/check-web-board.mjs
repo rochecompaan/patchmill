@@ -356,25 +356,37 @@ try {
   await viewport(1440, 900);
   await settled();
 
-  // Firefox lets the reader focus a list that scrolls. Chromium does not when
-  // the list has links, so make these lists focusable here.
-  await evaluate(`(() => {
-    const focus = HTMLElement.prototype.focus;
-    HTMLElement.prototype.focus = function (options) {
-      if (this.matches('.board, .cards')) this.tabIndex = -1;
-      focus.call(this, options);
-    };
-  })()`);
+  // The reader can focus a list that scrolls. An update keeps the focus there,
+  // also when the new list has too few cards to scroll.
+  const focusList = (list) =>
+    evaluate(`(() => {
+      const list = document.querySelector('${list}');
+      list.tabIndex = -1;
+      list.focus({ preventScroll: true });
+    })()`);
   for (const list of ["[data-column=triage]", ".board"]) {
-    await evaluate(
-      `document.querySelector('${list}').focus({ preventScroll: true })`,
-    );
+    await focusList(list);
     await update();
     check(
       await evaluate(`document.activeElement.matches('${list}')`),
       `an update keeps the focus on ${list}`,
     );
   }
+  const allIssues = issues;
+  const [firstTriage] = issues.filter((i) => i.column === "triage");
+  await focusList("[data-column=triage]");
+  issues = issues.filter((i) => i.column !== "triage" || i === firstTriage);
+  await update();
+  const short = await evaluate(`(() => {
+    const list = document.querySelector('[data-column=triage]');
+    return { scrolls: list.scrollHeight > list.clientHeight, focused: document.activeElement === list };
+  })()`);
+  check(
+    !short.scrolls && short.focused,
+    `the focus stays on a column that stops scrolling: ${JSON.stringify(short)}`,
+  );
+  issues = allIssues;
+  await update();
   await evaluate("document.activeElement.blur()");
 
   // Rows 1. The switch changes the view without a request.

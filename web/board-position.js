@@ -181,7 +181,6 @@ export function createBoardPosition(mount) {
     ];
     const title = titles.at(Math.min(index, titles.length - 1));
     if (title && name !== "data-stage-heading") return title;
-    heading.tabIndex = -1;
     return heading;
   }
 
@@ -203,6 +202,11 @@ export function createBoardPosition(mount) {
         ? arrow(saved.value === "board-left" ? 1 : -1)
         : control;
     target?.focus({ preventScroll: true });
+    // A heading, or a list that no longer scrolls, takes no focus by itself.
+    if (target && document.activeElement !== target) {
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    }
     // Bring it back only when the update hid more of it.
     if (target && visibility(target) < saved.visible - 0.01)
       target.scrollIntoView({ block: "nearest", inline: "nearest" });
