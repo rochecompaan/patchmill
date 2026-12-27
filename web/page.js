@@ -28,10 +28,10 @@ function renderStatus(doc, state) {
   return view;
 }
 
-/** @param {Document} doc @param {PageState} state @param {string} name @param {DraftStore} drafts */
-export function renderPage(doc, state, name, drafts) {
+/** @param {Document} doc @param {PageState} state @param {string} name @param {DraftStore} drafts @param {import('./board.js').BoardOptions} [options] */
+export function renderPage(doc, state, name, drafts, options) {
   if (state.status === "ready" && state.board)
-    return renderBoard(doc, state.board);
+    return renderBoard(doc, state.board, options);
   if (state.status === "ready" && state.issue)
     return renderIssue(
       doc,

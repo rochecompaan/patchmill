@@ -50,3 +50,16 @@ export function preferredTheme(storage, osLight) {
       ? "light"
       : "dark";
 }
+/** @typedef {'columns'|'rows'} BoardView */
+/** @param {PreferenceStorage} storage @returns {BoardView} */
+export function readBoardView(storage) {
+  return read(storage, "patchmill-board-view") === "rows" ? "rows" : "columns";
+}
+/** @param {PreferenceStorage} storage @param {BoardView} view */
+export function saveBoardView(storage, view) {
+  try {
+    storage?.setItem("patchmill-board-view", view);
+  } catch {
+    /* Keep the choice for this page. */
+  }
+}

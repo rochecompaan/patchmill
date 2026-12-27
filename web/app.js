@@ -2,9 +2,17 @@ import { createApi, newRequestId } from "./api.js";
 import { createPageController } from "./controller.js";
 import { parseRoute, createDraftStore } from "./state.js";
 import { renderPage } from "./page.js";
+import { STAGES } from "./board-parts.js";
 import { createViewState } from "./view-state.js";
 import { boardKeyDirection, createBoardPosition } from "./board-position.js";
-import { readName, saveName, preferredTheme } from "./preferences.js";
+import {
+  readBoardView,
+  readName,
+  saveBoardView,
+  saveName,
+  preferredTheme,
+} from "./preferences.js";
+import { mountViewSwitch } from "./view-switch.js";
 import { mountArtifactViewer } from "./artifacts.js";
 import { mountSyncStatus } from "./sync-status.js";
 import { liveElapsedSeconds } from "./live-issue.js";
@@ -82,6 +90,21 @@ const drafts = createDraftStore();
 const viewState = createViewState(mount, drafts);
 const { captureDraft } = viewState;
 const boardPosition = createBoardPosition(mount);
+let boardView = readBoardView(storage);
+/** Stages that the reader opened in Rows. @type {Set<import('../src/web/api-types.ts').ColumnId>} */
+const openedStages = new Set();
+const viewSwitch = mountViewSwitch(
+  /** @type {HTMLElement} */ (document.getElementById("view-switch")),
+  {
+    view: boardView,
+    onSelect: (view) => {
+      if (view === boardView) return;
+      boardView = view;
+      saveBoardView(storage, view);
+      render();
+    },
+  },
+);
 // The pages keep their own positions. The browser would restore the scroll
 // position of one page on another.
 history.scrollRestoration = "manual";
@@ -129,7 +152,13 @@ function render() {
     "live-issue",
     current.status === "ready" && current.issue?.source === "live",
   );
-  mount.replaceChildren(renderPage(document, current, name, drafts));
+  mount.replaceChildren(
+    renderPage(document, current, name, drafts, {
+      view: boardView,
+      opened: openedStages,
+    }),
+  );
+  viewSwitch.update(boardView, current.route.view === "board");
   const meta = current.board ?? current.issue;
   if (meta) syncStatus.update(meta);
   const repository = meta?.repository;
@@ -418,6 +447,10 @@ function updateName() {
   document
     .getElementById("me-initials")
     ?.replaceChildren(document.createTextNode(name.slice(0, 2)));
+  // On a phone only the initials show.
+  document
+    .querySelector(".name-chip")
+    ?.setAttribute("aria-label", `${name}, change the name others see`);
 }
 function clearNameError() {
   nameError.hidden = true;
@@ -509,7 +542,16 @@ document.addEventListener("click", (event) => {
     applyTheme(next, true);
   } else if (action === "board-left") boardPosition.move(-1);
   else if (action === "board-right") boardPosition.move(1);
-  else if (action === "reload") void controller.retry();
+  else if (action === "toggle-stage") {
+    const stage = STAGES.find(
+      ([id]) =>
+        id === target.closest("[data-stage]")?.getAttribute("data-stage"),
+    )?.[0];
+    if (stage) {
+      if (!openedStages.delete(stage)) openedStages.add(stage);
+      render();
+    }
+  } else if (action === "reload") void controller.retry();
   else if (action === "toggle-reason") {
     // Expand or collapse a clamped stop reason in place, without a render.
     const toggle = target.closest("[data-action]");

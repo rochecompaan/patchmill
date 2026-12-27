@@ -1,8 +1,10 @@
 import { el, icon, externalLink } from "./dom.js";
 import { renderLabel } from "./labels.js";
 import { STAGES, runMarkers, stateClass } from "./board-parts.js";
+import { renderRows } from "./board-rows.js";
 import { presentationFor } from "./state.js";
 /** @typedef {import('../src/web/api-types.ts').BoardResponse} BoardResponse */
+/** @typedef {{ view: import('./preferences.js').BoardView, opened: ReadonlySet<import('../src/web/api-types.ts').ColumnId> }} BoardOptions */
 /** @param {Document} doc @param {import('../src/web/api-types.ts').IssueSummary} issue */
 function card(doc, issue) {
   const cardClass = stateClass(issue);
@@ -57,11 +59,7 @@ function arrow(doc, direction) {
   return button;
 }
 /** @param {Document} doc @param {BoardResponse} data */
-export function renderBoard(doc, data) {
-  const section = el(doc, "section", "board-shell");
-  section.dataset.boardView = "columns";
-  section.setAttribute("aria-label", "Issues");
-  section.append(icon(doc, "sym-wheel", "board-watermark"));
+function renderColumns(doc, data) {
   const board = el(doc, "div", "board");
   for (const [id, name, description] of STAGES) {
     const issues = data.issues.filter((i) => i.column === id);
@@ -82,6 +80,19 @@ export function renderBoard(doc, data) {
     col.append(head, cards);
     board.append(col);
   }
-  section.append(board, arrow(doc, -1), arrow(doc, 1));
+  return [board, arrow(doc, -1), arrow(doc, 1)];
+}
+/** @param {Document} doc @param {BoardResponse} data @param {BoardOptions} [options] */
+export function renderBoard(
+  doc,
+  data,
+  { view, opened } = { view: "columns", opened: new Set() },
+) {
+  const section = el(doc, "section", "board-shell");
+  section.dataset.boardView = view;
+  section.setAttribute("aria-label", "Issues");
+  section.append(icon(doc, "sym-wheel", "board-watermark"));
+  if (view === "rows") section.append(renderRows(doc, data, opened));
+  else section.append(...renderColumns(doc, data));
   return section;
 }

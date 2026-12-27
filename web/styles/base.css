@@ -273,6 +273,35 @@ code {
   color: var(--brass);
 }
 
+/* Columns or rows; only on the board. */
+.view-switch {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.view-switch[hidden] {
+  display: none;
+}
+.view-switch button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--faint);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-s);
+  cursor: pointer;
+}
+.view-switch button:hover {
+  color: var(--text);
+}
+.view-switch button[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
 .dot {
   width: 8px;
   height: 8px;
@@ -504,6 +533,22 @@ main:focus-visible {
   .wait-chip {
     padding: 0 9px;
     gap: 6px;
+  }
+  /* Room for the view switch; the initials stay. */
+  #me-name {
+    display: none;
+  }
+  .name-chip {
+    padding-right: 3px;
+  }
+}
+@media (max-width: 380px) {
+  .topbar {
+    gap: 5px;
+    padding: 0 8px;
+  }
+  .view-switch {
+    gap: 0;
   }
 }
 @media (max-width: 520px) {

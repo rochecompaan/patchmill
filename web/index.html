@@ -289,6 +289,26 @@
       >
         <path d="m6 3 5 5-5 5" />
       </symbol>
+      <symbol
+        id="icon-columns"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+      >
+        <path d="M2.5 3v10M8 3v10M13.5 3v6" />
+      </symbol>
+      <symbol
+        id="icon-rows"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+      >
+        <path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h11" />
+      </symbol>
     </svg>
 
     <header class="topbar">
@@ -306,6 +326,13 @@
       ></span>
       <span class="tb-status faint" id="sync-status"></span>
       <div id="waiting-root"></div>
+      <div
+        class="view-switch"
+        id="view-switch"
+        role="group"
+        aria-label="Board view"
+        hidden
+      ></div>
       <button
         class="theme-switch"
         id="theme-switch"

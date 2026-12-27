@@ -34,6 +34,18 @@ let issues = [
     waitingReason: "question",
   },
 ];
+// Many labels must not push a title off its line.
+issues = issues.map((i) =>
+  i.number === 1001
+    ? {
+        ...i,
+        labels: Array.from({ length: 12 }, (_, n) => ({
+          name: `a-rather-long-label-name-${n}`,
+          color: "#1d76db",
+        })),
+      }
+    : i,
+);
 const change = (number, fields) => {
   issues = issues.map((i) => (i.number === number ? { ...i, ...fields } : i));
 };
@@ -91,12 +103,12 @@ try {
     );
   let revision = 0;
   /** Change one title on the server and wait until the board shows it. */
-  async function update() {
+  async function update(number = 2019, titles = ".card-title") {
     const title = `Updated ${++revision}`;
-    change(2019, { title });
+    change(number, { title });
     await evaluate("document.dispatchEvent(new Event('visibilitychange'))");
     await until(
-      `[...document.querySelectorAll('.card-title')].some((n) => n.textContent === ${JSON.stringify(title)})`,
+      `[...document.querySelectorAll('${titles}')].some((n) => n.textContent === ${JSON.stringify(title)})`,
     );
     await settled();
   }
@@ -257,6 +269,219 @@ try {
     `the board returns to its place: ${JSON.stringify({ left6, back6 })}`,
   );
 
+  // Rows 1. The switch changes the view without a request.
+  const rowsShown = "document.querySelector('[data-board-view=rows]')";
+  const show = async (name) => {
+    await evaluate(
+      `document.querySelector('#view-switch [data-view=${name}]').click()`,
+    );
+    await settled();
+  };
+  const boardRequests = () =>
+    browser.requests.filter((r) => /\/api\//.test(r.url)).length;
+  assert.equal(
+    await evaluate("!!document.querySelector('#view-switch')"),
+    true,
+    "the view switch exists",
+  );
+  await evaluate(setPositions);
+  await settled();
+  const columnsAt = await evaluate(positions);
+  const requestsBefore = boardRequests();
+  await show("rows");
+  assert.equal(await evaluate(`!!${rowsShown}`), true, "Rows opens");
+  check(
+    boardRequests() === requestsBefore,
+    "a change of view sends no request",
+  );
+  const stages = await evaluate(
+    "[...document.querySelectorAll('.stage')].map((n) => n.getAttribute('aria-label'))",
+  );
+  check(
+    JSON.stringify(stages) ===
+      JSON.stringify([
+        "Triage",
+        "Ready",
+        "Planning",
+        "Planning review",
+        "Implementing",
+        "Code review",
+        "Blocked",
+      ]),
+    `Rows shows the stages in board order: ${stages}`,
+  );
+  const pressed = `[...document.querySelectorAll('#view-switch button')].map((n) => n.getAttribute('aria-pressed')).join()`;
+  check(
+    (await evaluate(pressed)) === "false,true",
+    "the switch marks Rows as active",
+  );
+  await send("Page.reload");
+  await settled();
+  await until(
+    `${rowsShown} && document.querySelectorAll('.stage').length === 7`,
+  );
+  check(
+    (await evaluate(pressed)) === "false,true",
+    "Rows opens again after a page reload",
+  );
+
+  // Rows 2. A long stage opens, and stays open through an update.
+  const triage = `(() => {
+    const stage = document.querySelector('[data-stage=triage]');
+    return {
+      lines: stage.closest('.stage').querySelectorAll('.line').length,
+      text: stage.textContent,
+      expanded: stage.getAttribute('aria-expanded'),
+      focused: document.activeElement === stage,
+      y: Math.round(scrollY),
+      top: stage.getBoundingClientRect().top,
+      bottom: stage.getBoundingClientRect().bottom,
+    };
+  })()`;
+  const toggle = async () => {
+    await evaluate(
+      "(() => { const b = document.querySelector('[data-stage=triage]'); b.focus({ preventScroll: true }); b.click(); })()",
+    );
+    await settled();
+  };
+  const closed = await evaluate(triage);
+  check(
+    closed.lines === 6 &&
+      closed.text === "Show 34 more" &&
+      closed.expanded === "false",
+    `Triage starts with six lines: ${JSON.stringify(closed)}`,
+  );
+  await toggle();
+  await evaluate(
+    "document.querySelector('[data-stage=triage]').scrollIntoView({ block: 'center', behavior: 'instant' })",
+  );
+  await settled();
+  const open = await evaluate(triage);
+  check(
+    open.lines === 40 &&
+      open.text === "Show fewer" &&
+      open.expanded === "true" &&
+      open.focused &&
+      open.y > 0,
+    `Triage opens and keeps the focus: ${JSON.stringify(open)}`,
+  );
+  await update(1000, ".line-title");
+  const updated = await evaluate(triage);
+  check(
+    JSON.stringify(updated) === JSON.stringify(open),
+    `an update keeps the open stage: ${JSON.stringify({ open, updated })}`,
+  );
+
+  // Rows 3 and 4. Empty stages, and the note on a line.
+  const empty = await evaluate(
+    "[...document.querySelectorAll('.stage')].filter((n) => !n.querySelector('.line')).map((n) => n.querySelector('.stage-none')?.textContent)",
+  );
+  check(
+    empty.length > 0 && empty.every((text) => text === "Nothing here"),
+    `an empty stage says so: ${empty}`,
+  );
+  const note = (number) =>
+    evaluate(
+      `document.querySelector('.line-title[href="#/issue/${number}"]').closest('.line').querySelector('.line-note')?.textContent`,
+    );
+  assert.ok(byNumber(247).blockedReason && byNumber(250).step);
+  check(
+    (await note(247)) === byNumber(247).blockedReason,
+    "a blocked line shows its reason",
+  );
+  check(
+    (await note(250)) === byNumber(250).step,
+    "an active line shows its step",
+  );
+
+  // Rows 5. Each view keeps its own position.
+  await show("columns");
+  await evaluate(setPositions);
+  await settled();
+  await show("rows");
+  check(
+    (await evaluate("Math.round(scrollY)")) === open.y,
+    "Rows keeps its position while Columns is open",
+  );
+  await show("columns");
+  const columnsAgain = await evaluate(positions);
+  check(
+    ["board", "triage", "ready"].every((k) => columnsAgain[k] === columnsAt[k]),
+    `Columns keeps its position while Rows is open: ${JSON.stringify({ columnsAt, columnsAgain })}`,
+  );
+  await show("rows");
+  await evaluate("location.hash = '#/issue/1015'");
+  await until("document.querySelector('.ihead')?.dataset.issue === '1015'");
+  // Rows 7.
+  check(
+    await evaluate("document.querySelector('#view-switch').hidden"),
+    "the switch is hidden on an issue page",
+  );
+  await evaluate("history.back()");
+  await until(rowsShown);
+  await settled();
+  check(
+    (await evaluate("Math.round(scrollY)")) === open.y,
+    "Rows keeps its position after a visit to an issue",
+  );
+
+  // Rows 6. The arrow keys belong to the browser here.
+  await key("ArrowRight");
+  check(
+    (await evaluate("Math.round(scrollY)")) === open.y &&
+      (await evaluate("scrollX")) === 0,
+    "the arrow keys do not move Rows",
+  );
+  // "Show fewer" removes the lines above the button; it must stay in view.
+  await toggle();
+  const fewer = await evaluate(triage);
+  check(
+    fewer.lines === 6 &&
+      fewer.focused &&
+      fewer.top >= 56 &&
+      fewer.bottom <= 900,
+    `Show fewer keeps its button in view: ${JSON.stringify(fewer)}`,
+  );
+
+  // Rows 8 and 9. Nothing overflows with a long name and a waiting issue.
+  const longName = "Wilhelmina Featherstonehaugh-Ngu";
+  assert.equal(longName.length, 32);
+  await evaluate(`(() => {
+    document.querySelector('.name-chip').click();
+    document.querySelector('#name-input').value = ${JSON.stringify(longName)};
+    document.querySelector('#name-form [value=save]').click();
+  })()`);
+  await until("document.querySelector('.wait-chip')");
+  for (const view of ["columns", "rows"]) {
+    await show(view);
+    for (const width of [320, 390, 700, 1000, 1160]) {
+      await viewport(width, 844);
+      await settled();
+      const fit = await evaluate(`(() => {
+        const bar = document.querySelector('.topbar');
+        const titles = [...document.querySelectorAll('.line-title')];
+        return {
+          page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          bar: bar.scrollWidth - bar.clientWidth,
+          title: Math.min(1000, ...titles.map((n) => n.parentElement.clientWidth)),
+        };
+      })()`);
+      check(
+        fit.page === 0 && fit.bar === 0 && fit.title >= 180,
+        `${view} fits ${width} px: ${JSON.stringify(fit)}`,
+      );
+    }
+  }
+  await viewport(390, 844);
+  await settled();
+  const chip = await evaluate(
+    "({ shown: document.querySelector('#me-name').getClientRects().length, name: document.querySelector('.name-chip').getAttribute('aria-label') })",
+  );
+  check(
+    chip.shown === 0 && chip.name?.includes(longName),
+    `a phone shows only the initials: ${JSON.stringify(chip)}`,
+  );
+
   assert.deepEqual(browser.exceptions, []);
 } finally {
   await browser?.close();
@@ -264,5 +489,5 @@ try {
 }
 assert.deepEqual(failures, []);
 console.log(
-  "Web board browser regressions passed: columns fill the window, arrows and arrow keys, and positions and focus through updates and visits.",
+  "Web board browser regressions passed: columns fill the window, arrows and arrow keys, positions and focus through updates and visits, the Rows view, and the view switch.",
 );

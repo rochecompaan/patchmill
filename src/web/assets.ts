@@ -16,6 +16,8 @@ const publicFiles = new Set([
   "board.js",
   "board-parts.js",
   "board-position.js",
+  "board-rows.js",
+  "view-switch.js",
   "labels.js",
   "issue.js",
   "live-issue.js",
