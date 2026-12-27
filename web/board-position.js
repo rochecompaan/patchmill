@@ -8,7 +8,7 @@
 /**
  * The focused control. In Rows, also its stage, and its place among the issues
  * of that stage, or -1.
- * @typedef {{ name: string, value: string, visible: boolean, stage: string | undefined, index: number }} Focus
+ * @typedef {{ name: string, value: string, visible: 0 | 1 | 2, stage: string | undefined, index: number }} Focus
  */
 
 const KEEP_FOCUS = ["href", "data-stage", "data-stage-heading", "data-action"];
@@ -49,24 +49,45 @@ export function createBoardPosition(mount) {
       `[data-action="board-${direction < 0 ? "left" : "right"}"]`,
     );
 
-  /** Whether any part of a control is in the window, its board and its column. @param {HTMLElement} control */
-  function isVisible(control) {
+  /**
+   * How much of a control is in the window, its board and its column: 0 for
+   * nothing, 1 for a part and 2 for all of it.
+   * @param {HTMLElement} control @returns {0 | 1 | 2}
+   */
+  function visibility(control) {
     const box = control.getBoundingClientRect();
-    const topbar =
-      document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
-    if (box.bottom <= topbar || box.top >= window.innerHeight) return false;
-    return [control.closest(".board"), control.closest(".cards")].every(
-      (scroller) => {
-        if (!scroller) return true;
-        const frame = scroller.getBoundingClientRect();
-        return (
-          box.right > frame.left &&
-          box.left < frame.right &&
-          box.bottom > frame.top &&
-          box.top < frame.bottom
-        );
+    const frames = [
+      {
+        top:
+          document.querySelector(".topbar")?.getBoundingClientRect().bottom ??
+          0,
+        bottom: window.innerHeight,
+        left: 0,
+        right: window.innerWidth,
       },
+    ];
+    for (const selector of [".board", ".cards"]) {
+      const scroller = control.closest(selector);
+      if (scroller) frames.push(scroller.getBoundingClientRect());
+    }
+    // One pixel of play, because boxes can start between two pixels.
+    const all = frames.every(
+      (frame) =>
+        box.top >= frame.top - 1 &&
+        box.bottom <= frame.bottom + 1 &&
+        box.left >= frame.left - 1 &&
+        box.right <= frame.right + 1,
     );
+    if (all) return 2;
+    return frames.every(
+      (frame) =>
+        box.bottom > frame.top &&
+        box.top < frame.bottom &&
+        box.right > frame.left &&
+        box.left < frame.right,
+    )
+      ? 1
+      : 0;
   }
 
   /** @param {HTMLElement} root @returns {Focus | null} */
@@ -83,7 +104,7 @@ export function createBoardPosition(mount) {
       return {
         name,
         value,
-        visible: isVisible(control),
+        visible: visibility(control),
         stage: heading?.dataset.stageHeading,
         index: [...(stage?.querySelectorAll(".line-title") ?? [])].indexOf(
           control,
@@ -98,7 +119,7 @@ export function createBoardPosition(mount) {
     const root = boardRoot();
     if (!root) {
       // After a visit to an issue, its focus may not move the board.
-      if (focus) focus.visible = false;
+      if (focus) focus.visible = 0;
       return;
     }
     positions.set(root.dataset.boardView ?? "", {
@@ -184,7 +205,8 @@ export function createBoardPosition(mount) {
         ? arrow(saved.value === "board-left" ? 1 : -1)
         : control;
     target?.focus({ preventScroll: true });
-    if (target && saved.visible && !isVisible(target))
+    // Bring it back only when the update hid some of it.
+    if (target && visibility(target) < saved.visible)
       target.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 

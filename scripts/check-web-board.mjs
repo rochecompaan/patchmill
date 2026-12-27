@@ -320,6 +320,29 @@ try {
   change(visited, { column: "triage" });
   await update();
 
+  // A focused card that moves to the edge of the board comes fully into view.
+  await viewport(700, 900);
+  await evaluate(`(() => {
+    const board = document.querySelector('.board');
+    const next = document.querySelector('[data-column=planning]').closest('.col');
+    board.scrollLeft = next.offsetLeft - board.clientWidth + 24;
+  })()`);
+  await settled();
+  const carried = await focusIn("ready");
+  change(carried, { column: "planning" });
+  await update();
+  const edge = await evaluate(`(() => {
+    const box = document.activeElement.getBoundingClientRect();
+    return { href: document.activeElement.getAttribute('href'), left: box.left, right: box.right };
+  })()`);
+  check(
+    edge.href === `#/issue/${carried}` && edge.left >= 0 && edge.right <= 700,
+    `a moved card with the focus is fully in view: ${JSON.stringify(edge)}`,
+  );
+  change(carried, { column: "ready" });
+  await viewport(1440, 900);
+  await update();
+
   // Rows 1. The switch changes the view without a request.
   const rowsShown = "document.querySelector('[data-board-view=rows]')";
   const show = async (name) => {
