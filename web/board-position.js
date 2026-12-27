@@ -113,24 +113,34 @@ export function createBoardPosition(mount) {
     restoreFocus(root);
   }
 
+  /**
+   * The control in Rows that takes the focus from one that an update removed.
+   * @param {HTMLElement} root @param {Focus} saved @returns {HTMLElement | null}
+   */
+  function standIn(root, { name, value }) {
+    // An issue that moved behind "Show N more": the button leads to it.
+    const issue = name === "href" && value.match(/^#\/issue\/(\d+)$/)?.[1];
+    if (issue) return root.querySelector(`.more[data-hides~="${issue}"]`);
+    return null;
+  }
+
   /** @param {HTMLElement} root */
   function restoreFocus(root) {
     const saved = focus;
     focus = null;
     // The reader can have moved on to a control outside the board.
     if (!saved || document.activeElement !== document.body) return;
-    const control = [
-      .../** @type {NodeListOf<HTMLElement>} */ (
-        root.querySelectorAll(`a, button`)
-      ),
-    ].find((node) => node.getAttribute(saved.name) === saved.value);
-    if (!control) return;
-    /** @type {HTMLElement | null | undefined} */ let target = control;
-    if (control.hidden && saved.value.startsWith("board-"))
-      target = arrow(saved.value === "board-left" ? 1 : -1);
-    // An issue that moved behind "Show N more": the button leads to it.
-    else if (control.closest(".lines[hidden]"))
-      target = control.closest(".stage")?.querySelector(".more");
+    const control =
+      [
+        .../** @type {NodeListOf<HTMLElement>} */ (
+          root.querySelectorAll(`a, button`)
+        ),
+      ].find((node) => node.getAttribute(saved.name) === saved.value) ??
+      standIn(root, saved);
+    const target =
+      control?.hidden && saved.value.startsWith("board-")
+        ? arrow(saved.value === "board-left" ? 1 : -1)
+        : control;
     target?.focus({ preventScroll: true });
     if (target && saved.visible && !isVisible(target))
       target.scrollIntoView({ block: "nearest", inline: "nearest" });

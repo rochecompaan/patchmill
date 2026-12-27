@@ -331,7 +331,7 @@ try {
   const triage = `(() => {
     const stage = document.querySelector('[data-stage=triage]');
     return {
-      lines: [...stage.closest('.stage').querySelectorAll('.line')].filter((n) => n.getClientRects().length).length,
+      lines: stage.closest('.stage').querySelectorAll('.line').length,
       text: stage.textContent,
       expanded: stage.getAttribute('aria-expanded'),
       focused: document.activeElement === stage,
@@ -480,7 +480,7 @@ try {
         await settled();
         const fit = await evaluate(`(() => {
         const bar = document.querySelector('.topbar');
-        const titles = [...document.querySelectorAll('.line-title')].filter((n) => n.getClientRects().length);
+        const titles = [...document.querySelectorAll('.line-title')];
         return {
           page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           bar: bar.scrollWidth - bar.clientWidth,

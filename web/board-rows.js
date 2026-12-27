@@ -63,8 +63,8 @@ export function renderRows(doc, data, opened) {
       if (issues.length > ROW_LIMIT) {
         // The rest follows the button, so opening it does not move the reader.
         const rest = el(doc, "ul", "lines");
-        rest.append(...issues.slice(ROW_LIMIT).map((i) => line(doc, i)));
-        rest.hidden = !all;
+        const others = issues.slice(ROW_LIMIT);
+        if (all) rest.append(...others.map((i) => line(doc, i)));
         const more = el(
           doc,
           "button",
@@ -75,6 +75,8 @@ export function renderRows(doc, data, opened) {
         more.dataset.action = "toggle-stage";
         more.dataset.stage = id;
         more.setAttribute("aria-expanded", String(all));
+        // The board position finds a focused issue that moved behind the button.
+        if (!all) more.dataset.hides = others.map((i) => i.number).join(" ");
         body.append(more, rest);
       }
     } else body.append(el(doc, "p", "stage-none", "Nothing here"));
