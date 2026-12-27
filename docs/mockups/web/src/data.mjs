@@ -4,11 +4,6 @@ import { markdownBlocks } from "../../../../src/web/markdown-blocks.ts";
 
 const REPO = "https://github.com/rochecompaan/patchmill";
 const RUNS = [227, 250, 210, 276, 263, 231, 173, 247];
-const TONES = {
-  "agent-ready": "ready",
-  "needs-info": "info",
-  blocked: "blocked",
-};
 /** Label colours as they are on GitHub. */
 const COLORS = {
   bug: "#d73a4a",
@@ -64,7 +59,7 @@ function summary(issue, column, status) {
     url: `${REPO}/issues/${issue.number}`,
     labels: issue.labels.map((name) => ({
       name,
-      tone: TONES[name] ?? "neutral",
+      color: COLORS[name] ?? "#6e7681",
     })),
     column,
     status,
@@ -214,7 +209,6 @@ export function mockData(sample, open, rank) {
     details,
     extra,
     order,
-    colors: COLORS,
     closed: MILESTONE_CLOSED,
     models: MODELS,
     model: { id: "claude-opus-5-6", thinking: "medium" },
