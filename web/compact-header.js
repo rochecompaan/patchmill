@@ -68,12 +68,11 @@ export function createCompactHeader(mount) {
     compact.inert = !shown;
   }
 
-  /** @param {FocusOptions} [options] */
-  function focusTitle(options) {
+  function focusTitle() {
     const title = find(".ihead h1");
     if (!title) return;
     title.tabIndex = -1;
-    title.focus(options);
+    title.focus({ preventScroll: true });
   }
 
   /** Show the compact header when the full one is out of view. */
@@ -95,7 +94,7 @@ export function createCompactHeader(mount) {
       `.ihead .control [data-action="${focused.getAttribute("data-action")}"]`,
     );
     if (same) same.focus({ preventScroll: true });
-    else focusTitle({ preventScroll: true });
+    else focusTitle();
   }
 
   /** @param {boolean} on */

@@ -581,6 +581,23 @@ try {
       show(back.first) === show(now.first),
       `collapsing keeps the thread still at ${at}: ${show({ now, back })}`,
     );
+    // Here, the end of the full header is still in view after the collapse.
+    await press(PIN);
+    const threadTop = () =>
+      evaluate(
+        "Math.round(document.querySelector('.thread').getBoundingClientRect().top)",
+      );
+    await evaluate(
+      "window.scrollBy({ top: document.querySelector('.thread').getBoundingClientRect().top - 61, behavior: 'instant' })",
+    );
+    await settled();
+    const start = await threadTop();
+    const near = await press(UNPIN);
+    const stays = await threadTop();
+    check(
+      !near.shown && near.focus === "full H1" && start === 61 && stays === 61,
+      `collapsing near the first message keeps the place at ${at}: ${show({ start, stays, near })}`,
+    );
   }
 
   check(exceptions.length === 0, `no page exceptions: ${show(exceptions)}`);
