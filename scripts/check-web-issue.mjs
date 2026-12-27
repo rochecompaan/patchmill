@@ -530,6 +530,7 @@ try {
   for (const [width, height] of [
     [390, 664],
     [844, 390],
+    [568, 320],
   ]) {
     await viewport(width, height);
     const at = `${width}x${height}`;

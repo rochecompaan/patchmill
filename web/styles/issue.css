@@ -469,7 +469,8 @@
 .composer textarea {
   flex: 1;
   min-height: 26px;
-  max-height: 200px;
+  /* In a low window, leave the button of a pinned header free. */
+  max-height: min(200px, calc(100dvh - var(--topbar-h) - 130px));
   padding: 6px 0;
   resize: none;
   border: 0;
