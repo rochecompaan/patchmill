@@ -176,25 +176,43 @@ own run ID `C`:
 
 Case 3 is real: a session can end after the row and before the tool result.
 
-**The Event ledger** (`src/usage/`). For each background run, the recorder takes
-the first that applies:
+**The Event ledger** (`src/usage/`). The recorder first selects one form for
+each background run, and then checks each child of that form.
 
-1. Another source already holds the run: add nothing, as today.
-2. This source already holds a form of the run: keep that form, as today.
-3. This source already holds the usage under a key from before this change: add
-   nothing.
-4. The completion, then the child file, as today.
-5. The child usage rows, as a third form with the file name
-   `async/<runId>/rows`. The run ID in this name lets a later Run attempt see
-   that the run is recorded, also after a restart.
+_Select the form._ The first that applies:
 
-Rule 3 needs an explanation. The code before this change does not know
-`subagent_wait`. It recorded each child usage row, and the rest on the wait
-result, as usage of the parent. Together, these facts hold each child that the
-wait returned. So the run is already recorded when the ledger holds the old key
-of one of its rows, or of a wait result that returned it.
+1. Another source holds the completion or the child file of the run: add
+   nothing, as today.
+2. This source holds the completion or the child file of the run: keep that
+   form, as today.
+3. The completion.
+4. The child file, but only when the ledger holds no row of the run.
+5. The child usage rows, as a new form with the file name `async/<runId>/rows`.
+   `<runId>` is the attribution ID. This name lets a later Run attempt see that
+   the child is recorded, also after a restart. A row counts only when no
+   completion in the source has an entry with its attribution ID.
 
-A row belongs to the completion that has an entry with the row's attribution ID.
+_Check each child._ A child is **attributed** when it has a known
+`provider/model`. pi-subagents writes a row only for an attributed child. The
+usage of the other children stays on the tool result. So the two kinds have
+different evidence, and one never proves that the other is recorded:
+
+- An attributed child is already recorded when the ledger holds a row with its
+  attribution ID: an `async/<runId>/rows` fact from any source, or a row of this
+  source under its old key.
+- A child that is not attributed is already recorded when the ledger holds,
+  under its old key, the usage of a tool result of this source that returned it.
+
+The recorder drops a child that is already recorded and adds the others. A row
+in the `rows` form is dropped when this source holds it under its old key, or
+when another source holds a `rows` fact with its attribution ID.
+
+An **old key** is the key from before this change. That code does not know
+`subagent_wait`, so it recorded the rows and the rest on the wait result as
+usage of the parent. In a Console planning session it recorded only the rest,
+because the planning projection drops the rows. The check for each child then
+adds the attributed children that are missing.
+
 A run with rows is not reported as `async-usage-not-found`. For a foreground
 run, the child entry counts, and the row counts only without an entry.
 
@@ -210,6 +228,12 @@ order of events:
 - A source from before this change can hold a foreground result of
   `subagent_workflow` or `subagent_resume`. A second read records its children
   again. Patchmill skills do not make such calls.
+- A completion `R` with a child `C` is recorded, and a later Run attempt ends
+  after the row of `C` and before the result. Nothing in that attempt connects
+  `C` to `R`, so the child is recorded again. Only workflows give a child its
+  own run ID, and Patchmill skills do not use them.
+- A session ends between the rows of two children with the same run ID. When the
+  completion arrives later, the second child is not added.
 - The ledger keeps the first completion of a run, as it does today. If a later
   completion of the same run has more usage, the increase is not recorded. A
   resumed run gets a new run ID, so this does not affect a resume.
@@ -257,11 +281,11 @@ flowchart TD
   end
   subgraph ledger [Event ledger]
     direction TB
-    H{Run already in the ledger?} -- yes --> HF[Keep the held form]
-    H -- no --> L0{Held under an old key?}
-    L0 -- yes --> LN[Add nothing]
-    L0 -- no --> L1{Completion or child file?}
-    L1 -- yes --> LC[Record it]
+    H{Completion or file of the run in the ledger?} -- yes --> HF[Keep the held form]
+    H -- no --> L1{Completion, then child file?}
+    L1 -- yes --> L2{This child already recorded from its row or tool result?}
+    L2 -- yes --> LN[Drop this child]
+    L2 -- no --> LC[Record this child]
     L1 -- no --> LR[Record the rows]
   end
 ```
@@ -297,9 +321,10 @@ flowchart TD
   background child, a wait that repeats, and a row without a tool result.
 - Cost reports: totals equal the children, with and without child files below
   the directory, and with a parent named `session.jsonl`.
-- Ledger: an entry wins over its row; a held form wins over an entry; facts from
-  before this change stop a second recording, also for a child without a
-  provider; a row-only run that a later attempt waits for is recorded once.
+- Ledger: an entry wins over its row; a held form wins over an entry; each child
+  of a completion is checked alone, against `rows` facts and against facts from
+  before this change; a broken row gives a fault only when it is the only
+  evidence.
 - Both readers: a completion whose child has its own run ID.
 - Unfinished runs, supervisor answers, doctor checks, and the contract tests.
 - All existing 0.90 tests pass without changes to their expected values.

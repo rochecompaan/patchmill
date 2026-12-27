@@ -350,17 +350,23 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
 - Consumes: the `row` candidate and `childRunId` from Task 5, and the 0.91
   fixtures.
 - Produces:
-  - `FileRead.rows: Map<string, { form: Sink; oldKeys: string[] }>`: attribution
-    ID to its row facts. The facts have the key file `async/<id>/rows` and the
-    entry ID of the row. `oldKeys` are the keys that the code before this change
-    gives to the rows: identity `[keyFile, entry, null]` with the session file
-    as `keyFile`.
-  - `Completion.oldKeys: string[]`: the same identity for each tool result in
-    the file that returns the run.
-  - `AsyncForms.rows?: Sink` and `AsyncForms.oldKeys: string[]`.
-  - `AsyncFormName` and `ASYNC_FILE` in `ledger-index.ts` also accept `rows`.
-  - `LedgerIndex.holds(source: string, key: string): boolean`: true when a
-    `usage.recorded` event of the source with this idempotency key was read.
+  - `UsageFact.origin?: { runId?: string; attributed: boolean; oldKeys: string[] }`,
+    in memory only, as `line` is. It is set on the facts of the `completion` and
+    `rows` forms. `runId` is the attribution ID. `attributed` is true when the
+    child has a provider, and always for a row.
+  - `oldKeys` are the keys that the code on the base gives to the same usage:
+    identity `[<session file>, <entry>, null]`. For an attributed child and for
+    a row, they are the keys of the rows with that attribution ID. For another
+    child, they are the keys of each tool result in the source that returns its
+    run.
+  - `FileRead.rows: Map<string, Sink>`: attribution ID to the facts and faults
+    of its rows, with key file `async/<id>/rows` and the entry ID of the row.
+  - `AsyncForms.rows?: Sink`.
+  - `LedgerIndex.holds(source: string, key: string): boolean`: true when the
+    ledger holds a `usage.recorded` event of the source with this key.
+  - `LedgerIndex.rowHolders(runId: string): ReadonlySet<string>`: the sources
+    with an `async/<runId>/rows` fact. `AsyncFormName`, `heldForm`, and
+    `heldElsewhere` stay as they are: `rows` is not a form for them.
 
 - [ ] **Step 1: Write the failing recorder tests.** Each one builds a Run
       attempt from the 0.91 fixtures and reads the `usage.recorded` events:
@@ -371,12 +377,20 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
     `async-usage-not-found` skip;
   - the same, then a second Run attempt that has the wait result, with a new
     recorder on the same ledger: the whole ledger holds the child once;
+  - the same with a row for `C`, and then a completion `R` with the children `C`
+    and `D`: the whole ledger holds `C` once and `D` once, and a third read adds
+    no event;
+  - the same again, but both reads are of one source that grew;
   - a ledger that holds the row fact under its old key: a new read adds no
     event;
   - a wait result with one child with a model and one without, and a ledger that
     holds the row and the rest on the tool result under their old keys: a new
     read adds no event;
-  - the same without the row, when no child has a model: adds no event;
+  - the same source without its row, as the planning projection makes it, and a
+    ledger that holds only the rest on the tool result: a new read adds the
+    child with a model once, and a third read adds no event;
+  - one wait result with two completions, where only one child has no model, and
+    a ledger that holds only the rest: both children with a model are added;
   - a ledger that holds the `completion` form: a new read adds no event;
   - a second Run attempt with the same completion and a new row ID: adds no
     event;
@@ -384,7 +398,9 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
     in the `completion` form of `R`;
   - a child without a model in the completion, with its usage on the tool
     result, and an empty ledger: counts once as a child, and the aggregate does
-    not count.
+    not count;
+  - a row with broken usage: one `usage.faulted` event without the wait result,
+    and none with it.
 
   Seed the old facts with the literal key format that `session-file.ts` has on
   the base, not with a helper that this task changes.
@@ -401,22 +417,35 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
     the main sink;
   - otherwise: a fact in `rows` for that run.
 - [ ] **Step 4: Implement `evidence.ts`.** Join the `rows` of all files of the
-      source for one run. A row goes to the forms of the completion that has a
-      child with its attribution ID, and otherwise to the forms of its own ID.
-      Do this for launches, for completions without a launch, and for runs that
-      have only rows. Set `oldKeys` from the rows and from the completion. A
-      launch with rows gives no skip and no Console `unreadable` fault.
-- [ ] **Step 5: Implement `choose`** with this order:
+      source for each attribution ID, and set the `oldKeys`. Rows go to
+      `AsyncForms.rows` of the form with that `asyncId`; add the form when it is
+      missing. Leave them out when a completion of the source has a child with
+      that attribution ID, but still use their old keys. A launch with rows
+      gives no skip and no Console `unreadable` fault.
+- [ ] **Step 5: Implement `choose`:**
 
 ```ts
 if (index.heldElsewhere(source.key, forms.asyncId)) continue;
 const held = index.heldForm(source.key, forms.asyncId);
-if (!held && forms.oldKeys.some((key) => index.holds(source.key, key)))
-  continue;
+const rowsHeld =
+  index.rowHolders(forms.asyncId).size > 0 ||
+  (forms.rows?.facts.some(oldKeyHeld) ?? false);
 const form = held
   ? forms[held]
-  : (forms.completion ?? forms.file ?? forms.rows);
+  : (forms.completion ?? (rowsHeld ? forms.rows : (forms.file ?? forms.rows)));
 ```
+
+`oldKeyHeld(fact)` is true when `index.holds` finds one of
+`fact.origin.oldKeys`. When `form` is missing, a held form gives the
+`held-form-missing` skip as today. From the chosen facts, leave out each fact
+with an `origin` for which one of these is true:
+
+- `oldKeyHeld(fact)`;
+- the fact is from the completion, `origin.attributed` is true, and
+  `rowHolders(origin.runId)` is not empty;
+- the fact is from `rows`, and `rowHolders(origin.runId)` has another source.
+
+The faults of the chosen form stay.
 
 - [ ] **Step 6:** Run `node --test "src/usage/*.test.ts"`. Expected: PASS, with
       no change to `recorder.test.ts` or `evidence.test.ts`.
