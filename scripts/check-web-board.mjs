@@ -554,7 +554,7 @@ try {
   async function checkFit(state) {
     for (const view of ["columns", "rows"]) {
       await show(view);
-      for (const width of [320, 380, 390, 700, 1000, 1160]) {
+      for (const width of [320, 380, 390, 700, 768, 961, 1000, 1160]) {
         await viewport(width, 844);
         await settled();
         const fit = await evaluate(`(() => {
@@ -563,11 +563,19 @@ try {
         return {
           page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           bar: bar.scrollWidth - bar.clientWidth,
+          menu: (() => {
+            const chip = document.querySelector('.wait-chip');
+            if (!chip) return true;
+            chip.click();
+            const box = document.querySelector('.wait-menu:not([hidden])').getBoundingClientRect();
+            document.querySelector('.wait-chip').click();
+            return box.width > 0 && box.left >= 0 && box.right <= innerWidth;
+          })(),
           title: Math.min(1000, ...titles.map((n) => n.parentElement.clientWidth)),
         };
       })()`);
         check(
-          fit.page === 0 && fit.bar === 0 && fit.title >= 180,
+          fit.page === 0 && fit.bar === 0 && fit.menu && fit.title >= 180,
           `${view} with ${state} fits ${width} px: ${JSON.stringify(fit)}`,
         );
       }

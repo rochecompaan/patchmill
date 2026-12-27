@@ -511,8 +511,7 @@ main:focus-visible {
   .tb-status {
     display: none;
   }
-}
-@media (max-width: 760px) {
+  /* A long name puts the button too far left to hang the menu from it. */
   .wait-menu {
     position: fixed;
     right: 12px;
