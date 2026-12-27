@@ -225,6 +225,11 @@ export function usageRow(
       JSON.stringify(known.payload) !== JSON.stringify(payload)
     )
       fault("conflict");
+    // Another session file can hold the same row, under its own old key.
+    else if (known.origin && context.origin)
+      known.origin.oldKeys = [
+        ...new Set([...known.origin.oldKeys, ...context.origin.oldKeys]),
+      ];
     return;
   }
   const fact: UsageFact = {
@@ -252,9 +257,6 @@ export type FileRead = {
   completions: Map<string, Completion>;
   /** The first child file that a notice names for each async run ID. */
   notices: Map<string, string>;
-  /** Child usage rows that no direct child entry of the file repeats, by the
-   * run ID that they name. */
-  rows: Map<string, Sink>;
   /** The old keys of the child usage rows, by the run ID that they name. */
   rowKeys: Map<string, string[]>;
   /** The old keys of the tool results that return a child, by the run ID that
@@ -289,6 +291,11 @@ export function readFileRows(
     file: string;
     /** For a recovered child file: `async/<asyncId>/file`. */
     keyFile?: string;
+    /** Collects the child usage rows that no direct child entry of the file
+     * repeats, by the run ID that they name. The session files of one source
+     * share it, because two files can hold the same row. A recovered child
+     * file has none: it counts its rows directly. */
+    rows?: Map<string, Sink>;
     hash: string;
   },
 ): FileRead {
@@ -296,7 +303,6 @@ export function readFileRows(
     launches: [],
     completions: new Map(),
     notices: new Map(),
-    rows: new Map(),
     rowKeys: new Map(),
     resultKeys: new Map(),
   };
@@ -370,9 +376,9 @@ export function readFileRows(
       if (candidate.kind === "row" && child !== undefined) {
         addTo(read.rowKeys, child, oldKey);
         if (counted.has(child)) continue;
-        if (input.keyFile === undefined) {
-          const rowSink = read.rows.get(child) ?? { facts: [], faults: [] };
-          read.rows.set(child, rowSink);
+        if (input.rows) {
+          const rowSink = input.rows.get(child) ?? { facts: [], faults: [] };
+          input.rows.set(child, rowSink);
           usageRow(rowSink, candidate, {
             source: input.source,
             phase: input.phase,

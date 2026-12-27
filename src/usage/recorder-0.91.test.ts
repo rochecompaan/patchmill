@@ -299,6 +299,30 @@ test("a row counts when its result is in another session file than the launch", 
   assert.ok(!s.logs.some((line) => line.includes("usage skipped")));
 });
 
+const OTHER = "sessions/1/z.jsonl";
+
+test("a row in two session files keeps the old key of each file", async (t) => {
+  for (const file of [FILE, OTHER]) {
+    const s = await setup(t);
+    const { header, row } = await backgroundRows();
+    await s.seedOld(A, row.id, CHILD, file);
+    await s.record(A, [header, row], [header, row]);
+    assert.deepEqual(files(await s.children()), [file]);
+  }
+});
+
+test("a row with another time in a second session file is a conflict", async (t) => {
+  const s = await setup(t);
+  const { header, row } = await backgroundRows();
+  const later = new Date(Date.parse(row.timestamp) + 1000).toISOString();
+  await s.record(A, [header, row], [header, { ...row, timestamp: later }]);
+  assert.equal((await s.children()).length, 1);
+  assert.deepEqual(
+    (await s.faults()).map((event) => event.payload.reason),
+    ["conflict"],
+  );
+});
+
 /** A launch of the run `outer`, and the notice that names its session file. */
 async function outerRun(s: Awaited<ReturnType<typeof setup>>, rows: unknown[]) {
   const { header, launch } = await backgroundRows();

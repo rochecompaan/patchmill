@@ -280,28 +280,6 @@ function completionForm(
   return form;
 }
 
-/** Joins the child usage rows of all session files, by the run they name. */
-function joinRows(files: ReadFile[]): Map<string, AsyncForm> {
-  const joined = new Map<string, AsyncForm>();
-  for (const read of files)
-    for (const [id, sink] of read.rows) {
-      const form = joined.get(id) ?? { facts: [], faults: [] };
-      joined.set(id, form);
-      for (const fact of sink.facts)
-        // Two session files can hold the same row.
-        if (
-          !form.facts.some(
-            (known) =>
-              known.idempotencyKey === fact.idempotencyKey &&
-              JSON.stringify(known.payload) === JSON.stringify(fact.payload),
-          )
-        )
-          form.facts.push(fact);
-      form.faults.push(...sink.faults);
-    }
-  return joined;
-}
-
 /** Finds the completion form and the file form of each async launch. */
 async function resolveLaunches(
   reader: EvidenceReader,
@@ -422,6 +400,8 @@ export async function readUsageEvidence(
   }
   const files: ReadFile[] = [];
   const launches: Launch[] = [];
+  /** The child usage rows of all session files, by the run that they name. */
+  const rows = new Map<string, AsyncForm>();
   for (const folder of folders) {
     let names: string[];
     try {
@@ -462,19 +442,19 @@ export async function readUsageEvidence(
         reader.unreadable(file);
         continue;
       }
-      const rows = readFileRows(reader.sink, read.bytes, {
+      const fileRead = readFileRows(reader.sink, read.bytes, {
         source: source.key,
         phase,
         file,
+        rows,
         hash: read.hash,
       });
-      files.push({ ...rows, file, hash: read.hash, phase });
-      for (const launch of rows.launches)
+      files.push({ ...fileRead, file, hash: read.hash, phase });
+      for (const launch of fileRead.launches)
         if (!launches.some((known) => known.asyncId === launch.asyncId))
           launches.push({ ...launch, file, phase });
     }
   }
-  const rows = joinRows(files);
   await resolveLaunches(reader, files, launches, rows);
   // A completion without a launch row is a completion form too, once per run
   // ID, so that the recorder keeps the form that the ledger holds.
