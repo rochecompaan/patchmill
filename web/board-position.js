@@ -4,7 +4,11 @@
  * columns sideways.
  */
 /** @typedef {{ left: number, columns: Map<string, number>, page: number }} Position */
-/** @typedef {{ name: string, value: string, visible: boolean }} Focus */
+/**
+ * The focused control. In Rows, also its stage, and its place among the issues
+ * of that stage, or -1.
+ * @typedef {{ name: string, value: string, visible: boolean, stage: string | undefined, index: number }} Focus
+ */
 
 const KEEP_FOCUS = ["href", "data-stage", "data-stage-heading", "data-action"];
 
@@ -71,7 +75,19 @@ export function createBoardPosition(mount) {
       return null;
     for (const name of KEEP_FOCUS) {
       const value = control.getAttribute(name);
-      if (value) return { name, value, visible: isVisible(control) };
+      if (!value) continue;
+      const stage = control.closest(".stage");
+      /** @type {HTMLElement | null | undefined} */
+      const heading = stage?.querySelector("[data-stage-heading]");
+      return {
+        name,
+        value,
+        visible: isVisible(control),
+        stage: heading?.dataset.stageHeading,
+        index: [...(stage?.querySelectorAll(".line-title") ?? [])].indexOf(
+          control,
+        ),
+      };
     }
     return null;
   }
@@ -117,19 +133,25 @@ export function createBoardPosition(mount) {
    * The control in Rows that takes the focus from one that an update removed.
    * @param {HTMLElement} root @param {Focus} saved @returns {HTMLElement | null}
    */
-  function standIn(root, { name, value }) {
+  function standIn(root, { name, value, stage, index }) {
     // An issue that moved behind "Show N more": the button leads to it.
     const issue = name === "href" && value.match(/^#\/issue\/(\d+)$/)?.[1];
-    if (issue) return root.querySelector(`.more[data-hides~="${issue}"]`);
-    if (!name.startsWith("data-stage")) return null;
     /** @type {HTMLElement | null} */
-    const heading = root.querySelector(`[data-stage-heading="${value}"]`);
-    if (!heading) return null;
-    // The stage no longer needs its button: its last issue, or its heading.
-    /** @type {NodeListOf<HTMLElement> | undefined} */
-    const titles = heading.closest(".stage")?.querySelectorAll(".line-title");
-    if (name === "data-stage" && titles?.length)
-      return titles[titles.length - 1] ?? null;
+    const more = issue
+      ? root.querySelector(`.more[data-hides~="${issue}"]`)
+      : null;
+    /** @type {HTMLElement | null} */
+    const heading = root.querySelector(`[data-stage-heading="${stage}"]`);
+    if (more || !heading) return more;
+    // Otherwise stay in the stage: the issue now in that place, or the last
+    // one, or the heading of an empty stage.
+    const titles = [
+      .../** @type {NodeListOf<HTMLElement>} */ (
+        heading.closest(".stage")?.querySelectorAll(".line-title") ?? []
+      ),
+    ];
+    const title = titles.at(Math.min(index, titles.length - 1));
+    if (title && name !== "data-stage-heading") return title;
     heading.tabIndex = -1;
     return heading;
   }

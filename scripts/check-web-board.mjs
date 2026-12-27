@@ -463,6 +463,19 @@ try {
     `the focus follows an issue into a closed stage: ${JSON.stringify(handed)}`,
   );
 
+  // A focused issue that leaves the board hands its focus to the next issue.
+  await evaluate(
+    `document.querySelector('.line-title[href="#/issue/2001"]').focus()`,
+  );
+  const gone = issues.find((i) => i.number === 2001);
+  issues = issues.filter((i) => i !== gone);
+  await update(1000, ".line-title");
+  const heir = await evaluate("document.activeElement.getAttribute('href')");
+  check(
+    heir === "#/issue/2002",
+    `the focus goes to the next issue when one leaves the board: ${heir}`,
+  );
+
   // A focused "Show N more" that is no longer needed leaves the focus in its stage.
   const ready = () =>
     issues.filter((i) => i.column === "ready").map((i) => i.number);
