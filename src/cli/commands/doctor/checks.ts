@@ -1,6 +1,6 @@
 import { connectControlPlane } from "../../../control-plane/client.ts";
 import { checkStateWritable } from "../../../state/writable.ts";
-import { mkdir, mkdtemp, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { PatchmillConfig } from "../../../config/config.ts";
 import type { Host } from "../../../host/types.ts";
@@ -11,7 +11,10 @@ import { commandOutput, type CommandRunner } from "../../../process/command.ts";
 import { stateDir, StateStore } from "../../../state/store.ts";
 import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
 import type { PiCommandSpec } from "../../pi-cli.ts";
+import { consoleSkillPaths } from "../../../console/skills.ts";
+import { workerAgent, workerAgentFile } from "../init/agent-dir.ts";
 import { checkReviewerRole } from "./reviewer-role.ts";
+import { checkSubagentConfig } from "./subagent-config.ts";
 
 /** `git merge-tree --write-tree` first appeared in Git 2.38. */
 const MIN_GIT = [2, 38] as const;
@@ -42,6 +45,36 @@ async function missingFiles(paths: string[]): Promise<string[]> {
     }
   }
   return missing;
+}
+
+/** `init` writes the worker without skill paths, the Console with them. */
+async function checkWorkerFile(
+  repoRoot: string,
+  config: PatchmillConfig,
+): Promise<ProbeResult> {
+  const { agentDir, timeoutMinutes } = config.pi;
+  const file = workerAgentFile(repoRoot, agentDir);
+  let content: string;
+  try {
+    content = await readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return {
+      ok: false,
+      message: `Missing worker: ${file}. Run patchmill doctor --fix.`,
+    };
+  }
+  const current = [[], consoleSkillPaths(config, repoRoot)].some(
+    (skillPaths) =>
+      content ===
+      workerAgent({ repoRoot, agentDir, timeoutMinutes, skillPaths }),
+  );
+  return current
+    ? { ok: true }
+    : {
+        ok: false,
+        message: `Stale worker: ${file}. Run patchmill doctor --fix.`,
+      };
 }
 
 export async function runDoctorChecks(deps: {
@@ -188,6 +221,11 @@ export async function runDoctorChecks(deps: {
     });
     return result.ok ? { ok: true } : { ok: false, message: result.message };
   });
+  // A warning: each Console start and web session writes the file again.
+  await check("worker", "warn", () => checkWorkerFile(repoRoot, config));
+  await check("subagent config", "fail", () =>
+    checkSubagentConfig(resolve(repoRoot, config.pi.agentDir)),
+  );
   await check("pi-subagents", "fail", async () => {
     resolvePiSubagentsPackageRoot();
     return { ok: true };

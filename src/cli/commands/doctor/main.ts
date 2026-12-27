@@ -7,7 +7,12 @@ import { findPackageRoot } from "../../../package-root.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
 import type { CliOutput } from "../../main.ts";
 import { resolveBundledPiCommand, type PiCommandSpec } from "../../pi-cli.ts";
-import { provisionReviewerAgent } from "../init/agent-dir.ts";
+import { consoleSkillPaths } from "../../../console/skills.ts";
+import {
+  provisionReviewerAgent,
+  provisionWorkerAgent,
+  workerAgentFile,
+} from "../init/agent-dir.ts";
 import { runDoctorChecks } from "./checks.ts";
 
 export async function main(
@@ -26,7 +31,7 @@ export async function main(
   };
   if (args.length === 1 && ["--help", "-h", "help"].includes(args[0]!)) {
     output.stdout(
-      "Usage: patchmill doctor [--fix]\nCheck readiness. --fix restores the managed reviewer agent definition.",
+      "Usage: patchmill doctor [--fix]\nCheck readiness. --fix restores the managed reviewer and worker agent definitions.",
     );
     return 0;
   }
@@ -47,6 +52,18 @@ export async function main(
     )
       output.stdout(
         `[fixed] reviewer: wrote ${join(resolve(repoRoot, config.pi.agentDir), "agents", "reviewer.md")}`,
+      );
+    if (
+      fix &&
+      (await provisionWorkerAgent({
+        repoRoot,
+        agentDir: config.pi.agentDir,
+        timeoutMinutes: config.pi.timeoutMinutes,
+        skillPaths: consoleSkillPaths(config, repoRoot),
+      })) === "written"
+    )
+      output.stdout(
+        `[fixed] worker: wrote ${workerAgentFile(repoRoot, config.pi.agentDir)}`,
       );
     const runner = options.runner ?? runCommand;
     const checks = await runDoctorChecks({

@@ -41,7 +41,7 @@ If the runtime also asks for an acceptance report, put it after the complete rep
 const IMPLEMENTATION_TEMPLATE = `---
 name: patchmill-implementation
 description: Patchmill implementation worker for one issue
-tools: read, grep, find, ls, bash, edit, write, subagent, bg_wait, subagent_supervisor
+tools: read, grep, find, ls, bash, edit, write, subagent
 ---
 
 Follow the Patchmill envelope in your task. It defines the work, the rules, and
@@ -69,31 +69,60 @@ export function implementationAgent(timeoutMinutes: number | null): string {
   return withTimeout(IMPLEMENTATION_TEMPLATE, timeoutMinutes);
 }
 
+type WorkerAgentInput = {
+  repoRoot: string;
+  agentDir: string;
+  timeoutMinutes: number | null;
+  /** The skill folders of the Console form. `init` writes none. */
+  skillPaths: string[];
+};
+
+/** The worker definition as Patchmill writes it. */
+export function workerAgent(input: WorkerAgentInput): string {
+  const base = implementationAgent(input.timeoutMinutes);
+  if (!input.skillPaths.length) return base;
+  const { skills } = loadSkills({
+    cwd: input.repoRoot,
+    agentDir: resolve(input.repoRoot, input.agentDir),
+    skillPaths: input.skillPaths,
+    includeDefaults: false,
+  });
+  return base.replace(
+    "tools: read",
+    `skills: ${skills.map((skill) => skill.name).join(", ")}\nskillPath: ${input.skillPaths.join(", ")}\ntools: read`,
+  );
+}
+
+export function workerAgentFile(repoRoot: string, agentDir: string): string {
+  return resolve(repoRoot, agentDir, "agents", "patchmill-implementation.md");
+}
+
+/** Writes the worker definition when it is missing or different. */
+export async function provisionWorkerAgent(
+  input: WorkerAgentInput,
+): Promise<"written" | "unchanged"> {
+  return (await writeWhenDifferent(
+    workerAgentFile(input.repoRoot, input.agentDir),
+    workerAgent(input),
+  ))
+    ? "written"
+    : "unchanged";
+}
+
 export async function provisionAgentDir(
   repoRoot: string,
   agentDir: string,
   timeoutMinutes: number | null,
   skillPaths: string[] = [],
 ): Promise<void> {
-  const skills = loadSkills({
-    cwd: repoRoot,
-    agentDir: resolve(repoRoot, agentDir),
-    skillPaths,
-    includeDefaults: false,
-  }).skills;
-  const base = implementationAgent(timeoutMinutes);
-  const implementation = skillPaths.length
-    ? base.replace(
-        "tools: read",
-        `skills: ${skills.map((skill) => skill.name).join(", ")}\nskillPath: ${skillPaths.join(", ")}\ntools: read`,
-      )
-    : base;
   await provisionSubagentLimits(resolve(repoRoot, agentDir), timeoutMinutes);
   await provisionReviewerAgent(repoRoot, agentDir, timeoutMinutes);
-  await writeWhenDifferent(
-    resolve(repoRoot, agentDir, "agents", "patchmill-implementation.md"),
-    implementation,
-  );
+  await provisionWorkerAgent({
+    repoRoot,
+    agentDir,
+    timeoutMinutes,
+    skillPaths,
+  });
 }
 
 /**

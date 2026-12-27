@@ -24,7 +24,7 @@ export const HELP_TEXT = `Usage:
 Commands:
   init        Create a minimal patchmill.config.json.
   auth        Configure or repair repo-local Pi provider authentication.
-  doctor      Perform readiness checks (--fix restores the managed reviewer).
+  doctor      Perform readiness checks (--fix restores the managed agents).
   labels      Manage repository labels.
   triage      Classify repository issues for agent readiness.
   run-once    Advance one issue.

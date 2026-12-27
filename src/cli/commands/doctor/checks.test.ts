@@ -16,7 +16,11 @@ import {
 } from "../../../../test-support/fake-host.ts";
 import { DEFAULT_CONFIG } from "../../../config/config.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
-import { provisionReviewerAgent } from "../init/agent-dir.ts";
+import { consoleSkillPaths } from "../../../console/skills.ts";
+import {
+  provisionReviewerAgent,
+  provisionWorkerAgent,
+} from "../init/agent-dir.ts";
 import {
   ControlPlaneError,
   type connectControlPlane,
@@ -47,6 +51,12 @@ async function fixture(t: TestContext) {
     await writeFile(join(repoRoot, path, "SKILL.md"), "fixture");
   }
   await provisionReviewerAgent(repoRoot, config.pi.agentDir, null);
+  await provisionWorkerAgent({
+    repoRoot,
+    agentDir: config.pi.agentDir,
+    timeoutMinutes: null,
+    skillPaths: [],
+  });
   const state = join(repoRoot, "host.json");
   writeFakeHostState(state, { labels: Object.values(config.labels) });
   const host = new FakeHost(state);
@@ -99,6 +109,8 @@ test("checks are ordered, read-only, and smoke uses configured paths and supervi
       "excludes",
       "skills",
       "reviewer",
+      "worker",
+      "subagent config",
       "pi-subagents",
       "Pi smoke",
       "trusted authors",
@@ -106,7 +118,7 @@ test("checks are ordered, read-only, and smoke uses configured paths and supervi
   );
   assert.deepEqual(
     checks.map((c) => c.status),
-    ["pass", "pass", "pass", "pass", "pass", "pass", "pass", "pass", "warn"],
+    [...Array<string>(10).fill("pass"), "warn"],
   );
   assert.deepEqual(f.probes, [".worktrees", "custom/runs", "custom/agent"]);
   assert.deepEqual(f.host.state().calls, ["checkCli", "listLabels"]);
@@ -223,10 +235,14 @@ test("probe exceptions become diagnostics, smoke failures include the log path",
   assert.equal(checks[1]!.status, "fail");
   assert.equal(checks[2]!.status, "fail");
   assert.equal(checks[3]!.status, "warn");
-  assert.equal(checks[7]!.status, "fail");
-  assert.match(checks[7]!.message, /custom\/runs\/doctor-.*\/pi.log/);
+  const smoke = checks.find((c) => c.name === "Pi smoke")!;
+  assert.equal(smoke.status, "fail");
+  assert.match(smoke.message, /custom\/runs\/doctor-.*\/pi.log/);
   await writeFile(f.script, "console.log('OK'); process.exit(2)");
-  assert.equal((await runDoctorChecks(f.deps))[7]!.status, "fail");
+  assert.equal(
+    (await runDoctorChecks(f.deps)).find((c) => c.name === "Pi smoke")!.status,
+    "fail",
+  );
 });
 
 for (const [output, status, message] of [
@@ -309,7 +325,70 @@ test("a stale reviewer fails with a fix hint", async (t) => {
   assert.match(reviewer.message, /--fix/);
 });
 
-test("doctor --fix restores only the managed reviewer", async (t) => {
+test("the worker file is current with and without skill paths", async (t) => {
+  const f = await fixture(t);
+  const worker = async () =>
+    (await runDoctorChecks(f.deps)).find((c) => c.name === "worker")!;
+  assert.equal((await worker()).status, "pass");
+  const skillPaths = consoleSkillPaths(f.config, f.repoRoot);
+  assert.equal(
+    await provisionWorkerAgent({
+      repoRoot: f.repoRoot,
+      agentDir: f.config.pi.agentDir,
+      timeoutMinutes: null,
+      skillPaths,
+    }),
+    "written",
+  );
+  assert.equal((await worker()).status, "pass");
+});
+
+test("a stale or missing worker file warns with a fix hint", async (t) => {
+  const f = await fixture(t);
+  const file = join(
+    f.repoRoot,
+    f.config.pi.agentDir,
+    "agents/patchmill-implementation.md",
+  );
+  const worker = async () =>
+    (await runDoctorChecks(f.deps)).find((c) => c.name === "worker")!;
+  const content = await readFile(file, "utf8");
+  await writeFile(
+    file,
+    content.replace(
+      /^tools: .*$/m,
+      "tools: read, grep, find, ls, bash, edit, write, subagent, bg_wait, subagent_supervisor",
+    ),
+  );
+  const stale = await worker();
+  assert.equal(stale.status, "warn");
+  assert.match(
+    stale.message,
+    /Stale worker: .*patchmill-implementation\.md.*--fix/,
+  );
+  await rm(file);
+  const missing = await worker();
+  assert.equal(missing.status, "warn");
+  assert.match(missing.message, /Missing worker/);
+});
+
+test("a removed pi-subagents config key fails and names the key", async (t) => {
+  const f = await fixture(t);
+  const directory = join(
+    f.repoRoot,
+    f.config.pi.agentDir,
+    "extensions/subagent",
+  );
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, "config.json"), '{ "waitTool": true }');
+  const config = (await runDoctorChecks(f.deps)).find(
+    (c) => c.name === "subagent config",
+  )!;
+  assert.equal(config.status, "fail");
+  assert.match(config.message, /waitTool/);
+});
+
+test("doctor --fix restores only the managed agents", async (t) => {
   const { f, stdout, options } = await cli(t);
   const agents = join(f.repoRoot, f.config.pi.agentDir, "agents");
   const reviewer = join(agents, "reviewer.md");
@@ -324,7 +403,10 @@ test("doctor --fix restores only the managed reviewer", async (t) => {
   assert.equal(await main(["--fix"], options), 0, stdout.join("\n"));
   assert.ok(stdout.includes(`[fixed] reviewer: wrote ${reviewer}`));
   assert.ok(stdout.some((s) => s.startsWith("[pass] reviewer:")));
-  assert.equal(await readFile(worker, "utf8"), "worker bytes");
+  assert.ok(stdout.includes(`[fixed] worker: wrote ${worker}`));
+  assert.ok(stdout.some((s) => s.startsWith("[pass] worker:")));
+  // The Console form, which names the skills.
+  assert.match(await readFile(worker, "utf8"), /^skillPath: /m);
   assert.equal(await readFile(settings, "utf8"), "{}\n");
   stdout.length = 0;
   assert.equal(await main(["--fix"], options), 0);
