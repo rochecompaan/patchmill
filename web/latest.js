@@ -70,6 +70,8 @@ export function createLatest(mount) {
   }
   window.addEventListener("scroll", updateButton, { passive: true });
   window.addEventListener("resize", updateButton);
+  // An opened tool step makes the page longer without a scroll.
+  new ResizeObserver(updateButton).observe(mount);
   window.addEventListener("scrollend", () => {
     jumping = false;
   });

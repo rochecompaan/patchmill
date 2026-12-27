@@ -186,8 +186,8 @@ try {
   await settled();
   const opened = await place();
   check(
-    opened.y === at.y && opened.away > 120,
-    `an opened tool step does not move the page: ${show({ at, opened })}`,
+    opened.y === at.y && opened.away > 120 && opened.jump === "Latest ↓",
+    `an opened tool step does not move the page, and the button shows: ${show({ at, opened })}`,
   );
   await evaluate(
     "document.querySelector('[data-key=\"tool-last\"] summary').click()",
