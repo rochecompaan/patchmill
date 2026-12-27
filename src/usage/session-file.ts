@@ -147,6 +147,8 @@ export type RowContext = {
   /** The model of a summary row. */
   inherited?: Model;
   origin?: FactOrigin;
+  /** Separates the runs that one wait returns in a recovered child file. */
+  run?: string;
 };
 
 function modelOf(candidate: UsageCandidate, inherited?: Model): Model {
@@ -193,6 +195,7 @@ export function usageRow(
       : candidate.kind === "aggregate"
         ? "aggregate"
         : null,
+    ...(context.run !== undefined ? [context.run] : []),
   ];
   const idempotencyKey = usageKey(context.source, identity);
   const payload: UsageRecordedPayload = {
