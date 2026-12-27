@@ -22,6 +22,11 @@ export type Issue = {
    * `listIssueDependencies` then.
    */
   openBlockerCount?: number;
+  /**
+   * Label name to `#rrggbb`, from the open issue listing only. Absent when no
+   * label has a valid colour.
+   */
+  labelColors?: Readonly<Record<string, string>>;
 };
 export type IssueDependency = {
   repository: string;

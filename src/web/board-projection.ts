@@ -1,5 +1,4 @@
 import type { Issue, PullRequest as HostPullRequest } from "../host/types.ts";
-import { DEFAULT_CONFIG, type LabelsConfig } from "../config/config.ts";
 import { isIssueBranch, parsePlanningBranch } from "../kernel/names.ts";
 import type { WorkflowStatus } from "../kernel/workflow-state.ts";
 import type { RunObservation } from "./file-run-observations.ts";
@@ -77,7 +76,6 @@ export function projectBoardIssue(input: {
   run: RunObservation;
   pullRequests: readonly WebPullRequest[];
   documentLinks: readonly DocumentLink[];
-  labels?: LabelsConfig;
 }): IssueSummary | null {
   const { issue, roles, run, pullRequests, documentLinks } = input;
   if (roles.includes("unsuitable")) return null;
@@ -157,7 +155,7 @@ export function projectBoardIssue(input: {
             : paused
               ? "paused"
               : "none";
-  const names = input.labels ?? DEFAULT_CONFIG.labels;
+  const colors = issue.labelColors ?? {};
   return {
     number: issue.number,
     title: issue.title,
@@ -187,12 +185,7 @@ export function projectBoardIssue(input: {
     waits: hasWait ? waits : [],
     labels: issue.labels.map((name) => ({
       name,
-      tone:
-        name === names.ready
-          ? "ready"
-          : name === names.needsInfo
-            ? "info"
-            : "neutral",
+      color: Object.hasOwn(colors, name) ? colors[name]! : null,
     })),
     pullRequests,
     documentLinks,

@@ -13,6 +13,7 @@ import type {
   SyncedComment,
 } from "./types.ts";
 import { homedir } from "node:os";
+import { labelColors } from "./label-colors.ts";
 import { originRepository } from "./origin.ts";
 import { redactLocalPaths } from "./public-text.ts";
 
@@ -24,7 +25,7 @@ type RawIssue = {
   html_url: string;
   user: { login: string };
   created_at: string;
-  labels: { name: string }[];
+  labels: { name: string; color?: unknown }[];
   pull_request?: unknown;
 };
 type RawComment = {
@@ -185,7 +186,7 @@ export class ForgejoHost implements Host, RepositorySetupHost {
       await this.pages<RawIssue>("/repos/{owner}/{repo}/issues?state=open")
     )
       .filter((raw) => !raw.pull_request)
-      .map((raw) => mapIssue(raw));
+      .map((raw) => ({ ...mapIssue(raw), ...labelColors(raw.labels) }));
   }
   async listIssuesSince(since?: string): Promise<Issue[]> {
     return (

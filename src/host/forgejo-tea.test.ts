@@ -1006,3 +1006,15 @@ test("a comment body loses the repository root and the home directory", async ()
     "Log at .patchmill/runs/x.log and ~/y",
   );
 });
+
+test("forgejo keeps label colours in the live listing only", async () => {
+  const { host } = fixture(
+    JSON.stringify([
+      { ...rawIssue, labels: [{ name: "bug", color: "D73A4A" }] },
+    ]),
+  );
+  assert.deepEqual((await host.listOpenIssues())[0]?.labelColors, {
+    bug: "#d73a4a",
+  });
+  assert.equal("labelColors" in (await host.listIssuesSince())[0]!, false);
+});

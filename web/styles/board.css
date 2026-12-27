@@ -146,23 +146,21 @@
 .label {
   font-family: var(--font-mono);
   font-size: 10.5px;
+  font-weight: 600;
   padding: 1px 6px;
   border-radius: var(--r-s);
   border: 1px solid var(--line);
-  color: var(--dim);
+  color: var(--text);
+  background: var(--panel-2);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.label.l-ready {
-  color: var(--live);
-  border-color: color-mix(in srgb, var(--live) 35%, transparent);
-}
-.label.l-info {
-  color: var(--brass);
-  border-color: color-mix(in srgb, var(--brass) 40%, transparent);
-}
-.label.l-unsuitable,
-.label.l-blocked {
-  color: var(--stop-text);
-  border-color: color-mix(in srgb, var(--stop) 35%, transparent);
+.label.is-colored {
+  color: var(--label-ink);
+  background: var(--label);
+  border-color: color-mix(in srgb, var(--label-ink) 25%, transparent);
 }
 
 .mk {

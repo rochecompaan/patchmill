@@ -350,3 +350,14 @@ test("waiting issues stay in their phase column with newest wait reason", () => 
   assert.equal(unattendedBlocked.status, "blocked");
   assert.equal(unattendedBlocked.waitingReason, null);
 });
+
+test("labels carry their host colour, or none", () => {
+  const issue = {
+    ...boardIssue(9, ["bug", "constructor"]),
+    labelColors: { bug: "#d73a4a" },
+  };
+  assert.deepEqual(projectBoardIssue({ ...input(), issue })?.labels, [
+    { name: "bug", color: "#d73a4a" },
+    { name: "constructor", color: null },
+  ]);
+});
