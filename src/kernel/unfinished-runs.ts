@@ -62,15 +62,10 @@ function runIds(list: unknown): string[] {
  * alone also resumed and stopped runs, by its `action`. */
 const START_TOOLS = ["subagent", "subagent_resume", "subagent_workflow"];
 
-/** The IDs, or ID prefixes, of the runs that a `subagent_stop` call ends. A
- * stop of one child, or a drain, leaves the run running. */
-function stoppedIds(args: Entry | undefined): string[] {
-  if (!args || !Array.isArray(args.ids)) return [];
-  if (args.childId !== undefined || args.drain === true) return [];
-  return args.ids.filter(
-    (id): id is string => typeof id === "string" && id !== "",
-  );
-}
+/** The reply line of `subagent_stop` for each run that it stops or pauses. The
+ * lines for a refused ID, a stop of one child, and a drain do not match. */
+const STOPPED =
+  /\b(?:Stop requested for|Interrupt requested for|Stopped paused) async (?:run|workflow) ([\w-]+)/gu;
 
 /** Background runs that a session started or resumed and never saw finish. */
 export function unfinishedRuns(sessionText: string): UnfinishedRun[] {
@@ -114,9 +109,10 @@ export function unfinishedRuns(sessionText: string): UnfinishedRun[] {
         ? calls.get(message.toolCallId)
         : undefined;
     if (message.toolName === "subagent_stop") {
-      for (const id of stoppedIds(args))
-        for (const runId of running.keys())
-          if (runId.startsWith(id)) running.delete(runId);
+      // One call can stop some of its runs and fail for others, so the call
+      // arguments do not show which runs ended.
+      for (const [, runId] of resultText(message).matchAll(STOPPED))
+        running.delete(runId!);
       continue;
     }
     if (!START_TOOLS.includes(message.toolName as string)) continue;
