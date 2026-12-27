@@ -623,12 +623,15 @@ try {
       const result = {
         input: hit(box.left + 9, box.top + 3) !== input,
         button: !hit(button.left + 9, button.top + 9)?.closest('${UNPIN}'),
+        header:
+          document.querySelector('.ihead').getBoundingClientRect().bottom -
+          document.querySelector('.composer').getBoundingClientRect().top,
       };
       type('');
       return result;
     })()`);
     check(
-      !covered.input && !covered.button,
+      !covered.input && !covered.button && covered.header <= 0,
       `a long draft and a pinned header can both be used at ${at}: ${show(covered)}`,
     );
     const back = await press(UNPIN);

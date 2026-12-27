@@ -24,7 +24,8 @@
 /* The full header scrolls away with the page. It passes under the sticky
    composer, as the thread does. */
 .ihead,
-.thread {
+.thread,
+.composer {
   --pinned-max: min(60dvh, calc(100dvh - var(--topbar-h) - 170px));
 }
 .ihead {
@@ -33,8 +34,7 @@
   flex: none;
   border-bottom: 1px solid var(--line-soft);
 }
-/* Pinned, it stays below the top bar and leaves room for the composer. A long
-   draft makes the composer higher: it then covers the end of the header. */
+/* Pinned, it stays below the top bar and leaves room for the composer. */
 .ihead.is-pinned {
   position: sticky;
   top: var(--topbar-h);
@@ -469,7 +469,7 @@
 .composer textarea {
   flex: 1;
   min-height: 26px;
-  /* In a low window, leave the button of a pinned header free. */
+  /* In a low window, leave the compact header free. */
   max-height: min(200px, calc(100dvh - var(--topbar-h) - 130px));
   padding: 6px 0;
   resize: none;
@@ -478,6 +478,13 @@
   background: transparent;
   color: var(--text);
   font: 15px/1.5 var(--font-ui);
+}
+/* A long draft scrolls inside itself before it can cover a pinned header. */
+.is-pinned ~ .composer textarea {
+  max-height: min(
+    200px,
+    calc(100dvh - var(--topbar-h) - var(--pinned-max) - 100px)
+  );
 }
 .composer textarea::placeholder {
   color: var(--faint);

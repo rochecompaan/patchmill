@@ -200,8 +200,8 @@ Columns and Rows use one shared list of stages, so that they cannot differ.
   has a button to collapse it. Both have a correct `aria-expanded` value. The
   pin lasts for the visit and survives live updates.
 - A pinned header that is taller than 60% of the window scrolls inside itself,
-  so it cannot cover the message box. A long draft makes the message box higher.
-  The box then covers the end of the pinned header.
+  so it cannot cover the message box. While the header is pinned, a long draft
+  scrolls inside the message box earlier, so the box cannot cover the header.
 - The exception for stop reasons in `web/styles/issue.css` is removed, because
   the header now always scrolls away.
 
