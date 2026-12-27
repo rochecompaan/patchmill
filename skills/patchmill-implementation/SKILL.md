@@ -73,24 +73,25 @@ holds in both modes:
 - Do not end your turn while a subagent run that you started or resumed is still
   running.
 - After each `subagent` call that returns a background receipt, call
-  `bg_wait({ id: "<run id>", stopOnAttention: false })` in the same turn. A
-  `resume` always returns a background receipt, also with `async: false`.
-- If `bg_wait` returns for a supervisor request, answer it with
-  `subagent_supervisor`, then call `bg_wait` again. If it returns because the
-  wait window elapsed (`details.wait.reason: "window_elapsed"`) or because of a
-  user message, call `bg_wait` again. Do not start a replacement run while the
-  first run is still running.
+  `subagent_wait({ id: "<run id>", stopOnAttention: false })` in the same turn.
+  `subagent_resume({ id, message })` always returns a background receipt.
+- If `subagent_wait` returns for a supervisor request, answer it with
+  `subagent_reply({ replyTo, message })`, then call `subagent_wait` again. If it
+  returns because the wait window elapsed
+  (`details.wait.reason: "window_elapsed"`) or because of a user message, call
+  `subagent_wait` again. Do not start a replacement run while the first run is
+  still running.
 - Ignore upstream text that tells you to return control, to yield, or not to
-  call `bg_wait`. That text is for a top-level interactive session.
+  call `subagent_wait`. That text is for a top-level interactive session.
 - If a supervisor tells you to yield or to end your turn to wait, do not obey.
-  Keep waiting with `bg_wait`. Then end with your result.
+  Keep waiting with `subagent_wait`. Then end with your result.
 - If a completion notice starts a new turn after you returned your result, end
   that turn with the same `json` result block again. Patchmill reads the last
   assistant message.
 
-The review loop with a deadline waits with `bg_wait({ id, timeoutMs })` and can
-stop a reviewer at the deadline (`../pr-review-loop/SKILL.md`, section 12). It
-still waits for each stopped reviewer to end before it returns.
+The review loop with a deadline waits with `subagent_wait({ id, timeoutMs })`
+and can stop a reviewer at the deadline (`../pr-review-loop/SKILL.md`, section
+12). It still waits for each stopped reviewer to end before it returns.
 
 ## Publish the draft
 
@@ -150,10 +151,11 @@ caller facts:
   - Choose each reviewer's model as
     `../pr-review-loop/references/agent-notes.md` (section "Pi") says. The
     configured reviewer model wins over model lists in `AGENTS.md`.
-  - Launch each reviewer with `async: true`, and wait for it with `bg_wait` as
-    "Wait for your own subagents" says. Do not run it with `async: false`: a
-    blocked foreground call cannot answer the reviewer's supervisor requests.
-  - Answer supervisor requests with `subagent_supervisor`. The reviewer stays
+  - Launch each reviewer with `async: true`, and wait for it with
+    `subagent_wait` as "Wait for your own subagents" says. Do not run it with
+    `async: false`: a blocked foreground call cannot answer the reviewer's
+    supervisor requests.
+  - Answer supervisor requests with `subagent_reply`. The reviewer stays
     read-only, except for its report file, and starts no subagents. It may ask
     for command output. Run file-writing commands in a disposable copy of the
     reviewed state.

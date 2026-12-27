@@ -777,20 +777,21 @@ short reason of their own.
   - Do not start a reviewer that cannot get 10 minutes before the deadline. Stop
     with `Incomplete: time limit`.
   - Start each reviewer with a run timeout that ends at the deadline.
-  - Wait with `bg_wait({ id, timeoutMs })`, where `timeoutMs` ends at the
-    deadline. `bg_wait` can return early, for example for a supervisor request.
-    On each return, check the reviewer's state and the clock. When the reviewer
-    is done, use its result. When the return is early, answer the request as the
-    caller's reviewer rules say, and wait again for the time that remains.
+  - Wait with `subagent_wait({ id, timeoutMs })`, where `timeoutMs` ends at the
+    deadline. `subagent_wait` can return early, for example for a supervisor
+    request. On each return, check the reviewer's state and the clock. When the
+    reviewer is done, use its result. When the return is early, answer the
+    request as the caller's reviewer rules say, and wait again for the time that
+    remains.
   - Only at the deadline, or on a cap signal, stop a reviewer that still runs,
-    with `subagent({ action: "stop", id })`. A stop is a request. It does not
-    prove that the reviewer ended.
-  - After the stop, wait with `bg_wait({ id, timeoutMs })` until the reviewer
-    reaches a final state or 2 minutes pass. Handle early returns as above. The
-    2 minutes are only the cutoff for using the report file. At the cutoff, read
-    only this attempt's report file, as section 5 says. The file counts only
-    when it ends with the completion marker, so a partial file never counts,
-    even when the reviewer still runs.
+    with `subagent_stop({ ids: ["<run id>"] })`. A stop is a request. It does
+    not prove that the reviewer ended.
+  - After the stop, wait with `subagent_wait({ id, timeoutMs })` until the
+    reviewer reaches a final state or 2 minutes pass. Handle early returns as
+    above. The 2 minutes are only the cutoff for using the report file. At the
+    cutoff, read only this attempt's report file, as section 5 says. The file
+    counts only when it ends with the completion marker, so a partial file never
+    counts, even when the reviewer still runs.
   - Start no replacement reviewer while a stopped reviewer is active. After you
     write the evidence, keep waiting until each stopped reviewer reaches a final
     state, and handle early returns as above. Only then return to the caller. A

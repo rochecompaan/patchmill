@@ -176,7 +176,7 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
         : "Commit and push your work before you finish.",
     waitRules: interactivePlanning
       ? ""
-      : "\n- Do not end your turn while a subagent run that you started or resumed is still running. Wait for it in the same turn with `bg_wait({ id, stopOnAttention: false })`, then read its result.",
+      : "\n- Do not end your turn while a subagent run that you started or resumed is still running. Wait for it in the same turn with `subagent_wait({ id, stopOnAttention: false })`, then read its result.",
     humanRules: interactivePlanning
       ? "A maintainer is present in this chat. Ask them your questions here and wait for their answers. Do not return `needs-input` for questions."
       : "Put questions at the end of the summary, under a `**Question**` line.\n- End with the JSON block. Do not put text after it.",
