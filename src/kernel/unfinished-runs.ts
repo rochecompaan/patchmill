@@ -58,6 +58,20 @@ function runIds(list: unknown): string[] {
     .filter((id): id is string => typeof id === "string");
 }
 
+/** The tools that start a background run. In pi-subagents 0.90, `subagent`
+ * alone also resumed and stopped runs, by its `action`. */
+const START_TOOLS = ["subagent", "subagent_resume", "subagent_workflow"];
+
+/** The IDs, or ID prefixes, of the runs that a `subagent_stop` call ends. A
+ * stop of one child, or a drain, leaves the run running. */
+function stoppedIds(args: Entry | undefined): string[] {
+  if (!args || !Array.isArray(args.ids)) return [];
+  if (args.childId !== undefined || args.drain === true) return [];
+  return args.ids.filter(
+    (id): id is string => typeof id === "string" && id !== "",
+  );
+}
+
 /** Background runs that a session started or resumed and never saw finish. */
 export function unfinishedRuns(sessionText: string): UnfinishedRun[] {
   const calls = new Map<string, Entry>();
@@ -88,15 +102,24 @@ export function unfinishedRuns(sessionText: string): UnfinishedRun[] {
     if (message.role !== "toolResult" || message.isError === true) continue;
     const details = isObject(message.details) ? message.details : {};
 
-    if (message.toolName === "bg_wait") {
+    if (
+      message.toolName === "subagent_wait" ||
+      message.toolName === "bg_wait"
+    ) {
       for (const id of runIds(details.completions)) running.delete(id);
       continue;
     }
-    if (message.toolName !== "subagent") continue;
     const args =
       typeof message.toolCallId === "string"
         ? calls.get(message.toolCallId)
         : undefined;
+    if (message.toolName === "subagent_stop") {
+      for (const id of stoppedIds(args))
+        for (const runId of running.keys())
+          if (runId.startsWith(id)) running.delete(runId);
+      continue;
+    }
+    if (!START_TOOLS.includes(message.toolName as string)) continue;
     if (args?.action === "stop" && typeof args.id === "string") {
       running.delete(args.id);
       continue;
@@ -106,7 +129,8 @@ export function unfinishedRuns(sessionText: string): UnfinishedRun[] {
 
     const agent =
       (typeof args?.agent === "string" ? args.agent : undefined) ??
-      (args?.action === "resume" && typeof args.id === "string"
+      ((message.toolName === "subagent_resume" || args?.action === "resume") &&
+      typeof args?.id === "string"
         ? agents.get(args.id)
         : undefined) ??
       /^Agent: (\S+)$/m.exec(resultText(message))?.[1];

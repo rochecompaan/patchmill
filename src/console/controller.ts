@@ -261,7 +261,7 @@ export class ConsoleController implements HumanChannel {
     details?: Record<string, unknown> | undefined;
     input?: Record<string, unknown> | undefined;
   }): void {
-    if (event.toolName !== "subagent_supervisor" || event.isError) return;
+    if (event.toolName !== "subagent_reply" || event.isError) return;
     const replyTo =
       typeof event.details?.replyTo === "string" && event.details.replyTo
         ? event.details.replyTo

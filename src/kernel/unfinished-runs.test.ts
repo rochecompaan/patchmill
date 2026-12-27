@@ -48,13 +48,14 @@ const receipt = (
   asyncId: string,
   text = "Async run started.",
   isError = false,
+  toolName = "subagent",
 ) => ({
   type: "message",
   timestamp,
   message: {
     role: "toolResult",
     toolCallId,
-    toolName: "subagent",
+    toolName,
     content: [{ type: "text", text }],
     details: { asyncId },
     isError,
@@ -68,13 +69,13 @@ const notify = (timestamp: string, runId: string) => ({
   details: { runs: [{ runId, status: "completed" }] },
 });
 
-const waited = (timestamp: string, runId: string) => ({
+const waited = (timestamp: string, runId: string, toolName = "bg_wait") => ({
   type: "message",
   timestamp,
   message: {
     role: "toolResult",
     toolCallId: "w1",
-    toolName: "bg_wait",
+    toolName,
     content: [{ type: "text", text: "done" }],
     details: { completions: [{ runId, state: "complete" }] },
     isError: false,
@@ -156,6 +157,83 @@ test("a stop of the run finishes it", () => {
     ),
     [],
   );
+});
+
+test("subagent_wait completion finishes a run", () => {
+  assert.deepEqual(
+    unfinishedRuns(resumeSession + lines(waited(LATER, RUN, "subagent_wait"))),
+    [],
+  );
+});
+
+test("subagent_resume starts a run with the agent it resumes", () => {
+  const text = lines(
+    header(START),
+    call(LATER, "c1", { agent: "reviewer" }),
+    receipt(LATER, "c1", "first"),
+    notify(LATER, "first"),
+    call(LATER, "c2", { id: "first" }, "subagent_resume"),
+    receipt(LATER, "c2", RUN, undefined, false, "subagent_resume"),
+  );
+  assert.deepEqual(unfinishedRuns(text), [{ runId: RUN, agent: "reviewer" }]);
+});
+
+test("subagent_workflow starts a run", () => {
+  const text = lines(
+    header(START),
+    call(LATER, "c1", { name: "review" }, "subagent_workflow"),
+    receipt(LATER, "c1", RUN, undefined, false, "subagent_workflow"),
+  );
+  assert.deepEqual(unfinishedRuns(text), [{ runId: RUN }]);
+});
+
+const stopped = (args: Record<string, unknown>, isError = false) =>
+  lines(call(LATER, "s1", args, "subagent_stop"), {
+    type: "message",
+    timestamp: LATER,
+    message: {
+      role: "toolResult",
+      toolCallId: "s1",
+      toolName: "subagent_stop",
+      content: [{ type: "text", text: "Stopped." }],
+      isError,
+    },
+  });
+
+test("subagent_stop ends the runs that its ids name", () => {
+  const launched = ["aaaa1111", "bbbb2222", "cccc3333"].map((id) =>
+    lines(call(LATER, id, { agent: "reviewer" }), receipt(LATER, id, id)),
+  );
+  assert.deepEqual(
+    unfinishedRuns(
+      lines(header(START)) +
+        launched.join("") +
+        stopped({ ids: ["aaaa1111", "bbbb", ""] }),
+    ),
+    [{ runId: "cccc3333", agent: "reviewer" }],
+  );
+});
+
+test("a paused run is not running", () => {
+  assert.deepEqual(
+    unfinishedRuns(resumeSession + stopped({ ids: [RUN], interrupt: true })),
+    [],
+  );
+});
+
+test("a failed subagent_stop ends nothing", () => {
+  assert.deepEqual(
+    unfinishedRuns(resumeSession + stopped({ ids: [RUN] }, true)),
+    [{ runId: RUN, agent: "reviewer" }],
+  );
+});
+
+test("a stop of one child or a drain ends no run", () => {
+  for (const extra of [{ childId: "c" }, { drain: true }])
+    assert.deepEqual(
+      unfinishedRuns(resumeSession + stopped({ ids: [RUN], ...extra })),
+      [{ runId: RUN, agent: "reviewer" }],
+    );
 });
 
 test("an error tool result starts no run", () => {

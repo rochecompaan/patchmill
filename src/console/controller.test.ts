@@ -971,7 +971,7 @@ test("supervisor waits: fast path, real read-only directory scan, expiry, and st
 
   // Error tool_result does NOT close it.
   controller.onSupervisorToolResult({
-    toolName: "subagent_supervisor",
+    toolName: "subagent_reply",
     isError: true,
     details: { replyTo: "req-fast" },
   });
@@ -979,7 +979,7 @@ test("supervisor waits: fast path, real read-only directory scan, expiry, and st
 
   // Successful tool_result closes it.
   controller.onSupervisorToolResult({
-    toolName: "subagent_supervisor",
+    toolName: "subagent_reply",
     isError: false,
     details: { replyTo: "req-fast" },
   });
@@ -1037,7 +1037,7 @@ test("supervisor waits: fast path, real read-only directory scan, expiry, and st
   });
   const scanPromise = deferredController.reconcileSupervisorRequests();
   deferredController.onSupervisorToolResult({
-    toolName: "subagent_supervisor",
+    toolName: "subagent_reply",
     isError: false,
     details: { replyTo: "req-race" },
   });
