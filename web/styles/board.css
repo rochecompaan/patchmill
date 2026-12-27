@@ -375,6 +375,9 @@
   border-top: 1px solid var(--line-soft);
   cursor: pointer;
 }
+.more + .lines {
+  border-top: 1px solid var(--line-soft);
+}
 .more:hover {
   background: var(--panel);
 }

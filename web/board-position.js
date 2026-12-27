@@ -125,10 +125,12 @@ export function createBoardPosition(mount) {
       ),
     ].find((node) => node.getAttribute(saved.name) === saved.value);
     if (!control) return;
-    const target =
-      control.hidden && saved.value.startsWith("board-")
-        ? arrow(saved.value === "board-left" ? 1 : -1)
-        : control;
+    /** @type {HTMLElement | null | undefined} */ let target = control;
+    if (control.hidden && saved.value.startsWith("board-"))
+      target = arrow(saved.value === "board-left" ? 1 : -1);
+    // An issue that moved behind "Show N more": the button leads to it.
+    else if (control.closest(".lines[hidden]"))
+      target = control.closest(".stage")?.querySelector(".more");
     target?.focus({ preventScroll: true });
     if (target && saved.visible && !isVisible(target))
       target.scrollIntoView({ block: "nearest", inline: "nearest" });

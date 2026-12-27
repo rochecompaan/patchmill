@@ -58,10 +58,13 @@ export function renderRows(doc, data, opened) {
     if (issues.length) {
       const all = opened.has(id);
       const list = el(doc, "ul", "lines");
-      for (const issue of all ? issues : issues.slice(0, ROW_LIMIT))
-        list.append(line(doc, issue));
+      list.append(...issues.slice(0, ROW_LIMIT).map((i) => line(doc, i)));
       body.append(list);
       if (issues.length > ROW_LIMIT) {
+        // The rest follows the button, so opening it does not move the reader.
+        const rest = el(doc, "ul", "lines");
+        rest.append(...issues.slice(ROW_LIMIT).map((i) => line(doc, i)));
+        rest.hidden = !all;
         const more = el(
           doc,
           "button",
@@ -72,7 +75,7 @@ export function renderRows(doc, data, opened) {
         more.dataset.action = "toggle-stage";
         more.dataset.stage = id;
         more.setAttribute("aria-expanded", String(all));
-        body.append(more);
+        body.append(more, rest);
       }
     } else body.append(el(doc, "p", "stage-none", "Nothing here"));
     stage.append(head, body);

@@ -118,7 +118,7 @@ try {
         type,
         key: name,
         code: name,
-        windowsVirtualKeyCode: name === "ArrowRight" ? 39 : 37,
+        windowsVirtualKeyCode: { ArrowLeft: 37, ArrowRight: 39, Tab: 9 }[name],
         modifiers,
       });
     await settled();
@@ -329,7 +329,7 @@ try {
   const triage = `(() => {
     const stage = document.querySelector('[data-stage=triage]');
     return {
-      lines: stage.closest('.stage').querySelectorAll('.line').length,
+      lines: [...stage.closest('.stage').querySelectorAll('.line')].filter((n) => n.getClientRects().length).length,
       text: stage.textContent,
       expanded: stage.getAttribute('aria-expanded'),
       focused: document.activeElement === stage,
@@ -352,8 +352,15 @@ try {
     `Triage starts with six lines: ${JSON.stringify(closed)}`,
   );
   await toggle();
+  const atOnce = await evaluate(triage);
+  await key("Tab");
+  const next = await evaluate("document.activeElement.getAttribute('href')");
+  check(
+    atOnce.focused && atOnce.top === closed.top && next === "#/issue/1006",
+    `the new lines follow the button, which stays in place: ${JSON.stringify({ closed, atOnce, next })}`,
+  );
   await evaluate(
-    "document.querySelector('[data-stage=triage]').scrollIntoView({ block: 'center', behavior: 'instant' })",
+    "(() => { document.querySelector('[data-stage=triage]').focus({ preventScroll: true }); window.scrollTo({ top: 200, behavior: 'instant' }); })()",
   );
   await settled();
   const open = await evaluate(triage);
@@ -432,7 +439,6 @@ try {
       (await evaluate("scrollX")) === 0,
     "the arrow keys do not move Rows",
   );
-  // "Show fewer" removes the lines above the button; it must stay in view.
   await toggle();
   const fewer = await evaluate(triage);
   check(
@@ -441,6 +447,18 @@ try {
       fewer.top >= 56 &&
       fewer.bottom <= 900,
     `Show fewer keeps its button in view: ${JSON.stringify(fewer)}`,
+  );
+
+  // A focused issue that moves behind "Show N more" hands its focus to that button.
+  await evaluate(
+    `document.querySelector('.line-title[href="#/issue/2003"]').focus()`,
+  );
+  change(2003, { column: "triage" });
+  await update(1000, ".line-title");
+  const handed = await evaluate(triage);
+  check(
+    handed.focused && handed.lines === 6 && handed.text === "Show 35 more",
+    `the focus follows an issue into a closed stage: ${JSON.stringify(handed)}`,
   );
 
   // Rows 8 and 9. Nothing overflows with a long name and a waiting issue.
@@ -452,26 +470,29 @@ try {
     document.querySelector('#name-form [value=save]').click();
   })()`);
   await until("document.querySelector('.wait-chip')");
-  for (const view of ["columns", "rows"]) {
-    await show(view);
-    for (const width of [320, 390, 700, 1000, 1160]) {
-      await viewport(width, 844);
-      await settled();
-      const fit = await evaluate(`(() => {
+  async function checkFit(state) {
+    for (const view of ["columns", "rows"]) {
+      await show(view);
+      for (const width of [320, 380, 390, 700, 1000, 1160]) {
+        await viewport(width, 844);
+        await settled();
+        const fit = await evaluate(`(() => {
         const bar = document.querySelector('.topbar');
-        const titles = [...document.querySelectorAll('.line-title')];
+        const titles = [...document.querySelectorAll('.line-title')].filter((n) => n.getClientRects().length);
         return {
           page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           bar: bar.scrollWidth - bar.clientWidth,
           title: Math.min(1000, ...titles.map((n) => n.parentElement.clientWidth)),
         };
       })()`);
-      check(
-        fit.page === 0 && fit.bar === 0 && fit.title >= 180,
-        `${view} fits ${width} px: ${JSON.stringify(fit)}`,
-      );
+        check(
+          fit.page === 0 && fit.bar === 0 && fit.title >= 180,
+          `${view} with ${state} fits ${width} px: ${JSON.stringify(fit)}`,
+        );
+      }
     }
   }
+  await checkFit("a waiting issue");
   await viewport(390, 844);
   await settled();
   const chip = await evaluate(
