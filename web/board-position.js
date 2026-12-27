@@ -11,7 +11,15 @@
  * @typedef {{ name: string, value: string, visible: 0 | 1 | 2, stage: string | undefined, index: number }} Focus
  */
 
-const KEEP_FOCUS = ["href", "data-stage", "data-stage-heading", "data-action"];
+// Firefox can also focus the board and its columns, because they scroll.
+const KEEP_FOCUS = [
+  "href",
+  "data-stage",
+  "data-stage-heading",
+  "data-action",
+  "data-column",
+  "data-scroller",
+];
 
 /**
  * -1 or 1 for an arrow key that should move the board, or 0. A key belongs to
@@ -196,7 +204,7 @@ export function createBoardPosition(mount) {
     const control =
       [
         .../** @type {NodeListOf<HTMLElement>} */ (
-          root.querySelectorAll(`a, button`)
+          root.querySelectorAll("a, button, [data-column], [data-scroller]")
         ),
       ].find((node) => node.getAttribute(saved.name) === saved.value) ??
       standIn(root, saved, issues);

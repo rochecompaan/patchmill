@@ -343,6 +343,27 @@ try {
   await viewport(1440, 900);
   await update();
 
+  // Firefox lets the reader focus a list that scrolls. Chromium does not when
+  // the list has links, so make these lists focusable here.
+  await evaluate(`(() => {
+    const focus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (options) {
+      if (this.matches('.board, .cards')) this.tabIndex = -1;
+      focus.call(this, options);
+    };
+  })()`);
+  for (const list of ["[data-column=triage]", ".board"]) {
+    await evaluate(
+      `document.querySelector('${list}').focus({ preventScroll: true })`,
+    );
+    await update();
+    check(
+      await evaluate(`document.activeElement.matches('${list}')`),
+      `an update keeps the focus on ${list}`,
+    );
+  }
+  await evaluate("document.activeElement.blur()");
+
   // Rows 1. The switch changes the view without a request.
   const rowsShown = "document.querySelector('[data-board-view=rows]')";
   const show = async (name) => {

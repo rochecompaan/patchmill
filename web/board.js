@@ -61,6 +61,7 @@ function arrow(doc, direction) {
 /** @param {Document} doc @param {BoardResponse} data */
 function renderColumns(doc, data) {
   const board = el(doc, "div", "board");
+  board.dataset.scroller = "board";
   for (const [id, name, description] of STAGES) {
     const issues = data.issues.filter((i) => i.column === id);
     const col = el(doc, "section", "col");
