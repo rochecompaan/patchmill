@@ -453,6 +453,18 @@ try {
       !now.shown && now.focus === to,
       `the focus leaves a hidden compact header for ${to}: ${show(now)}`,
     );
+    // Only the end of the full header is in view: its controls are not.
+    await away(3000);
+    await focus(from);
+    await evaluate(
+      "window.scrollBy({ top: document.querySelector('.thread').getBoundingClientRect().top - 66, behavior: 'instant' })",
+    );
+    await settled();
+    now = await header();
+    check(
+      !now.shown && now.y > 0 && now.focus === "MAIN",
+      `the focus does not go to a control out of view: ${show(now)}`,
+    );
   }
 
   // Keyboard focus does not hide behind the bars or move the page.
@@ -600,7 +612,7 @@ try {
     const near = await press(UNPIN);
     const stays = await threadTop();
     check(
-      !near.shown && near.focus === "full H1" && start === 61 && stays === 61,
+      !near.shown && near.focus === "MAIN" && start === 61 && stays === 61,
       `collapsing near the first message keeps the place at ${at}: ${show({ start, stays, near })}`,
     );
   }

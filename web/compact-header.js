@@ -68,33 +68,42 @@ export function createCompactHeader(mount) {
     compact.inert = !shown;
   }
 
-  function focusTitle() {
+  const barBottom = () =>
+    doc.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+
+  /**
+   * Focus a control of the full header, or its title, without a scroll. When
+   * that is out of view, the page itself takes the focus.
+   * @param {HTMLElement | null} [control]
+   */
+  function focusFull(control) {
     const title = find(".ihead h1");
-    if (!title) return;
-    title.tabIndex = -1;
-    title.focus({ preventScroll: true });
+    if (title) title.tabIndex = -1;
+    const target = control ?? title;
+    const top = target?.getBoundingClientRect().top ?? -1;
+    const inView = top >= barBottom() && top < window.innerHeight;
+    (inView && target ? target : mount).focus({ preventScroll: true });
   }
 
   /** Show the compact header when the full one is out of view. */
   function sync() {
     const slot = find(".compact-slot");
     if (!slot) return;
-    const bar = doc.querySelector(".topbar")?.getBoundingClientRect().bottom;
     const next =
       !pinned &&
       window.scrollY > 0 &&
-      slot.getBoundingClientRect().top <= (bar ?? 0) + 1;
+      slot.getBoundingClientRect().top <= barBottom() + 1;
     if (next === shown) return;
     const focused = doc.activeElement?.closest(".compact [data-action]");
     shown = next;
     carry();
     if (shown || !focused) return;
     // The compact header held the focus: go to the same control above.
-    const same = find(
-      `.ihead .control [data-action="${focused.getAttribute("data-action")}"]`,
+    focusFull(
+      find(
+        `.ihead .control [data-action="${focused.getAttribute("data-action")}"]`,
+      ),
     );
-    if (same) same.focus({ preventScroll: true });
-    else focusTitle();
   }
 
   /** @param {boolean} on */
@@ -112,7 +121,7 @@ export function createCompactHeader(mount) {
       on ? "[data-action=unpin-header]" : ".is-shown [data-action=pin-header]",
     );
     if (button) button.focus({ preventScroll: true });
-    else focusTitle();
+    else focusFull();
   }
 
   window.addEventListener("scroll", sync, { passive: true });
