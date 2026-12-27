@@ -41,6 +41,17 @@ default to `false`. Set either to `true` to require a separate planning pull
 request for that stage. Only merging that pull request into the base unlocks the
 next stage. Review approval alone does not unlock it.
 
+These two settings are the defaults for issues without an approval label. A
+label on the issue can require or skip each gate for that issue. The keys are
+`labels.requireSpecApproval`, `labels.skipSpecApproval`,
+`labels.requirePlanApproval` and `labels.skipPlanApproval`. Their names must
+differ from each other and from every other configured label. People who can set
+labels can also skip a gate that this configuration requires. See
+[Approval labels](/reference/workflow-labels/#approval-labels).
+
+If you turn a gate off while its planning branch is unmerged, that issue still
+finishes the gate.
+
 The issue stays `in-progress` while waiting. A later run resumes under the same
 issue lock. Ungated documents go into the next required planning pull request,
 or the implementation pull request when no later gate is required. With both
@@ -258,7 +269,11 @@ shell without opening Pi chat. See
     "needsInfo": "needs-info",
     "done": "agent-done",
     "unsuitable": "agent-unsuitable",
-    "specExplainer": "spec-explainer"
+    "specExplainer": "spec-explainer",
+    "requireSpecApproval": "require-spec-approval",
+    "skipSpecApproval": "skip-spec-approval",
+    "requirePlanApproval": "require-plan-approval",
+    "skipPlanApproval": "skip-plan-approval"
   },
   "paths": {
     "specsDir": "docs/specs",

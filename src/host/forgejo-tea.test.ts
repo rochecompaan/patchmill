@@ -599,6 +599,7 @@ test("a merged spec pull request with a deleted head branch passes the spec gate
     branches: [],
     baseBranch: "main",
     baseSlugs: ["add-login"],
+    labels: DEFAULT_CONFIG.labels,
   });
   assert.equal(result.kind, "workspace");
   if (result.kind !== "workspace") return;

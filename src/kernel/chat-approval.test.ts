@@ -14,6 +14,7 @@ import {
 } from "../../test-support/run-once-fixture.ts";
 import { fakeHuman } from "../../test-support/fake-human.ts";
 import { collectFacts } from "./facts.ts";
+import { derivePhase } from "./phase.ts";
 import { planningWorkspace } from "./planning-workspace.ts";
 
 const planning = (files: Record<string, string>, pr = false) => ({
@@ -176,6 +177,71 @@ for (const planRequired of [false, true]) {
   });
 }
 
+const specBranch = "agent/issue-9-add-login--spec";
+const planBranch = "agent/issue-9-add-login--plan";
+for (const row of [
+  {
+    name: "a late spec skip keeps the plan on the issue branch",
+    label: "skip-spec-approval",
+    remote: specBranch,
+    expected: { branch, derived: { kind: "phase", phase: "planning" } },
+  },
+  {
+    name: "an open plan PR stays at its gate",
+    remote: planBranch,
+    pullRequest: "open" as const,
+    expected: {
+      branch: planBranch,
+      derived: { kind: "stop", label: "inProgress" },
+    },
+  },
+  {
+    name: "a kept plan gate with a closed PR needs input",
+    label: "skip-plan-approval",
+    remote: planBranch,
+    pullRequest: "closed" as const,
+    expected: {
+      branch: planBranch,
+      derived: { kind: "stop", label: "needsInfo" },
+    },
+  },
+]) {
+  test(`after chat approval of the spec, ${row.name}`, async (t) => {
+    const c = await setupRun(t);
+    c.config.workflow.specApproval.required = true;
+    c.config.workflow.planApproval.required = true;
+    await c.seed({ [spec]: "approved" });
+    await c.git(["push", "origin", `HEAD:${row.remote}`], join(c.dir, "seed"));
+    await c.mutate((s) => {
+      if (row.label) s.issues[0]!.labels.push(row.label);
+      if (row.pullRequest)
+        s.pullRequests.push({
+          number: 1,
+          url: "https://example.invalid/1",
+          state: row.pullRequest,
+          draft: false,
+          body: "Refs #9",
+          headRepository: "fixture/repo",
+          headBranch: row.remote,
+          baseBranch: "main",
+        });
+    });
+    const result = await collectFacts(
+      { ...c.deps, config: c.config },
+      await c.host.viewIssue(9),
+    );
+    assert.equal(result.kind, "facts");
+    if (result.kind !== "facts") return;
+    assert.equal(result.facts.stage, "plan");
+    assert.equal(result.facts.branch, row.expected.branch);
+    assert.equal(
+      result.facts.pullRequest?.number,
+      row.pullRequest ? 1 : undefined,
+    );
+    assert.deepEqual(derivePhase(result.facts), row.expected.derived);
+  });
+}
+
 test("pushed gated documents do not weaken the ambiguous implementation branch refusal", async (t) => {
   const c = await setupRun(t);
   const result = await planningWorkspace({
@@ -185,6 +251,7 @@ test("pushed gated documents do not weaken the ambiguous implementation branch r
     branches: [branch, "agent/issue-9-other"],
     baseBranch: "main",
     baseSlugs: [],
+    labels: c.config.labels,
   });
   assert.equal(result.kind, "ambiguous-branches");
 });

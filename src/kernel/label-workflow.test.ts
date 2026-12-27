@@ -78,6 +78,22 @@ test("setStatus keeps the spec explainer label", async (t) => {
   ]);
 });
 
+// Removing an approval label would change the gates of a claimed issue.
+test("setStatus keeps the four approval labels", async (t) => {
+  const approval = [
+    "require-spec-approval",
+    "skip-spec-approval",
+    "require-plan-approval",
+    "skip-plan-approval",
+  ];
+  const { host, workflow } = await setup(t, [...approval, "agent-ready"]);
+  await workflow.setStatus(9, { status: "inProgress" });
+  assert.deepEqual(host.state().issues[0]!.labels, [
+    ...approval,
+    "in-progress",
+  ]);
+});
+
 test("setStatus posts the kernel comment only with a summary", async (t) => {
   const { host, workflow } = await setup(t);
   await workflow.setStatus(9, {

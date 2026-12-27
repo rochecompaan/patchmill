@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { skippedApprovals } from "../../test-support/approvals.ts";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import type { Issue } from "../host/types.ts";
 import {
@@ -63,6 +64,7 @@ test("artifacts list the parent specification before the specification", () => {
         remoteBranchExists: true,
         worktree: "/tmp/tree",
         baseBranch: "main",
+        approvals: skippedApprovals,
         expectedSpecPath: "s",
         expectedPlanPath: "p",
         specPath: "docs/specs/child.md",

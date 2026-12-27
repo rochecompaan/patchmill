@@ -188,6 +188,21 @@ test("missing resources fail or warn without preventing later probes", async (t)
   assert.equal(checks.find((c) => c.name === "Pi smoke")!.status, "pass");
 });
 
+test("doctor accepts an approval label in another letter case, not a status label", async (t) => {
+  const f = await fixture(t);
+  const labels = Object.values(f.config.labels).map((name) =>
+    ["skip-spec-approval", "agent-ready"].includes(name)
+      ? name.toUpperCase()
+      : name,
+  );
+  writeFakeHostState(join(f.repoRoot, "host.json"), { labels });
+  const checks = await runDoctorChecks(f.deps);
+  assert.equal(
+    checks.find((c) => c.name === "labels")!.message,
+    "Missing labels: agent-ready",
+  );
+});
+
 test("probe exceptions become diagnostics, smoke failures include the log path", async (t) => {
   const f = await fixture(t);
   f.host.checkCli = async () => {

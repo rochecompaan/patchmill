@@ -205,7 +205,7 @@ const LOCAL_MODE: StateTrackingMode = {
   statusTitles: () => WORKFLOW_STATUS_TITLES,
   labelsSetup: {
     allowed: false,
-    reason: "Local state mode does not use labels.",
+    reason: "Local state mode does not use status labels.",
   },
   doctorWorkflowCheck: "state",
   ignoredStatePaths: [`${STATE_DIR}/`],
@@ -235,7 +235,7 @@ const CONTROL_PLANE_MODE: StateTrackingMode = {
   statusTitles: () => WORKFLOW_STATUS_TITLES,
   labelsSetup: {
     allowed: false,
-    reason: "Control-plane mode does not use labels.",
+    reason: "Control-plane mode does not use status labels.",
   },
   doctorWorkflowCheck: "control-plane",
   ignoredStatePaths: [],

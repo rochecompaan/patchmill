@@ -447,6 +447,15 @@ makes a spec explainer page for each spec that it writes, also in an unattended
 run. Without the label, an interactive or Web run asks the maintainer first.
 Patchmill never removes it.
 
+Four approval labels select the planning gates of one issue:
+`require-spec-approval`, `skip-spec-approval`, `require-plan-approval` and
+`skip-plan-approval`. A human sets and removes them. For each stage, the
+`require` label wins, then the `skip` label, then the configuration. A stage
+that already started keeps its gate. A label selects a gate, but it never grants
+approval. Each person who can set labels can skip an approval that the
+configuration requires. Run comments show which decision applied. See
+[Approval labels](https://patchmill.dev/reference/workflow-labels/#approval-labels).
+
 Native issue links control when work can start: **Blocked by** on GitHub and
 **Depends on** on Forgejo and Gitea. Triage adds missing links. Patchmill skips
 an issue while a dependency is open or unreadable. When the last dependency
@@ -474,7 +483,11 @@ Each key is optional. Patchmill rejects unknown keys by name.
     "needsInfo": "needs-info",
     "done": "agent-done",
     "unsuitable": "agent-unsuitable",
-    "specExplainer": "spec-explainer"
+    "specExplainer": "spec-explainer",
+    "requireSpecApproval": "require-spec-approval",
+    "skipSpecApproval": "skip-spec-approval",
+    "requirePlanApproval": "require-plan-approval",
+    "skipPlanApproval": "skip-plan-approval"
   },
   "paths": {
     "specsDir": "docs/specs",
@@ -518,7 +531,8 @@ Each key is optional. Patchmill rejects unknown keys by name.
 These keys change the most:
 
 - `workflow.specApproval.required` and `workflow.planApproval.required` turn on
-  the planning gates.
+  the planning gates. They are the defaults for issues without an
+  [approval label](#labels-and-dependencies).
 - `workflow.stateTracking` selects labels on the host,
   [local state](#local-state-mode), or the [control plane](#control-plane-mode).
 - `pi.timeoutMinutes` is the optional Session cap in minutes. The default `null`
@@ -585,9 +599,11 @@ Set `workflow.stateTracking` to `"local"` to keep the workflow state on this
 computer. The default is `"labels"`.
 
 In local mode, Patchmill keeps issue copies and status history in
-`.patchmill/state/`. It does not use labels or status comments. It still posts
-questions, opens pull requests, adds cost reports to pull request bodies, and
-adds dependency links. Questions are the only issue comments that it posts.
+`.patchmill/state/`. It does not use status labels or status comments. It still
+reads the `spec-explainer` label and the approval labels, which you create on
+the host by hand. It still posts questions, opens pull requests, adds cost
+reports to pull request bodies, and adds dependency links. Questions are the
+only issue comments that it posts.
 
 `patchmill status` reads the local state without a sync, and shows the time of
 the last sync. It reads the blockers of ready and in-progress issues live from

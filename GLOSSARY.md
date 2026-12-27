@@ -15,6 +15,11 @@ pull request, or approves it without a PR in an Interactive Issue run, which
 puts the document on the pushed implementation branch. Review approval alone
 does not unlock it. _Avoid_: Approval label
 
+**Approval choice**: The decision whether the Spec gate or the Plan gate applies
+to one issue. A label on the issue makes it, or else the repository
+configuration. A stage that already started keeps its choice. It selects a gate
+and never grants approval. _Avoid_: Approval label, approval setting
+
 **Planning review**: A fresh reviewer's adversarial assessment of the planning
 documents in its scope, against the issue, the existing codebase, and each
 other. Its scope is a specification, a plan, or both. It supplies evidence, not

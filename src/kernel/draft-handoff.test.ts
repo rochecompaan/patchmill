@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { skippedApprovals } from "../../test-support/approvals.ts";
 import { draftHandoffApplies, handOffDraft } from "./draft-handoff.ts";
 import type { Facts } from "./facts.ts";
 import type { HumanChannel } from "./human-channel.ts";
@@ -9,6 +10,7 @@ const facts: Facts = {
   remoteBranchExists: true,
   worktree: "/worktree",
   baseBranch: "main",
+  approvals: skippedApprovals,
   expectedSpecPath: "docs/specs/x.md",
   expectedPlanPath: "docs/plans/x.md",
   stage: "implementation",

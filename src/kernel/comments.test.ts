@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { skippedApprovals } from "../../test-support/approvals.ts";
 import { planningGateComment } from "./comments.ts";
 import type { Facts } from "./facts.ts";
 
@@ -9,6 +10,7 @@ const facts: Facts = {
   worktree: "/worktree",
   baseBranch: "main",
   specPath: "docs/specs/x.md",
+  approvals: skippedApprovals,
   expectedSpecPath: "docs/specs/x.md",
   expectedPlanPath: "docs/plans/x.md",
   stage: "spec",

@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { PatchmillConfig } from "../../../config/config.ts";
 import type { Host } from "../../../host/types.ts";
+import { missingLabels } from "../../../kernel/labels.ts";
 import { supervisePi } from "../../../kernel/pi-supervisor.ts";
 import { resolvePiSubagentsPackageRoot } from "../../../pi/pi-subagents-package.ts";
 import { commandOutput, type CommandRunner } from "../../../process/command.ts";
@@ -100,10 +101,10 @@ export async function runDoctorChecks(deps: {
       break;
     case "labels":
       await check("labels", "fail", async () => {
-        const labels = await host.listLabels();
-        const missing = Object.values(config.labels).filter(
-          (name) => !labels.includes(name),
-        );
+        const missing = missingLabels(
+          config.labels,
+          await host.listLabels(),
+        ).map((label) => label.name);
         return missing.length
           ? { ok: false, message: `Missing labels: ${missing.join(", ")}` }
           : { ok: true };

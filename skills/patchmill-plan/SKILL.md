@@ -20,8 +20,27 @@ the repository root. Read the configured provider, base branch, artifact
 directories, and worktree and run directories. Inspect the issue, its comments,
 its pull request, Git branches, and worktrees.
 
-Inspect required gates and their pull requests before selecting a workspace. The
-kernel uses `agent/issue-N-<title-slug>--spec` and
+Find the required gates first. For each stage, the first rule that applies
+decides. Compare label names without letter case:
+
+1. The issue has the configured `labels.requireSpecApproval` or
+   `labels.requirePlanApproval` label: the gate is required.
+2. The issue has the configured `labels.skipSpecApproval` or
+   `labels.skipPlanApproval` label: the gate is off.
+3. `workflow.specApproval.required` or `workflow.planApproval.required`.
+
+A stage that already started keeps its decision. The first row that applies
+decides:
+
+| Situation                                                                                                                            | Result                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| The planning pull request merged into the base                                                                                       | The stage is complete.                                         |
+| The document is on the pushed implementation branch                                                                                  | The stage is complete.                                         |
+| The stage is off, but its planning branch exists on the host, or a skip label is set and its planning pull request is open           | The gate still applies.                                        |
+| A label requires the Spec gate, no spec branch or spec pull request exists, but a plan branch exists or the plan pull request merged | No separate Spec gate. The plan pull request carries the spec. |
+
+Inspect the required gates and their pull requests before selecting a workspace.
+The kernel uses `agent/issue-N-<title-slug>--spec` and
 `agent/issue-N-<title-slug>--plan` for required gates, and
 `agent/issue-N-<title-slug>` for implementation. The planning slug is fixed when
 the first planning branch is created. Legacy `agent/issue-N--spec` and

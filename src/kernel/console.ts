@@ -139,7 +139,11 @@ export function formatRunResult(
                 "Next outcome",
                 transition.label === "done"
                   ? "Already merged"
-                  : "Specification approval required",
+                  : transition.label === "needsInfo"
+                    ? "Needs information"
+                    : display.facts?.stage === "plan"
+                      ? "Plan approval required"
+                      : "Specification approval required",
               ],
             ],
     );

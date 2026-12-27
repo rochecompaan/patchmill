@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { skippedApprovals } from "../../test-support/approvals.ts";
 import { createGitFixture } from "../../test-support/git-fixture.ts";
 import {
   CommandFailedError,
@@ -61,6 +62,7 @@ const factsFor = (fields: Partial<Facts> & Pick<Facts, "branch">): Facts => ({
   remoteBranchExists: true,
   worktree: "/worktree",
   baseBranch: "main",
+  approvals: skippedApprovals,
   expectedSpecPath: "s.md",
   expectedPlanPath: "p.md",
   ...fields,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { skippedApprovals } from "../../test-support/approvals.ts";
 import { createGitFixture } from "../../test-support/git-fixture.ts";
 import { DEFAULT_CONFIG } from "../config/config.ts";
 import type { Host, Issue, PullRequest } from "../host/types.ts";
@@ -181,6 +182,7 @@ test("zero remote branches creates today's paths on remote HEAD, not local HEAD"
     remoteBranchExists: false,
     worktree: join(c.repoRoot, "trees/agent-issue-9-x"),
     baseBranch: "main",
+    approvals: skippedApprovals,
     expectedSpecPath: "custom/specs/2026-10-15-issue-9-x-design.md",
     expectedPlanPath: "custom/plans/2026-10-15-issue-9-x-plan.md",
     stage: "implementation",
@@ -669,4 +671,24 @@ test("no mergeConflict when clean, without an open pull request, or at a plannin
     assert.equal(facts.branch, head);
     assert.equal(facts.mergeConflict, undefined);
   });
+});
+
+// A label change during a session must not change the reason it is judged by.
+test("selected approvals survive a label change", async (t) => {
+  const c = await setup(t);
+  const labelled = { ...issue, labels: ["require-spec-approval"] };
+  const before = await c.provision(labelled);
+  assert.equal(
+    before.approvals.spec.reason,
+    "required by label `require-spec-approval`",
+  );
+  const after = await collectFacts(
+    c.deps,
+    { ...issue, labels: ["skip-spec-approval"] },
+    before,
+  );
+  assert.equal(after.kind, "facts");
+  if (after.kind !== "facts") return;
+  assert.equal(after.facts.stage, "spec");
+  assert.deepEqual(after.facts.approvals, before.approvals);
 });

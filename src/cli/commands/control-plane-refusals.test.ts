@@ -72,7 +72,7 @@ const cases: {
   {
     name: "labels setup",
     run: (options) => labels(["setup"], options),
-    reason: "Control-plane mode does not use labels.",
+    reason: "Control-plane mode does not use status labels.",
   },
 ];
 

@@ -111,6 +111,24 @@ test("a changed gate summary publishes again", async (t) => {
   assert.match(g.comments()[2]!.body, /pulls\/2/);
 });
 
+test("a changed approval label publishes its reason once", async (t) => {
+  const g = await gated(t);
+  await g.run();
+  await g.run();
+  assert.equal(g.comments().length, 2);
+  await g.c.mutate((state) => {
+    state.issues[0]!.labels.push("skip-spec-approval");
+  });
+  await g.run();
+  assert.equal(g.comments().length, 3);
+  assert.match(
+    g.comments()[2]!.body,
+    /already exists; label .skip-spec-approval. does not apply/,
+  );
+  await g.run();
+  assert.equal(g.comments().length, 3);
+});
+
 test("a failed gate publication is retried", async (t) => {
   const g = await gated(t);
   const comment = g.c.host.commentIssue.bind(g.c.host);

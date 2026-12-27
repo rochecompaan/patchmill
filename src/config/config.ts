@@ -12,6 +12,11 @@ export type LabelsConfig = {
   unsuitable: string;
   /** The opt-in label for a spec explainer at Planning. Not a status. */
   specExplainer: string;
+  /** The Approval choice of one issue: a human sets these. Not a status. */
+  requireSpecApproval: string;
+  skipSpecApproval: string;
+  requirePlanApproval: string;
+  skipPlanApproval: string;
 };
 export type PatchmillConfig = {
   cleanupHook?: string;
@@ -85,6 +90,10 @@ export const DEFAULT_CONFIG: PatchmillConfig = {
     done: "agent-done",
     unsuitable: "agent-unsuitable",
     specExplainer: "spec-explainer",
+    requireSpecApproval: "require-spec-approval",
+    skipSpecApproval: "skip-spec-approval",
+    requirePlanApproval: "require-plan-approval",
+    skipPlanApproval: "skip-plan-approval",
   },
   paths: {
     specsDir: "docs/specs",
@@ -145,6 +154,10 @@ const schema: { path: string; kind: Kind }[] = [
   { path: "labels.done", kind: "string" },
   { path: "labels.unsuitable", kind: "string" },
   { path: "labels.specExplainer", kind: "string" },
+  { path: "labels.requireSpecApproval", kind: "string" },
+  { path: "labels.skipSpecApproval", kind: "string" },
+  { path: "labels.requirePlanApproval", kind: "string" },
+  { path: "labels.skipPlanApproval", kind: "string" },
   { path: "paths.specsDir", kind: "string" },
   { path: "paths.plansDir", kind: "string" },
   { path: "paths.worktreeDir", kind: "string" },
