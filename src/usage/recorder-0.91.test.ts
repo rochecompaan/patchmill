@@ -40,6 +40,10 @@ async function setup(t: TestContext) {
   return {
     logs,
     events,
+    /** Writes the child session file that the notice of `outer` names. */
+    async writeChild(rows: unknown[]) {
+      await writeRows(join(root, "outer.jsonl"), rows);
+    },
     /** The facts, without the parent's own replies. */
     async children(): Promise<Recorded[]> {
       return (await events()).filter(
@@ -74,10 +78,10 @@ async function setup(t: TestContext) {
       }).sourceEnded(dir);
     },
     /** A fact as Patchmill recorded it before it knew the 0.91 rows. */
-    async seedOld(attempt: string, entry: string, model?: string) {
+    async seedOld(attempt: string, entry: string, model?: string, file = FILE) {
       const source = `issue-336/${attempt}`;
       const hash = createHash("sha256")
-        .update(JSON.stringify([FILE, entry, null]))
+        .update(JSON.stringify([file, entry, null]))
         .digest("hex");
       await ledger.append([
         {
@@ -89,7 +93,7 @@ async function setup(t: TestContext) {
           type: "usage.recorded",
           payload: {
             source,
-            file: FILE,
+            file,
             phase: "implementation",
             ...(model ? { provider: "openai-codex", model } : {}),
             inputTokens: 1,
@@ -287,8 +291,12 @@ test("a child without a model counts as a child, not as the aggregate", async (t
 test("a row counts when its result is in another session file than the launch", async (t) => {
   const s = await setup(t);
   const { header, launch, row, result } = await backgroundRows();
-  await s.record(A, [header, launch], [header, row, result]);
-  assert.equal((await s.children()).length, 1);
+  await s.record(A, [header, launch], [header, row, withUnattributed(result)]);
+  assert.deepEqual(files(await s.children()), [
+    `async/${BACKGROUND}/completion`,
+    `async/${BACKGROUND}/completion`,
+  ]);
+  assert.ok(!s.logs.some((line) => line.includes("usage skipped")));
 });
 
 test("a broken row is a fault only without its result", async (t) => {

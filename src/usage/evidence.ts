@@ -314,14 +314,17 @@ async function resolveLaunches(
   for (const launch of launches) {
     const read = files.find((file) => file.file === launch.file)!;
     const forms: AsyncForms = { asyncId: launch.asyncId };
-    const completion = read.completions.get(launch.asyncId);
-    if (completion)
+    // Another session of the source can wait for the run.
+    const waiter = [read, ...files].find((file) =>
+      file.completions.has(launch.asyncId),
+    );
+    if (waiter)
       forms.completion = completionForm(
         reader,
         files,
         launch.asyncId,
-        completion,
-        { file: launch.file, hash: read.hash, phase: launch.phase },
+        waiter.completions.get(launch.asyncId)!,
+        { file: waiter.file, hash: waiter.hash, phase: launch.phase },
       );
     let named = read.notices.get(launch.asyncId);
     let searchedConsole = false;
