@@ -304,7 +304,11 @@ export function readFileRows(
     const summary =
       top?.type === "compaction" || top?.type === "branch_summary";
     for (const candidate of usageCandidates(row.value)) {
-      if (candidate.runId !== undefined && input.keyFile === undefined) {
+      if (
+        candidate.kind === "child" &&
+        candidate.runId !== undefined &&
+        input.keyFile === undefined
+      ) {
         const completion = read.completions.get(candidate.runId);
         if (!completion)
           read.completions.set(candidate.runId, {

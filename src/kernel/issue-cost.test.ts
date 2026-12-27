@@ -3,6 +3,12 @@ import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import {
+  BACKGROUND,
+  backgroundRows,
+  completionOf,
+} from "../../test-support/pi-usage-0.91-fixture.ts";
+import { writeRows } from "../../test-support/pi-usage-fixture.ts";
 import { readIssueCostReport } from "./issue-cost.ts";
 
 async function fixture(t: TestContext) {
@@ -284,4 +290,81 @@ test("a tool result copied into a forked session does not count again", async (t
     costUsd: 0,
     unpriced: true,
   });
+});
+
+/** Two Run attempts with the given session rows, and the cost of the child. */
+async function childCostOfAttempts(
+  t: TestContext,
+  attempts: unknown[][],
+): Promise<number | undefined> {
+  const root = await fs.mkdtemp(join(tmpdir(), "patchmill-issue-cost-"));
+  t.after(() => fs.rm(root, { force: true, recursive: true }));
+  for (const [index, rows] of attempts.entries()) {
+    const run = join(root, `run-${index}`);
+    await fs.mkdir(join(run, "sessions", "1"), { recursive: true });
+    await fs.writeFile(
+      join(run, "result.json"),
+      JSON.stringify({ sessions: [{ phase: "implementation" }] }),
+    );
+    await writeRows(join(run, "sessions", "1", "session.jsonl"), rows);
+  }
+  const report = await readIssueCostReport(root);
+  return report?.rows.find((row) => row.model === "gpt-6.3-astra")?.usage
+    .costUsd;
+}
+
+const CHILD_COST = 1.0810711999999998;
+
+test("a usage row in one Run attempt and the result in another charge the child once", async (t) => {
+  const { header, reply, row, result } = await backgroundRows();
+  const withRow = [header, reply, row];
+  const withResult = [header, { ...reply, id: "other" }, result];
+  assert.equal(await childCostOfAttempts(t, [withRow, withResult]), CHILD_COST);
+  assert.equal(await childCostOfAttempts(t, [withResult, withRow]), CHILD_COST);
+});
+
+test("parallel children with one run ID are both charged", async (t) => {
+  const { header, reply, result } = await backgroundRows();
+  const { results } = completionOf(result);
+  results.push(structuredClone(results[0]!));
+  assert.equal(
+    await childCostOfAttempts(t, [
+      [header, reply],
+      [header, result],
+    ]),
+    2 * CHILD_COST,
+  );
+});
+
+test("a child file in one Run attempt and the result in another charge the child once", async (t) => {
+  const { header, reply, row, result } = await backgroundRows();
+  const root = await fs.mkdtemp(join(tmpdir(), "patchmill-issue-cost-"));
+  t.after(() => fs.rm(root, { force: true, recursive: true }));
+  for (const [name, rows] of [
+    ["run-0", [header, reply, row]],
+    ["run-1", [header, result]],
+  ] as const) {
+    await fs.mkdir(join(root, name, "sessions", "1"), { recursive: true });
+    await fs.writeFile(
+      join(root, name, "result.json"),
+      JSON.stringify({ sessions: [{ phase: "implementation" }] }),
+    );
+    await writeRows(join(root, name, "sessions", "1", "session.jsonl"), [
+      ...rows,
+    ]);
+  }
+  const child = join(root, "run-0", "sessions", "1", BACKGROUND, "run-0");
+  await fs.mkdir(child, { recursive: true });
+  await writeRows(join(child, "session.jsonl"), [
+    {
+      type: "message",
+      id: "c1",
+      message: { role: "assistant", model: row.model, usage: row.usage },
+    },
+  ]);
+  const report = await readIssueCostReport(root);
+  assert.equal(
+    report?.rows.find((entry) => entry.model === row.model)?.usage.costUsd,
+    CHILD_COST,
+  );
 });

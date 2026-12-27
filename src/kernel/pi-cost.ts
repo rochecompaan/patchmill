@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   amount,
   parseUsageRecord,
+  type ParsedChild,
   type ParsedRecord,
 } from "./pi-usage-records.ts";
 
@@ -127,16 +128,65 @@ export function matchesFile(
   file: Pick<SessionFileUsage, "path" | "relative">,
   recorded: Iterable<string>,
 ): boolean {
+  // Every child file has the name `session.jsonl`, so for a parent with that
+  // name at the top, a path ending proves nothing.
+  const suffix = file.relative !== "session.jsonl";
   for (const path of recorded)
-    if (path === file.path || path.endsWith(`/${file.relative}`)) return true;
+    if (path === file.path || (suffix && path.endsWith(`/${file.relative}`)))
+      return true;
   return false;
+}
+
+const TRANSCRIPT =
+  /(?:^|\/)subagent-artifacts\/([^/_]+)_[^/]*_transcript\.jsonl$/u;
+
+const runKey = (kind: "run" | "row-run" | "child-run", ...parts: unknown[]) =>
+  JSON.stringify([kind, ...parts]);
+
+/** What the walked files show about the subagent runs below a directory. */
+function runEvidence(files: SessionFileUsage[]) {
+  const transcripts = new Set<string>();
+  const folders = new Set<string>();
+  const entries = new Set<string>();
+  const rows = new Set<string>();
+  for (const file of files) {
+    for (const folder of file.relative.split("/").slice(0, -1))
+      folders.add(folder);
+    for (const record of file.records) {
+      for (const child of record.childFiles)
+        if (child.transcriptPath) transcripts.add(child.transcriptPath);
+      for (const id of record.childRuns) entries.add(id);
+      for (const row of record.childRows) if (row.runId) rows.add(row.runId);
+    }
+  }
+  /** A transcript copies its child session. Without the tool result that names
+   * it, the run ID in its file name shows the copy. */
+  const isCopy = (file: SessionFileUsage) => {
+    if (matchesFile(file, transcripts)) return true;
+    const id = TRANSCRIPT.exec(file.relative)?.[1];
+    return (
+      id !== undefined && (entries.has(id) || rows.has(id) || folders.has(id))
+    );
+  };
+  const copies = new Set(files.filter(isCopy));
+  /** An entry holds the total usage of its child so far, so of the entries
+   * that repeated waits return, the last one counts. */
+  const last = new Map<string, ParsedChild>();
+  for (const file of files)
+    if (!copies.has(file))
+      for (const record of file.records)
+        for (const child of record.children)
+          if (child.run)
+            last.set(runKey("run", child.run.id, child.run.index), child);
+  return { folders, entries, copies, last };
 }
 
 /**
  * Reads the usage records below a session directory and counts each subagent
- * child once. `seen` holds the keys already counted by the caller, for example
+ * child once: its session file, else its last child entry, else its child
+ * usage rows. `seen` holds the keys already counted by the caller, for example
  * in an earlier session of the same run. This function adds the key of each
- * record it counts or skips.
+ * record it counts or skips, and the run keys of each child.
  *
  * Returns `[]` when usage records exist but all are already counted, and
  * `undefined` on a read or parse failure or when no usage record exists.
@@ -147,34 +197,61 @@ export async function readSessionUsage(
 ): Promise<PiUsageRecord[] | undefined> {
   const { files, unreadable } = await readSessionFiles(sessionDir);
   if (unreadable.length) return undefined;
-  const transcripts = new Set<string>();
-  for (const file of files)
-    for (const record of file.records)
-      for (const child of record.childFiles)
-        if (child.transcriptPath) transcripts.add(child.transcriptPath);
+  const { folders, entries, copies, last } = runEvidence(files);
+  // Run keys compare with earlier calls only: the children of one session can
+  // share a run ID.
+  const earlier = new Set(seen);
   // A child record whose session file is walked counts through that file.
   const covered = (sessionFile: string | undefined) =>
     sessionFile !== undefined &&
     files.some((file) => matchesFile(file, [sessionFile]));
   const records: PiUsageRecord[] = [];
   let found = false;
+  const count = (record: PiUsageRecord, skip: boolean) => {
+    if (record.key && seen.has(record.key)) return;
+    if (record.key) seen.add(record.key);
+    if (!skip) records.push(record);
+  };
+  const countChild = (child: ParsedChild, skipFile: boolean) => {
+    const { record, run, attribution } = child;
+    if (skipFile) return count(record, true);
+    if (run) {
+      const key = runKey("run", run.id, run.index);
+      if (earlier.has(key) || last.get(key) !== child) return;
+      seen.add(key);
+    }
+    if (attribution?.known && earlier.has(runKey("row-run", attribution.id)))
+      return;
+    if (attribution) seen.add(runKey("child-run", attribution.id));
+    count(record, covered(child.files.sessionFile));
+  };
+  const countRow = (
+    { record, runId }: ParsedRecord["childRows"][number],
+    skipFile: boolean,
+  ) => {
+    if (skipFile || runId === undefined) return count(record, skipFile);
+    if (
+      entries.has(runId) ||
+      earlier.has(runKey("row-run", runId)) ||
+      earlier.has(runKey("child-run", runId))
+    )
+      return;
+    // Also for a row that its child session covers: a later session can hold
+    // the tool result of the run.
+    seen.add(runKey("row-run", runId));
+    count(record, folders.has(runId));
+  };
   for (const file of files) {
-    // A transcript copies its child session.
-    const skipFile = matchesFile(file, transcripts);
+    const skipFile = copies.has(file);
     for (const parsed of file.records) {
-      const candidates = [
-        ...parsed.own.map((record) => ({ record, skip: skipFile })),
-        ...parsed.children.map(({ record, files }) => ({
-          record,
-          skip: skipFile || covered(files.sessionFile),
-        })),
-      ];
-      for (const { record, skip } of candidates) {
+      if (
+        parsed.own.length + parsed.children.length + parsed.childRows.length >
+        0
+      )
         found = true;
-        if (record.key && seen.has(record.key)) continue;
-        if (record.key) seen.add(record.key);
-        if (!skip) records.push(record);
-      }
+      for (const record of parsed.own) count(record, skipFile);
+      for (const child of parsed.children) countChild(child, skipFile);
+      for (const row of parsed.childRows) countRow(row, skipFile);
     }
   }
   return found ? records : undefined;
