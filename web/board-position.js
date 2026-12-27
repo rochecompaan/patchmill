@@ -96,7 +96,11 @@ export function createBoardPosition(mount) {
   /** Remember the board on screen, before a render replaces it. */
   function capture() {
     const root = boardRoot();
-    if (!root) return;
+    if (!root) {
+      // After a visit to an issue, its focus may not move the board.
+      if (focus) focus.visible = false;
+      return;
+    }
     positions.set(root.dataset.boardView ?? "", {
       left: columnsBoard()?.scrollLeft ?? 0,
       columns: new Map(

@@ -289,6 +289,37 @@ try {
     `the board returns to its place: ${JSON.stringify({ left6, back6 })}`,
   );
 
+  // The same after a visit with the keyboard, when the issue moved meanwhile.
+  /** Focus the first title that is fully in view in a column. */
+  const focusIn = (column) =>
+    evaluate(`(() => {
+      const box = document.querySelector('[data-column=${column}]').getBoundingClientRect();
+      const link = [...document.querySelectorAll('[data-column=${column}] .card-main')].find((a) => a.getBoundingClientRect().top > box.top + 40);
+      link.focus({ preventScroll: true });
+      return Number(link.getAttribute('href').split('/').pop());
+    })()`);
+  await evaluate(setPositions);
+  const visited = await focusIn("triage");
+  await settled();
+  const left7 = await evaluate(positions);
+  await evaluate("document.activeElement.click()");
+  await until(
+    `document.querySelector('.ihead')?.dataset.issue === '${visited}'`,
+  );
+  change(visited, { column: "blocked" });
+  await evaluate("history.back()");
+  await until(
+    `document.querySelector('[data-column=blocked] [href="#/issue/${visited}"]')`,
+  );
+  await settled();
+  const back7 = await evaluate(positions);
+  check(
+    back7.board === left7.board && back7.triage === left7.triage,
+    `the board returns to its place when the issue moved: ${JSON.stringify({ left7, back7 })}`,
+  );
+  change(visited, { column: "triage" });
+  await update();
+
   // Rows 1. The switch changes the view without a request.
   const rowsShown = "document.querySelector('[data-board-view=rows]')";
   const show = async (name) => {
