@@ -5,7 +5,7 @@ import { readRows } from "./pi-usage-fixture.ts";
 const FIXTURES = join(
   dirname(fileURLToPath(import.meta.url)),
   "fixtures",
-  "pi-usage-0.91",
+  "pi-usage-subagents",
 );
 
 /** The run ID of the background child. */

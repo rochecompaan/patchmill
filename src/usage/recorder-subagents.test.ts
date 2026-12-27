@@ -13,7 +13,7 @@ import {
   foregroundRows,
   type ToolResultRow,
   type UsageRow,
-} from "../../test-support/pi-usage-0.91-fixture.ts";
+} from "../../test-support/pi-usage-subagents-fixture.ts";
 import { openCloneLocalLedger } from "../ledger/clone-local.ts";
 import type { LedgerEvent } from "../ledger/types.ts";
 import { createUsageRecorder } from "./recorder.ts";

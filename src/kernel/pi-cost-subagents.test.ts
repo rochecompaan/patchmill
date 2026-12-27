@@ -10,7 +10,7 @@ import {
   completionOf,
   FOREGROUND,
   foregroundRows,
-} from "../../test-support/pi-usage-0.91-fixture.ts";
+} from "../../test-support/pi-usage-subagents-fixture.ts";
 import { readSessionUsage } from "./pi-cost.ts";
 
 const CHILD = "gpt-6.3-astra";
