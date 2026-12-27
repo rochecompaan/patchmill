@@ -40,8 +40,8 @@ no spec explainer.
   counts once, from the row (Tasks 5 and 6).
 - One `subagent_wait` result with two runs: each child counts, although both
   have child index 0 (Task 5).
-- A source recorded before this change and read again: nothing is added (Task
-  6).
+- A source recorded before this change and read again: only a child that the
+  ledger does not hold is added (Task 6).
 - `subagent_stop` with several IDs or a short prefix: only those runs end (Task
   4).
 - A `config.json` with a removed key: `doctor` names the key and leaves the file
