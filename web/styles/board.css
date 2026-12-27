@@ -129,6 +129,8 @@
 }
 
 .card {
+  /* A long word may not make a column scroll sideways. */
+  overflow-wrap: anywhere;
   display: block;
   flex: none;
   text-decoration: none;

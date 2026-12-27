@@ -46,6 +46,19 @@ issues = issues.map((i) =>
       }
     : i,
 );
+// Nor may a long word widen a column.
+const LONG_WORD = "averylongidentifierwithoutanybreaks".repeat(4);
+issues.push({
+  ...copies(byNumber(247), 901, 1)[0],
+  title: LONG_WORD,
+  blockedReason: LONG_WORD,
+});
+issues.push({
+  ...byNumber(250),
+  number: 902,
+  title: LONG_WORD,
+  step: LONG_WORD,
+});
 const change = (number, fields) => {
   issues = issues.map((i) => (i.number === number ? { ...i, ...fields } : i));
 };
@@ -147,10 +160,15 @@ try {
       page: document.documentElement.scrollHeight - innerHeight,
       side: ${overflow},
       bottom: Math.round(document.querySelector('.board').getBoundingClientRect().bottom) - innerHeight,
+      wide: [...document.querySelectorAll('.cards')].filter((n) => n.scrollWidth > n.clientWidth).length,
       cards: document.querySelector('.cards').scrollHeight > document.querySelector('.cards').clientHeight,
     })`);
     check(
-      fit.page === 0 && fit.side === 0 && fit.bottom === 0 && fit.cards,
+      fit.page === 0 &&
+        fit.side === 0 &&
+        fit.bottom === 0 &&
+        fit.wide === 0 &&
+        fit.cards,
       `the board fills the window at ${at}: ${JSON.stringify(fit)}`,
     );
   }
