@@ -8,7 +8,7 @@
 /**
  * The focused control. In Rows, also its stage, and its place among the issues
  * of that stage, or -1.
- * @typedef {{ name: string, value: string, visible: 0 | 1 | 2, stage: string | undefined, index: number }} Focus
+ * @typedef {{ name: string, value: string, visible: number, stage: string | undefined, index: number }} Focus
  */
 
 // Firefox can also focus the board and its columns, because they scroll.
@@ -58,9 +58,9 @@ export function createBoardPosition(mount) {
     );
 
   /**
-   * How much of a control is in the window, its board and its column: 0 for
-   * nothing, 1 for a part and 2 for all of it.
-   * @param {HTMLElement} control @returns {0 | 1 | 2}
+   * The share of a control that is in the window, its board and its column,
+   * from 0 to 1.
+   * @param {HTMLElement} control
    */
   function visibility(control) {
     const box = control.getBoundingClientRect();
@@ -78,24 +78,14 @@ export function createBoardPosition(mount) {
       const scroller = control.closest(selector);
       if (scroller) frames.push(scroller.getBoundingClientRect());
     }
-    // One pixel of play, because boxes can start between two pixels.
-    const all = frames.every(
-      (frame) =>
-        box.top >= frame.top - 1 &&
-        box.bottom <= frame.bottom + 1 &&
-        box.left >= frame.left - 1 &&
-        box.right <= frame.right + 1,
-    );
-    if (all) return 2;
-    return frames.every(
-      (frame) =>
-        box.bottom > frame.top &&
-        box.top < frame.bottom &&
-        box.right > frame.left &&
-        box.left < frame.right,
-    )
-      ? 1
-      : 0;
+    const width =
+      Math.min(box.right, ...frames.map((frame) => frame.right)) -
+      Math.max(box.left, ...frames.map((frame) => frame.left));
+    const height =
+      Math.min(box.bottom, ...frames.map((frame) => frame.bottom)) -
+      Math.max(box.top, ...frames.map((frame) => frame.top));
+    const area = box.width * box.height;
+    return area ? (Math.max(0, width) * Math.max(0, height)) / area : 0;
   }
 
   /** @param {HTMLElement} root @returns {Focus | null} */
@@ -213,8 +203,8 @@ export function createBoardPosition(mount) {
         ? arrow(saved.value === "board-left" ? 1 : -1)
         : control;
     target?.focus({ preventScroll: true });
-    // Bring it back only when the update hid some of it.
-    if (target && visibility(target) < saved.visible)
+    // Bring it back only when the update hid more of it.
+    if (target && visibility(target) < saved.visible - 0.01)
       target.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 

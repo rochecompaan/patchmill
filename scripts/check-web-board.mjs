@@ -320,28 +320,41 @@ try {
   change(visited, { column: "triage" });
   await update();
 
-  // A focused card that moves to the edge of the board comes fully into view.
-  await viewport(700, 900);
-  await evaluate(`(() => {
-    const board = document.querySelector('.board');
-    const next = document.querySelector('[data-column=planning]').closest('.col');
-    board.scrollLeft = next.offsetLeft - board.clientWidth + 24;
-  })()`);
-  await settled();
-  const carried = await focusIn("ready");
-  change(carried, { column: "planning" });
-  await update();
-  const edge = await evaluate(`(() => {
-    const box = document.activeElement.getBoundingClientRect();
-    return { href: document.activeElement.getAttribute('href'), left: box.left, right: box.right };
-  })()`);
-  check(
-    edge.href === `#/issue/${carried}` && edge.left >= 0 && edge.right <= 700,
-    `a moved card with the focus is fully in view: ${JSON.stringify(edge)}`,
-  );
-  change(carried, { column: "ready" });
+  // A focused card that moves to the edge of the board comes fully into view,
+  // also when the edge of the window already hid a part of it.
+  for (const [width, sliver, partly] of [
+    [700, 24, false],
+    [320, 70, true],
+  ]) {
+    await viewport(width, 900);
+    await evaluate(`(() => {
+      const board = document.querySelector('.board');
+      const next = document.querySelector('[data-column=planning]').closest('.col');
+      board.scrollLeft = next.offsetLeft - board.clientWidth + ${sliver};
+    })()`);
+    await settled();
+    const edgeOf = () =>
+      evaluate(`(() => {
+        const box = document.activeElement.getBoundingClientRect();
+        return { href: document.activeElement.getAttribute('href'), left: box.left, right: box.right };
+      })()`);
+    const carried = await focusIn("ready");
+    const start = await edgeOf();
+    assert.equal(start.left < 0 && start.right > 0, partly);
+    change(carried, { column: "planning" });
+    await update();
+    const edge = await edgeOf();
+    check(
+      edge.href === `#/issue/${carried}` &&
+        edge.left >= 0 &&
+        edge.right <= width,
+      `a moved card with the focus is fully in view at ${width} px: ${JSON.stringify({ start, edge })}`,
+    );
+    change(carried, { column: "ready" });
+    await update();
+  }
   await viewport(1440, 900);
-  await update();
+  await settled();
 
   // Firefox lets the reader focus a list that scrolls. Chromium does not when
   // the list has links, so make these lists focusable here.
