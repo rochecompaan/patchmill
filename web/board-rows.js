@@ -76,8 +76,6 @@ export function renderRows(doc, data, opened) {
         more.dataset.action = "toggle-stage";
         more.dataset.stage = id;
         more.setAttribute("aria-expanded", String(all));
-        // The board position finds a focused issue that moved behind the button.
-        if (!all) more.dataset.hides = others.map((i) => i.number).join(" ");
         body.append(more);
         if (all) body.append(rest);
       }

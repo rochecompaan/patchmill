@@ -3,6 +3,7 @@
  * scroll positions of each view and the focused control. It also moves the
  * columns sideways.
  */
+/** @typedef {import('../src/web/api-types.ts').IssueSummary} IssueSummary */
 /** @typedef {{ left: number, columns: Map<string, number>, page: number }} Position */
 /**
  * The focused control. In Rows, also its stage, and its place among the issues
@@ -110,8 +111,11 @@ export function createBoardPosition(mount) {
     focus = focusedControl(root);
   }
 
-  /** Put the new board where the last one of the same view was. */
-  function restore() {
+  /**
+   * Put the new board where the last one of the same view was.
+   * @param {readonly IssueSummary[]} issues the issues on the new board
+   */
+  function restore(issues) {
     const root = boardRoot();
     if (!root) return;
     const at = positions.get(root.dataset.boardView ?? "");
@@ -126,19 +130,21 @@ export function createBoardPosition(mount) {
     }
     window.scrollTo({ top: at?.page ?? 0, behavior: "instant" });
     updateArrows();
-    restoreFocus(root);
+    restoreFocus(root, issues);
   }
 
   /**
    * The control in Rows that takes the focus from one that an update removed.
-   * @param {HTMLElement} root @param {Focus} saved @returns {HTMLElement | null}
+   * @param {HTMLElement} root @param {Focus} saved
+   * @param {readonly IssueSummary[]} issues @returns {HTMLElement | null}
    */
-  function standIn(root, { name, value, stage, index }) {
+  function standIn(root, { name, value, stage, index }, issues) {
     // An issue that moved behind "Show N more": the button leads to it.
-    const issue = name === "href" && value.match(/^#\/issue\/(\d+)$/)?.[1];
+    const issue =
+      name === "href" && issues.find((i) => value === `#/issue/${i.number}`);
     /** @type {HTMLElement | null} */
     const more = issue
-      ? root.querySelector(`.more[data-hides~="${issue}"]`)
+      ? root.querySelector(`[data-stage="${issue.column}"]`)
       : null;
     /** @type {HTMLElement | null} */
     const heading = root.querySelector(`[data-stage-heading="${stage}"]`);
@@ -156,8 +162,8 @@ export function createBoardPosition(mount) {
     return heading;
   }
 
-  /** @param {HTMLElement} root */
-  function restoreFocus(root) {
+  /** @param {HTMLElement} root @param {readonly IssueSummary[]} issues */
+  function restoreFocus(root, issues) {
     const saved = focus;
     focus = null;
     // The reader can have moved on to a control outside the board.
@@ -168,7 +174,7 @@ export function createBoardPosition(mount) {
           root.querySelectorAll(`a, button`)
         ),
       ].find((node) => node.getAttribute(saved.name) === saved.value) ??
-      standIn(root, saved);
+      standIn(root, saved, issues);
     const target =
       control?.hidden && saved.value.startsWith("board-")
         ? arrow(saved.value === "board-left" ? 1 : -1)

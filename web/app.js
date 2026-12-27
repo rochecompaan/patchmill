@@ -168,7 +168,7 @@ function render() {
   identity.show(repository?.name);
   (mount.querySelector(".composer") ?? mount).prepend(notice);
   viewState.restore(saved, { keepScroll: sameIssue });
-  boardPosition.restore();
+  boardPosition.restore(current.board?.issues ?? []);
   if (sameIssue)
     window.scrollTo({
       top: follow ? document.documentElement.scrollHeight : scrollY,
