@@ -2,8 +2,17 @@ import { createApi, newRequestId } from "./api.js";
 import { createPageController } from "./controller.js";
 import { parseRoute, createDraftStore } from "./state.js";
 import { renderPage } from "./page.js";
+import { STAGES } from "./board-parts.js";
 import { createViewState } from "./view-state.js";
-import { readName, saveName, preferredTheme } from "./preferences.js";
+import { boardKeyDirection, createBoardPosition } from "./board-position.js";
+import {
+  readBoardView,
+  readName,
+  saveBoardView,
+  saveName,
+  preferredTheme,
+} from "./preferences.js";
+import { mountViewSwitch } from "./view-switch.js";
 import { mountArtifactViewer } from "./artifacts.js";
 import { mountSyncStatus } from "./sync-status.js";
 import { liveElapsedSeconds } from "./live-issue.js";
@@ -80,6 +89,25 @@ let typing = null;
 const drafts = createDraftStore();
 const viewState = createViewState(mount, drafts);
 const { captureDraft } = viewState;
+const boardPosition = createBoardPosition(mount);
+let boardView = readBoardView(storage);
+/** Stages that the reader opened in Rows. @type {Set<import('../src/web/api-types.ts').ColumnId>} */
+const openedStages = new Set();
+const viewSwitch = mountViewSwitch(
+  /** @type {HTMLElement} */ (document.getElementById("view-switch")),
+  {
+    view: boardView,
+    onSelect: (view) => {
+      if (view === boardView) return;
+      boardView = view;
+      saveBoardView(storage, view);
+      render();
+    },
+  },
+);
+// The pages keep their own positions. The browser would restore the scroll
+// position of one page on another.
+history.scrollRestoration = "manual";
 /** @type {import('./controller.js').PageState|undefined} */ let current;
 /** @param {string} [text] */
 function showNote(text = "This comes with live chat. Nothing changed.") {
@@ -109,29 +137,7 @@ function openLinkedArtifact(state) {
 function render() {
   if (!current) return;
   const saved = viewState.capture();
-  const prevBoard =
-    current.route.view === "board" ? mount.querySelector(".board") : null;
-  const boardScrollLeft = prevBoard ? prevBoard.scrollLeft : null;
-  const activeEl =
-    prevBoard &&
-    document.activeElement instanceof HTMLAnchorElement &&
-    prevBoard.contains(document.activeElement)
-      ? document.activeElement
-      : null;
-  const activeInBoard = activeEl?.getAttribute("href") ?? null;
-  const topOffset =
-    document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
-  const activeWasVisible = (() => {
-    if (!activeEl || !prevBoard) return false;
-    const r = activeEl.getBoundingClientRect();
-    const br = prevBoard.getBoundingClientRect();
-    return (
-      r.right > br.left &&
-      r.left < br.right &&
-      r.bottom > topOffset &&
-      r.top < window.innerHeight
-    );
-  })();
+  boardPosition.capture();
   const sameIssue =
     saved.issue !== null &&
     current.issue?.issue.summary.number === Number(saved.issue);
@@ -146,7 +152,13 @@ function render() {
     "live-issue",
     current.status === "ready" && current.issue?.source === "live",
   );
-  mount.replaceChildren(renderPage(document, current, name, drafts));
+  mount.replaceChildren(
+    renderPage(document, current, name, drafts, {
+      view: boardView,
+      opened: openedStages,
+    }),
+  );
+  viewSwitch.update(boardView, current.route.view === "board");
   const meta = current.board ?? current.issue;
   if (meta) syncStatus.update(meta);
   const repository = meta?.repository;
@@ -156,36 +168,15 @@ function render() {
   identity.show(repository?.name);
   (mount.querySelector(".composer") ?? mount).prepend(notice);
   viewState.restore(saved, { keepScroll: sameIssue });
-  if (boardScrollLeft !== null) {
-    const nextBoard = mount.querySelector(".board");
-    if (nextBoard) {
-      nextBoard.scrollLeft = boardScrollLeft;
-      if (activeInBoard) {
-        const match = [...nextBoard.querySelectorAll("a")].find(
-          (a) => a.getAttribute("href") === activeInBoard,
-        );
-        if (match) {
-          match.focus({ preventScroll: true });
-          if (activeWasVisible) {
-            const mr = match.getBoundingClientRect();
-            const nbr = nextBoard.getBoundingClientRect();
-            if (
-              mr.left < nbr.left ||
-              mr.right > nbr.right ||
-              mr.top < topOffset ||
-              mr.bottom > window.innerHeight
-            )
-              match.scrollIntoView({ block: "nearest", inline: "nearest" });
-          }
-        }
-      }
-    }
-  }
+  boardPosition.restore(current.board?.issues ?? []);
   if (sameIssue)
     window.scrollTo({
       top: follow ? document.documentElement.scrollHeight : scrollY,
       behavior: "instant",
     });
+  else if (current.route.view === "issue")
+    // Another page was on screen: do not carry over its position.
+    window.scrollTo({ top: 0, behavior: "instant" });
   openLinkedArtifact(current);
   paintPresence(mount, savedName ?? name, people);
   const focusHeadingNow =
@@ -456,6 +447,10 @@ function updateName() {
   document
     .getElementById("me-initials")
     ?.replaceChildren(document.createTextNode(name.slice(0, 2)));
+  // On a phone only the initials show.
+  document
+    .querySelector(".name-chip")
+    ?.setAttribute("aria-label", `${name}, change the name others see`);
 }
 function clearNameError() {
   nameError.hidden = true;
@@ -545,6 +540,17 @@ document.addEventListener("click", (event) => {
       /* Keep the choice for this page. */
     }
     applyTheme(next, true);
+  } else if (action === "board-left") boardPosition.move(-1);
+  else if (action === "board-right") boardPosition.move(1);
+  else if (action === "toggle-stage") {
+    const stage = STAGES.find(
+      ([id]) =>
+        id === target.closest("[data-stage]")?.getAttribute("data-stage"),
+    )?.[0];
+    if (stage) {
+      if (!openedStages.delete(stage)) openedStages.add(stage);
+      render();
+    }
   } else if (action === "reload") void controller.retry();
   else if (action === "toggle-reason") {
     // Expand or collapse a clamped stop reason in place, without a render.
@@ -618,6 +624,12 @@ document.addEventListener("input", (event) => {
   }
 });
 document.addEventListener("keydown", (event) => {
+  const direction = boardKeyDirection(event);
+  if (direction && mount.querySelector(".board")) {
+    event.preventDefault();
+    boardPosition.move(direction);
+    return;
+  }
   if (
     event.target instanceof HTMLTextAreaElement &&
     event.key === "Enter" &&

@@ -190,8 +190,14 @@ export function mountWaitingIndicator(root, options) {
       stopAgeTimer();
       if (perm === "default") {
         const button = /** @type {HTMLButtonElement} */ (
-          el(doc, "button", "btn-mini wait-notify-btn", "Turn on notifications")
+          el(doc, "button", "btn-mini wait-notify-btn")
         );
+        // A very narrow top bar has room only for the last word.
+        button.append(
+          el(doc, "span", "wait-notify-more", "Turn on "),
+          el(doc, "span", "", "notifications"),
+        );
+        button.setAttribute("aria-label", "Turn on notifications");
         button.type = "button";
         button.setAttribute("data-action", "enable-notifications");
         button.addEventListener("click", () => {

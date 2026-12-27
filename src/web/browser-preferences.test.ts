@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readName, saveName, preferredTheme } from "../../web/preferences.js";
+import {
+  readBoardView,
+  readName,
+  saveBoardView,
+  saveName,
+  preferredTheme,
+} from "../../web/preferences.js";
 test("preferences tolerate unavailable storage and validate browser-local names", () => {
   const map = new Map<string, string>();
   const storage = {
@@ -44,4 +50,19 @@ test("browser names follow the server rule", () => {
   assert.equal(saveName(storage, "A\u030a"), "\u00c5");
   map.set("patchmill-name", "/dev");
   assert.equal(readName(storage), null);
+});
+test("the board view falls back to columns", () => {
+  const map = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => void map.set(key, value),
+  };
+  assert.equal(readBoardView(storage), "columns");
+  saveBoardView(storage, "rows");
+  assert.equal(map.get("patchmill-board-view"), "rows");
+  assert.equal(readBoardView(storage), "rows");
+  map.set("patchmill-board-view", "queue");
+  assert.equal(readBoardView(storage), "columns");
+  assert.equal(readBoardView(null), "columns");
+  assert.doesNotThrow(() => saveBoardView(null, "rows"));
 });

@@ -1,0 +1,250 @@
+/**
+ * Every update rebuilds the board. This module keeps what the reader set: the
+ * scroll positions of each view and the focused control. It also moves the
+ * columns sideways.
+ */
+/** @typedef {import('../src/web/api-types.ts').IssueSummary} IssueSummary */
+/** @typedef {{ left: number, columns: Map<string, number>, page: number }} Position */
+/**
+ * The focused control. In Rows, also its stage, and its place among the issues
+ * of that stage, or -1.
+ * @typedef {{ name: string, value: string, visible: number, stage: string | undefined, index: number }} Focus
+ */
+
+// Firefox can also focus the board and its columns, because they scroll.
+const KEEP_FOCUS = [
+  "href",
+  "data-stage",
+  "data-stage-heading",
+  "data-action",
+  "data-column",
+  "data-scroller",
+];
+
+/**
+ * -1 or 1 for an arrow key that should move the board, or 0. A key belongs to
+ * a text field, a dialog or the waiting menu while the reader uses one.
+ * @param {KeyboardEvent} event @returns {-1 | 0 | 1}
+ */
+export function boardKeyDirection(event) {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return 0;
+  if (
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    (event.target instanceof Element &&
+      event.target.closest("input,textarea,select")) ||
+    document.querySelector("dialog[open], .wait-menu:not([hidden])")
+  )
+    return 0;
+  return event.key === "ArrowLeft" ? -1 : 1;
+}
+
+/** @param {HTMLElement} mount */
+export function createBoardPosition(mount) {
+  /** @type {Map<string, Position>} */ const positions = new Map();
+  /** @type {Focus | null} */ let focus = null;
+
+  /** @returns {HTMLElement | null} */
+  const boardRoot = () => mount.querySelector("[data-board-view]");
+  /** @returns {HTMLElement | null} */
+  const columnsBoard = () => mount.querySelector(".board");
+  /** @param {-1 | 1} direction @returns {HTMLButtonElement | null} */
+  const arrow = (direction) =>
+    mount.querySelector(
+      `[data-action="board-${direction < 0 ? "left" : "right"}"]`,
+    );
+
+  /**
+   * The share of a control that is in the window, its board and its column,
+   * from 0 to 1.
+   * @param {HTMLElement} control
+   */
+  function visibility(control) {
+    const box = control.getBoundingClientRect();
+    const frames = [
+      {
+        top:
+          document.querySelector(".topbar")?.getBoundingClientRect().bottom ??
+          0,
+        bottom: window.innerHeight,
+        left: 0,
+        right: window.innerWidth,
+      },
+    ];
+    for (const selector of [".board", ".cards"]) {
+      const scroller = control.closest(selector);
+      if (scroller) frames.push(scroller.getBoundingClientRect());
+    }
+    const width =
+      Math.min(box.right, ...frames.map((frame) => frame.right)) -
+      Math.max(box.left, ...frames.map((frame) => frame.left));
+    const height =
+      Math.min(box.bottom, ...frames.map((frame) => frame.bottom)) -
+      Math.max(box.top, ...frames.map((frame) => frame.top));
+    const area = box.width * box.height;
+    return area ? (Math.max(0, width) * Math.max(0, height)) / area : 0;
+  }
+
+  /** @param {HTMLElement} root @returns {Focus | null} */
+  function focusedControl(root) {
+    const control = document.activeElement;
+    if (!(control instanceof HTMLElement) || !root.contains(control))
+      return null;
+    for (const name of KEEP_FOCUS) {
+      const value = control.getAttribute(name);
+      if (!value) continue;
+      const stage = control.closest(".stage");
+      /** @type {HTMLElement | null | undefined} */
+      const heading = stage?.querySelector("[data-stage-heading]");
+      return {
+        name,
+        value,
+        visible: visibility(control),
+        stage: heading?.dataset.stageHeading,
+        index: [...(stage?.querySelectorAll(".line-title") ?? [])].indexOf(
+          control,
+        ),
+      };
+    }
+    return null;
+  }
+
+  /** Remember the board on screen, before a render replaces it. */
+  function capture() {
+    const root = boardRoot();
+    if (!root) {
+      // After a visit to an issue, its focus may not move the board.
+      if (focus) focus.visible = 0;
+      return;
+    }
+    positions.set(root.dataset.boardView ?? "", {
+      left: columnsBoard()?.scrollLeft ?? 0,
+      columns: new Map(
+        [
+          .../** @type {NodeListOf<HTMLElement>} */ (
+            root.querySelectorAll("[data-column]")
+          ),
+        ].map((node) => [node.dataset.column ?? "", node.scrollTop]),
+      ),
+      page: window.scrollY,
+    });
+    focus = focusedControl(root);
+  }
+
+  /**
+   * Put the new board where the last one of the same view was.
+   * @param {readonly IssueSummary[]} issues the issues on the new board
+   */
+  function restore(issues) {
+    const root = boardRoot();
+    if (!root) return;
+    const at = positions.get(root.dataset.boardView ?? "");
+    const board = columnsBoard();
+    if (board) {
+      board.scrollLeft = at?.left ?? 0;
+      for (const node of /** @type {NodeListOf<HTMLElement>} */ (
+        board.querySelectorAll("[data-column]")
+      ))
+        node.scrollTop = at?.columns.get(node.dataset.column ?? "") ?? 0;
+      board.addEventListener("scroll", updateArrows, { passive: true });
+    }
+    window.scrollTo({ top: at?.page ?? 0, behavior: "instant" });
+    updateArrows();
+    restoreFocus(root, issues);
+  }
+
+  /**
+   * The control in Rows that takes the focus from one that an update removed.
+   * @param {HTMLElement} root @param {Focus} saved
+   * @param {readonly IssueSummary[]} issues @returns {HTMLElement | null}
+   */
+  function standIn(root, { name, value, stage, index }, issues) {
+    // An issue that moved behind "Show N more": the button leads to it.
+    const issue =
+      name === "href" && issues.find((i) => value === `#/issue/${i.number}`);
+    /** @type {HTMLElement | null} */
+    const more = issue
+      ? root.querySelector(`[data-stage="${issue.column}"]`)
+      : null;
+    /** @type {HTMLElement | null} */
+    const heading = root.querySelector(`[data-stage-heading="${stage}"]`);
+    if (more || !heading) return more;
+    // Otherwise stay in the stage: the issue now in that place, or the last
+    // one, or the heading of an empty stage.
+    const titles = [
+      .../** @type {NodeListOf<HTMLElement>} */ (
+        heading.closest(".stage")?.querySelectorAll(".line-title") ?? []
+      ),
+    ];
+    const title = titles.at(Math.min(index, titles.length - 1));
+    if (title && name !== "data-stage-heading") return title;
+    return heading;
+  }
+
+  /** @param {HTMLElement} root @param {readonly IssueSummary[]} issues */
+  function restoreFocus(root, issues) {
+    const saved = focus;
+    focus = null;
+    // The reader can have moved on to a control outside the board.
+    if (!saved || document.activeElement !== document.body) return;
+    const control =
+      [
+        .../** @type {NodeListOf<HTMLElement>} */ (
+          root.querySelectorAll("a, button, [data-column], [data-scroller]")
+        ),
+      ].find((node) => node.getAttribute(saved.name) === saved.value) ??
+      standIn(root, saved, issues);
+    const target =
+      control?.hidden && saved.value.startsWith("board-")
+        ? arrow(saved.value === "board-left" ? 1 : -1)
+        : control;
+    target?.focus({ preventScroll: true });
+    // A heading, or a list that no longer scrolls, takes no focus by itself.
+    if (target && document.activeElement !== target) {
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    }
+    // Bring it back only when the update hid more of it.
+    if (target && visibility(target) < saved.visible - 0.01)
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  /** Show an arrow only when there is more of the board on its side. */
+  function updateArrows() {
+    const board = columnsBoard();
+    const left = arrow(-1),
+      right = arrow(1);
+    if (!board || !left || !right) return;
+    const focused = document.activeElement;
+    left.hidden = board.scrollLeft < 8;
+    right.hidden = board.scrollLeft + board.clientWidth > board.scrollWidth - 8;
+    if (focused === left && left.hidden) right.focus({ preventScroll: true });
+    if (focused === right && right.hidden) left.focus({ preventScroll: true });
+  }
+  window.addEventListener("resize", updateArrows);
+
+  /** Move by the whole columns in view, less one. @param {-1 | 1} direction */
+  function move(direction) {
+    const board = columnsBoard();
+    const [first, second] = board?.querySelectorAll(".col") ?? [];
+    if (
+      !board ||
+      !(first instanceof HTMLElement) ||
+      !(second instanceof HTMLElement)
+    )
+      return;
+    const width = second.offsetLeft - first.offsetLeft;
+    const count = Math.max(1, Math.floor(board.clientWidth / width) - 1);
+    board.scrollBy({
+      left: direction * width * count,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  }
+
+  return { capture, restore, move };
+}

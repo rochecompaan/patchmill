@@ -143,7 +143,10 @@ test("waiting indicator renders count, oldest-first list, Terminal tag, and Esca
   indicator.update([]);
   const emptyButtons = root.queryAll((n) => n.tagName === "button");
   assert.equal(emptyButtons.length, 1);
-  assert.match(emptyButtons[0]!.allText(), /Turn on notifications/);
+  assert.equal(
+    emptyButtons[0]!.getAttribute("aria-label"),
+    "Turn on notifications",
+  );
   // Focusing the quiet button before the first wait arrives moves focus to the visible chip.
   emptyButtons[0]!.focus();
 

@@ -1,29 +1,13 @@
 import { el, icon, externalLink } from "./dom.js";
 import { renderLabel } from "./labels.js";
-import { presentationFor, boardMarkers } from "./state.js";
+import { STAGES, runMarkers, stateClass } from "./board-parts.js";
+import { renderRows } from "./board-rows.js";
+import { presentationFor } from "./state.js";
 /** @typedef {import('../src/web/api-types.ts').BoardResponse} BoardResponse */
-const columns = [
-  ["triage", "Triage", "Needs triage or more information"],
-  ["ready", "Ready", "Ready for an agent"],
-  ["planning", "Planning", "Brainstorm, spec or plan in progress"],
-  ["review", "Planning review", "Spec or plan pull request open"],
-  ["implementing", "Implementing", "Implementation step running"],
-  ["code", "Code review", "Implementation pull request open"],
-  ["blocked", "Blocked", "A run stopped by an error"],
-];
+/** @typedef {{ view: import('./preferences.js').BoardView, opened: ReadonlySet<import('../src/web/api-types.ts').ColumnId> }} BoardOptions */
 /** @param {Document} doc @param {import('../src/web/api-types.ts').IssueSummary} issue */
 function card(doc, issue) {
-  const p = presentationFor(issue);
-  const cardClass =
-    issue.status === "blocked"
-      ? "is-blocked"
-      : issue.status === "waiting"
-        ? "is-waiting"
-        : issue.live
-          ? "is-live"
-          : p.cardClass === "is-live"
-            ? ""
-            : p.cardClass;
+  const cardClass = stateClass(issue);
   const node = el(doc, "article", "card" + (cardClass ? " " + cardClass : ""));
   const main = el(doc, "a", "card-main");
   main.href = "#/issue/" + issue.number;
@@ -32,23 +16,12 @@ function card(doc, issue) {
     el(doc, "div", "card-title", issue.title),
   );
   node.append(main);
-  if (issue.step && p.showStep)
+  if (issue.step && presentationFor(issue).showStep)
     node.append(el(doc, "div", "card-step", issue.step));
   if (issue.blockedReason)
     node.append(el(doc, "div", "card-error", "− " + issue.blockedReason));
   const markers = el(doc, "div", "card-row");
-  for (const entry of boardMarkers(issue)) {
-    const marker = el(doc, "span", entry.className);
-    if (entry.dot) marker.append(el(doc, "i"));
-    marker.append(doc.createTextNode(entry.label));
-    markers.append(marker);
-  }
-  if (issue.terminal) markers.append(el(doc, "span", "mk mk-term", "Terminal"));
-  for (const pr of issue.pullRequests) {
-    const label = el(doc, "span", "card-pr");
-    label.append(icon(doc, "icon-pr"), doc.createTextNode(pr.label));
-    markers.append(label);
-  }
+  markers.append(...runMarkers(doc, issue));
   if (markers.childElementCount) node.append(markers);
   const labels = el(doc, "div", "card-row");
   for (const label of issue.labels) labels.append(renderLabel(doc, label));
@@ -70,16 +43,29 @@ function card(doc, issue) {
   if (links.childElementCount) node.append(links);
   return node;
 }
+/** @param {Document} doc @param {-1 | 1} direction */
+function arrow(doc, direction) {
+  const side = direction < 0 ? "left" : "right";
+  const button = el(doc, "button", `board-arrow is-${side}`);
+  button.type = "button";
+  // Hidden until the board is on screen and its width is known.
+  button.hidden = true;
+  button.dataset.action = `board-${side}`;
+  button.setAttribute(
+    "aria-label",
+    direction < 0 ? "Earlier stages" : "Later stages",
+  );
+  button.append(icon(doc, `icon-${side}`));
+  return button;
+}
 /** @param {Document} doc @param {BoardResponse} data */
-export function renderBoard(doc, data) {
-  const section = el(doc, "section");
-  section.setAttribute("aria-label", "Issues");
-  section.append(icon(doc, "sym-wheel", "board-watermark"));
+function renderColumns(doc, data) {
   const board = el(doc, "div", "board");
-  for (const [id, name, description] of columns) {
+  board.dataset.scroller = "board";
+  for (const [id, name, description] of STAGES) {
     const issues = data.issues.filter((i) => i.column === id);
     const col = el(doc, "section", "col");
-    col.setAttribute("aria-label", name ?? "");
+    col.setAttribute("aria-label", name);
     const head = el(doc, "header", "col-head"),
       title = el(doc, "div", "col-title");
     title.append(
@@ -88,12 +74,26 @@ export function renderBoard(doc, data) {
     );
     head.append(title, el(doc, "div", "col-desc", description));
     const cards = el(doc, "div", "cards");
+    cards.dataset.column = id;
     for (const issue of issues) cards.append(card(doc, issue));
     if (!issues.length)
       cards.append(el(doc, "div", "col-empty", "Nothing here"));
     col.append(head, cards);
     board.append(col);
   }
-  section.append(board);
+  return [board, arrow(doc, -1), arrow(doc, 1)];
+}
+/** @param {Document} doc @param {BoardResponse} data @param {BoardOptions} [options] */
+export function renderBoard(
+  doc,
+  data,
+  { view, opened } = { view: "columns", opened: new Set() },
+) {
+  const section = el(doc, "section", "board-shell");
+  section.dataset.boardView = view;
+  section.setAttribute("aria-label", "Issues");
+  section.append(icon(doc, "sym-wheel", "board-watermark"));
+  if (view === "rows") section.append(renderRows(doc, data, opened));
+  else section.append(...renderColumns(doc, data));
   return section;
 }
