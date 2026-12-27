@@ -12,6 +12,7 @@ import {
   saveName,
   preferredTheme,
 } from "./preferences.js";
+import { createLatest } from "./latest.js";
 import { mountViewSwitch } from "./view-switch.js";
 import { mountArtifactViewer } from "./artifacts.js";
 import { mountSyncStatus } from "./sync-status.js";
@@ -90,6 +91,7 @@ const drafts = createDraftStore();
 const viewState = createViewState(mount, drafts);
 const { captureDraft } = viewState;
 const boardPosition = createBoardPosition(mount);
+const latest = createLatest(mount);
 let boardView = readBoardView(storage);
 /** Stages that the reader opened in Rows. @type {Set<import('../src/web/api-types.ts').ColumnId>} */
 const openedStages = new Set();
@@ -138,6 +140,7 @@ function render() {
   if (!current) return;
   const saved = viewState.capture();
   boardPosition.capture();
+  latest.capture();
   const sameIssue =
     saved.issue !== null &&
     current.issue?.issue.summary.number === Number(saved.issue);
@@ -145,9 +148,6 @@ function render() {
     document.activeElement instanceof HTMLElement &&
     document.activeElement.tagName === "H1" &&
     mount.contains(document.activeElement);
-  const scrollY = window.scrollY;
-  const follow =
-    window.innerHeight + scrollY >= document.documentElement.scrollHeight - 120;
   mount.classList.toggle(
     "live-issue",
     current.status === "ready" && current.issue?.source === "live",
@@ -169,14 +169,7 @@ function render() {
   (mount.querySelector(".composer") ?? mount).prepend(notice);
   viewState.restore(saved, { keepScroll: sameIssue });
   boardPosition.restore(current.board?.issues ?? []);
-  if (sameIssue)
-    window.scrollTo({
-      top: follow ? document.documentElement.scrollHeight : scrollY,
-      behavior: "instant",
-    });
-  else if (current.route.view === "issue")
-    // Another page was on screen: do not carry over its position.
-    window.scrollTo({ top: 0, behavior: "instant" });
+  latest.restore(current);
   openLinkedArtifact(current);
   paintPresence(mount, savedName ?? name, people);
   const focusHeadingNow =
@@ -542,6 +535,7 @@ document.addEventListener("click", (event) => {
     applyTheme(next, true);
   } else if (action === "board-left") boardPosition.move(-1);
   else if (action === "board-right") boardPosition.move(1);
+  else if (action === "latest") latest.jump();
   else if (action === "toggle-stage") {
     const stage = STAGES.find(
       ([id]) =>

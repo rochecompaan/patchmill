@@ -21,6 +21,7 @@ const publicFiles = new Set([
   "labels.js",
   "issue.js",
   "live-issue.js",
+  "latest.js",
   "thread.js",
   "artifacts.js",
   "mermaid.js",

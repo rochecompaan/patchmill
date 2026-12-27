@@ -327,6 +327,24 @@
   padding: 18px 24px 14px;
   background: linear-gradient(to bottom, transparent, var(--bg) 26px);
 }
+/* Floats above the message box and takes no space. */
+.composer .jump {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 8px);
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: 0 4px 18px var(--scrim);
+}
+.composer .jump.has-new {
+  color: var(--on-brass);
+  background: var(--brass);
+  border-color: var(--brass);
+}
+.composer .jump[hidden] {
+  display: none;
+}
 .composer-box {
   max-width: calc(var(--thread-w) - 48px);
   margin: 0 auto;
