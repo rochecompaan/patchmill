@@ -357,3 +357,64 @@ flowchart TD
 - `npm test`, `npm run lint`, `npm run skills:check`,
   `nix build --accept-flake-config --no-link .#patchmill`, and
   `nix flake check --accept-flake-config` pass.
+
+## Planning review
+
+### Review 1
+
+- **Scope:** the specification and the implementation plan of issue #549,
+  together.
+- **Reviewer:** agent `reviewer`, model `openai-codex/gpt-6.3-astra`, thinking
+  `medium`, the configured model. Base revision
+  `4cb011ba3d687667ae02a6dcdca70973a07a6d97`.
+- **Reviewed body SHA-256:** specification
+  `a88a3352d6165f9d27436bd0868c3861afdd7424c822003d9a8d047b66836040`, plan
+  `8ca9579553aa815ab7035b579cc93fc968314783d4b82ff000cb5a8cdba412ec`.
+- **Survey:** module ownership is sound, and no new adapter is needed. The
+  dependency state, the row format, and the #336 costs were confirmed.
+- **Findings:**
+  - B1, one run ID for two purposes: accepted. Delivery ID and attribution ID.
+  - B2, a row does not show ownership to a later attempt: accepted. The `rows`
+    form.
+  - B3, old usage on the tool result is not considered: accepted. Old keys.
+  - B4, partial and repeated evidence: accepted for cost reports (the last entry
+    counts). For the ledger, a known limit: facts cannot change. Partial
+    coverage of one result: rejected, because `attributeChildUsage` writes a row
+    only for a child whose entry has usage in the same result.
+  - B5, conflict with an exact 0.90 test: accepted. `childRunId` only when it
+    differs.
+  - B6, no Nix build: accepted.
+  - S1 to S4: accepted.
+- **Confirmation:** B1, B4, B5, and B6 resolved. B2 and B3 remained: ownership
+  was checked for each run and not for each child. Body SHA-256 then:
+  specification
+  `49e1902e8be645f9bf3acd201b72f9dce6ae3b44a3905303e33341f1602f1fca`, plan
+  `3d7f0e1471afc06b166850e2f95c38b464c858c9e3660c8a588e548199c79018`.
+- **Inspection limits:** read-only. No tests, builds, or real ledger.
+- **Outcome:** `blocked`. The maintainer decided to fix both findings. The
+  ledger rule now checks each child, and a new review followed.
+
+### Review 2
+
+- **Scope, reviewer, and base revision:** as in review 1.
+- **Reviewed body SHA-256:** specification
+  `780ade70a010999607189cc9493397356053ba14af9f345b97b128ed62093daf`, plan
+  `10311c266347b4bd17da417a72cac276c6b4a22a584554508494eea83a6fd582`.
+- **Survey:** the ledger rule for each child closes the two open findings of
+  review 1 in the traced cases. Both visual explanations agree with the text.
+- **Findings:**
+  - B1, a transcript counts when its tool result is missing: accepted. The file
+    name identifies the transcript.
+  - B2, the cost report has no link between a row and a later result: accepted.
+    Run keys in `seen`.
+  - S1, some tests already pass on the base: accepted. The plan names them.
+  - S2, "all nine tools" is only the default: accepted.
+- **Confirmation:** all four resolved, no blocker. One new suggestion, S3, name
+  nested transcript folders: accepted. The plan got one phrase and one test case
+  for it after the confirmation.
+- **Inspection limits:** read-only. No tests or builds. Not each upstream mode
+  was examined.
+- **Final body SHA-256:** specification
+  `b9c58a9092b5c35dc8c0ee70957ca76c4212d6fa832841e50c618134cf71800a`, plan
+  `ee3e09e8936ef8215c4a5fec324394a8113527787a08c8c7c764ea8bc0ec6762`.
+- **Outcome:** `ready`.
