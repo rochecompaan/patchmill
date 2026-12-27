@@ -13,3 +13,11 @@ export const SUBAGENT_TOOLS: readonly string[] = [
   "subagent_reply",
   "subagent_workflow",
 ];
+
+/** The tools that can start a run. In pi-subagents 0.90, `subagent` was the
+ * only one. */
+export const SUBAGENT_START_TOOLS: ReadonlySet<string> = new Set([
+  "subagent",
+  "subagent_resume",
+  "subagent_workflow",
+]);

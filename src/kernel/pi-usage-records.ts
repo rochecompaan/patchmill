@@ -1,3 +1,4 @@
+import { SUBAGENT_START_TOOLS } from "../pi/subagent-tools.ts";
 import type { PiUsage, PiUsageRecord } from "./pi-cost.ts";
 
 /** Files that a parent tool result names for one subagent child. */
@@ -25,14 +26,12 @@ export type ParsedRecord = {
 };
 
 const UNKNOWN_MODEL = "Unknown model";
-/** The tools that start a run. pi-subagents 0.90 has only `subagent`. */
-const START_TOOLS = new Set([
-  "subagent",
-  "subagent_resume",
-  "subagent_workflow",
-]);
 /** The tools whose results hold child entries. 0.90 has `bg_wait`. */
-const CHILD_TOOLS = new Set([...START_TOOLS, "subagent_wait", "bg_wait"]);
+const CHILD_TOOLS = new Set([
+  ...SUBAGENT_START_TOOLS,
+  "subagent_wait",
+  "bg_wait",
+]);
 const THINKING_LEVELS = new Set([
   "off",
   "minimal",
@@ -364,7 +363,7 @@ export function readUsageAmounts(
 /** The `asyncId` of a tool result that starts a background run. */
 export function asyncLaunch(record: unknown): string | undefined {
   const message = object(object(record)?.message);
-  if (!message || !START_TOOLS.has(message.toolName as string))
+  if (!message || !SUBAGENT_START_TOOLS.has(message.toolName as string))
     return undefined;
   const asyncId = recordedModel(object(message.details)?.asyncId);
   if (!asyncId) return undefined;

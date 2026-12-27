@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import { join } from "node:path";
+import { SUBAGENT_START_TOOLS } from "../pi/subagent-tools.ts";
 import type { ParsedResult } from "./result.ts";
 
 export type UnfinishedRun = { runId: string; agent?: string };
@@ -58,10 +59,6 @@ function runIds(list: unknown): string[] {
     .filter((id): id is string => typeof id === "string");
 }
 
-/** The tools that start a background run. In pi-subagents 0.90, `subagent`
- * alone also resumed and stopped runs, by its `action`. */
-const START_TOOLS = ["subagent", "subagent_resume", "subagent_workflow"];
-
 /** The reply line of `subagent_stop` for each run that it stops or pauses. The
  * lines for a refused ID, a stop of one child, and a drain do not match. */
 const STOPPED =
@@ -115,7 +112,8 @@ export function unfinishedRuns(sessionText: string): UnfinishedRun[] {
         running.delete(runId!);
       continue;
     }
-    if (!START_TOOLS.includes(message.toolName as string)) continue;
+    if (!SUBAGENT_START_TOOLS.has(message.toolName as string)) continue;
+    // In pi-subagents 0.90, `subagent` also stopped and resumed runs.
     if (args?.action === "stop" && typeof args.id === "string") {
       running.delete(args.id);
       continue;
