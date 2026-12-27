@@ -92,8 +92,8 @@ const drafts = createDraftStore();
 const viewState = createViewState(mount, drafts);
 const { captureDraft } = viewState;
 const boardPosition = createBoardPosition(mount);
-const latest = createLatest(mount);
 const compactHeader = createCompactHeader(mount);
+const latest = createLatest(mount, compactHeader.focus);
 let boardView = readBoardView(storage);
 /** Stages that the reader opened in Rows. @type {Set<import('../src/web/api-types.ts').ColumnId>} */
 const openedStages = new Set();
@@ -133,7 +133,7 @@ function openLinkedArtifact(state) {
   if (artifact && linkedArtifact !== key) {
     linkedArtifact = key;
     // The reader did not use the chip, and it can be far out of view.
-    viewer.open(artifact, mount);
+    viewer.open(artifact, compactHeader.focus);
   }
 }
 function render() {
@@ -174,20 +174,16 @@ function render() {
   compactHeader.sync();
   openLinkedArtifact(current);
   paintPresence(mount, savedName ?? name, people);
-  const focusHeadingNow =
-    (sameIssue && headingWasFocused) ||
-    (pendingFocusIssue !== null &&
-      current.status !== "loading" &&
-      current.route.view === "issue" &&
-      current.route.number === pendingFocusIssue);
-  if (
+  const opensFromMenu =
     pendingFocusIssue !== null &&
     current.status !== "loading" &&
     current.route.view === "issue" &&
-    current.route.number === pendingFocusIssue
-  )
-    pendingFocusIssue = null;
-  if (focusHeadingNow) {
+    current.route.number === pendingFocusIssue;
+  if (opensFromMenu) pendingFocusIssue = null;
+  if (opensFromMenu && mount.querySelector(".ihead")) {
+    // The page opens at its end, where the heading can be out of view.
+    compactHeader.focus();
+  } else if (opensFromMenu || (sameIssue && headingWasFocused)) {
     const heading = mount.querySelector("h1, h2");
     if (heading instanceof HTMLElement) {
       if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;

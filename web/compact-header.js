@@ -85,6 +85,15 @@ export function createCompactHeader(mount) {
     (inView && target ? target : mount).focus({ preventScroll: true });
   }
 
+  /** Focus the button of the header on screen, or else the full header. */
+  function focus() {
+    const button = find(
+      ".is-shown [data-action=pin-header], .is-pinned [data-action=unpin-header]",
+    );
+    if (button) button.focus({ preventScroll: true });
+    else focusFull();
+  }
+
   /** Show the compact header when the full one is out of view. */
   function sync() {
     const slot = find(".compact-slot");
@@ -117,11 +126,7 @@ export function createCompactHeader(mount) {
     const moved = (thread?.getBoundingClientRect().top ?? 0) - top;
     if (moved) window.scrollBy({ top: moved, behavior: "instant" });
     sync();
-    const button = find(
-      on ? "[data-action=unpin-header]" : ".is-shown [data-action=pin-header]",
-    );
-    if (button) button.focus({ preventScroll: true });
-    else focusFull();
+    focus();
   }
 
   window.addEventListener("scroll", sync, { passive: true });
@@ -131,6 +136,7 @@ export function createCompactHeader(mount) {
     carry,
     sync,
     pin,
+    focus,
     /** The next page is a new visit. */
     reset() {
       shown = false;

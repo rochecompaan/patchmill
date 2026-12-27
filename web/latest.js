@@ -31,8 +31,11 @@ export function createEntryCounter() {
   };
 }
 
-/** @param {HTMLElement} mount */
-export function createLatest(mount) {
+/**
+ * @param {HTMLElement} mount
+ * @param {() => void} focusHeader takes the focus when the button goes away
+ */
+export function createLatest(mount, focusHeader) {
   const doc = mount.ownerDocument;
   const page = doc.documentElement;
   const button = doc.createElement("button");
@@ -66,7 +69,7 @@ export function createLatest(mount) {
     button.classList.toggle("has-new", count > 0);
     const focused = doc.activeElement === button;
     button.hidden = end || !visit.total;
-    if (focused && button.hidden) mount.focus({ preventScroll: true });
+    if (focused && button.hidden) focusHeader();
   }
   window.addEventListener("scroll", updateButton, { passive: true });
   window.addEventListener("resize", updateButton);
@@ -114,8 +117,10 @@ export function createLatest(mount) {
     else window.scrollTo({ top: opens ? 0 : place.y, behavior: "instant" });
     updateButton();
     if (opens && total) void settle();
-    if (!opens && place.onButton && doc.activeElement === doc.body)
-      (button.hidden ? mount : button).focus({ preventScroll: true });
+    if (!opens && place.onButton && doc.activeElement === doc.body) {
+      if (button.hidden) focusHeader();
+      else button.focus({ preventScroll: true });
+    }
   }
 
   /** Go to the end, for the button. */

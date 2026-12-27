@@ -72,6 +72,25 @@ const details = {
     body: "A long issue text. ".repeat(900),
   }),
 };
+/** Fills the waiting menu. */
+const waitFeed = {
+  subscribe(send) {
+    send({
+      kind: "waits",
+      issues: [
+        {
+          issue: ISSUE,
+          title: base.summary.title,
+          wait: { reason: "question" },
+          waits: [],
+          since: "2026-11-19T10:00:00Z",
+        },
+      ],
+    });
+    return () => {};
+  },
+  close() {},
+};
 const listeners = new Set();
 let sequence = 1;
 let failNext = false;
@@ -88,6 +107,7 @@ const server = await startServeServer({
   host: "127.0.0.1",
   port: 0,
   auth: createServeAuth(),
+  waitFeed,
   source: {
     async snapshot(selection) {
       if (selection && failNext) {
@@ -229,7 +249,8 @@ try {
   check(
     at.away <= 1 &&
       at.jump === null &&
-      (await evaluate("document.activeElement?.id")) === "app",
+      (await evaluate("document.activeElement?.dataset.action")) ===
+        "pin-header",
     `the button goes to the end and hands over the focus: ${show(at)}`,
   );
 
@@ -281,10 +302,10 @@ try {
     at.away <= 1,
     `a document link from the board opens the issue at the end: ${show(at)}`,
   );
-  const target = await evaluate("document.activeElement?.id");
+  const target = await evaluate("document.activeElement?.dataset.action");
   check(
-    target === "app",
-    `a closed document link does not focus a chip out of view: ${show(target)}`,
+    target === "pin-header",
+    `a closed document link focuses a control in view: ${show(target)}`,
   );
 
   // 7. An issue without entries opens at the top.
@@ -416,6 +437,22 @@ try {
   check(
     !again.pinned && again.shown && (await place()).away <= 1,
     `a new visit starts without the pin: ${show(again)}`,
+  );
+
+  // From the waiting menu, the focus starts on a control in view.
+  await board();
+  await until("document.querySelector('.wait-chip')");
+  await evaluate("document.querySelector('.wait-chip').click()");
+  await until("document.querySelector('#waiting-menu .wait-item')");
+  await evaluate("document.querySelector('#waiting-menu .wait-item').click()");
+  await until(`document.querySelector('${onIssue(ISSUE)}')`);
+  await settled();
+  const chosen = await header();
+  check(
+    chosen.shown &&
+      chosen.focus === "compact pin-header" &&
+      (await place()).away <= 1,
+    `the waiting menu focuses a control in view: ${show(chosen)}`,
   );
 
   // The focus stays on the same copy of the main button.
