@@ -554,6 +554,28 @@ try {
       (await evaluate("document.querySelector('.ihead').scrollTop")) === 60,
       `an update keeps the place inside a pinned header at ${at}`,
     );
+    const covered = await evaluate(`(() => {
+      const input = document.querySelector('#composer-input');
+      const type = (text) => {
+        input.value = text;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      document.querySelector('.ihead').scrollTop = 0;
+      type('line\\n'.repeat(6));
+      const box = input.getBoundingClientRect();
+      const button = document.querySelector('${UNPIN}').getBoundingClientRect();
+      const hit = (x, y) => document.elementFromPoint(x, y);
+      const result = {
+        input: hit(box.left + 9, box.top + 3) !== input,
+        button: !hit(button.left + 9, button.top + 9)?.closest('${UNPIN}'),
+      };
+      type('');
+      return result;
+    })()`);
+    check(
+      !covered.input && !covered.button,
+      `a long draft and a pinned header can both be used at ${at}: ${show(covered)}`,
+    );
     const back = await press(UNPIN);
     check(
       show(back.first) === show(now.first),

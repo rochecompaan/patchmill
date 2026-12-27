@@ -33,11 +33,11 @@
   flex: none;
   border-bottom: 1px solid var(--line-soft);
 }
-/* Pinned, it stays below the top bar and leaves room for the composer. */
+/* Pinned, it stays below the top bar and leaves room for the composer. A long
+   draft makes the composer higher: it then covers the end of the header. */
 .ihead.is-pinned {
   position: sticky;
   top: var(--topbar-h);
-  z-index: 5;
   max-height: var(--pinned-max);
   overflow-y: auto;
   background: var(--bg);
