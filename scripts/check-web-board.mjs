@@ -490,7 +490,18 @@ try {
     [0, "Ready0"],
   ]) {
     await leaveReady(7);
-    await evaluate("document.querySelector('[data-stage=ready]').focus()");
+    // The button is in view, and the heading of its stage is above the window.
+    await viewport(1440, 400);
+    await evaluate(`(() => {
+      const button = document.querySelector('[data-stage=ready]');
+      button.focus({ preventScroll: true });
+      window.scrollBy({ top: button.getBoundingClientRect().top - 100, behavior: 'instant' });
+    })()`);
+    assert.ok(
+      await evaluate(
+        "document.querySelector('[data-stage-heading=ready]').getBoundingClientRect().bottom < 0",
+      ),
+    );
     const kept = ready();
     await leaveReady(count);
     await update(1000, ".line-title"); // And it stays there.
@@ -501,6 +512,14 @@ try {
       focus === expected,
       `the focus stays in Ready with ${count} issues: ${focus.slice(0, 40)}`,
     );
+    const top = await evaluate(
+      "document.activeElement.getBoundingClientRect().top",
+    );
+    check(
+      top >= 56 && top < 400,
+      `the focus is in view below the top bar with ${count} issues: ${top}`,
+    );
+    await viewport(1440, 900);
     for (const number of kept) change(number, { column: "ready" });
     await update(1000, ".line-title");
   }

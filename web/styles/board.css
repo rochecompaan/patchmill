@@ -286,6 +286,7 @@
   min-width: 0;
 }
 .line-title,
+.stage-title,
 .more {
   /* Stay clear of the top bar when focus scrolls to them. */
   scroll-margin-top: calc(var(--topbar-h) + 8px);
