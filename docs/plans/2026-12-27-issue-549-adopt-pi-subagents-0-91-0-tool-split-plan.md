@@ -88,13 +88,14 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
   const { SUBAGENT_TOOL_NAMES } = (await import(pathToFileURL(file).href)) as {
     SUBAGENT_TOOL_NAMES: Set<string>;
   };
-  assert.deepEqual([...SUBAGENT_TOOL_NAMES], [...SUBAGENT_TOOLS]);
+  assert.deepEqual([...SUBAGENT_TOOL_NAMES].sort(), [...SUBAGENT_TOOLS].sort());
 });
 ```
 
 - [ ] **Step 2:** Run
       `node --test src/pi/pi-subagents-dependency-contract.test.ts`. Expected:
-      FAIL, module `subagent-tools.ts` not found.
+      FAIL, module `subagent-tools.ts` not found. The test also needs
+      `pathToFileURL` from `node:url`.
 - [ ] **Step 3:** Create `src/pi/subagent-tools.ts` with the constant. Run the
       test again. Expected: PASS.
 - [ ] **Step 4: Write the failing reviewer test** in `reviewer-role.test.ts`, in
@@ -107,7 +108,7 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
       `write`, and every `SUBAGENT_TOOLS` name except `subagent_wait`. A comment
       says why: a child that cannot start agents gets `subagent_wait` too.
 - [ ] **Step 6:** Send `timeoutMs` in place of `maxRuntimeMs` in
-      `SubagentsClient.spawn`. Change the two test files to `timeoutMs`,
+      `SubagentsClient.spawnWorker`. Change the two test files to `timeoutMs`,
       including the two test titles.
 - [ ] **Step 7:** Run the four test files. Expected: PASS.
 - [ ] **Step 8:** Commit:
@@ -134,7 +135,8 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
 - [ ] **Step 1: Write the failing test.** It reads every `.md` file below
       `skills/`, `src/kernel/envelope.ts`, `src/console/tools.ts`, and the two
       envelope fixtures. For each match of
-      `/\b(bg_wait|subagents_enable|subagent_[a-z_]+)\b/g`, the name must be in
+      `/\b(bg_wait|subagents_enable|subagent_[a-z_]+)\b/g` in inline code, a
+      code block, or a `.ts` or fixture file, the name must be in
       `SUBAGENT_TOOLS` or be `subagent_supervisor_request`. No file may match
       `/subagent\(\{\s*action:/`. The failure message is a list of
       `<file>: <name>`.
@@ -248,6 +250,8 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
     Result `[]`.
   - "a failed subagent_stop ends nothing": the same stop with `isError: true`.
     The run stays.
+  - "a stop of one child or a drain ends no run": `{ ids: [RUN], childId: "c" }`
+    and `{ ids: [RUN], drain: true }`. The run stays in both cases.
 - [ ] **Step 3:** Implement. An empty string in `ids` names no run. Keep the
       0.90 branches.
 - [ ] **Step 4:** Run both files and
@@ -271,14 +275,16 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
     defined only for `type: "usage"` with `kind: "subagent"`. `runId` is the
     last space-separated word of `note`.
   - `ParsedRecord.children[].run?: { id: string; index: number }`. `id` is the
-    completion's `runId`, else the entry's `runId`, else `details.runId`.
-  - `ParsedRecord.childRuns: string[]`, the run IDs of child entries that have a
-    `usage` key.
+    delivery ID of the spec.
+  - `ParsedRecord.childRuns: string[]`, the attribution IDs of child entries
+    that have a `usage` key.
   - `ParsedRecord.childRows: { record: PiUsageRecord; runId?: string }[]`. A
     child usage row is no longer in `own`.
   - `UsageCandidate.kind` also has `"row"`, with `runId` when known.
-    `UsageCandidate.childRunId?: string` has the same value as `run.id`. For
-    kind `child`, `runId` stays the completion's run ID only.
+    `UsageCandidate.childRunId?: string` is the attribution ID of a `child`
+    candidate. It is set only when it is known and differs from `runId`, so the
+    candidates of 0.90 completions keep their exact shape. For kind `child`,
+    `runId` stays the completion's run ID only.
 - The private tool set becomes `subagent`, `subagent_wait`, `subagent_resume`,
   `subagent_workflow`, `bg_wait`. `asyncLaunch` accepts `subagent`,
   `subagent_resume`, and `subagent_workflow`.
@@ -287,9 +293,10 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
       checkout, `/home/roche/projects/patchmill`. Read them only. Keep IDs,
       timestamps, models, usage, and the `details` fields that the parser reads.
       The README names the source file and line of each row.
-  - `background/session.jsonl`: header, one priced parent reply, and the launch,
-    usage row, and `subagent_wait` result of run `4c13c2ef-…` (lines 94, 97, 98
-    of `20261226-112634-1876/sessions/2/session.jsonl`).
+  - `background/session.jsonl`: header, one parent reply (it is unpriced: its
+    cost is 0), and the launch, usage row, and `subagent_wait` result of run
+    `4c13c2ef-…` (lines 94, 97, 98 of
+    `20261226-112634-1876/sessions/2/session.jsonl`).
   - `foreground/2026-12-26T09-17-41-530Z_….jsonl`: the two usage rows and the
     two `subagent` results from the issue's Console log.
 - [ ] **Step 2: Write the failing cost tests.** Each one compares the
@@ -302,6 +309,10 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
   - the wait result removed: the row counts once;
   - the same completion in a second wait result with another entry ID: counts
     once;
+  - the second wait result has more usage, with a row for the increase: the
+    second entry counts, and nothing else;
+  - a completion `R` whose child has `runId: "C"`, with a row for `C`: counts
+    once;
   - one wait result with two runs, both with child index 0 and the same usage:
     counts two;
   - a row without `note`: counts.
@@ -311,7 +322,9 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
       is skipped when its run is in the `childRuns` of any walked file, or is a
       folder name in the `relative` path of any walked file. A child with `run`
       also gets the key `JSON.stringify(["run", id, index])` in `seen`. Add that
-      key also when the child is skipped as covered.
+      key also when the child is skipped as covered. Within one call, the last
+      entry with a key counts: find it before the loop that fills `seen`. A key
+      from an earlier call still wins.
 - [ ] **Step 5:** In `matchesFile`, a file whose `relative` is exactly
       `session.jsonl` matches only its full path. Add the reason as a comment.
 - [ ] **Step 6:** Add unit tests for `childUsageRow` and for `usageCandidates`
@@ -337,54 +350,73 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
 - Consumes: the `row` candidate and `childRunId` from Task 5, and the 0.91
   fixtures.
 - Produces:
-  - `FileRead.rows: Map<string, Sink>`: run ID to the facts of its usage rows.
-  - `AsyncForms.rows?: Sink`.
-  - `LedgerIndex.holds(key: string): boolean`: true when a `usage.recorded`
-    event with this idempotency key was read.
+  - `FileRead.rows: Map<string, { form: Sink; oldKeys: string[] }>`: attribution
+    ID to its row facts. The facts have the key file `async/<id>/rows` and the
+    entry ID of the row. `oldKeys` are the keys that the code before this change
+    gives to the rows: identity `[keyFile, entry, null]` with the session file
+    as `keyFile`.
+  - `Completion.oldKeys: string[]`: the same identity for each tool result in
+    the file that returns the run.
+  - `AsyncForms.rows?: Sink` and `AsyncForms.oldKeys: string[]`.
+  - `AsyncFormName` and `ASYNC_FILE` in `ledger-index.ts` also accept `rows`.
+  - `LedgerIndex.holds(source: string, key: string): boolean`: true when a
+    `usage.recorded` event of the source with this idempotency key was read.
 
 - [ ] **Step 1: Write the failing recorder tests.** Each one builds a Run
       attempt from the 0.91 fixtures and reads the `usage.recorded` events:
   - background: one child fact, with file `async/<runId>/completion`, provider
     `openai-codex`, model `gpt-6.3-astra`;
   - foreground: one fact for each child entry, and none from its row;
-  - the wait result removed: one fact from the row, and no
+  - the wait result removed: one fact with file `async/<runId>/rows`, and no
     `async-usage-not-found` skip;
-  - a ledger that already holds the row fact (append it with the key that the
-    code before this change makes): a new read adds no event;
+  - the same, then a second Run attempt that has the wait result, with a new
+    recorder on the same ledger: the whole ledger holds the child once;
+  - a ledger that holds the row fact under its old key: a new read adds no
+    event;
+  - a wait result with one child with a model and one without, and a ledger that
+    holds the row and the rest on the tool result under their old keys: a new
+    read adds no event;
+  - the same without the row, when no child has a model: adds no event;
   - a ledger that holds the `completion` form: a new read adds no event;
   - a second Run attempt with the same completion and a new row ID: adds no
     event;
+  - a completion `R` whose child has `runId: "C"`, with a row for `C`: one fact,
+    in the `completion` form of `R`;
   - a child without a model in the completion, with its usage on the tool
-    result: counts once as a child, and the aggregate does not count.
+    result, and an empty ledger: counts once as a child, and the aggregate does
+    not count.
+
+  Seed the old facts with the literal key format that `session-file.ts` has on
+  the base, not with a helper that this task changes.
+
 - [ ] **Step 2:** Run `node --test src/usage/recorder-0.91.test.ts`. Expected:
       FAIL.
-- [ ] **Step 3: Implement `readFileRows`.** The key of a row fact must not
-      change: identity `[keyFile, entry, null]`, as for kind `own`. First
-      collect the `childRunId` values of the direct child entries in the file,
-      without the rows that a fork copied. Then, for a row candidate:
-  - without `runId`: a fact in the main sink;
+- [ ] **Step 3: Implement `readFileRows`.** First collect the attribution IDs of
+      the direct child entries in the file, without the rows that a fork copied.
+      Then, for a row candidate:
+  - without a run ID: a fact in the main sink, with the identity of kind `own`;
   - with a run that a direct child entry names: nothing;
   - in a recovered child file (`input.keyFile` is set), where a completion child
     counts directly: nothing if any child entry names the run, else a fact in
     the main sink;
   - otherwise: a fact in `rows` for that run.
 - [ ] **Step 4: Implement `evidence.ts`.** Join the `rows` of all files of the
-      source for one run. Set `AsyncForms.rows` for launches and for completions
-      without a launch, and add a form for a run that has only rows. A launch
-      with rows gives no skip and no Console `unreadable` fault.
+      source for one run. A row goes to the forms of the completion that has a
+      child with its attribution ID, and otherwise to the forms of its own ID.
+      Do this for launches, for completions without a launch, and for runs that
+      have only rows. Set `oldKeys` from the rows and from the completion. A
+      launch with rows gives no skip and no Console `unreadable` fault.
 - [ ] **Step 5: Implement `choose`** with this order:
 
 ```ts
+if (index.heldElsewhere(source.key, forms.asyncId)) continue;
 const held = index.heldForm(source.key, forms.asyncId);
-const heldRows = forms.rows?.facts.some((f) => index.holds(f.idempotencyKey));
+if (!held && forms.oldKeys.some((key) => index.holds(source.key, key)))
+  continue;
 const form = held
   ? forms[held]
-  : heldRows
-    ? forms.rows
-    : (forms.completion ?? forms.file ?? forms.rows);
+  : (forms.completion ?? forms.file ?? forms.rows);
 ```
-
-`heldElsewhere` stays the first check, but not when `heldRows` is true.
 
 - [ ] **Step 6:** Run `node --test "src/usage/*.test.ts"`. Expected: PASS, with
       no change to `recorder.test.ts` or `evidence.test.ts`.
@@ -407,7 +439,8 @@ const form = held
       `src/kernel/unfinished-runs.ts`, `subagent_supervisor_request` in
       `src/console/extension.ts`, the test of Task 2, and tests and fixtures of
       0.90 sessions or of stalled commands.
-- [ ] **Step 3:** Run `npm test`, `npm run lint`, `npm run skills:check`, and
+- [ ] **Step 3:** Run `npm test`, `npm run lint`, `npm run skills:check`,
+      `nix build --accept-flake-config --no-link .#patchmill`, and
       `nix flake check --accept-flake-config`. Expected: all pass. Report a
       failure that also occurs on the base as such.
 - [ ] **Step 4:** Commit: `docs(doctor): describe the worker and config checks`

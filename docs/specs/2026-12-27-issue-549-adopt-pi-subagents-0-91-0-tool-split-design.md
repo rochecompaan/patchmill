@@ -145,7 +145,9 @@ version cannot send the old name.
 
 - `subagent_wait` works as `bg_wait` does.
 - `subagent_stop` ends each run that one of its `ids` names, in full or as a
-  prefix. This includes `interrupt: true`, because a paused run is not running.
+  prefix. A call with `childId` or `drain` ends no run: it stops one child, or
+  lets the run finish. This includes `interrupt: true`, because a paused run is
+  not running.
 - `subagent_resume` starts a run, as `subagent` with `action: "resume"` does. It
   takes the agent name from the run that it resumes.
 
@@ -154,39 +156,67 @@ version cannot send the old name.
 A child usage row is a copy of a child entry. Both readers therefore use the row
 only when there is no better evidence of the same run.
 
+Two IDs are needed, because a completion of run `R` can hold a child with its
+own run ID `C`:
+
+- The **delivery ID** is the completion's run ID, or else `details.runId`, or
+  else the entry's run ID. With the child index, it identifies a repeated entry.
+- The **attribution ID** is the entry's run ID, or else the completion's run ID,
+  or else `details.runId`. This is the ID that pi-subagents writes in the `note`
+  of the row. It connects a row to its entry.
+
 **Cost reports** (`readSessionUsage`):
 
 1. A child session file below the directory counts.
-2. Otherwise the child entry counts, once for each run and child index.
-3. A child usage row counts only when no child entry and no child session folder
-   names its run.
+2. Otherwise the child entry counts, once for each delivery ID and child index.
+   When a later wait repeats the entry, the last one counts, because an entry
+   holds the total usage of the child so far.
+3. A child usage row counts only when no child entry has its run as attribution
+   ID, and no child session folder has its name.
 
 Case 3 is real: a session can end after the row and before the tool result.
 
 **The Event ledger** (`src/usage/`). For each background run, the recorder takes
 the first that applies:
 
-1. The `completion` or `file` form that the ledger already holds.
-2. The child usage rows of the run, when the ledger already holds one of them.
-   Patchmill has recorded these rows since #547. Without this step, a second
-   read of such a source would add the same usage again under another key.
-3. The completion, then the child file, as today.
-4. The child usage rows.
+1. Another source already holds the run: add nothing, as today.
+2. This source already holds a form of the run: keep that form, as today.
+3. This source already holds the usage under a key from before this change: add
+   nothing.
+4. The completion, then the child file, as today.
+5. The child usage rows, as a third form with the file name
+   `async/<runId>/rows`. The run ID in this name lets a later Run attempt see
+   that the run is recorded, also after a restart.
 
+Rule 3 needs an explanation. The code before this change does not know
+`subagent_wait`. It recorded each child usage row, and the rest on the wait
+result, as usage of the parent. Together, these facts hold each child that the
+wait returned. So the run is already recorded when the ledger holds the old key
+of one of its rows, or of a wait result that returned it.
+
+A row belongs to the completion that has an entry with the row's attribution ID.
 A run with rows is not reported as `async-usage-not-found`. For a foreground
 run, the child entry counts, and the row counts only without an entry.
 
-The ledger does not prefer the row for new sources, because a ledger fact made
-from a row does not hold the run ID. The recorder needs that ID to see that a
-later Run attempt waits for a run that is already recorded.
-
-Two small gaps remain, and both are accepted. If a source was recorded from its
-rows, a child without a known `provider/model` in that run is not added later.
-If the recorder reads a live session in the moment between a foreground row and
-its tool result, the child is recorded twice.
-
 The set of tools with child entries becomes `subagent`, `subagent_wait`,
 `subagent_resume`, `subagent_workflow`, and the old `bg_wait`.
+
+**Known limits.** Ledger facts cannot change, and each case needs an unusual
+order of events:
+
+- A fact from before this change does not hold the run ID. If a later Run
+  attempt waits for a run that an earlier attempt recorded that way, the run is
+  recorded again.
+- A source from before this change can hold a foreground result of
+  `subagent_workflow` or `subagent_resume`. A second read records its children
+  again. Patchmill skills do not make such calls.
+- The ledger keeps the first completion of a run, as it does today. If a later
+  completion of the same run has more usage, the increase is not recorded. A
+  resumed run gets a new run ID, so this does not affect a resume.
+- If a reader sees an increase only as a row, because the session ended before
+  the second result, the increase is not counted.
+- If the recorder reads a live session between a foreground row and its tool
+  result, the child is recorded twice.
 
 ### Path matching
 
@@ -228,7 +258,9 @@ flowchart TD
   subgraph ledger [Event ledger]
     direction TB
     H{Run already in the ledger?} -- yes --> HF[Keep the held form]
-    H -- no --> L1{Completion or child file?}
+    H -- no --> L0{Held under an old key?}
+    L0 -- yes --> LN[Add nothing]
+    L0 -- no --> L1{Completion or child file?}
     L1 -- yes --> LC[Record it]
     L1 -- no --> LR[Record the rows]
   end
@@ -253,7 +285,9 @@ flowchart TD
 - A child usage row without a usable `note` has no run ID. It counts, because
   nothing shows that it is a copy.
 - A child usage row with broken numbers follows the existing rules: the cost
-  reports ignore it, and the ledger records a Usage-data fault.
+  reports ignore it, and the ledger records a Usage-data fault. When a better
+  form of the same run counts, the row is only a copy, so a broken row then
+  gives no fault.
 - A `config.json` that is not valid JSON fails the `subagent config` check. A
   missing file passes.
 
@@ -263,9 +297,10 @@ flowchart TD
   background child, a wait that repeats, and a row without a tool result.
 - Cost reports: totals equal the children, with and without child files below
   the directory, and with a parent named `session.jsonl`.
-- Ledger: an entry wins over its row; a held form and held rows win over an
-  entry; a second read adds nothing; a run that another attempt recorded adds
-  nothing; a child without a provider still counts.
+- Ledger: an entry wins over its row; a held form wins over an entry; facts from
+  before this change stop a second recording, also for a child without a
+  provider; a row-only run that a later attempt waits for is recorded once.
+- Both readers: a completion whose child has its own run ID.
 - Unfinished runs, supervisor answers, doctor checks, and the contract tests.
 - All existing 0.90 tests pass without changes to their expected values.
 - Skill text is checked by the contract test, `npm run skills:check`, and
@@ -278,5 +313,6 @@ flowchart TD
   parsers and tests that read 0.90 sessions, and in history documents.
 - The issue #336 Console folder reports $4.02 for `gpt-6.3-astra`, and its
   second session reports $2.87.
-- `npm test`, `npm run lint`, `npm run skills:check`, and
+- `npm test`, `npm run lint`, `npm run skills:check`,
+  `nix build --accept-flake-config --no-link .#patchmill`, and
   `nix flake check --accept-flake-config` pass.
