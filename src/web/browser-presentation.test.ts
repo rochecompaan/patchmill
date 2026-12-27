@@ -156,6 +156,7 @@ test("waiting cards get is-waiting even when live and display waitingReason in .
     textContent = "";
     children: MiniNode[] = [];
     href = "";
+    dataset: Record<string, string> = {};
     tag: string;
     constructor(tag: string) {
       this.tag = tag;

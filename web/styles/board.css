@@ -26,19 +26,61 @@
   pointer-events: none;
 }
 
+.board-shell {
+  position: relative;
+}
 .board {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(268px, 1fr);
   gap: 12px;
   overflow-x: auto;
-  padding: 24px 24px 28px;
-  align-items: start;
-  /* Fill the window below the top bar, so the horizontal scrollbar sits at
-     the bottom of the window, not under the shortest columns. */
-  min-height: calc(100dvh - var(--topbar-h));
+  padding: 16px 24px 12px;
+  /* The board fills the window below the top bar and each column scrolls by
+     itself, so the sideways scrollbar is always at the bottom of the window. */
+  grid-template-rows: minmax(0, 1fr);
+  height: calc(100dvh - var(--topbar-h));
+  min-height: 320px;
+}
+.board-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 40px;
+  height: 72px;
+  margin-top: -36px;
+  display: grid;
+  place-items: center;
+  color: var(--on-brass);
+  background: var(--brass);
+  border: 0;
+  border-radius: var(--r-m);
+  box-shadow: 0 4px 18px var(--scrim);
+  cursor: pointer;
+}
+.board-arrow[hidden] {
+  display: none;
+}
+.board-arrow:hover {
+  filter: brightness(1.1);
+}
+.board-arrow:focus-visible {
+  outline-color: var(--text);
+}
+.board-arrow svg {
+  width: 20px;
+  height: 20px;
+}
+.board-arrow.is-left {
+  left: 6px;
+}
+.board-arrow.is-right {
+  right: 6px;
 }
 .col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   /* See-through, so the watermark shows behind the columns. Cards stay solid. */
   background: color-mix(in srgb, var(--bg-raise) 60%, transparent);
   border: 1px solid var(--line-soft);
@@ -72,6 +114,11 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-hover) transparent;
 }
 .col-empty {
   padding: 18px 6px;
@@ -83,6 +130,7 @@
 
 .card {
   display: block;
+  flex: none;
   text-decoration: none;
   background: var(--panel);
   border: 1px solid var(--line);

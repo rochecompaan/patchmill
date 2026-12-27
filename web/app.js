@@ -3,6 +3,7 @@ import { createPageController } from "./controller.js";
 import { parseRoute, createDraftStore } from "./state.js";
 import { renderPage } from "./page.js";
 import { createViewState } from "./view-state.js";
+import { boardKeyDirection, createBoardPosition } from "./board-position.js";
 import { readName, saveName, preferredTheme } from "./preferences.js";
 import { mountArtifactViewer } from "./artifacts.js";
 import { mountSyncStatus } from "./sync-status.js";
@@ -80,6 +81,10 @@ let typing = null;
 const drafts = createDraftStore();
 const viewState = createViewState(mount, drafts);
 const { captureDraft } = viewState;
+const boardPosition = createBoardPosition(mount);
+// The pages keep their own positions. The browser would restore the scroll
+// position of one page on another.
+history.scrollRestoration = "manual";
 /** @type {import('./controller.js').PageState|undefined} */ let current;
 /** @param {string} [text] */
 function showNote(text = "This comes with live chat. Nothing changed.") {
@@ -109,29 +114,7 @@ function openLinkedArtifact(state) {
 function render() {
   if (!current) return;
   const saved = viewState.capture();
-  const prevBoard =
-    current.route.view === "board" ? mount.querySelector(".board") : null;
-  const boardScrollLeft = prevBoard ? prevBoard.scrollLeft : null;
-  const activeEl =
-    prevBoard &&
-    document.activeElement instanceof HTMLAnchorElement &&
-    prevBoard.contains(document.activeElement)
-      ? document.activeElement
-      : null;
-  const activeInBoard = activeEl?.getAttribute("href") ?? null;
-  const topOffset =
-    document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
-  const activeWasVisible = (() => {
-    if (!activeEl || !prevBoard) return false;
-    const r = activeEl.getBoundingClientRect();
-    const br = prevBoard.getBoundingClientRect();
-    return (
-      r.right > br.left &&
-      r.left < br.right &&
-      r.bottom > topOffset &&
-      r.top < window.innerHeight
-    );
-  })();
+  boardPosition.capture();
   const sameIssue =
     saved.issue !== null &&
     current.issue?.issue.summary.number === Number(saved.issue);
@@ -156,36 +139,15 @@ function render() {
   identity.show(repository?.name);
   (mount.querySelector(".composer") ?? mount).prepend(notice);
   viewState.restore(saved, { keepScroll: sameIssue });
-  if (boardScrollLeft !== null) {
-    const nextBoard = mount.querySelector(".board");
-    if (nextBoard) {
-      nextBoard.scrollLeft = boardScrollLeft;
-      if (activeInBoard) {
-        const match = [...nextBoard.querySelectorAll("a")].find(
-          (a) => a.getAttribute("href") === activeInBoard,
-        );
-        if (match) {
-          match.focus({ preventScroll: true });
-          if (activeWasVisible) {
-            const mr = match.getBoundingClientRect();
-            const nbr = nextBoard.getBoundingClientRect();
-            if (
-              mr.left < nbr.left ||
-              mr.right > nbr.right ||
-              mr.top < topOffset ||
-              mr.bottom > window.innerHeight
-            )
-              match.scrollIntoView({ block: "nearest", inline: "nearest" });
-          }
-        }
-      }
-    }
-  }
+  boardPosition.restore();
   if (sameIssue)
     window.scrollTo({
       top: follow ? document.documentElement.scrollHeight : scrollY,
       behavior: "instant",
     });
+  else if (current.route.view === "issue")
+    // Another page was on screen: do not carry over its position.
+    window.scrollTo({ top: 0, behavior: "instant" });
   openLinkedArtifact(current);
   paintPresence(mount, savedName ?? name, people);
   const focusHeadingNow =
@@ -545,7 +507,9 @@ document.addEventListener("click", (event) => {
       /* Keep the choice for this page. */
     }
     applyTheme(next, true);
-  } else if (action === "reload") void controller.retry();
+  } else if (action === "board-left") boardPosition.move(-1);
+  else if (action === "board-right") boardPosition.move(1);
+  else if (action === "reload") void controller.retry();
   else if (action === "toggle-reason") {
     // Expand or collapse a clamped stop reason in place, without a render.
     const toggle = target.closest("[data-action]");
@@ -618,6 +582,12 @@ document.addEventListener("input", (event) => {
   }
 });
 document.addEventListener("keydown", (event) => {
+  const direction = boardKeyDirection(event);
+  if (direction && mount.querySelector(".board")) {
+    event.preventDefault();
+    boardPosition.move(direction);
+    return;
+  }
   if (
     event.target instanceof HTMLTextAreaElement &&
     event.key === "Enter" &&
