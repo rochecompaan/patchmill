@@ -29,7 +29,7 @@ test("spawn sends a fresh-context worker and returns the async id", async (t) =>
     context: "fresh",
     cwd: "/w",
     output: "/r/output.md",
-    maxRuntimeMs: 60_000,
+    timeoutMs: 60_000,
   });
   assert.equal(bus.requests[0]?.version, 1);
   assert.deepEqual(bus.requests[0]?.source, { extension: "patchmill" });

@@ -86,7 +86,7 @@ export class SubagentsClient {
       context: "fresh",
       cwd: input.cwd,
       output: input.output,
-      maxRuntimeMs: input.timeoutMs ?? MAX_SUBAGENT_TIMEOUT_MS,
+      timeoutMs: input.timeoutMs ?? MAX_SUBAGENT_TIMEOUT_MS,
     });
     return data.details.asyncId;
   }
