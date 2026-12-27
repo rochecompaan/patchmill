@@ -38,6 +38,9 @@ export function createViewState(mount, drafts) {
         );
     const input = mount.querySelector("textarea");
     if (input) boxes.push(["composer", input]);
+    // A pinned header scrolls inside itself.
+    const header = mount.querySelector(".ihead");
+    if (header) boxes.push(["header", header]);
     return boxes;
   }
   function boxScrolls() {
@@ -70,6 +73,8 @@ export function createViewState(mount, drafts) {
       ? {
           key: control.closest("[data-key]")?.getAttribute("data-key") ?? null,
           tag: control.tagName,
+          // The compact header has a copy of the main button.
+          compact: control.closest(".compact") !== null,
           href: control.getAttribute("href"),
           action: control.getAttribute("data-action"),
           // Answer buttons share one action; the choice tells them apart.
@@ -117,6 +122,7 @@ export function createViewState(mount, drafts) {
         ].find(
           (node) =>
             node.tagName === f.tag &&
+            (node.closest(".compact") !== null) === f.compact &&
             (f.key
               ? node.closest("[data-key]")?.getAttribute("data-key") === f.key
               : f.href
@@ -130,7 +136,9 @@ export function createViewState(mount, drafts) {
         // answered question). Keep focus on a stable control nearby.
         // After an answer or Stop reply the composer is next; after a
         // header control, its replacement is.
-        const header = mount.querySelector(".ihead .control button");
+        const header = mount.querySelector(
+          f.compact ? ".compact .btn[data-action]" : ".ihead .control button",
+        );
         const composer = mount.querySelector("#composer-input:not(:disabled)");
         const fallback =
           !control && f.action && SESSION_ACTIONS.has(f.action)

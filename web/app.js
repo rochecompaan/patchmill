@@ -12,6 +12,7 @@ import {
   saveName,
   preferredTheme,
 } from "./preferences.js";
+import { createCompactHeader } from "./compact-header.js";
 import { createLatest } from "./latest.js";
 import { mountViewSwitch } from "./view-switch.js";
 import { mountArtifactViewer } from "./artifacts.js";
@@ -92,6 +93,7 @@ const viewState = createViewState(mount, drafts);
 const { captureDraft } = viewState;
 const boardPosition = createBoardPosition(mount);
 const latest = createLatest(mount);
+const compactHeader = createCompactHeader(mount);
 let boardView = readBoardView(storage);
 /** Stages that the reader opened in Rows. @type {Set<import('../src/web/api-types.ts').ColumnId>} */
 const openedStages = new Set();
@@ -158,6 +160,7 @@ function render() {
       opened: openedStages,
     }),
   );
+  compactHeader.carry();
   viewSwitch.update(boardView, current.route.view === "board");
   const meta = current.board ?? current.issue;
   if (meta) syncStatus.update(meta);
@@ -170,6 +173,7 @@ function render() {
   viewState.restore(saved, { keepScroll: sameIssue });
   boardPosition.restore(current.board?.issues ?? []);
   latest.restore(current);
+  compactHeader.sync();
   openLinkedArtifact(current);
   paintPresence(mount, savedName ?? name, people);
   const focusHeadingNow =
@@ -412,7 +416,16 @@ function route() {
   linkedArtifact = "";
   captureDraft();
   notice.hidden = true;
-  void controller.navigate(parseRoute(location.hash));
+  const next = parseRoute(location.hash);
+  const shown = current?.route;
+  // Another document on the same issue is not a new visit.
+  if (
+    next.view !== "issue" ||
+    shown?.view !== "issue" ||
+    next.number !== shown.number
+  )
+    compactHeader.reset();
+  void controller.navigate(next);
 }
 window.addEventListener("hashchange", route);
 document.addEventListener("visibilitychange", () => {
@@ -536,6 +549,8 @@ document.addEventListener("click", (event) => {
   } else if (action === "board-left") boardPosition.move(-1);
   else if (action === "board-right") boardPosition.move(1);
   else if (action === "latest") latest.jump();
+  else if (action === "pin-header") compactHeader.pin(true);
+  else if (action === "unpin-header") compactHeader.pin(false);
   else if (action === "toggle-stage") {
     const stage = STAGES.find(
       ([id]) =>
@@ -554,12 +569,16 @@ document.addEventListener("click", (event) => {
       const expanded = block.classList.toggle("is-expanded");
       toggle.setAttribute("aria-expanded", String(expanded));
       toggle.textContent = expanded ? "Show less" : "Show more";
-      // Keep the toggle in view above the sticky composer.
-      const limit =
-        document.querySelector(".composer")?.getBoundingClientRect().top ??
-        window.innerHeight;
+      // Keep the toggle in view above the sticky composer, or in a pinned
+      // header, which scrolls inside itself.
+      const pinned = toggle.closest(".is-pinned");
+      const limit = pinned
+        ? pinned.getBoundingClientRect().bottom
+        : (document.querySelector(".composer")?.getBoundingClientRect().top ??
+          window.innerHeight);
       const over = toggle.getBoundingClientRect().bottom + 8 - limit;
-      if (over > 0) window.scrollBy({ top: over, behavior: "instant" });
+      if (over > 0)
+        (pinned ?? window).scrollBy({ top: over, behavior: "instant" });
     }
   } else if (action === "earlier")
     showNote("These are sample steps. No earlier history is loaded.");

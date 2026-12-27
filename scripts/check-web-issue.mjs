@@ -300,6 +300,267 @@ try {
   at = await place();
   check(at.away <= 1, `a retry opens at the end: ${show(at)}`);
 
+  // The header scrolls away and one line takes its place.
+  const LINK = "https://example.com/linked";
+  const linkedMessage = {
+    ...message("linked"),
+    blocks: [
+      {
+        kind: "paragraph",
+        content: [{ kind: "link", text: "A linked page", href: LINK }],
+      },
+    ],
+  };
+  await push({
+    session: session("idle"),
+    thread: [...THREAD.slice(0, 40), linkedMessage, ...THREAD.slice(40)],
+  });
+  const header = () =>
+    evaluate(`(() => {
+      const compact = document.querySelector('.compact');
+      const full = document.querySelector('.ihead');
+      const focus = document.activeElement;
+      const bar = document.querySelector('.topbar').getBoundingClientRect().bottom;
+      // The first message that starts below the bars, and where it is.
+      const first = [...document.querySelectorAll('.thread [data-event-id]')]
+        .find((n) => n.getBoundingClientRect().top > innerHeight * 0.7);
+      return {
+        shown: !!compact && !compact.inert,
+        text: compact?.innerText.replace(/\\s+/g, ' ').trim(),
+        height: compact?.getBoundingClientRect().height,
+        page: document.documentElement.scrollHeight,
+        side: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        y: Math.round(scrollY),
+        titles: document.querySelectorAll('h1').length,
+        pinned: full.classList.contains('is-pinned'),
+        full: { top: full.getBoundingClientRect().top - bar, bottom: full.getBoundingClientRect().bottom },
+        first: first && { id: first.dataset.eventId, top: Math.round(first.getBoundingClientRect().top) },
+        focus: (focus.closest('.compact') ? 'compact ' : focus.closest('.ihead') ? 'full ' : '') + (focus.dataset.action ?? focus.tagName),
+        expanded: focus.getAttribute('aria-expanded'),
+      };
+    })()`);
+  const press = async (selector) => {
+    await evaluate(
+      `(() => { const n = document.querySelector(${JSON.stringify(selector)}); n?.focus({ preventScroll: true }); n?.click(); })()`,
+    );
+    await settled();
+    return header();
+  };
+  const focus = async (selector) => {
+    await evaluate(
+      `document.querySelector(${JSON.stringify(selector)})?.focus({ preventScroll: true })`,
+    );
+    await settled();
+  };
+  const PAUSE = ".compact [data-action=pause]";
+  const PIN = "[data-action=pin-header]";
+  const UNPIN = "[data-action=unpin-header]";
+
+  await evaluate("window.scrollTo({ top: 0, behavior: 'instant' })");
+  await settled();
+  const top = await header();
+  await away(0);
+  const end = await header();
+  check(
+    !top.shown &&
+      end.shown &&
+      end.height <= 50 &&
+      end.titles === 1 &&
+      [`#${ISSUE}`, base.summary.title, "Run active", "Pause"].every((t) =>
+        end.text.includes(t),
+      ),
+    `the compact header shows at the end only: ${show({ top, end })}`,
+  );
+  check(
+    top.page === end.page,
+    `the header does not change the page height: ${show([top.page, end.page])}`,
+  );
+
+  // Pin and collapse, in the middle of the thread.
+  await away(3000);
+  const before = await header();
+  const pinned = await press(PIN);
+  check(
+    pinned.pinned &&
+      !pinned.shown &&
+      Math.abs(pinned.full.top) <= 1 &&
+      pinned.focus === "full unpin-header" &&
+      pinned.expanded === "true" &&
+      show(pinned.first) === show(before.first),
+    `the full header can be pinned: ${show({ before, pinned })}`,
+  );
+  await addEntry();
+  const kept = await header();
+  check(
+    kept.pinned && kept.focus === "full unpin-header",
+    `the pin survives an update: ${show(kept)}`,
+  );
+  const collapsed = await press(UNPIN);
+  check(
+    !collapsed.pinned &&
+      collapsed.shown &&
+      collapsed.focus === "compact pin-header" &&
+      collapsed.expanded === "false" &&
+      show(collapsed.first) === show(before.first),
+    `a pinned header can be collapsed: ${show({ before, collapsed })}`,
+  );
+  await press(PIN);
+  await board();
+  await go(`#/issue/${ISSUE}`, onIssue(ISSUE));
+  const again = await header();
+  check(
+    !again.pinned && again.shown && (await place()).away <= 1,
+    `a new visit starts without the pin: ${show(again)}`,
+  );
+
+  // The focus stays on the same copy of the main button.
+  await away(3000);
+  await focus(PAUSE);
+  await addEntry();
+  let now = await header();
+  check(
+    now.focus === "compact pause",
+    `an update keeps the focus in the compact header: ${show(now)}`,
+  );
+  await push({
+    session: null,
+    run: { ...details[ISSUE].run, outcome: "paused" },
+  });
+  now = await header();
+  check(
+    now.focus === "compact resume",
+    `a new main button takes the focus over: ${show(now)}`,
+  );
+  await push({
+    session: session("idle"),
+    run: { ...details[ISSUE].run, outcome: "active" },
+  });
+  for (const [from, to] of [
+    [PAUSE, "full pause"],
+    [PIN, "full H1"],
+  ]) {
+    await away(3000);
+    await focus(from);
+    await evaluate("window.scrollTo({ top: 0, behavior: 'instant' })");
+    await settled();
+    now = await header();
+    check(
+      !now.shown && now.focus === to,
+      `the focus leaves a hidden compact header for ${to}: ${show(now)}`,
+    );
+  }
+
+  // Keyboard focus does not hide behind the bars or move the page.
+  const tab = async () => {
+    for (const type of ["keyDown", "keyUp"])
+      await send("Input.dispatchKeyEvent", {
+        type,
+        key: "Tab",
+        code: "Tab",
+        windowsVirtualKeyCode: 9,
+        modifiers: 8,
+      });
+    await settled();
+  };
+  const tabToLink = async (bar) => {
+    await away(0);
+    await focus("#composer-input");
+    for (let i = 0; i < 12; i++) {
+      await tab();
+      if (await evaluate(`document.activeElement.href === '${LINK}'`)) break;
+    }
+    return evaluate(`({
+      href: document.activeElement.href,
+      top: document.activeElement.getBoundingClientRect().top,
+      bar: document.querySelector('${bar}')?.getBoundingClientRect().bottom,
+    })`);
+  };
+  let link = await tabToLink(".compact");
+  check(
+    link.href === LINK && link.top >= link.bar,
+    `a focused link is below the compact header: ${show(link)}`,
+  );
+  let still = await place();
+  await tab();
+  now = await header();
+  check(
+    now.focus === "compact pause" && now.y === still.y,
+    `Shift+Tab into the compact header keeps the page still: ${show({ still, now })}`,
+  );
+  await press(PIN);
+  link = await tabToLink(".is-pinned");
+  check(
+    link.href === LINK && link.top >= link.bar,
+    `a focused link is below a pinned header: ${show(link)}`,
+  );
+  still = await place();
+  for (let i = 0; i < 3; i++) await tab();
+  now = await header();
+  check(
+    now.focus.startsWith("full") && now.y === still.y,
+    `Shift+Tab into a pinned header keeps the page still: ${show({ still, now })}`,
+  );
+  await press(UNPIN);
+
+  // A pinned header leaves room for the message box.
+  await push({
+    run: {
+      ...details[ISSUE].run,
+      reason: Array.from({ length: 30 }, (_, i) => `Reason ${i}`).join("\n"),
+    },
+    summary: { ...details[ISSUE].summary, title: "A long title ".repeat(12) },
+  });
+  for (const [width, height] of [
+    [390, 664],
+    [844, 390],
+  ]) {
+    await viewport(width, height);
+    const at = `${width}x${height}`;
+    await away(3000);
+    now = await header();
+    const narrow = await evaluate(`(() => {
+      const title = document.querySelector('.compact-title');
+      const shows = (n) => { const r = n?.getBoundingClientRect(); return !!r && r.width > 2 && r.height > 2; };
+      return {
+        cut: title?.scrollWidth > title?.clientWidth,
+        dot: shows(document.querySelector('.compact .dot, .compact [class*=dot]')),
+        status: shows(document.querySelector('.compact-status b')),
+        phase: shows(document.querySelector('.compact-phase')),
+      };
+    })()`);
+    check(
+      now.shown &&
+        now.side === 0 &&
+        narrow.cut &&
+        (width > 760 || (narrow.dot && !narrow.status && !narrow.phase)),
+      `the compact header fits at ${at}: ${show({ now, narrow })}`,
+    );
+    const phone = await press(PIN);
+    const box = await evaluate(
+      "document.querySelector('.composer-box').getBoundingClientRect().top",
+    );
+    check(
+      phone.pinned &&
+        phone.full.bottom <= box &&
+        phone.full.bottom - 56 <= height * 0.6 + 1 &&
+        show(phone.first) === show(now.first),
+      `a pinned header leaves the message box free at ${at}: ${show({ now, phone, box })}`,
+    );
+    await evaluate(
+      "(() => { const b = document.querySelector('.stop-reason button'); if (b?.getAttribute('aria-expanded') === 'false') b.click(); document.querySelector('.ihead').scrollTop = 60; })()",
+    );
+    await addEntry();
+    check(
+      (await evaluate("document.querySelector('.ihead').scrollTop")) === 60,
+      `an update keeps the place inside a pinned header at ${at}`,
+    );
+    const back = await press(UNPIN);
+    check(
+      show(back.first) === show(now.first),
+      `collapsing keeps the thread still at ${at}: ${show({ now, back })}`,
+    );
+  }
+
   check(exceptions.length === 0, `no page exceptions: ${show(exceptions)}`);
 } finally {
   await browser?.close();
@@ -307,5 +568,5 @@ try {
 }
 assert.deepEqual(failures, []);
 console.log(
-  "Web issue page browser regressions passed: opening at the latest message, following, counting new entries, document links and retries.",
+  "Web issue page browser regressions passed: opening at the latest message, following, counting new entries, document links, retries and the compact header.",
 );

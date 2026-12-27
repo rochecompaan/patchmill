@@ -217,8 +217,10 @@ the reader is going back to.
 - After a live update, focus returns to the same copy of the main button, not to
   the first button with the same action. `web/view-state.js` must tell the two
   apart.
-- Focused items must not hide behind the bars, so the page sets a scroll padding
-  for the top bar and the compact header.
+- Focused items must not hide behind the bars, so links and buttons in the
+  thread and the full header have a scroll margin for the top bar and the
+  compact or pinned header. A scroll padding on the page does not work: it also
+  moves the page when the focus goes to a control in the bars.
 
 ## Approaches
 

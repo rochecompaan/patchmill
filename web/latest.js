@@ -97,12 +97,12 @@ export function createLatest(mount) {
   }
 
   /**
-   * Scroll the new page. Returns true on the first render of a visit.
+   * Scroll the new page.
    * @param {PageState} state
    */
   function restore({ route, status, issue: response }) {
     if (route.view !== "issue" || visit?.issue !== route.number) visit = null;
-    if (route.view !== "issue" || status !== "ready" || !response) return false;
+    if (route.view !== "issue" || status !== "ready" || !response) return;
     const total = entryCount(response.issue);
     const opens = !visit;
     if (visit) visit.total = total;
@@ -114,7 +114,6 @@ export function createLatest(mount) {
     if (opens && total) void settle();
     if (!opens && place.onButton && doc.activeElement === doc.body)
       (button.hidden ? mount : button).focus({ preventScroll: true });
-    return opens;
   }
 
   /** Go to the end, for the button. */

@@ -502,7 +502,7 @@ try {
   );
   check(
     await evaluate(`(() => {
-      const next = document.querySelector(".ihead").nextElementSibling;
+      const next = document.querySelector(".thread");
       const r = next.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 4);
       return !document.querySelector(".ihead").contains(hit);
