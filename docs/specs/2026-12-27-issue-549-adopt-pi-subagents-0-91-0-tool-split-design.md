@@ -110,7 +110,8 @@ model. Patchmill does not need to resolve the model itself. The rule in
 
 The `tools:` line of the implementation worker becomes
 `read, grep, find, ls, bash, edit, write, subagent`. In 0.91, `subagent` in an
-agent file gives all nine tools.
+agent file gives all nine tools by default. A disabled feature or a capability
+ceiling can remove some.
 
 `patchmill doctor` gets a `worker` check. It compares
 `agents/patchmill-implementation.md` with the text that Patchmill writes. Both
@@ -174,7 +175,20 @@ own run ID `C`:
 3. A child usage row counts only when no child entry has its run as attribution
    ID, and no child session folder has its name.
 
-Case 3 is real: a session can end after the row and before the tool result.
+Case 3 is real: a session can end after the row and before the tool result. Two
+more rules make it safe:
+
+- **Transcripts.** A file `subagent-artifacts/<runId>_…_transcript.jsonl` is a
+  copy of a child session. Today only a tool result shows this. Without the
+  result, the file name shows it: the transcript does not count when a child
+  session folder, a child entry, or a child usage row has its run ID. A
+  transcript that is the only evidence still counts, as today.
+- **Later sessions.** The issue cost report reads the sessions of all Run
+  attempts in order. An attributed child or a row does not count when an earlier
+  session already counted usage with its attribution ID from the other kind of
+  evidence. A row also does not count when an earlier session counted a row of
+  the run. Children of one session never hide each other this way, because
+  parallel children can share a run ID.
 
 **The Event ledger** (`src/usage/`). The recorder first selects one form for
 each background run, and then checks each child of that form.
@@ -320,7 +334,9 @@ flowchart TD
 - 0.91 fixtures cut from the real issue #336 sessions: a foreground child, a
   background child, a wait that repeats, and a row without a tool result.
 - Cost reports: totals equal the children, with and without child files below
-  the directory, and with a parent named `session.jsonl`.
+  the directory, and with a parent named `session.jsonl`; a session without its
+  tool result, with and without a transcript; a row in one Run attempt and the
+  result in the next.
 - Ledger: an entry wins over its row; a held form wins over an entry; each child
   of a completion is checked alone, against `rows` facts and against facts from
   before this change; a broken row gives a fault only when it is the only

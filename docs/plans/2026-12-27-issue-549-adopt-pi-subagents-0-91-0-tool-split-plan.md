@@ -266,7 +266,7 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
 - Modify: `src/kernel/pi-usage-records.ts`, `src/kernel/pi-cost.ts`
 - Create: `test-support/fixtures/pi-usage-0.91/` with a `README.md`
 - Test: `src/kernel/pi-cost-0.91.test.ts` (create),
-  `src/kernel/pi-usage-records.test.ts`
+  `src/kernel/pi-usage-records.test.ts`, `src/kernel/issue-cost.test.ts`
 
 **Interfaces:**
 
@@ -276,6 +276,8 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
     last space-separated word of `note`.
   - `ParsedRecord.children[].run?: { id: string; index: number }`. `id` is the
     delivery ID of the spec.
+    `children[].attribution?: { id: string; known: boolean }` is the attribution
+    ID, and whether the entry has a provider.
   - `ParsedRecord.childRuns: string[]`, the attribution IDs of child entries
     that have a `usage` key.
   - `ParsedRecord.childRows: { record: PiUsageRecord; runId?: string }[]`. A
@@ -315,7 +317,22 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
     once;
   - one wait result with two runs, both with child index 0 and the same usage:
     counts two;
-  - a row without `note`: counts.
+  - a row without `note`: counts;
+  - the real directory shape, with `<dir>/<runId>/run-0/session.jsonl` and
+    `<dir>/subagent-artifacts/<runId>_reviewer_0_transcript.jsonl`, and the
+    result removed: only the child session counts;
+  - the same without the child session: the row counts, and the transcript does
+    not;
+  - only the transcript: it counts.
+
+  "The wait result removed", "a row without `note`", and "only the transcript"
+  already pass on the base. They keep the fallback; the others must fail first.
+
+  Add two tests to `src/kernel/issue-cost.test.ts`, each with two Run attempts:
+  the row without its result and then the result, and the reverse order. The
+  child is charged once. A third case has two parallel children with one run ID
+  in the second attempt's result, and nothing in the first: both are charged.
+
 - [ ] **Step 3:** Run `node --test src/kernel/pi-cost-0.91.test.ts`. Expected:
       FAIL, with double or missing children.
 - [ ] **Step 4:** Implement the parser changes, then `readSessionUsage`. A row
@@ -325,6 +342,18 @@ test("the installed pi-subagents has every tool that Patchmill uses", async () =
       key also when the child is skipped as covered. Within one call, the last
       entry with a key counts: find it before the loop that fills `seen`. A key
       from an earlier call still wins.
+
+  Transcripts: a walked file whose `relative` path matches
+  `subagent-artifacts/<runId>_…_transcript.jsonl` is also skipped when `<runId>`
+  is in `childRuns`, in the run IDs of the rows, or a folder name of a walked
+  file.
+
+  Later sessions: take a copy of the run keys in `seen` when the call starts.
+  Compare only with this copy. Counted rows add `["row-run", id]`. Counted or
+  covered child entries add `["child-run", id]`. `id` is the attribution ID. A
+  row is skipped when the copy has either key of its ID. An entry with a
+  provider is skipped when the copy has `["row-run", id]`.
+
 - [ ] **Step 5:** In `matchesFile`, a file whose `relative` is exactly
       `session.jsonl` matches only its full path. Add the reason as a comment.
 - [ ] **Step 6:** Add unit tests for `childUsageRow` and for `usageCandidates`
