@@ -323,6 +323,8 @@ export function readFileRows(
     }
   }
   let latest: Model | undefined;
+  /** For a recovered child file: the entry that first returns each run. */
+  const returned = new Map<string, string | number>();
   for (const row of rows) {
     if ("error" in row) {
       addFault(sink, {
@@ -359,6 +361,7 @@ export function readFileRows(
     const summary =
       top?.type === "compaction" || top?.type === "branch_summary";
     const oldKey = usageKey(input.source, [keyFile, entry, null]);
+    let firstRun: string | undefined;
     for (const candidate of usageCandidates(row.value)) {
       const child = attributionOf(candidate);
       if (candidate.kind === "row" && child !== undefined) {
@@ -399,6 +402,18 @@ export function readFileRows(
           completion.children.push(candidate);
         continue;
       }
+      let run: string | undefined;
+      if (candidate.kind === "child" && candidate.runId !== undefined) {
+        // In a recovered child file, a repeated wait returns a run again, and
+        // one wait can return more runs, each with a child 0. The first run
+        // keeps the key without a run ID that the ledger can hold already.
+        if (!returned.has(candidate.runId))
+          returned.set(candidate.runId, entry);
+        if (returned.get(candidate.runId) !== entry) continue;
+        firstRun ??= candidate.runId;
+        if (candidate.runId !== firstRun) run = candidate.runId;
+      }
+      const attributed = candidate.provider !== undefined;
       usageRow(sink, candidate, {
         source: input.source,
         phase: input.phase,
@@ -408,7 +423,19 @@ export function readFileRows(
         line: row.line,
         occurredAt,
         entry,
+        ...(run !== undefined ? { run } : {}),
         ...(summary && latest ? { inherited: latest } : {}),
+        ...(candidate.kind === "child" && child && input.keyFile !== undefined
+          ? {
+              origin: {
+                runId: child,
+                attributed,
+                oldKeys: attributed
+                  ? (read.rowKeys.get(child) ?? [])
+                  : [oldKey],
+              },
+            }
+          : {}),
       });
     }
   }

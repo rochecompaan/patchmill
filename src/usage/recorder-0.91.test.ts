@@ -299,6 +299,60 @@ test("a row counts when its result is in another session file than the launch", 
   assert.ok(!s.logs.some((line) => line.includes("usage skipped")));
 });
 
+/** A launch of the run `outer`, and the notice that names its session file. */
+async function outerRun(s: Awaited<ReturnType<typeof setup>>, rows: unknown[]) {
+  const { header, launch } = await backgroundRows();
+  launch.message.details.asyncId = "outer";
+  await s.writeChild([header, ...rows]);
+  await s.record(A, [
+    header,
+    launch,
+    {
+      type: "custom_message",
+      customType: "subagent-notify",
+      id: "notice",
+      timestamp: launch.timestamp,
+      details: {
+        runs: [{ runId: "outer", sessionValue: "../../../outer.jsonl" }],
+      },
+    },
+  ]);
+}
+
+/** A wait result with two runs, each with one child at index 0. */
+async function twoRuns() {
+  const { row, result } = await backgroundRows();
+  const second = structuredClone(completionOf(result));
+  second.runId = "second";
+  second.results[0]!.usage.cost = 2;
+  result.message.details.completions!.push(second);
+  const secondRow = { ...structuredClone(row), id: "row-2" };
+  secondRow.note = "reviewer second";
+  secondRow.usage.cost.total = 2;
+  return { row, secondRow, result };
+}
+
+test("a recovered child file counts each run of a wait once", async (t) => {
+  const s = await setup(t);
+  const { row, secondRow, result } = await twoRuns();
+  await outerRun(s, [row, secondRow, result, { ...result, id: "again" }]);
+  assert.deepEqual(
+    (await s.children()).map((fact) => fact.payload.costUsd),
+    [1.0810711999999998, 2],
+  );
+  assert.deepEqual(await s.faults(), []);
+});
+
+test("a recovered child file adds nothing to its facts with old keys", async (t) => {
+  const s = await setup(t);
+  const { row, secondRow, result } = await twoRuns();
+  const file = "async/outer/file";
+  await s.seedOld(A, row.id, CHILD, file);
+  await s.seedOld(A, secondRow.id, CHILD, file);
+  await outerRun(s, [row, secondRow, result]);
+  assert.equal((await s.children()).length, 2);
+});
+
 test("a broken row is a fault only without its result", async (t) => {
   const { header, row, result } = await backgroundRows();
   row.usage.input = "broken";
