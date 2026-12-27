@@ -130,12 +130,10 @@ function openLinkedArtifact(state) {
   const artifactId = state.route.artifactId;
   const key = `${state.route.number}:${artifactId}`;
   const artifact = state.issue.issue.artifacts.find((a) => a.id === artifactId);
-  const origin = [...mount.querySelectorAll("button")].find(
-    (b) => b.dataset.artifactId === artifact?.id,
-  );
-  if (artifact && origin && linkedArtifact !== key) {
+  if (artifact && linkedArtifact !== key) {
     linkedArtifact = key;
-    viewer.open(artifact, origin);
+    // The reader did not use the chip, and it can be far out of view.
+    viewer.open(artifact, mount);
   }
 }
 function render() {

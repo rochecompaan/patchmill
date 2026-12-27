@@ -281,6 +281,11 @@ try {
     at.away <= 1,
     `a document link from the board opens the issue at the end: ${show(at)}`,
   );
+  const target = await evaluate("document.activeElement?.id");
+  check(
+    target === "app",
+    `a closed document link does not focus a chip out of view: ${show(target)}`,
+  );
 
   // 7. An issue without entries opens at the top.
   await go(`#/issue/${EMPTY}`, onIssue(EMPTY));
