@@ -463,6 +463,35 @@ try {
     `the focus follows an issue into a closed stage: ${JSON.stringify(handed)}`,
   );
 
+  // A focused "Show N more" that is no longer needed leaves the focus in its stage.
+  const ready = () =>
+    issues.filter((i) => i.column === "ready").map((i) => i.number);
+  const leaveReady = async (count) => {
+    for (const number of ready().slice(count))
+      change(number, { column: "triage" });
+    await update(1000, ".line-title");
+  };
+  await leaveReady(7);
+  for (const [count, expected] of [
+    [6, `#/issue/${ready()[5]}`],
+    [0, "Ready0"],
+  ]) {
+    await leaveReady(7);
+    await evaluate("document.querySelector('[data-stage=ready]').focus()");
+    const kept = ready();
+    await leaveReady(count);
+    await update(1000, ".line-title"); // And it stays there.
+    const focus = await evaluate(
+      "document.activeElement.getAttribute('href') ?? document.activeElement.textContent",
+    );
+    check(
+      focus === expected,
+      `the focus stays in Ready with ${count} issues: ${focus.slice(0, 40)}`,
+    );
+    for (const number of kept) change(number, { column: "ready" });
+    await update(1000, ".line-title");
+  }
+
   // Rows 8 and 9. Nothing overflows with a long name and a waiting issue.
   const longName = "Wilhelmina Featherstonehaugh-Ngu";
   assert.equal(longName.length, 32);

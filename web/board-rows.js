@@ -52,6 +52,7 @@ export function renderRows(doc, data, opened) {
     stage.setAttribute("aria-label", name);
     const head = el(doc, "header", "stage-head");
     const title = el(doc, "h2", "stage-title", name);
+    title.dataset.stageHeading = id;
     title.append(el(doc, "span", "", issues.length));
     head.append(title, el(doc, "p", "", description));
     const body = el(doc, "div", "stage-body");

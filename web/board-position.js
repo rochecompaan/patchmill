@@ -6,7 +6,7 @@
 /** @typedef {{ left: number, columns: Map<string, number>, page: number }} Position */
 /** @typedef {{ name: string, value: string, visible: boolean }} Focus */
 
-const KEEP_FOCUS = ["href", "data-stage", "data-action"];
+const KEEP_FOCUS = ["href", "data-stage", "data-stage-heading", "data-action"];
 
 /**
  * -1 or 1 for an arrow key that should move the board, or 0. A key belongs to
@@ -121,7 +121,17 @@ export function createBoardPosition(mount) {
     // An issue that moved behind "Show N more": the button leads to it.
     const issue = name === "href" && value.match(/^#\/issue\/(\d+)$/)?.[1];
     if (issue) return root.querySelector(`.more[data-hides~="${issue}"]`);
-    return null;
+    if (!name.startsWith("data-stage")) return null;
+    /** @type {HTMLElement | null} */
+    const heading = root.querySelector(`[data-stage-heading="${value}"]`);
+    if (!heading) return null;
+    // The stage no longer needs its button: its last issue, or its heading.
+    /** @type {NodeListOf<HTMLElement> | undefined} */
+    const titles = heading.closest(".stage")?.querySelectorAll(".line-title");
+    if (name === "data-stage" && titles?.length)
+      return titles[titles.length - 1] ?? null;
+    heading.tabIndex = -1;
+    return heading;
   }
 
   /** @param {HTMLElement} root */
