@@ -49,12 +49,14 @@ issues = issues.map((i) =>
 const change = (number, fields) => {
   issues = issues.map((i) => (i.number === number ? { ...i, ...fields } : i));
 };
+let sendWaits;
 const server = await startServeServer({
   host: "127.0.0.1",
   port: 0,
   auth: createServeAuth(),
   waitFeed: {
     subscribe(listener) {
+      sendWaits = listener;
       listener({
         kind: "waits",
         issues: [
@@ -493,6 +495,20 @@ try {
     }
   }
   await checkFit("a waiting issue");
+  // Without waiting issues, the top bar can offer notifications instead.
+  await send("Browser.setPermission", {
+    permission: { name: "notifications" },
+    setting: "prompt",
+  });
+  sendWaits({ kind: "waits", issues: [] });
+  await until("document.querySelector('.wait-notify-btn')");
+  check(
+    (await evaluate(
+      "document.querySelector('.wait-notify-btn').getAttribute('aria-label')",
+    )) === "Turn on notifications",
+    "the notification button has its full name",
+  );
+  await checkFit("the notification button");
   await viewport(390, 844);
   await settled();
   const chip = await evaluate(

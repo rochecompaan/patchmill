@@ -550,6 +550,13 @@ main:focus-visible {
   .view-switch {
     gap: 0;
   }
+  .wait-notify-more {
+    display: none;
+  }
+  .wait-notify-btn {
+    padding: 0 8px;
+    text-transform: capitalize;
+  }
 }
 @media (max-width: 520px) {
   .wait-menu {
