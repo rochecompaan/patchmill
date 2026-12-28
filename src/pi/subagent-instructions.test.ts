@@ -16,6 +16,7 @@ const skills = readdirSync(join(rootDir, "skills"), { recursive: true })
   .map((name) => join("skills", name));
 const sources = [
   "src/kernel/envelope.ts",
+  "src/cli/commands/init/agent-dir.ts",
   "src/console/tools.ts",
   "src/kernel/fixtures/envelope-implementation.txt",
   "src/kernel/fixtures/envelope-planning.txt",
