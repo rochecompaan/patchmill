@@ -130,6 +130,10 @@ shows a count on each affected tab, and a list at the top of that tab.
 - **Web app:** a Design button comes first in the Planning group. It opens the
   page in the existing viewer, which is wider for this page: 1,440 px instead of
   860 px, or the full screen when that is narrower.
+- **Approval question in the web app:** the question has an "Open design" button
+  above the choices, because the header buttons can be out of view by then.
+- **Title:** the viewer already shows the title, so the page hides its own title
+  when it is inside the viewer.
 - **Which version:** when the issue has a plan, the web app takes the page from
   the plan's branch. If it is not there, it takes the page from the spec's
   branch.
@@ -175,7 +179,8 @@ Old explainer and show-me pages stay in Git and still open.
 4. An issue with a page shows Design first, and it opens in the wide viewer,
    isolated from the web app like other pages.
 5. An issue whose plan branch has a newer page opens that version.
-6. The approval question lists the page.
+6. The approval question lists the page. In the web app it also has a button
+   that opens the page.
 7. The planning skill requires the page. The review brief makes a wrong or
    incomplete page a blocker. A page edit makes its review record out of date.
 8. No session asks about, or is told about, a spec explainer. An old config
@@ -188,3 +193,5 @@ Old explainer and show-me pages stay in Git and still open.
 - [Mockup](../mockups/2026-12-28-design-tabs.html): the #234 page, with the
   changes that planning made. It is a working prototype of the layout, diagram,
   and styles.
+- [Issue view](../mockups/2026-12-28-design-tabs-issue-view.html): screenshots
+  of the page in the web app, on a desktop and a phone

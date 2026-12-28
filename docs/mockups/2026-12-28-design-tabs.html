@@ -498,6 +498,16 @@
         font-weight: 400;
       }
     </style>
+    <script>
+      if (window.self !== window.top)
+        document.documentElement.classList.add("framed");
+    </script>
+    <style>
+      .framed .eyebrow,
+      .framed h1 {
+        display: none;
+      }
+    </style>
   </head>
   <body>
     <main>

@@ -212,6 +212,8 @@ only `` `code` `` has a meaning.
 3. Each tab shows only its own panel. The arrow keys move between tabs.
 4. A click on a box shows its note.
 5. System design says "2 changed since approval".
+6. Inside an iframe with `sandbox="allow-scripts"`, the page hides its eyebrow
+   and `h1`. Opened directly, it shows them.
 
 - [ ] **Step 8: Write `SKILL.md`**
 
@@ -431,6 +433,7 @@ No new test asserts skill text. The lint, the sync check, and Step 7 verify it.
 **Files:**
 
 - Create: `src/kernel/design-page.ts`
+- Reference: `docs/mockups/2026-12-28-design-tabs-issue-view.html`
 - Modify: `src/web/issue-documents.ts`, `src/web/api-types.ts`, `web/links.js`,
   `web/issue.js`, `web/artifacts.js`, `web/index.html`,
   `web/styles/artifacts.css`
@@ -485,12 +488,21 @@ label is "Design page", and the dialog has the class `is-wide` only while a
 `icon-design` to `web/index.html`: two boxes joined by a line, drawn like the
 icons beside it.
 
+In `renderQuestion`, when the question's title contains the path of the issue's
+`design` artifact, add an "Open design" button between the text and the choices.
+It is an `art-chip` with `data-artifact-id`, so the existing click handler opens
+it. Give it the key `question-artifact:<id>`, so that focus survives a live
+update.
+
 - [ ] **Step 5: Extend the browser check**
 
 In `check-document-sandbox.mjs`, make the probe a `design` artifact. Keep every
 isolation assertion. Also assert that the dialog is 1440 px wide in a 1600 px
 window, that a spec opened next is 860 px wide, and that nothing scrolls
-sideways in the app at 390 px.
+sideways in the app at 390 px. Give the probe a session question whose title
+contains the page path. Assert that its "Open design" button opens the page,
+that closing returns focus to that button, and that a question without the path
+has no such button.
 
 - [ ] **Step 6: Run the checks and commit**
 
