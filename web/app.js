@@ -152,12 +152,17 @@ function render() {
     "live-issue",
     current.status === "ready" && current.issue?.source === "live",
   );
+  // Firefox loses the Tab order when the element with the focus is removed.
+  // The page holds the focus meanwhile, and the steps below give it back.
+  if (mount.contains(document.activeElement))
+    mount.focus({ preventScroll: true });
   mount.replaceChildren(
     renderPage(document, current, name, drafts, {
       view: boardView,
       opened: openedStages,
     }),
   );
+  mount.blur();
   compactHeader.carry();
   viewSwitch.update(boardView, current.route.view === "board");
   const meta = current.board ?? current.issue;
@@ -169,6 +174,8 @@ function render() {
   identity.show(repository?.name);
   (mount.querySelector(".composer") ?? mount).prepend(notice);
   viewState.restore(saved, { keepScroll: sameIssue });
+  // This changes the height of the page: do it before the scroll.
+  compactHeader.fit();
   boardPosition.restore(current.board?.issues ?? []);
   latest.restore(current);
   compactHeader.sync();

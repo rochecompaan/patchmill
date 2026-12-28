@@ -53,16 +53,21 @@ export function renderCompactHeader(doc, issue, header) {
 /** The Latest button floats this far above the composer, with some space. */
 const ABOVE_COMPOSER = 32;
 /** The row with the collapse button always stays in view. */
-const MIN_PINNED = 48;
+const MIN_PINNED = 40;
 
-/**
- * Focus the thread. The next Tab goes to its first control, not to the top of
- * the page.
- * @param {HTMLElement} thread
- */
-export function focusThread(thread) {
-  thread.tabIndex = -1;
-  thread.focus({ preventScroll: true });
+/** What the Tab key can reach. */
+const CONTROLS =
+  "a[href], button:not(:disabled), summary, textarea:not(:disabled)";
+
+/** @param {HTMLElement} node @returns {boolean} whether the reader can see it */
+function inView(node) {
+  const box = node.getClientRects()[0];
+  if (!box) return false;
+  const hit = node.ownerDocument.elementFromPoint(
+    box.left + box.width / 2,
+    box.top + box.height / 2,
+  );
+  return node.contains(hit);
 }
 
 /** @param {HTMLElement} mount */
@@ -100,6 +105,12 @@ export function createCompactHeader(mount) {
 
   /** Make a pinned header end above the composer, which grows with a draft. */
   function fit() {
+    const current = find(".composer");
+    if (current !== composer) {
+      composerSize.disconnect();
+      composer = current;
+      if (composer) composerSize.observe(composer);
+    }
     const header = find(".ihead");
     if (!header || !pinned) return;
     const at = header.scrollTop;
@@ -120,42 +131,34 @@ export function createCompactHeader(mount) {
     doc.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
 
   /**
-   * Focus a control of the full header, or its title, without a scroll. When
-   * that is out of view, the thread takes the focus.
-   * @param {HTMLElement | null} [control]
+   * Focus the first of these controls that is in view, without a scroll. The
+   * next Tab continues from there. Without one, any control in view will do.
+   * @param {(HTMLElement | null)[]} preferred
    */
-  function focusFull(control) {
+  function focusInView(...preferred) {
     const title = find(".ihead h1");
     if (title) title.tabIndex = -1;
-    const target = control ?? title;
-    const top = target?.getBoundingClientRect().top ?? -1;
-    const inView = top >= barBottom() && top < window.innerHeight;
-    const thread = find(".thread");
-    if (inView && target) target.focus({ preventScroll: true });
-    else if (thread) focusThread(thread);
-    else mount.focus({ preventScroll: true });
+    const all = /** @type {NodeListOf<HTMLElement>} */ (
+      mount.querySelectorAll(CONTROLS)
+    );
+    const target = [...preferred, title, ...all].find(
+      (node) => node && inView(node),
+    );
+    (target ?? mount).focus({ preventScroll: true });
   }
 
-  /** Focus the button of the header on screen, or else the full header. */
+  /** Focus the button of the header on screen, or else a control in view. */
   function focus() {
-    const button = find(
-      ".is-shown [data-action=pin-header], .is-pinned [data-action=unpin-header]",
+    focusInView(
+      find(".is-shown [data-action=pin-header]"),
+      find(".is-pinned [data-action=unpin-header]"),
     );
-    if (button) button.focus({ preventScroll: true });
-    else focusFull();
   }
 
   /** Show the compact header when the full one is out of view. */
   function sync() {
     const slot = find(".compact-slot");
     if (!slot) return;
-    const current = find(".composer");
-    if (current !== composer) {
-      composerSize.disconnect();
-      composer = current;
-      if (composer) composerSize.observe(composer);
-      fit();
-    }
     const next =
       !pinned &&
       window.scrollY > 0 &&
@@ -166,7 +169,7 @@ export function createCompactHeader(mount) {
     carry();
     if (shown || !focused) return;
     // The compact header held the focus: go to the same control above.
-    focusFull(
+    focusInView(
       find(
         `.ihead .control [data-action="${focused.getAttribute("data-action")}"]`,
       ),
@@ -196,6 +199,7 @@ export function createCompactHeader(mount) {
 
   return {
     carry,
+    fit,
     sync,
     pin,
     focus,

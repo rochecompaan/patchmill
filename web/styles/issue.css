@@ -470,7 +470,10 @@
   flex: 1;
   min-height: 26px;
   /* In a low window, leave the compact header free. */
-  max-height: min(200px, calc(100dvh - var(--topbar-h) - 160px));
+  max-height: min(
+    200px,
+    calc(100dvh - var(--topbar-h) - 180px - var(--notice-h, 0px))
+  );
   padding: 6px 0;
   resize: none;
   border: 0;
@@ -478,9 +481,6 @@
   background: transparent;
   color: var(--text);
   font: 15px/1.5 var(--font-ui);
-}
-.live-issue > .thread:focus-visible {
-  outline-offset: -2px;
 }
 .composer textarea::placeholder {
   color: var(--faint);
@@ -594,15 +594,13 @@
   max-width: calc(var(--thread-w) - 48px);
   margin: 0 auto 12px;
 }
-/* In a low window, a notice scrolls inside itself and a draft makes room. */
-@media (max-height: 500px) {
-  .composer #notice {
-    max-height: 58px;
-    overflow-y: auto;
-  }
-  .composer:has(#notice:not([hidden])) textarea {
-    max-height: calc(100dvh - var(--topbar-h) - 230px);
-  }
+/* A long notice scrolls inside itself, and a draft makes room for it. */
+.composer:has(#notice:not([hidden])) {
+  --notice-h: calc(clamp(58px, 20dvh, 200px) + 12px);
+}
+.composer #notice {
+  max-height: calc(var(--notice-h) - 12px);
+  overflow-y: auto;
 }
 @media (max-width: 760px) {
   .ihead-top {

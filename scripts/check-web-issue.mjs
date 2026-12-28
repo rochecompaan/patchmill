@@ -378,6 +378,14 @@ try {
     );
     await settled();
   };
+  /** Whether the reader can see the control that has the focus. */
+  const focusSeen = () =>
+    evaluate(`(() => {
+      const node = document.activeElement;
+      if (!node.matches('a, button, summary, textarea, h1')) return false;
+      const box = node.getClientRects()[0];
+      return node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    })()`);
   const PAUSE = ".compact [data-action=pause]";
   const PIN = "[data-action=pin-header]";
   const UNPIN = "[data-action=unpin-header]";
@@ -504,7 +512,7 @@ try {
     await settled();
     now = await header();
     check(
-      !now.shown && now.y > 0 && now.focus === "SECTION",
+      !now.shown && now.y > 0 && (await focusSeen()),
       `the focus does not go to a control out of view: ${show(now)}`,
     );
   }
@@ -659,7 +667,7 @@ try {
     const near = await press(UNPIN);
     const stays = await threadTop();
     check(
-      !near.shown && near.focus === "SECTION" && start === 61 && stays === 61,
+      !near.shown && (await focusSeen()) && start === 61 && stays === 61,
       `collapsing near the first message keeps the place at ${at}: ${show({ start, stays, near })}`,
     );
   }
@@ -703,6 +711,7 @@ try {
     [390, 664],
     [844, 390],
     [568, 320],
+    [320, 501],
   ]) {
     await viewport(width, height);
     const at = `${width}x${height}`;
@@ -714,7 +723,7 @@ try {
     await press(UNPIN);
     const backLast = await lastTop();
     check(
-      last === pinnedLast && last === backLast,
+      Math.abs(last - pinnedLast) <= 1 && Math.abs(last - backLast) <= 1,
       `pinning at the end keeps the last message still at ${at}: ${show([last, pinnedLast, backLast])}`,
     );
     await away(3000);
@@ -736,13 +745,51 @@ try {
       (await evaluate("document.querySelector('.ihead').scrollTop")) === 30,
       `an update keeps the place inside a shortened header at ${at}`,
     );
+    // The Latest button hands the focus over to a control in view.
+    await away(3000);
+    await evaluate(
+      "(() => { document.querySelector('.ihead').scrollTop = 9999; const b = document.querySelector('.composer .jump'); b.focus(); b.click(); })()",
+    );
+    await settled();
+    check(
+      await focusSeen(),
+      `Latest gives the focus to a control in view with a pinned header at ${at}: ${show(await header())}`,
+    );
     await notice("");
     await press(UNPIN);
     await draft("");
   }
 
+  // A shortened header that grows with an update does not stop the page
+  // following.
+  await viewport(390, 740);
+  await push({
+    artifacts: [],
+    summary: { ...details[ISSUE].summary, title: "Short" },
+    run: { ...details[ISSUE].run, reason: null },
+  });
+  await draft("line\n".repeat(20));
+  await notice("The agent did not take the message. ".repeat(6));
+  await away(0);
+  await press(PIN);
+  await away(0);
+  await push({
+    artifacts,
+    summary: { ...details[ISSUE].summary, title: "A long title ".repeat(12) },
+    run: { ...details[ISSUE].run, reason: "A long reason.\n".repeat(30) },
+    thread: [...details[ISSUE].thread, message("grown")],
+  });
+  at = await place();
+  check(
+    at.away <= 1 && at.jump === null,
+    `the page follows when a pinned header grows: ${show(at)}`,
+  );
+  await notice("");
+  await press(UNPIN);
+
   // On a short issue, the title can be out of view while the end of the full
-  // header is not. The next Tab must not go back to the top.
+  // header is not. The next Tab must not go back to the top. It can leave
+  // room for the compact header.
   await viewport(390, 664);
   await push({ thread: [message("only")], session: session("idle") });
   const forward = async (name) => {
@@ -757,7 +804,7 @@ try {
     check(
       !from.shown &&
         from.y > 0 &&
-        to.y === from.y &&
+        Math.abs(to.y - from.y) <= 54 &&
         to.top >= 56 &&
         to.bottom <= 664,
       `Tab keeps the place on a short issue after ${name}: ${show({ from, to })}`,

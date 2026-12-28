@@ -1,4 +1,3 @@
-import { focusThread } from "./compact-header.js";
 const SESSION_ACTIONS = new Set([
   "start",
   "resume",
@@ -74,7 +73,6 @@ export function createViewState(mount, drafts) {
       ? {
           key: control.closest("[data-key]")?.getAttribute("data-key") ?? null,
           tag: control.tagName,
-          thread: control.matches(".thread"),
           // The compact header has a copy of the main button.
           compact: control.closest(".compact") !== null,
           href: control.getAttribute("href"),
@@ -152,9 +150,7 @@ export function createViewState(mount, drafts) {
           ? scrollBoxes().find(([key]) => key === f.box)?.[1]
           : null;
         const target = box ?? control ?? fallback;
-        const thread = f.thread ? mount.querySelector(".thread") : null;
-        if (thread instanceof HTMLElement) focusThread(thread);
-        else if (target instanceof HTMLElement)
+        if (target instanceof HTMLElement)
           target.focus({ preventScroll: true });
       }
     }
