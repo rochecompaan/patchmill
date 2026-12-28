@@ -202,18 +202,22 @@ test("the plan's branch decides the version of the design page", async (t) => {
   await r.commit({ [SPEC]: "# Docs\n", [PAGE]: "<p>v1</p>" });
   r.git("checkout", "-q", "-b", planBranch);
   await r.commit({ [PLAN]: "# Plan\n", [PAGE]: "<p>v2</p>" });
-  const body = async () => {
-    const docs = await createIssueDocumentReader(r.input)(9, [
-      specBranch,
-      planBranch,
-    ]);
-    const file = await docs.file(fileOf(byKind(docs.artifacts, "design")));
-    return file?.body.toString("utf8");
-  };
-  assert.equal(await body(), "<p>v2</p>");
+  // The active branch comes first. The plan's branch also has the spec.
+  const bodies = () =>
+    Promise.all(
+      [
+        [specBranch, planBranch],
+        [planBranch, specBranch],
+      ].map(async (branches) => {
+        const docs = await createIssueDocumentReader(r.input)(9, branches);
+        const file = await docs.file(fileOf(byKind(docs.artifacts, "design")));
+        return file?.body.toString("utf8");
+      }),
+    );
+  assert.deepEqual(await bodies(), ["<p>v2</p>", "<p>v2</p>"]);
   r.git("rm", "-q", PAGE);
   r.git("commit", "-q", "-m", "Remove");
-  assert.equal(await body(), "<p>v1</p>");
+  assert.deepEqual(await bodies(), ["<p>v1</p>", "<p>v1</p>"]);
 });
 
 test("a linked design page is not a mockup", async (t) => {

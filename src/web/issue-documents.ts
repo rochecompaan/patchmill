@@ -341,13 +341,17 @@ export function createIssueDocumentReader(
       return true;
     };
     // The name gives the page, not a link: an approved spec may have none.
-    // Planning can update the page with the plan, so the plan's ref is first.
+    // Planning can update the page with the plan, so the plan's ref is first. It
+    // can have the spec without the page, so the spec's other refs come last.
     const spec = sources.find((source) => source.kind === "spec");
     if (spec) {
       const plan = sources.find((source) => source.kind === "plan");
       const path = designPagePath(spec.path);
-      for (const source of plan ? [plan, spec] : [spec])
-        if (await addPage(source.ref, path, "design", spec.title)) break;
+      const holders = plan ? [plan.ref, spec.ref] : [spec.ref];
+      for (const ref of refs)
+        if (await entry(ref.commit, spec.path)) holders.push(ref);
+      for (const ref of new Set(holders))
+        if (await addPage(ref, path, "design", spec.title)) break;
     }
     const seen = new Set<string>();
     for (const source of sources)
