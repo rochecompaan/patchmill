@@ -440,13 +440,18 @@ try {
   );
 
   // From the waiting menu, the focus starts on a control in view.
-  await board();
-  await until("document.querySelector('.wait-chip')");
-  await evaluate("document.querySelector('.wait-chip').click()");
-  await until("document.querySelector('#waiting-menu .wait-item')");
-  await evaluate("document.querySelector('#waiting-menu .wait-item').click()");
-  await until(`document.querySelector('${onIssue(ISSUE)}')`);
-  await settled();
+  const choose = async () => {
+    await board();
+    await until("document.querySelector('.wait-chip')");
+    await evaluate("document.querySelector('.wait-chip').click()");
+    await until("document.querySelector('#waiting-menu .wait-item')");
+    await evaluate(
+      "document.querySelector('#waiting-menu .wait-item').click()",
+    );
+    await until(`document.querySelector('${onIssue(ISSUE)}')`);
+    await settled();
+  };
+  await choose();
   const chosen = await header();
   check(
     chosen.shown &&
@@ -499,20 +504,20 @@ try {
     await settled();
     now = await header();
     check(
-      !now.shown && now.y > 0 && now.focus === "MAIN",
+      !now.shown && now.y > 0 && now.focus === "SECTION",
       `the focus does not go to a control out of view: ${show(now)}`,
     );
   }
 
   // Keyboard focus does not hide behind the bars or move the page.
-  const tab = async () => {
+  const tab = async (modifiers = 8) => {
     for (const type of ["keyDown", "keyUp"])
       await send("Input.dispatchKeyEvent", {
         type,
         key: "Tab",
         code: "Tab",
         windowsVirtualKeyCode: 9,
-        modifiers: 8,
+        modifiers,
       });
     await settled();
   };
@@ -609,7 +614,7 @@ try {
       (await evaluate("document.querySelector('.ihead').scrollTop")) === 60,
       `an update keeps the place inside a pinned header at ${at}`,
     );
-    const covered = await evaluate(`(() => {
+    const covered = await evaluate(`(async () => {
       const input = document.querySelector('#composer-input');
       const type = (text) => {
         input.value = text;
@@ -617,6 +622,7 @@ try {
       };
       document.querySelector('.ihead').scrollTop = 0;
       type('line\\n'.repeat(6));
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
       const box = input.getBoundingClientRect();
       const button = document.querySelector('${UNPIN}').getBoundingClientRect();
       const hit = (x, y) => document.elementFromPoint(x, y);
@@ -653,10 +659,119 @@ try {
     const near = await press(UNPIN);
     const stays = await threadTop();
     check(
-      !near.shown && near.focus === "MAIN" && start === 61 && stays === 61,
+      !near.shown && near.focus === "SECTION" && start === 61 && stays === 61,
       `collapsing near the first message keeps the place at ${at}: ${show({ start, stays, near })}`,
     );
   }
+
+  // Pinning at the end keeps the last message still, with a long draft too.
+  // The header then leaves the draft, a notice and the Latest button free.
+  await push({ artifacts });
+  const lastTop = () =>
+    evaluate(
+      "Math.round([...document.querySelectorAll('.thread [data-event-id], .thread [data-key]')].at(-1).getBoundingClientRect().bottom)",
+    );
+  const draft = (text) =>
+    evaluate(`(() => {
+      const input = document.querySelector('#composer-input');
+      input.value = ${JSON.stringify(text)};
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+  const notice = (text) =>
+    evaluate(`(() => {
+      const node = document.querySelector('#notice');
+      node.hidden = ${!text};
+      node.textContent = ${JSON.stringify(text)};
+    })()`);
+  /** Controls of the pinned header that no scroll inside it can bring out. */
+  const hiddenControls = () =>
+    evaluate(`(() => {
+      const head = document.querySelector('.ihead');
+      const out = [];
+      for (const node of head.querySelectorAll('a, button')) {
+        if (!node.getClientRects().length) continue;
+        node.focus();
+        node.scrollIntoView({ block: 'nearest' });
+        const box = node.getClientRects()[0];
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        if (!node.contains(hit)) out.push(node.textContent || node.dataset.action);
+      }
+      head.scrollTop = 0;
+      return out;
+    })()`);
+  for (const [width, height] of [
+    [390, 664],
+    [844, 390],
+    [568, 320],
+  ]) {
+    await viewport(width, height);
+    const at = `${width}x${height}`;
+    await draft("line\n".repeat(6));
+    await away(0);
+    const last = await lastTop();
+    await press(PIN);
+    const pinnedLast = await lastTop();
+    await press(UNPIN);
+    const backLast = await lastTop();
+    check(
+      last === pinnedLast && last === backLast,
+      `pinning at the end keeps the last message still at ${at}: ${show([last, pinnedLast, backLast])}`,
+    );
+    await away(3000);
+    await press(PIN);
+    const { first } = await header();
+    for (const text of ["", "The agent did not take the message. ".repeat(4)]) {
+      await notice(text);
+      await settled();
+      const lost = await hiddenControls();
+      const same = (await header()).first;
+      check(
+        lost.length === 0 && show(same) === show(first),
+        `every control of a pinned header can be reached at ${at}, notice ${!!text}: ${show({ lost, first, same })}`,
+      );
+    }
+    await evaluate("document.querySelector('.ihead').scrollTop = 30");
+    await addEntry();
+    check(
+      (await evaluate("document.querySelector('.ihead').scrollTop")) === 30,
+      `an update keeps the place inside a shortened header at ${at}`,
+    );
+    await notice("");
+    await press(UNPIN);
+    await draft("");
+  }
+
+  // On a short issue, the title can be out of view while the end of the full
+  // header is not. The next Tab must not go back to the top.
+  await viewport(390, 664);
+  await push({ thread: [message("only")], session: session("idle") });
+  const forward = async (name) => {
+    const from = await header();
+    // An update must not lose the place either.
+    await push({});
+    await tab(0);
+    const to = await evaluate(`(() => {
+      const box = document.activeElement.getBoundingClientRect();
+      return { y: Math.round(scrollY), top: box.top, bottom: box.bottom, tag: document.activeElement.tagName };
+    })()`);
+    check(
+      !from.shown &&
+        from.y > 0 &&
+        to.y === from.y &&
+        to.top >= 56 &&
+        to.bottom <= 664,
+      `Tab keeps the place on a short issue after ${name}: ${show({ from, to })}`,
+    );
+  };
+  await choose();
+  await forward("the waiting menu");
+  await evaluate("window.scrollTo({ top: 0, behavior: 'instant' })");
+  await settled();
+  await evaluate(
+    "(() => { const b = document.querySelector('.composer .jump'); b.focus(); b.click(); })()",
+  );
+  await settled();
+  await forward("Latest");
 
   check(exceptions.length === 0, `no page exceptions: ${show(exceptions)}`);
 } finally {

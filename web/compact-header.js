@@ -50,11 +50,31 @@ export function renderCompactHeader(doc, issue, header) {
   return slot;
 }
 
+/** The Latest button floats this far above the composer, with some space. */
+const ABOVE_COMPOSER = 32;
+/** The row with the collapse button always stays in view. */
+const MIN_PINNED = 48;
+
+/**
+ * Focus the thread. The next Tab goes to its first control, not to the top of
+ * the page.
+ * @param {HTMLElement} thread
+ */
+export function focusThread(thread) {
+  thread.tabIndex = -1;
+  thread.focus({ preventScroll: true });
+}
+
 /** @param {HTMLElement} mount */
 export function createCompactHeader(mount) {
   const doc = mount.ownerDocument;
   let shown = false;
   let pinned = false;
+  /** The part of a pinned header that the composer would cover. */
+  let covered = 0;
+  let height = 0;
+  /** @type {HTMLElement | null} */ let composer = null;
+  const composerSize = new ResizeObserver(() => fit());
 
   /** @param {string} selector @returns {HTMLElement | null} */
   const find = (selector) => mount.querySelector(selector);
@@ -62,10 +82,38 @@ export function createCompactHeader(mount) {
   /** Put the last known state on new elements, before the focus returns. */
   function carry() {
     find(".ihead")?.classList.toggle("is-pinned", pinned);
+    shorten();
     const compact = find(".compact");
     if (!compact) return;
     compact.classList.toggle("is-shown", shown);
     compact.inert = !shown;
+  }
+
+  /** A margin replaces what the header loses, so the thread does not move. */
+  function shorten() {
+    const header = find(".ihead");
+    if (!header) return;
+    const cut = pinned && covered > 0;
+    header.style.maxHeight = cut ? `${height - covered}px` : "";
+    header.style.marginBottom = cut ? `${covered}px` : "";
+  }
+
+  /** Make a pinned header end above the composer, which grows with a draft. */
+  function fit() {
+    const header = find(".ihead");
+    if (!header || !pinned) return;
+    const at = header.scrollTop;
+    covered = 0;
+    shorten();
+    height = header.getBoundingClientRect().height;
+    const room =
+      window.innerHeight -
+      (composer?.offsetHeight ?? 0) -
+      ABOVE_COMPOSER -
+      barBottom();
+    covered = Math.max(0, height - Math.max(room, MIN_PINNED));
+    shorten();
+    header.scrollTop = at;
   }
 
   const barBottom = () =>
@@ -73,7 +121,7 @@ export function createCompactHeader(mount) {
 
   /**
    * Focus a control of the full header, or its title, without a scroll. When
-   * that is out of view, the page itself takes the focus.
+   * that is out of view, the thread takes the focus.
    * @param {HTMLElement | null} [control]
    */
   function focusFull(control) {
@@ -82,7 +130,10 @@ export function createCompactHeader(mount) {
     const target = control ?? title;
     const top = target?.getBoundingClientRect().top ?? -1;
     const inView = top >= barBottom() && top < window.innerHeight;
-    (inView && target ? target : mount).focus({ preventScroll: true });
+    const thread = find(".thread");
+    if (inView && target) target.focus({ preventScroll: true });
+    else if (thread) focusThread(thread);
+    else mount.focus({ preventScroll: true });
   }
 
   /** Focus the button of the header on screen, or else the full header. */
@@ -98,6 +149,13 @@ export function createCompactHeader(mount) {
   function sync() {
     const slot = find(".compact-slot");
     if (!slot) return;
+    const current = find(".composer");
+    if (current !== composer) {
+      composerSize.disconnect();
+      composer = current;
+      if (composer) composerSize.observe(composer);
+      fit();
+    }
     const next =
       !pinned &&
       window.scrollY > 0 &&
@@ -122,6 +180,7 @@ export function createCompactHeader(mount) {
     pinned = on;
     if (on) shown = false;
     carry();
+    fit();
     // A pinned header can be lower than the full one. Keep the messages still.
     const moved = (thread?.getBoundingClientRect().top ?? 0) - top;
     if (moved) window.scrollBy({ top: moved, behavior: "instant" });
@@ -130,7 +189,10 @@ export function createCompactHeader(mount) {
   }
 
   window.addEventListener("scroll", sync, { passive: true });
-  window.addEventListener("resize", sync);
+  window.addEventListener("resize", () => {
+    fit();
+    sync();
+  });
 
   return {
     carry,

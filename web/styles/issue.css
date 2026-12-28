@@ -24,8 +24,7 @@
 /* The full header scrolls away with the page. It passes under the sticky
    composer, as the thread does. */
 .ihead,
-.thread,
-.composer {
+.thread {
   --pinned-max: min(60dvh, calc(100dvh - var(--topbar-h) - 170px));
 }
 .ihead {
@@ -34,7 +33,8 @@
   flex: none;
   border-bottom: 1px solid var(--line-soft);
 }
-/* Pinned, it stays below the top bar and leaves room for the composer. */
+/* Pinned, it stays below the top bar and leaves room for the composer. When a
+   draft or a notice makes the composer higher, the script shortens it more. */
 .ihead.is-pinned {
   position: sticky;
   top: var(--topbar-h);
@@ -470,7 +470,7 @@
   flex: 1;
   min-height: 26px;
   /* In a low window, leave the compact header free. */
-  max-height: min(200px, calc(100dvh - var(--topbar-h) - 130px));
+  max-height: min(200px, calc(100dvh - var(--topbar-h) - 160px));
   padding: 6px 0;
   resize: none;
   border: 0;
@@ -479,12 +479,8 @@
   color: var(--text);
   font: 15px/1.5 var(--font-ui);
 }
-/* A long draft scrolls inside itself before it can cover a pinned header. */
-.is-pinned ~ .composer textarea {
-  max-height: min(
-    200px,
-    calc(100dvh - var(--topbar-h) - var(--pinned-max) - 100px)
-  );
+.live-issue > .thread:focus-visible {
+  outline-offset: -2px;
 }
 .composer textarea::placeholder {
   color: var(--faint);
@@ -597,6 +593,16 @@
 .composer #notice {
   max-width: calc(var(--thread-w) - 48px);
   margin: 0 auto 12px;
+}
+/* In a low window, a notice scrolls inside itself and a draft makes room. */
+@media (max-height: 500px) {
+  .composer #notice {
+    max-height: 58px;
+    overflow-y: auto;
+  }
+  .composer:has(#notice:not([hidden])) textarea {
+    max-height: calc(100dvh - var(--topbar-h) - 230px);
+  }
 }
 @media (max-width: 760px) {
   .ihead-top {
