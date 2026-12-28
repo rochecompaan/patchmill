@@ -20,6 +20,17 @@ for (const [name, source, expected] of [
   ["an open fence", "~~~\n<!-- a -->", "~~~\n<!-- a -->"],
   ["an open comment", "a <!-- open", "a <!-- open"],
   ["a single backtick", "it`s <!-- b -->x", "it`s x"],
+  ["an escaped backtick", "a \\` <!-- b -->c ` d", "a \\` c ` d"],
+  ["an escaped comment", "a \\<!-- b -->", "a \\<!-- b -->"],
+  ["a backtick before a heading", "a ` b\n# c <!-- d -->` e", "a ` b\n# c ` e"],
+  ["a backtick in a heading", "# a ` b\n<!-- c -->d ` e", "# a ` b\nd ` e"],
+  [
+    "a backtick in a list item",
+    "- a ` b\n- <!-- c -->d ` e",
+    "- a ` b\n- d ` e",
+  ],
+  ["a code span on two lines", "`a\n<!-- b -->`", "`a\n<!-- b -->`"],
+  ["Windows line ends", "# a ` b\r\n<!-- c -->d ` e", "# a ` b\nd ` e"],
   [
     "backticks in two paragraphs",
     "a ` b\n\n<!-- x -->\n\nc ` d",

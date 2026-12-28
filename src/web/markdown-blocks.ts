@@ -135,6 +135,24 @@ function startsBlock(line: string): boolean {
   );
 }
 
+/** Where the block text around `offset` ends: a code span stops there. */
+export function blockTextEnd(source: string, offset: number): number {
+  const lineEnd = (from: number) => {
+    const end = source.indexOf("\n", from);
+    return end < 0 ? source.length : end;
+  };
+  let end = lineEnd(offset);
+  const first = source.slice(source.lastIndexOf("\n", offset - 1) + 1, end);
+  if (heading.test(first)) return end;
+  while (end < source.length) {
+    const next = lineEnd(end + 1);
+    const line = source.slice(end + 1, next);
+    if (line.trim() === "" || startsBlock(line)) break;
+    end = next;
+  }
+  return end;
+}
+
 /** Scans block structure. Each text run is passed to `text` for inline parsing. */
 function scan(source: string, text: (raw: string) => void): Scanned[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");

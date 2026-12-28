@@ -1,6 +1,6 @@
 import type { HostProviderId, Issue } from "../host/types.ts";
 import type { IssuePost, IssueTextResponse } from "./api-types.ts";
-import { markdownBlocks } from "./markdown-blocks.ts";
+import { blockTextEnd, markdownBlocks } from "./markdown-blocks.ts";
 
 /** An issue as the host or the store has it, and when it was read. */
 export type IssueText = {
@@ -9,10 +9,11 @@ export type IssueText = {
   stale: boolean;
 };
 
-const CODE_OR_COMMENT = /^[ \t]*(`{3,}|~{3,})[^\n]*|(`+)|<!--/gm;
+const CODE_OR_COMMENT = /^[ \t]*(`{3,}|~{3,})[^\n]*|\\[\\`<]|(`+)|<!--/gm;
 
 /** Hosts hide HTML comments. Code keeps them. */
-export function withoutHtmlComments(source: string): string {
+export function withoutHtmlComments(markdown: string): string {
+  const source = markdown.replace(/\r\n?/g, "\n");
   const next = new RegExp(CODE_OR_COMMENT);
   let out = "";
   let from = 0;
@@ -31,10 +32,9 @@ export function withoutHtmlComments(source: string): string {
       const close = new RegExp(`(?<!\`)${ticks}(?!\`)`, "g");
       close.lastIndex = after;
       const end = close.exec(source);
-      // A code span does not go past the end of its paragraph.
-      if (end && !/\n[ \t]*\n/.test(source.slice(after, end.index)))
+      if (end && end.index < blockTextEnd(source, m.index))
         next.lastIndex = close.lastIndex;
-    } else {
+    } else if (m[0] === "<!--") {
       const end = source.indexOf("-->", after);
       if (end < 0) break;
       out += source.slice(from, m.index);
