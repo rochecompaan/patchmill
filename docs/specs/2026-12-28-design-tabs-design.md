@@ -177,8 +177,9 @@ that tab, beside the number of changes and a list of them that opens on a click.
 - The reviewer checks the page against the spec, the plan, and the code. A wrong
   entry or a missing material change is a blocker.
 - The review record of the plan, or of the spec when there is no plan yet, also
-  holds the page's Git object hash. If the page changes, or the record has no
-  hash for it, that record is out of date and a new review runs.
+  holds the page's Git object hash. If the page changes or is missing, or the
+  record has no hash for it, that record is out of date. Documents that were
+  approved without a page keep their records.
 
 ## What is removed
 
