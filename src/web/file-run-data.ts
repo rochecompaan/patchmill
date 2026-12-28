@@ -54,6 +54,8 @@ export type BoardState = {
   roles(issue: Issue): Promise<readonly WorkflowStatus[]>;
   /** Changes when anything the board shows for this issue changes. */
   fingerprint(issue: number): Promise<string>;
+  /** One issue as the board has it, without the work for the others. */
+  issue(number: number): Promise<Issue | null>;
   /** The issue with its comments. The board and the feed never need it. */
   issueText(issue: number): Promise<IssueText | null>;
   /** False when there are no run files to read, as in control-plane mode. */
@@ -80,6 +82,9 @@ export function createFileBoardState(input: {
     read: () => cache.read(),
     roles: (issue) => readWorkflowRoles(issue, { config, store }),
     fingerprint: (issue) => issueFingerprint({ ...input, issue }),
+    issue: async (number) =>
+      (await cache.read()).issues.find((issue) => issue.number === number) ??
+      null,
     issueText: (issue) => texts.read(issue),
     readsRunFiles: true,
     async checkRepository() {
@@ -267,7 +272,7 @@ export function createEligibleIssueResolver(input: {
     }
     return result;
   }
-  return { listEligible, resolveOne, readEligibleIssues };
+  return { listEligible, resolveOne, isUnsuitable, readEligibleIssues };
 }
 
 export function createFileRunDataSource(input: {
@@ -476,14 +481,13 @@ export function createFileRunDataSource(input: {
     subscribe: feed.subscribe,
     async issueText(number) {
       await checkRepository();
-      const host = await cache.read();
+      const listed = await board.issue(number);
       // Also an issue that closed while a reader had its page open.
-      const issue = await resolver.resolveOne(host.issues, number, {
+      const issue = await resolver.resolveOne(listed ? [listed] : [], number, {
         retained: true,
         ...(live(number) ? { hasLiveSession: true } : {}),
       });
-      if (!issue || !(await observeIssue(issue, host.pullRequests)))
-        return null;
+      if (!issue || (await resolver.isUnsuitable(issue))) return null;
       const text = await board.issueText(number);
       return text && issueTextResponse(text, config.host.provider);
     },

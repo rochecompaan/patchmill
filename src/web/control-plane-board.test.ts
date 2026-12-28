@@ -195,7 +195,9 @@ test("issue text comes from the store, not from the host", async (t) => {
     ],
     pullRequests: [pull],
   });
+  const all = t.mock.method(store, "issues");
   const text = await source.issueText!(1);
+  assert.equal(all.mock.callCount(), 0, "reads only this issue");
   assert.match(JSON.stringify(text?.description), /Body 1/);
   assert.match(JSON.stringify(text?.comments), /Stored comment/);
   assert.equal(text?.readAt, store.syncedAt());

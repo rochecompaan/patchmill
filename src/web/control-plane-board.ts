@@ -32,6 +32,7 @@ export function createControlPlaneBoardState(input: {
         )
         .digest("hex");
     },
+    issue: async (number) => store.issue(number) ?? null,
     async issueText(number) {
       const issue = store.issue(number);
       return issue ? { issue, readAt: store.syncedAt(), stale: false } : null;
