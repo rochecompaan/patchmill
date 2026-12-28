@@ -117,39 +117,9 @@
 .post-none {
   color: var(--dim);
 }
-.issue-text .prose h2 {
-  margin: 14px 0 4px;
-  font-size: 15px;
-  line-height: 1.4;
-}
+/* The panel has the color of the raised background. */
 .issue-text .prose pre {
-  margin: 0 0 8px;
-  padding: 8px 10px;
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--r-m);
   background: var(--bg);
-  font: 12.5px/1.5 var(--font-mono);
-  white-space: pre;
-  overflow-wrap: normal;
-}
-.issue-text .prose table {
-  display: block;
-  max-width: 100%;
-  margin: 0 0 8px;
-  overflow-x: auto;
-  border-collapse: collapse;
-  font-size: 13.5px;
-  overflow-wrap: normal;
-}
-.issue-text .prose :is(th, td) {
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-}
-.issue-text .prose th {
-  color: var(--dim);
-  font-weight: 500;
 }
 
 /* ---------- the buttons that open the panel ---------- */
