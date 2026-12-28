@@ -358,16 +358,19 @@ test("a link cannot be drawn to a row or box that its view does not have", () =>
   assert.match(problems({ to: "y" }), /links\[\d+\]\.state must be "new"/);
 });
 
-test("only a few links fit between the same two rows", () => {
+test("only a few links fit between the same two boxes", () => {
   const d = example();
   const [a, b] = d.system.boxes;
-  d.system.links = ["1", "2", "3", "4"].map((label) => ({
+  const link = (label, row) => ({
     from: a.id,
     to: b.id,
     label,
     state: "new",
-  }));
+    ...row,
+  });
+  d.system.links = ["1", "2", "3", "4", "5"].map((label) => link(label));
+  d.system.links.push(link("6", { fromRow: "@head" }));
   assert.deepEqual(pageProblems(d), []);
-  d.system.links.push({ from: b.id, to: a.id, label: "5", state: "new" });
-  assert.match(pageProblems(d).join(), /^system\.links\[4\] .*the limit is 4/);
+  d.system.links.push({ from: b.id, to: a.id, label: "7", state: "new" });
+  assert.match(pageProblems(d).join(), /^system\.links\[6\] .*the limit is 6/);
 });

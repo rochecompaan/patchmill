@@ -94,7 +94,7 @@ script names every problem at once.
 | Boxes in a diagram             | 14     |
 | Members in a box               | 10     |
 | Links in a diagram             | 20     |
-| Links between the same 2 rows  | 4      |
+| Links between the same 2 boxes | 6      |
 | Terms                          | 8      |
 | Rules                          | 12     |
 | "Same" lines, and "gaps" lines | 5 each |

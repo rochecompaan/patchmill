@@ -280,26 +280,9 @@ svg.sd-canvas{display:block;margin:0 auto}
       return layout;
     }
 
-    /** Links with the same ends, in either direction, lie side by side. */
-    const ends = (l) =>
-      [`${l.from} ${l.fromRow ?? ""}`, `${l.to} ${l.toRow ?? ""}`]
-        .sort()
-        .join(" - ");
-    function shiftOf(link) {
-      const beside = data.links.filter((l) => ends(l) === ends(link));
-      return (beside.indexOf(link) - (beside.length - 1) / 2) * 14;
-    }
-
-    function drawLink(layout, link) {
+    function drawLink(link, { d, label }) {
       const from = byId.get(link.from);
       const to = byId.get(link.to);
-      const { d, label } = DiagramLayout.route(layout, {
-        from: link.from,
-        to: link.to,
-        fromY: rowY(from, link.fromRow),
-        toY: rowY(to, link.toRow),
-        shift: shiftOf(link),
-      });
       const state = link.state ?? "same";
       const kind = link.kind ?? "call";
       const shown = mode === "changes" ? state : "same";
@@ -338,7 +321,16 @@ svg.sd-canvas{display:block;margin:0 auto}
           .filter((l) => l.from === selected || l.to === selected)
           .flatMap((l) => [l.from, l.to]),
       ]);
-      const paths = links.map((link) => drawLink(layout, link));
+      const routes = DiagramLayout.routes(
+        layout,
+        links.map(({ from, to, fromRow, toRow }) => ({
+          from,
+          to,
+          fromY: rowY(byId.get(from), fromRow),
+          toY: rowY(byId.get(to), toRow),
+        })),
+      );
+      const paths = links.map((link, i) => drawLink(link, routes[i]));
       svg.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
       svg.setAttribute("width", layout.width);
       svg.setAttribute("height", layout.height);

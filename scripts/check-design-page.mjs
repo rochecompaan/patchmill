@@ -74,14 +74,20 @@ const box = (id, lane) => ({
   kind: "module",
   state: "same",
 });
-const four = (from, to) =>
-  ["1", "2", "3", "4"].map((n) => ({ from, to, label: `${n} fourteen chr` }));
+const six = (from, to) =>
+  ["1", "2", "3", "4", "5", "6"].map((n) => ({
+    from,
+    to,
+    label: `${n} fourteen chr`,
+  }));
 small.system.lanes = ["One", "Two"];
 small.system.boxes = [box("a", "One"), box("b", "Two")];
-small.system.links = four("a", "b");
+// Without members, a box and its title have their lines at one height.
+small.system.links = six("a", "b");
+small.system.links[1].fromRow = "@head";
 small.domain.lanes = ["One"];
 small.domain.boxes = [box("a", "One"), box("b", "One")];
-small.domain.links = four("a", "b");
+small.domain.links = six("a", "b");
 assert.deepEqual(pageProblems(small), []);
 await fs.writeFile(join(directory, "small.html"), renderPage(small, null));
 
@@ -208,6 +214,18 @@ try {
     assert.notEqual(await show(".eyebrow"), "none");
   }
 
+  const overlap = (rects) =>
+    rects.some((a, i) =>
+      rects
+        .slice(0, i)
+        .some(
+          (b) =>
+            a.left < b.right &&
+            b.left < a.right &&
+            a.top < b.bottom - 0.5 &&
+            b.top < a.bottom - 0.5,
+        ),
+    );
   // Several links between the same rows stay apart, in both directions.
   await viewport(1408);
   await send("Page.navigate", { url: url("parallel.html") });
@@ -222,15 +240,12 @@ try {
           .map((e) => e.querySelector("path").getAttribute("d")),
         labels: all(".sd-el")
           .filter((e) => e.textContent.startsWith("${group} "))
-          .map((e) => e.getBoundingClientRect())
-          .map((r) => [r.top, r.bottom])
-          .sort((a, b) => a[0] - b[0]),
+          .map((e) => e.getBoundingClientRect().toJSON()),
       };
     })()`);
     assert.equal(new Set(lines).size, 4, group);
     assert.equal(labels.length, 4, group);
-    for (const [i, [top]] of labels.slice(1).entries())
-      assert.ok(labels[i][1] <= top, `${group} labels overlap`);
+    assert.ok(!overlap(labels), `${group} labels overlap`);
   }
 
   await send("Page.navigate", { url: url("small.html") });
@@ -249,6 +264,10 @@ try {
         .map(([text]) => text);
     })()`);
     assert.deepEqual(outside, [], `${tab} labels leave the drawing`);
+    const labels = await evaluate(
+      `[...document.querySelectorAll("#${tab} .sd-el")].map((e) => e.getBoundingClientRect().toJSON())`,
+    );
+    assert.ok(!overlap(labels), `${tab} labels overlap`);
   }
 
   await send("Page.navigate", { url: url("viewer.html") });

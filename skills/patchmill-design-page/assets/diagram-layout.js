@@ -141,5 +141,49 @@
     };
   }
 
-  globalThis.DiagramLayout = { place, route };
+  /** The width and height that the longest label needs. */
+  const LABEL = { w: 96, h: 14 };
+  const near = (a, b, distance) => Math.abs(a - b) < distance;
+
+  /**
+   * Routes for all links. A link takes the first height where its line and its
+   * label are clear of the earlier links between the same two boxes.
+   */
+  function routes(layout, links) {
+    const middle = (id) => layout.at[id].y + layout.at[id].h / 2;
+    const placed = [];
+    for (const link of links) {
+      const height = {
+        [link.from]: link.fromY ?? middle(link.from),
+        [link.to]: link.toY ?? middle(link.to),
+      };
+      const beside = placed.filter(
+        (p) => link.from in p.height && link.to in p.height,
+      );
+      const at = (shift) => {
+        const { d, label } = route(layout, { ...link, shift });
+        const left = label.side ? label.x : label.x - LABEL.w / 2;
+        return { d, label, left, shift, height };
+      };
+      const clear = (r) =>
+        r.label.y >= LABEL.h &&
+        r.label.y <= layout.height &&
+        !beside.some(
+          (p) =>
+            (near(p.left, r.left, LABEL.w) &&
+              near(p.label.y, r.label.y, LABEL.h)) ||
+            (near(p.shift, r.shift, LABEL.h) &&
+              Object.keys(height).every((id) =>
+                near(p.height[id], height[id], LABEL.h),
+              )),
+        );
+      const tries = [at(0)];
+      for (let shift = 7; shift <= 98; shift += 7)
+        tries.push(at(shift), at(-shift));
+      placed.push(tries.find(clear) ?? tries[0]);
+    }
+    return placed.map(({ d, label }) => ({ d, label }));
+  }
+
+  globalThis.DiagramLayout = { place, route, routes };
 })();

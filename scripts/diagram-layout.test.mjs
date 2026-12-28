@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "../skills/patchmill-design-page/assets/diagram-layout.js";
 
-const { place, route } = globalThis.DiagramLayout;
+const { place, routes } = globalThis.DiagramLayout;
 
 let seed = 7;
 const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
@@ -26,15 +26,14 @@ const diagrams = list(500, () => {
     const { y, h } = layout.at[id];
     return random(2) ? y + 10 + random(h - 20) : undefined;
   };
-  const paths = links.map(
-    (link) =>
-      route(layout, {
-        ...link,
-        fromY: row(link.from),
-        toY: row(link.to),
-        shift: [0, -7, 7, -14, 14, -21, 21][random(7)],
-      }).d,
-  );
+  const paths = routes(
+    layout,
+    links.map((link) => ({
+      ...link,
+      fromY: row(link.from),
+      toY: row(link.to),
+    })),
+  ).map((r) => r.d);
   return { lanes, boxes, layout, paths };
 });
 
@@ -106,18 +105,61 @@ test("boxes in one lane keep their order and do not overlap", () => {
     }
 });
 
-test("a shift moves the line and its label by the same height", () => {
-  const boxes = [
-    { id: "a", lane: 0, w: 200, h: 80 },
-    { id: "b", lane: 0, w: 200, h: 80 },
-    { id: "c", lane: 1, w: 200, h: 80 },
-  ];
-  for (const to of ["b", "c"]) {
-    const layout = place(2, boxes, [{ from: "a", to }]);
-    const [up, down] = [-7, 7].map((shift) =>
-      route(layout, { from: "a", to, shift }),
-    );
-    assert.notEqual(up.d, down.d);
-    assert.equal(down.label.y - up.label.y, 14);
+// Rows of two links can differ in name, but be drawn at almost one height.
+test("links between two boxes have room for their labels", () => {
+  const pairs = list(500, () => {
+    const lanes = 1 + random(4);
+    const size = () => ({ w: 150, h: 42 + random(3) * 27 });
+    const boxes = [
+      { id: "a", lane: 0, ...size() },
+      ...list(random(3), (i) => ({
+        id: `m${i}`,
+        lane: random(lanes),
+        ...size(),
+      })),
+      { id: "b", lane: lanes - 1, ...size() },
+    ];
+    const ends = list(6, () => (random(2) ? ["a", "b"] : ["b", "a"]));
+    const layout = place(lanes, boxes, [{ from: "a", to: "b" }]);
+    const row = (id) =>
+      [undefined, layout.at[id].y + 21, layout.at[id].y + layout.at[id].h - 21][
+        random(3)
+      ];
+    const links = ends.map(([from, to]) => ({
+      from,
+      to,
+      fromY: row(from),
+      toY: row(to),
+    }));
+    return { layout, drawn: routes(layout, links) };
+  });
+  const left = (label) => (label.side ? label.x : label.x - 48);
+  for (const { layout, drawn } of pairs) {
+    assert.equal(new Set(drawn.map((r) => r.d)).size, 6);
+    for (const [i, { label }] of drawn.entries()) {
+      assert.ok(label.y >= 14 && label.y <= layout.height, String(label.y));
+      for (const { label: other } of drawn.slice(0, i))
+        assert.ok(
+          Math.abs(left(label) - left(other)) >= 96 ||
+            Math.abs(label.y - other.y) >= 14,
+        );
+    }
   }
+});
+
+test("two links on one line move apart, also in opposite directions", () => {
+  const boxes = ["a", "m", "b"].map((id, lane) => ({
+    id,
+    lane,
+    w: 150,
+    h: 42,
+  }));
+  const layout = place(3, boxes, []);
+  const [there, back] = routes(layout, [
+    { from: "a", to: "b" },
+    { from: "b", to: "a", fromY: layout.at.b.y + 21 },
+  ]);
+  // Both cross the middle column. They must not share that part.
+  const height = (r) => Number(/L[\d.]+,([\d.]+)/.exec(r.d)[1]);
+  assert.ok(Math.abs(height(there) - height(back)) >= 7);
 });

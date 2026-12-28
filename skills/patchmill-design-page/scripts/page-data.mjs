@@ -221,17 +221,12 @@ function diagramProblems(value, path) {
     const name = linkName(item);
     if (linked.has(name)) problems.push(`${at} repeats another link`);
     linked.add(name);
-    // The diagram has room for this many side by side.
-    const rows = JSON.stringify(
-      [
-        [item.from, item.fromRow],
-        [item.to, item.toRow],
-      ].sort(),
-    );
-    between.set(rows, (between.get(rows) ?? 0) + 1);
-    if (between.get(rows) === 5)
+    // The smallest diagram has room for this many labels.
+    const ends = JSON.stringify([item.from, item.to].sort());
+    between.set(ends, (between.get(ends) ?? 0) + 1);
+    if (between.get(ends) === 7)
       problems.push(
-        `${at} is one too many between the same two rows; the limit is 4`,
+        `${at} is one too many between the same two boxes; the limit is 6`,
       );
     for (const end of ["from", "to"]) {
       const id = item[end];
