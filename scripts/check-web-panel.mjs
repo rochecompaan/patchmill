@@ -80,6 +80,13 @@ const detail = (number) => ({
         run: null,
         session: emptySession,
         thread: emptyThread,
+        artifacts: [],
+        summary: {
+          ...summary(number),
+          status: "idle",
+          pullRequests: [],
+          documentLinks: [{ kind: "plan", url: LINK }],
+        },
       }
     : {}),
 });
@@ -800,6 +807,13 @@ try {
   check(
     mine.canType && mine.note?.startsWith("Loading") && mine.posts === 0,
     `the message box works while the text loads: ${show(mine)}`,
+  );
+  const planning = await evaluate(
+    "[...document.querySelectorAll('.ihead .artifacts')].map((row) => [...row.querySelectorAll('.art-label, .art-chip')].map((n) => n.querySelector('.issue-word')?.textContent ?? n.textContent))",
+  );
+  check(
+    show(planning) === show([["Planning", "Issue", "Plan"]]),
+    `a plan on the host is in the Planning row: ${show(planning)}`,
   );
   await until("document.querySelectorAll('.thread .post').length > 1");
   await settled();

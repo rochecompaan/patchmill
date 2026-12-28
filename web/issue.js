@@ -186,18 +186,21 @@ function renderMeta(doc, detail, name, p, live) {
 }
 
 /**
- * The issue comes before its planning documents, in the same group.
+ * The issue comes before its planning documents, in the same group. A document
+ * that is only on the host has a link there.
  * @param {Document} doc @param {IssueDetail} detail
  */
 function renderArtifactChips(doc, { summary, artifacts: entries }) {
   const artifacts = el(doc, "div", "artifacts");
   const issue = issueButton(doc, summary, "pill");
+  const hostLinks = remainingDocumentLinks(summary.documentLinks, entries);
   for (const [group, kinds] of [
     ["Planning", ["design", "spec", "plan", "mockup", "diagram", "explainer"]],
     ["Code review", ["shots"]],
   ]) {
     const items = entries.filter((a) => kinds?.includes(a.kind));
-    if (!items.length) continue;
+    const links = group === "Planning" ? hostLinks : [];
+    if (!items.length && !links.length) continue;
     const row = el(doc, "div", "art-group");
     row.setAttribute("role", "group");
     row.setAttribute("aria-label", String(group) + " artifacts");
@@ -230,6 +233,15 @@ function renderArtifactChips(doc, { summary, artifacts: entries }) {
       if (artifact.draft) chip.append(el(doc, "span", "art-draft", "draft"));
       row.append(chip);
     }
+    for (const link of links)
+      row.append(
+        externalLink(
+          doc,
+          link.kind === "spec" ? "Spec" : "Plan",
+          link.url,
+          "art-chip document-link",
+        ),
+      );
     artifacts.append(row);
   }
   if (!artifacts.contains(issue)) artifacts.prepend(issue);
@@ -273,24 +285,6 @@ function renderHeader(doc, detail, name, p, live = false) {
   if (typeof reason === "string" && reason.trim())
     inner.append(renderStopReason(doc, reason));
   inner.append(renderArtifactChips(doc, detail));
-  const hostLinks = remainingDocumentLinks(
-    issue.documentLinks,
-    detail.artifacts,
-  );
-  if (hostLinks.length) {
-    const links = el(doc, "div", "artifacts");
-    links.setAttribute("aria-label", "Planning documents");
-    for (const link of hostLinks)
-      links.append(
-        externalLink(
-          doc,
-          link.kind === "spec" ? "Spec" : "Plan",
-          link.url,
-          "art-chip document-link",
-        ),
-      );
-    inner.append(links);
-  }
   header.append(inner);
   return header;
 }
