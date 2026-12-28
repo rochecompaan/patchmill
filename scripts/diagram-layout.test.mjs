@@ -7,6 +7,7 @@ const { place, routes } = globalThis.DiagramLayout;
 let seed = 7;
 const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
 const list = (length, item) => Array.from({ length }, (_, i) => item(i));
+const headings = (lanes) => list(lanes, () => 40);
 
 const diagrams = list(500, () => {
   const lanes = 1 + random(4);
@@ -21,7 +22,7 @@ const diagrams = list(500, () => {
     from: `b${random(count)}`,
     to: `b${random(count)}`,
   })).filter((link) => link.from !== link.to);
-  const layout = place(lanes, boxes, links);
+  const layout = place(headings(lanes), boxes, links);
   const row = (id) => {
     const { y, h } = layout.at[id];
     return random(2) ? y + 10 + random(h - 20) : undefined;
@@ -120,7 +121,7 @@ test("links between two boxes have room for their labels", () => {
       { id: "b", lane: lanes - 1, ...size() },
     ];
     const ends = list(6, () => (random(2) ? ["a", "b"] : ["b", "a"]));
-    const layout = place(lanes, boxes, [{ from: "a", to: "b" }]);
+    const layout = place(headings(lanes), boxes, [{ from: "a", to: "b" }]);
     const row = (id) =>
       [undefined, layout.at[id].y + 21, layout.at[id].y + layout.at[id].h - 21][
         random(3)
@@ -154,7 +155,7 @@ test("two links on one line move apart, also in opposite directions", () => {
     w: 150,
     h: 42,
   }));
-  const layout = place(3, boxes, []);
+  const layout = place(headings(3), boxes, []);
   const [there, back] = routes(layout, [
     { from: "a", to: "b" },
     { from: "b", to: "a", fromY: layout.at.b.y + 21 },

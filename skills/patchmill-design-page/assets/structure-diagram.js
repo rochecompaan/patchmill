@@ -139,6 +139,10 @@ svg.sd-canvas{display:block;margin:0 auto}
     );
   }
 
+  /** The width of a lane's heading, with its letter spacing. */
+  const headingWidth = (lane) =>
+    Math.ceil(textWidth(lane.toUpperCase(), "600 10px") + lane.length * 0.8);
+
   const heightOf = (rows) => HEAD + (rows.length ? rows.length * ROW + PAD : 0);
 
   /** The height of a row, for the end of a link. */
@@ -260,7 +264,7 @@ svg.sd-canvas{display:block;margin:0 auto}
     /** Boxes keep their places in every view, so the views can be compared. */
     function place() {
       const layout = DiagramLayout.place(
-        data.lanes.length,
+        data.lanes.map(headingWidth),
         nodes.map((node) => ({
           id: node.id,
           lane: node.lane,

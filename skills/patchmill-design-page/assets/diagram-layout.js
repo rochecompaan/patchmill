@@ -9,11 +9,9 @@
     GAP = 46,
     GUTTER = 96;
 
-  /** lanes: count. boxes: [{ id, lane, w, h }], in order from the top. */
+  /** lanes: the width of each heading. boxes: [{ id, lane, w, h }], in order from the top. */
   function place(lanes, boxes, links) {
-    const columns = Array.from({ length: lanes }, (_, i) =>
-      boxes.filter((b) => b.lane === i),
-    );
+    const columns = lanes.map((_, i) => boxes.filter((b) => b.lane === i));
     const height = (c) => c.reduce((sum, b) => sum + b.h, 0);
     const tallest = Math.max(
       ...columns.map((c) => height(c) + GAP * Math.max(0, c.length - 1)),
@@ -21,8 +19,8 @@
     const at = Object.create(null),
       bands = [];
     let x = MARGIN;
-    for (const column of columns) {
-      const w = Math.max(150, ...column.map((b) => b.w));
+    for (const [i, column] of columns.entries()) {
+      const w = Math.max(150, lanes[i], ...column.map((b) => b.w));
       // A short lane spreads out a little, then sits in the middle.
       const gap =
         column.length < 2
@@ -36,7 +34,7 @@
       bands.push({ x, w });
       x += w + GUTTER;
     }
-    const last = lanes - 1;
+    const last = lanes.length - 1;
     const loops = links.some(
       (l) => at[l.from].lane === last && at[l.to].lane === last,
     );

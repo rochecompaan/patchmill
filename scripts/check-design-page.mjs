@@ -80,8 +80,9 @@ const six = (from, to) =>
     to,
     label: `${n} fourteen chr`,
   }));
-small.system.lanes = ["One", "Two"];
-small.system.boxes = [box("a", "One"), box("b", "Two")];
+// The last heading is wider than its boxes.
+small.system.lanes = ["One", "Background job orchestration"];
+small.system.boxes = [box("a", "One"), box("b", small.system.lanes[1])];
 // Without members, a box and its title have their lines at one height.
 small.system.links = six("a", "b");
 small.system.links[1].fromRow = "@head";
@@ -265,6 +266,14 @@ try {
         .map(([text]) => text);
     })()`);
     assert.deepEqual(outside, [], `${tab} labels leave the drawing`);
+    assert.ok(
+      await evaluate(`(() => {
+        const heads = [...document.querySelectorAll("#${tab} .sd-lane text")];
+        const svg = heads[0].ownerSVGElement.getBoundingClientRect();
+        return heads.every((e) => e.getBoundingClientRect().right <= svg.right);
+      })()`),
+      `${tab} headings leave the drawing`,
+    );
     const labels = await evaluate(
       `[...document.querySelectorAll("#${tab} .sd-el")].map((e) => e.getBoundingClientRect().toJSON())`,
     );
