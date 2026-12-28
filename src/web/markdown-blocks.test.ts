@@ -169,3 +169,17 @@ test("a fence in a quote ends with the quote", () => {
     { kind: "paragraph", content: [text("a b")] },
   ]);
 });
+
+test("a fence in a nested quote ends with that quote", () => {
+  const source = "> > ```\n> > a\n> [b](https://c.d)";
+  assert.deepEqual(markdownBlocks(source)[0], { kind: "code", text: "a" });
+  assert.deepEqual(markdownLinks(source), [
+    { text: "b", target: "https://c.d" },
+  ]);
+});
+
+test("quoted code keeps its own quote marks", () => {
+  assert.deepEqual(markdownBlocks("> ```\n> > a\n> ```"), [
+    { kind: "code", text: "> a" },
+  ]);
+});

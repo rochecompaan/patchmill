@@ -15,8 +15,7 @@ const thematic = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const item = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
 /** A comment that starts a line can hold blank lines, as on the hosts. */
 const commentStart = /^ {0,3}<!--/;
-// Nested quotes count as one, so quotes cannot make the scan recurse deeply.
-const quote = /^ {0,3}>(?: {0,4}>)* ?(.*)$/;
+const quote = /^ {0,3}>/;
 const separator =
   /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 const word = /[\p{L}\p{N}]/u;
@@ -166,6 +165,21 @@ function cells(line: string): string[] {
   return body.split(/(?<!\\)\|/).map((cell) => plain(cell.trim()).trim());
 }
 
+/** A line without its quote marks, at most `max`, and how many it had. */
+function unquote(
+  line: string,
+  max = Infinity,
+): { text: string; depth: number } {
+  const mark = / {0,3}> ?/y;
+  let depth = 0;
+  let from = 0;
+  while (depth < max && mark.test(line)) {
+    from = mark.lastIndex;
+    depth++;
+  }
+  return { text: line.slice(from), depth };
+}
+
 function closesFence(line: string, marker: string): boolean {
   const close = line.trim();
   return close.startsWith(marker) && /^(`+|~+)$/.test(close);
@@ -241,16 +255,22 @@ function scan(
     }
     if (quote.test(line)) {
       const quoted: string[] = [];
-      // A line without ">" can continue quoted prose, but not quoted code.
-      let code: string | undefined;
+      // Nested quotes count as one, so quotes cannot make the scan recurse
+      // deeply. A line with fewer marks can continue prose, but not code.
+      let code: { marker: string; depth: number } | undefined;
       for (; i < lines.length; i++) {
         const next = lines[i]!;
-        const inner = quote.exec(next)?.[1];
-        if (inner === undefined) {
-          if (code || blank(i) || startsBlock(next) || startsComment(i)) break;
-        } else if (!code) code = fence.exec(inner)?.[2];
-        else if (closesFence(inner, code)) code = undefined;
-        quoted.push(inner ?? next);
+        const inner = unquote(next, code?.depth);
+        if (code && inner.depth < code.depth) break;
+        if (inner.depth === 0) {
+          if (blank(i) || startsBlock(next) || startsComment(i)) break;
+        } else if (code) {
+          if (closesFence(inner.text, code.marker)) code = undefined;
+        } else {
+          const marker = fence.exec(inner.text)?.[2];
+          if (marker) code = { marker, depth: inner.depth };
+        }
+        quoted.push(inner.text);
       }
       // The blocks of a quote show without the quote. Its headings give no
       // title.
