@@ -1,6 +1,6 @@
 import type { HostProviderId, Issue } from "../host/types.ts";
 import type { IssuePost, IssueTextResponse } from "./api-types.ts";
-import { blockTextEnd, markdownBlocks } from "./markdown-blocks.ts";
+import { markdownBlocks } from "./markdown-blocks.ts";
 
 /** An issue as the host or the store has it, and when it was read. */
 export type IssueText = {
@@ -8,42 +8,6 @@ export type IssueText = {
   readAt: string | null;
   stale: boolean;
 };
-
-const CODE_OR_COMMENT = /^[ \t]*(`{3,}|~{3,})[^\n]*|\\[\\`<]|(`+)|<!--/gm;
-
-/** Hosts hide HTML comments. Code keeps them. */
-export function withoutHtmlComments(markdown: string): string {
-  const source = markdown.replace(/\r\n?/g, "\n");
-  const next = new RegExp(CODE_OR_COMMENT);
-  let out = "";
-  let from = 0;
-  for (let m; (m = next.exec(source)); ) {
-    const after = next.lastIndex;
-    const [, fence, ticks] = m;
-    if (fence) {
-      const close = new RegExp(
-        `^[ \\t]*${fence[0]}{${fence.length},}[ \\t\\r]*$`,
-        "gm",
-      );
-      close.lastIndex = after;
-      if (!close.exec(source)) break;
-      next.lastIndex = close.lastIndex;
-    } else if (ticks) {
-      const close = new RegExp(`(?<!\`)${ticks}(?!\`)`, "g");
-      close.lastIndex = after;
-      const end = close.exec(source);
-      if (end && end.index < blockTextEnd(source, m.index))
-        next.lastIndex = close.lastIndex;
-    } else if (m[0] === "<!--") {
-      const end = source.indexOf("-->", after);
-      if (end < 0) break;
-      out += source.slice(from, m.index);
-      from = end + 3;
-      next.lastIndex = from;
-    }
-  }
-  return out + source.slice(from);
-}
 
 function post(from: {
   author: string;
@@ -55,7 +19,7 @@ function post(from: {
     author: from.author || null,
     at: from.createdAt,
     url: from.url ?? null,
-    blocks: markdownBlocks(withoutHtmlComments(from.body)),
+    blocks: markdownBlocks(from.body, { hideComments: true }),
   };
 }
 
