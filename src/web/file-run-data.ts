@@ -147,6 +147,12 @@ export function withLiveSession(
   return { ...detail, thread, session };
 }
 
+/** An issue that the board or its page shows, with its workflow roles. */
+type VisibleIssue = {
+  readonly issue: Issue;
+  readonly roles: readonly WorkflowStatus[];
+};
+
 export function createEligibleIssueResolver(input: {
   repoRoot: string;
   config: PatchmillConfig;
@@ -175,15 +181,17 @@ export function createEligibleIssueResolver(input: {
     createdAt: startedAt ?? new Date(0).toISOString(),
     comments: [],
   });
-  const isUnsuitable = async (issue: Issue): Promise<boolean> => {
+  /** The one check of the "unsuitable" role, for the board, pages and text. */
+  async function visible(issue: Issue): Promise<VisibleIssue | null> {
+    let roles: readonly WorkflowStatus[] = [];
     try {
-      return (await board.roles(issue)).includes("unsuitable");
+      roles = await board.roles(issue);
     } catch {
       warn(`Could not read workflow role for issue #${issue.number}.`);
-      return false;
     }
-  };
-  async function reviewWaitIssue(number: number): Promise<Issue | null> {
+    return roles.includes("unsuitable") ? null : { issue, roles };
+  }
+  async function reviewWaitIssue(number: number): Promise<VisibleIssue | null> {
     if (!board.readsRunFiles) return null;
     try {
       if (!(await probeIssueLock(join(runsRoot, `issue-${number}`, "lock"))))
@@ -198,10 +206,9 @@ export function createEligibleIssueResolver(input: {
       warn,
     });
     if (!obs.live || !obs.waits.some((w) => w.kind === "review")) return null;
-    const candidate = synthesize(number, obs.title, obs.startedAt);
-    return (await isUnsuitable(candidate)) ? null : candidate;
+    return visible(synthesize(number, obs.title, obs.startedAt));
   }
-  async function retainedIssue(number: number): Promise<Issue | null> {
+  async function retainedIssue(number: number): Promise<VisibleIssue | null> {
     if (!board.readsRunFiles) return null;
     const obs = await readIssueObservation({
       repoRoot,
@@ -210,15 +217,19 @@ export function createEligibleIssueResolver(input: {
       warn,
     });
     if (!obs.live && !(obs.records?.length ?? 0)) return null;
-    const candidate = synthesize(number, obs.title, obs.startedAt);
-    return (await isUnsuitable(candidate)) ? null : candidate;
+    return visible(synthesize(number, obs.title, obs.startedAt));
   }
   async function listEligible(
     hostIssues: readonly Issue[],
-  ): Promise<readonly Issue[]> {
-    const unique = new Map<number, Issue>();
+  ): Promise<readonly VisibleIssue[]> {
+    const open = new Map<number, Issue>();
     for (const issue of hostIssues) {
-      if (isOpen(issue)) unique.set(issue.number, issue);
+      if (isOpen(issue)) open.set(issue.number, issue);
+    }
+    const result: VisibleIssue[] = [];
+    for (const issue of open.values()) {
+      const shown = await visible(issue);
+      if (shown) result.push(shown);
     }
     if (board.readsRunFiles) {
       let entries: import("node:fs").Dirent[] = [];
@@ -232,29 +243,27 @@ export function createEligibleIssueResolver(input: {
         const match = /^issue-([1-9]\d*)$/.exec(entry.name);
         if (!match) continue;
         const number = Number(match[1]);
-        if (!Number.isSafeInteger(number) || unique.has(number)) continue;
+        if (!Number.isSafeInteger(number) || open.has(number)) continue;
         const extra = await reviewWaitIssue(number);
-        if (extra) unique.set(number, extra);
+        if (extra) result.push(extra);
       }
     }
-    return [...unique.values()].sort((a, b) => a.number - b.number);
+    return result.sort((a, b) => a.issue.number - b.issue.number);
   }
   async function resolveOne(
     hostIssues: readonly Issue[],
     number: number,
     options?: { retained?: boolean; hasLiveSession?: boolean },
-  ): Promise<Issue | null> {
+  ): Promise<VisibleIssue | null> {
     const open = hostIssues.find((i) => i.number === number && isOpen(i));
-    if (open) return open;
+    if (open) return visible(open);
     const review = await reviewWaitIssue(number);
     if (review) return review;
     if (options?.retained) {
       const retained = await retainedIssue(number);
       if (retained) return retained;
-      if (options.hasLiveSession) {
-        const candidate = synthesize(number, null, null);
-        return (await isUnsuitable(candidate)) ? null : candidate;
-      }
+      if (options.hasLiveSession)
+        return visible(synthesize(number, null, null));
     }
     return null;
   }
@@ -263,16 +272,12 @@ export function createEligibleIssueResolver(input: {
   > {
     await board.checkRepository();
     const host = await board.read();
-    const all = await listEligible(host.issues);
-    const result: { readonly number: number; readonly title: string | null }[] =
-      [];
-    for (const issue of all) {
-      if (await isUnsuitable(issue)) continue;
-      result.push({ number: issue.number, title: issue.title || null });
-    }
-    return result;
+    return (await listEligible(host.issues)).map(({ issue }) => ({
+      number: issue.number,
+      title: issue.title || null,
+    }));
   }
-  return { listEligible, resolveOne, isUnsuitable, readEligibleIssues };
+  return { listEligible, resolveOne, readEligibleIssues };
 }
 
 export function createFileRunDataSource(input: {
@@ -309,15 +314,8 @@ export function createFileRunDataSource(input: {
   function issueDocuments() {
     return createIssueDocumentReader({ ...repository, cache: contentCache });
   }
-  /** Roles, run and branches of an issue the page shows, or null. */
+  /** Run and branches of an issue the page shows. */
   async function observeIssue(issue: Issue, pulls: readonly PullRequest[]) {
-    let roles: readonly WorkflowStatus[] = [];
-    try {
-      roles = await board.roles(issue);
-    } catch {
-      warn(`Could not read workflow role for issue #${issue.number}.`);
-    }
-    if (roles.includes("unsuitable")) return null;
     const run = board.readsRunFiles
       ? await readIssueObservation({ ...input, issue: issue.number })
       : emptyObservation();
@@ -333,17 +331,15 @@ export function createFileRunDataSource(input: {
       ...(run.branch ? [run.branch] : []),
       ...associated.branches,
     ];
-    return { roles, run, associated, branches };
+    return { run, associated, branches };
   }
   async function projectIssue(
-    issue: Issue,
+    { issue, roles }: VisibleIssue,
     pulls: readonly PullRequest[],
     links: ReturnType<typeof documents>,
     withDetail: boolean,
   ) {
-    const observed = await observeIssue(issue, pulls);
-    if (!observed) return null;
-    const { roles, run, associated, branches } = observed;
+    const { run, associated, branches } = await observeIssue(issue, pulls);
     let documentLinks: readonly DocumentLink[] = [];
     try {
       documentLinks = await links(issue.number, branches);
@@ -393,21 +389,20 @@ export function createFileRunDataSource(input: {
     const issues: IssueSummary[] = [],
       details: Record<string, IssueDetail> = {};
     const eligibleIssues = await resolver.listEligible(host.issues);
-    for (const issue of eligibleIssues) {
+    for (const shown of eligibleIssues) {
+      const { issue } = shown;
       const projected = await projectIssue(
-        issue,
+        shown,
         host.pullRequests,
         links,
         selection?.issue === issue.number,
       );
-      if (projected) {
-        issues.push(projected.summary);
-        if (projected.detail)
-          details[String(issue.number)] = withLiveSession(
-            projected.detail,
-            live(issue.number),
-          );
-      }
+      issues.push(projected.summary);
+      if (projected.detail)
+        details[String(issue.number)] = withLiveSession(
+          projected.detail,
+          live(issue.number),
+        );
     }
     const repository = { ...metadata.repository };
     const boardRevision = hash({ repository, issues });
@@ -439,18 +434,18 @@ export function createFileRunDataSource(input: {
     async project(number, options) {
       await checkRepository();
       const host = await cache.read();
-      const issue = await resolver.resolveOne(host.issues, number, {
+      const shown = await resolver.resolveOne(host.issues, number, {
         ...(options?.retained ? { retained: true } : {}),
         ...(live(number) ? { hasLiveSession: true } : {}),
       });
-      if (!issue) return null;
+      if (!shown) return null;
       const projected = await projectIssue(
-        issue,
+        shown,
         host.pullRequests,
         documents(),
         true,
       );
-      if (!projected?.detail) return null;
+      if (!projected.detail) return null;
       // After the last await: the feed folds later session changes itself.
       const detail = withLiveSession(projected.detail, live(number));
       const response = {
@@ -483,20 +478,20 @@ export function createFileRunDataSource(input: {
       await checkRepository();
       const listed = await board.issue(number);
       // Also an issue that closed while a reader had its page open.
-      const issue = await resolver.resolveOne(listed ? [listed] : [], number, {
+      const shown = await resolver.resolveOne(listed ? [listed] : [], number, {
         retained: true,
         ...(live(number) ? { hasLiveSession: true } : {}),
       });
-      if (!issue || (await resolver.isUnsuitable(issue))) return null;
-      const text = await board.issueText(issue);
+      if (!shown) return null;
+      const text = await board.issueText(shown.issue);
       return text && issueTextResponse(text, config.host.provider);
     },
     async documentFile(number, id) {
       await checkRepository();
       const host = await cache.read();
-      const issue = await resolver.resolveOne(host.issues, number);
-      const observed = issue && (await observeIssue(issue, host.pullRequests));
-      if (!observed) return null;
+      const shown = await resolver.resolveOne(host.issues, number);
+      if (!shown) return null;
+      const observed = await observeIssue(shown.issue, host.pullRequests);
       try {
         return await (
           await issueDocuments()(number, observed.branches)

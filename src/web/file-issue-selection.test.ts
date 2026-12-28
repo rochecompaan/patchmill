@@ -8,6 +8,7 @@ import {
 } from "../../test-support/issue-thread-fixture.ts";
 import { boardIssue } from "../../test-support/board-fixture.ts";
 import { createFileRunDataSource } from "./file-run-data.ts";
+import { StateStore } from "../state/store.ts";
 import { HostReadError } from "./host-read-error.ts";
 import { startWebFixture } from "../../test-support/web-fixture.ts";
 
@@ -203,3 +204,13 @@ for (const part of ["board", "text"] as const)
     f.fail(part);
     await assert.rejects(f.source.issueText!(10), HostReadError);
   });
+
+test("the text of a closed issue reads its workflow status once", async (t) => {
+  const f = await fixture(t);
+  await f.attempt({ messages: [piEntry("a", "assistant", [])] });
+  f.close();
+  f.config.workflow.stateTracking = "local";
+  const read = t.mock.method(StateStore.prototype, "readStatus");
+  assert.ok(await f.source.issueText!(9));
+  assert.equal(read.mock.callCount(), 1);
+});
