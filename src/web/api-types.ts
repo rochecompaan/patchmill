@@ -227,6 +227,29 @@ export type Artifact = ArtifactLink & {
       }
   );
 
+/** The description or one comment of an issue. */
+export interface IssuePost {
+  /** The host account name, or null when the account is gone. */
+  readonly author: string | null;
+  readonly at: string;
+  readonly url: string | null;
+  readonly blocks: readonly TextBlock[];
+}
+
+export interface IssueTextResponse {
+  readonly schemaVersion: 1;
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+  readonly hostName: "GitHub" | "Forgejo";
+  readonly description: IssuePost;
+  /** Oldest first. */
+  readonly comments: readonly IssuePost[];
+  readonly readAt: string | null;
+  /** The host could not be read; this is an earlier answer. */
+  readonly stale: boolean;
+}
+
 export interface ApiError {
   readonly error: {
     readonly code:
