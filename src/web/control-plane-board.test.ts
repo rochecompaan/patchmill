@@ -152,3 +152,59 @@ test("subscribe reports an update after a status change", async (t) => {
   );
   assert.equal(updates.at(-1)?.kind, "header");
 });
+
+test("snapshot counts the stored comments", async (t) => {
+  const { source, store } = await setup(t);
+  store.applyDownload({
+    full: false,
+    startedAt: "2026-12-04T09:30:00.000Z",
+    issues: [],
+    comments: [1, 2].map((n) => ({
+      issue: 1,
+      author: "bob",
+      body: `Comment ${n}`,
+      createdAt: `2026-12-02T00:00:0${n}Z`,
+      url: `https://github.com/owner/repo/issues/1#issuecomment-${n}`,
+    })),
+    pullRequests: [pull],
+  });
+  assert.deepEqual(
+    (await source.snapshot()).issues.map((i) => [i.number, i.commentCount]),
+    [
+      [1, 2],
+      [2, 0],
+      [3, 0],
+    ],
+  );
+});
+
+test("issue text comes from the store, not from the host", async (t) => {
+  const { source, store, write } = await setup(t);
+  store.applyDownload({
+    full: false,
+    startedAt: "2026-12-04T09:30:00.000Z",
+    issues: [],
+    comments: [
+      {
+        issue: 1,
+        author: "bob",
+        body: "Stored comment",
+        createdAt: "2026-12-02T00:00:00Z",
+        url: "https://github.com/owner/repo/issues/1#issuecomment-1",
+      },
+    ],
+    pullRequests: [pull],
+  });
+  const all = t.mock.method(store, "issues");
+  const one = t.mock.method(store, "issue");
+  const text = await source.issueText!(1);
+  assert.equal(all.mock.callCount(), 0, "reads only this issue");
+  assert.equal(one.mock.callCount(), 1, "reads it once");
+  assert.match(JSON.stringify(text?.description), /Body 1/);
+  assert.match(JSON.stringify(text?.comments), /Stored comment/);
+  assert.equal(text?.readAt, store.syncedAt());
+  assert.equal(text?.stale, false);
+  write(2, "unsuitable");
+  assert.equal(await source.issueText!(2), null);
+  assert.equal(await source.issueText!(99), null);
+});

@@ -8,11 +8,16 @@ import {
 } from "../../test-support/issue-thread-fixture.ts";
 import { boardIssue } from "../../test-support/board-fixture.ts";
 import { createFileRunDataSource } from "./file-run-data.ts";
+import { StateStore } from "../state/store.ts";
+import { HostReadError } from "./host-read-error.ts";
 import { startWebFixture } from "../../test-support/web-fixture.ts";
 
 async function fixture(t: TestContext) {
   const f = await issueThreadFixture(t);
   let calls = 0;
+  let open = true;
+  let down: "board" | "text" | null = null;
+  const viewed: number[] = [];
   let now = new Date("2026-11-14T14:00:00Z");
   const source = createFileRunDataSource({
     ...f,
@@ -24,6 +29,8 @@ async function fixture(t: TestContext) {
     host: {
       listOpenIssues: async () => {
         calls++;
+        if (down === "board") throw Error("secret output");
+        if (!open) return [];
         return [
           f.issue,
           { ...boardIssue(10), body: "other-body" },
@@ -31,6 +38,15 @@ async function fixture(t: TestContext) {
         ];
       },
       listOpenPullRequests: async () => [],
+      viewIssue: async (number) => {
+        viewed.push(number);
+        if (down === "text") throw Error("secret output");
+        return {
+          ...boardIssue(number),
+          body: `Text of ${number}`,
+          state: open ? "open" : "closed",
+        };
+      },
     },
     runner: async () => ({ code: 1, stdout: "", stderr: "" }),
     now: () => now,
@@ -38,6 +54,13 @@ async function fixture(t: TestContext) {
   return {
     ...f,
     source,
+    viewed,
+    fail: (part: "board" | "text") => {
+      down = part;
+    },
+    close: () => {
+      open = false;
+    },
     calls: () => calls,
     tick: () => {
       now = new Date(now.getTime() + 1000);
@@ -145,4 +168,49 @@ test("board, unknown, unsuitable and unauthenticated requests never read transcr
   assert.equal(response.status, 200);
   assert.match(response.body, /sensitive/);
   assert.ok(transcriptReads > 0);
+});
+
+test("issue text is read on demand, for the issues that the page shows", async (t) => {
+  const f = await fixture(t);
+  await f.attempt({
+    messages: [piEntry("a", "assistant", [{ type: "text", text: "Hi" }])],
+  });
+  await f.source.snapshot();
+  await f.source.snapshot({ issue: 9 });
+  assert.deepEqual(f.viewed, []);
+  assert.equal(await f.source.issueText!(11), null, "unsuitable");
+  assert.equal(await f.source.issueText!(99), null, "unknown");
+  assert.deepEqual(f.viewed, []);
+  const text = await f.source.issueText!(10);
+  assert.match(JSON.stringify(text), /Text of 10/);
+  assert.equal(text?.hostName, "GitHub");
+  assert.deepEqual(f.viewed, [10]);
+});
+
+test("a closed issue with a recorded run keeps its text", async (t) => {
+  const f = await fixture(t);
+  await f.attempt({
+    messages: [piEntry("a", "assistant", [{ type: "text", text: "Hi" }])],
+  });
+  f.close();
+  assert.match(JSON.stringify(await f.source.issueText!(9)), /Text of 9/);
+  assert.equal(await f.source.issueText!(10), null, "closed without a run");
+  assert.deepEqual(f.viewed, [9]);
+});
+
+for (const part of ["board", "text"] as const)
+  test(`a host that fails to give the ${part} is a host failure`, async (t) => {
+    const f = await fixture(t);
+    f.fail(part);
+    await assert.rejects(f.source.issueText!(10), HostReadError);
+  });
+
+test("the text of a closed issue reads its workflow status once", async (t) => {
+  const f = await fixture(t);
+  await f.attempt({ messages: [piEntry("a", "assistant", [])] });
+  f.close();
+  f.config.workflow.stateTracking = "local";
+  const read = t.mock.method(StateStore.prototype, "readStatus");
+  assert.ok(await f.source.issueText!(9));
+  assert.equal(read.mock.callCount(), 1);
 });

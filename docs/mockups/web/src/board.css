@@ -53,16 +53,23 @@
 }
 
 /* ---------- proposed: side panel buttons on the board ---------- */
-.proposed .card {
-  position: relative;
+.peek-link {
+  display: inline-flex;
+  gap: 4px;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
-.proposed .card .card-num {
-  padding-right: 48px;
+.peek-link .peek-word {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
-.card .peek-btn {
-  position: absolute;
-  top: 6px;
-  right: 6px;
+.peek-link:hover {
+  color: var(--text);
 }
 .proposed .line {
   grid-template-columns:

@@ -151,3 +151,21 @@ test("fences nested in list items stay code blocks", () => {
     ],
   );
 });
+
+test("a fence in a quote ends with the quote", () => {
+  const prose = "Read the [plan](https://example.com/plan) next.";
+  for (const quoted of ["> ```sh\n> ls", "> ```sh\n> ls\n> ```"]) {
+    const source = `${quoted}\n${prose}`;
+    assert.deepEqual(markdownBlocks(source)[0], {
+      kind: "code",
+      text: "ls",
+      lang: "sh",
+    });
+    assert.deepEqual(markdownLinks(source), [
+      { text: "plan", target: "https://example.com/plan" },
+    ]);
+  }
+  assert.deepEqual(markdownBlocks("> a\nb"), [
+    { kind: "paragraph", content: [text("a b")] },
+  ]);
+});

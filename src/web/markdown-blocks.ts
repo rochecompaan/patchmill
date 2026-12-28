@@ -7,14 +7,55 @@ type Token = Inline | { kind: "raw-link"; text: string; href: string };
 type Scanned = { block: TextBlock; level?: number };
 
 // Any indentation, so a fence nested in a list item is still a code block.
-const fence = /^([ \t]*)(`{3,}|~{3,})(.*)$/;
+// The text after a backtick fence has no backticks: that is a code span.
+// `(?!`)` keeps the check of the rest of the line to one pass.
+const fence = /^([ \t]*)(`{3,}(?!`)(?!.*`)|~{3,})(.*)$/;
 const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const thematic = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const item = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
-const quote = /^ {0,3}> ?(.*)$/;
+/** A comment that starts a line can hold blank lines, as on the hosts. */
+const commentStart = /^ {0,3}<!--/;
+// Nested quotes count as one, so quotes cannot make the scan recurse deeply.
+const quote = /^ {0,3}>(?: {0,4}>)* ?(.*)$/;
 const separator =
   /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 const word = /[\p{L}\p{N}]/u;
+
+/** Where the backtick run that closes the run ending at `from` starts, or -1. */
+function closingRun(source: string, from: number, length: number): number {
+  const runs = /`+/g;
+  runs.lastIndex = from;
+  for (let m = runs.exec(source); m; m = runs.exec(source))
+    if (m[0].length === length) return m.index;
+  return -1;
+}
+
+/**
+ * One text run without its closed HTML comments. This comes before the inline
+ * parser, so marks inside a comment cannot pair with marks outside it.
+ */
+function withoutComments(source: string): string {
+  let out = "";
+  let from = 0;
+  const marks = /\\[\\`<]|`+|<!--/g;
+  for (let m = marks.exec(source); m; m = marks.exec(source)) {
+    const after = marks.lastIndex;
+    if (m[0] === "\\<") {
+      // The inline parser has no escape for "<".
+      out += source.slice(from, m.index);
+      from = m.index + 1;
+    } else if (m[0][0] === "`") {
+      const end = closingRun(source, after, m[0].length);
+      if (end >= 0) marks.lastIndex = end + m[0].length;
+    } else if (m[0] === "<!--") {
+      const end = source.indexOf("-->", after);
+      if (end < 0) break;
+      out += source.slice(from, m.index);
+      from = marks.lastIndex = end + 3;
+    }
+  }
+  return out + source.slice(from);
+}
 
 /** Parses inline Markdown into tokens. Unclosed markers stay text. */
 function tokens(source: string): Token[] {
@@ -35,9 +76,7 @@ function tokens(source: string): Token[] {
     }
     if (c === "`") {
       const run = /^`+/.exec(source.slice(i))![0];
-      const close = new RegExp(`(?<!\`)${run}(?!\`)`, "g");
-      close.lastIndex = i + run.length;
-      const end = close.exec(source)?.index ?? -1;
+      const end = closingRun(source, i + run.length, run.length);
       if (end > i + run.length) {
         const body = source.slice(i + run.length, end);
         push({ kind: "code", text: run.length > 1 ? body.trim() : body });
@@ -123,7 +162,12 @@ function cells(line: string): string[] {
     .trim()
     .replace(/^\|/, "")
     .replace(/(?<!\\)\|$/, "");
-  return body.split(/(?<!\\)\|/).map((cell) => plain(cell.trim()));
+  return body.split(/(?<!\\)\|/).map((cell) => plain(cell.trim()).trim());
+}
+
+function closesFence(line: string, marker: string): boolean {
+  const close = line.trim();
+  return close.startsWith(marker) && /^(`+|~+)$/.test(close);
 }
 
 function startsBlock(line: string): boolean {
@@ -136,16 +180,38 @@ function startsBlock(line: string): boolean {
 }
 
 /** Scans block structure. Each text run is passed to `text` for inline parsing. */
-function scan(source: string, text: (raw: string) => void): Scanned[] {
+function scan(
+  source: string,
+  text: (raw: string) => void,
+  hide = false,
+): Scanned[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const out: Scanned[] = [];
   let i = 0;
   const blank = (n: number) => (lines[n] ?? "").trim() === "";
   const content = (raw: string) => {
     text(raw);
-    return inline(raw);
+    return inline(shown(raw));
   };
+  const shown = (raw: string) => (hide ? withoutComments(raw) : raw);
+  // After one comment that nothing closes, no later one is closed either.
+  let closes = hide;
+  const startsComment = (n: number) => closes && commentStart.test(lines[n]!);
   while (i < lines.length) {
+    if (startsComment(i)) {
+      let last = i;
+      let from = lines[i]!.indexOf("<!--") + 4;
+      while (last < lines.length && !lines[last]!.includes("-->", from)) {
+        last++;
+        from = 0;
+      }
+      if (last < lines.length) {
+        i = last;
+        lines[i] = lines[i]!.slice(lines[i]!.indexOf("-->", from) + 3);
+        continue;
+      }
+      closes = false;
+    }
     const line = lines[i]!;
     if (blank(i) || thematic.test(line)) {
       i++;
@@ -159,12 +225,7 @@ function scan(source: string, text: (raw: string) => void): Scanned[] {
       const body: string[] = [];
       i++;
       while (i < lines.length) {
-        const close = lines[i]!.trim();
-        if (
-          close.startsWith(marker[0]!.repeat(marker.length)) &&
-          /^(`+|~+)$/.test(close)
-        )
-          break;
+        if (closesFence(lines[i]!, marker)) break;
         const raw = lines[i]!;
         const lead = /^[ \t]*/.exec(raw)![0].length;
         body.push(raw.slice(Math.min(lead, indent)));
@@ -175,6 +236,25 @@ function scan(source: string, text: (raw: string) => void): Scanned[] {
       out.push({
         block: lang ? { kind: "code", text, lang } : { kind: "code", text },
       });
+      continue;
+    }
+    if (quote.test(line)) {
+      const quoted: string[] = [];
+      // A line without ">" can continue quoted prose, but not quoted code.
+      let code: string | undefined;
+      for (; i < lines.length; i++) {
+        const next = lines[i]!;
+        const inner = quote.exec(next)?.[1];
+        if (inner === undefined) {
+          if (code || blank(i) || startsBlock(next) || startsComment(i)) break;
+        } else if (!code) code = fence.exec(inner)?.[2];
+        else if (closesFence(inner, code)) code = undefined;
+        quoted.push(inner ?? next);
+      }
+      // The blocks of a quote show without the quote. Its headings give no
+      // title.
+      for (const { block } of scan(quoted.join("\n"), text, hide))
+        out.push({ block });
       continue;
     }
     const h = heading.exec(line);
@@ -193,11 +273,11 @@ function scan(source: string, text: (raw: string) => void): Scanned[] {
     ) {
       const rows: string[][] = [];
       text(line);
-      const headers = cells(line);
+      const headers = cells(shown(line));
       i += 2;
       while (i < lines.length && !blank(i) && lines[i]!.includes("|")) {
         text(lines[i]!);
-        rows.push(cells(lines[i]!));
+        rows.push(cells(shown(lines[i]!)));
         i++;
       }
       out.push({ block: { kind: "table", headers, rows } });
@@ -214,7 +294,12 @@ function scan(source: string, text: (raw: string) => void): Scanned[] {
           const nested = m[1]!.length > base;
           if (!nested && /\d/.test(m[2]!) !== ordered) break;
           items.push(m[3]!.trim());
-        } else if (!blank(i) && !startsBlock(lines[i]!)) {
+        } else if (
+          !blank(i) &&
+          !startsBlock(lines[i]!) &&
+          !lines[i]!.startsWith(">") &&
+          !startsComment(i)
+        ) {
           items[items.length - 1] += " " + lines[i]!.trim();
         } else if (blank(i)) {
           const next = lines[i + 1] ?? "";
@@ -235,22 +320,28 @@ function scan(source: string, text: (raw: string) => void): Scanned[] {
     while (
       i < lines.length &&
       !blank(i) &&
-      (parts.length === 0 || !startsBlock(lines[i]!))
+      (parts.length === 0 ||
+        !(startsBlock(lines[i]!) || quote.test(lines[i]!) || startsComment(i)))
     ) {
-      const q = quote.exec(lines[i]!);
-      parts.push((q ? q[1]! : lines[i]!).trim());
+      parts.push(lines[i]!.trim());
       i++;
     }
-    out.push({
-      block: { kind: "paragraph", content: content(parts.join(" ")) },
-    });
+    const paragraph = content(parts.join(" "));
+    if (paragraph.some((c) => c.text.trim()))
+      out.push({ block: { kind: "paragraph", content: paragraph } });
   }
   return out;
 }
 
-/** Parses Markdown into text-safe data blocks. Raw HTML stays text. */
-export function markdownBlocks(source: string): readonly TextBlock[] {
-  return scan(source, () => {}).map((s) => s.block);
+/**
+ * Parses Markdown into text-safe data blocks. Raw HTML stays text, but
+ * `hideComments` leaves out closed HTML comments outside code, as hosts do.
+ */
+export function markdownBlocks(
+  source: string,
+  options: { hideComments?: boolean } = {},
+): readonly TextBlock[] {
+  return scan(source, () => {}, options.hideComments).map((s) => s.block);
 }
 
 /** The plain text of the first level-one ATX heading, or null. */

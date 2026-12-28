@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { startWebFixture } from "../../test-support/web-fixture.ts";
+import { HostReadError } from "./host-read-error.ts";
 import { createSampleRunDataSource } from "./sample-data.ts";
 import { resolveWebRoot } from "./assets.ts";
 
@@ -55,7 +56,11 @@ test("all sample preview resources serve locally behind authentication", async (
       assert.equal(r.headers["content-type"], "image/png");
   }
 });
-import type { BoardResponse, IssueResponse } from "./api-types.ts";
+import type {
+  BoardResponse,
+  IssueResponse,
+  IssueTextResponse,
+} from "./api-types.ts";
 test("API returns typed board and matching issue details from one snapshot per request", async (t) => {
   const source = createSampleRunDataSource();
   let calls = 0;
@@ -114,4 +119,55 @@ test("provider failure is sanitized while retaining response security headers", 
   assert.equal(JSON.parse(r.body).error.code, "internal_error");
   assert.doesNotMatch(r.body, /private|token-secret/);
   assert.equal(r.headers["referrer-policy"], "no-referrer");
+});
+
+test("issue text: the sample, and every way it can fail", async (t) => {
+  const sample = await startWebFixture(t);
+  const ok = await sample.request("/api/issues/247/text", {
+    cookie: sample.cookie,
+  });
+  assert.equal(ok.status, 200);
+  const text = JSON.parse(ok.body) as IssueTextResponse;
+  assert.equal(text.number, 247);
+  assert.ok(text.comments.length > 0);
+  assert.equal((await sample.request("/api/issues/247/text")).status, 401);
+  const base = createSampleRunDataSource();
+  const { issueText: _, ...without } = base;
+  for (const [name, source, path, status, code] of [
+    ["unknown", base, "99999", 404, "not_found"],
+    ["zero", base, "0", 400, "invalid_issue"],
+    ["a word", base, "x", 400, "invalid_issue"],
+    ["no support", without, "247", 404, "not_found"],
+    [
+      "a failed host",
+      {
+        ...base,
+        issueText: () => Promise.reject(new HostReadError("secret output")),
+      },
+      "247",
+      502,
+      "host_unavailable",
+    ],
+    [
+      "another failure",
+      { ...base, issueText: () => Promise.reject(Error("secret output")) },
+      "247",
+      500,
+      "internal_error",
+    ],
+  ] as const) {
+    const f = await startWebFixture(t, { source });
+    const response = await f.request(`/api/issues/${path}/text`, {
+      cookie: f.cookie,
+    });
+    assert.equal(response.status, status, name);
+    assert.equal(JSON.parse(response.body).error.code, code, name);
+    assert.doesNotMatch(response.body, /secret/);
+  }
+  const post = await sample.request("/api/issues/247/text", {
+    method: "POST",
+    cookie: sample.cookie,
+    headers: { Origin: sample.origin },
+  });
+  assert.equal(post.status, 405);
 });

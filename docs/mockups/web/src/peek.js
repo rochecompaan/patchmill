@@ -93,26 +93,29 @@ document.addEventListener("keydown", (event) => {
 });
 window.addEventListener("hashchange", () => closePeek(false));
 
-export function peekButton(doc, number, text = "") {
+const ICON =
+  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M9.5 2.5v11M4 6h3M4 8.5h3"/></svg>';
+/**
+ * The button that opens the panel: a "pill" before Spec and Plan on the issue
+ * page, a "link" before them on a card, or an "icon" at the end of a line.
+ */
+export function peekButton(doc, number, kind = "icon") {
+  const count = data.extra[number].comments.length;
   const button = el(
     doc,
     "button",
-    text ? "btn btn-sm" : "icon-btn peek-btn",
-    text,
+    { pill: "art-chip", link: "peek-link", icon: "icon-btn peek-btn" }[kind],
   );
   button.type = "button";
   button.dataset.peek = String(number);
   button.dataset.key = `peek:${number}`;
-  if (!text) {
-    const count = data.extra[number].comments.length;
-    button.innerHTML =
-      '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M9.5 2.5v11M4 6h3M4 8.5h3"/></svg>';
-    button.setAttribute(
-      "aria-label",
-      `Read issue #${number}, ${count} ${count === 1 ? "comment" : "comments"}`,
-    );
-    button.title = "Read the issue here";
-    if (count) button.append(el(doc, "span", "", count));
-  }
+  button.setAttribute(
+    "aria-label",
+    `Issue #${number}, ${count} ${count === 1 ? "comment" : "comments"}`,
+  );
+  button.title = `Read the issue here (${count} ${count === 1 ? "comment" : "comments"})`;
+  if (kind !== "link") button.innerHTML = ICON;
+  if (kind !== "icon") button.append(el(doc, "span", "peek-word", "Issue"));
+  if (count) button.append(el(doc, "span", "art-count", count));
   return button;
 }

@@ -22,7 +22,16 @@ export function renderBoard(doc, board, options) {
     );
     node.dataset.issueCard = String(number);
     node.classList.toggle("is-peeked", number === peeked);
-    node.append(peekButton(doc, number));
+    if (node.matches(".line")) {
+      node.append(peekButton(doc, number));
+      continue;
+    }
+    let links = node.querySelector(".card-links");
+    if (!links) {
+      links = el(doc, "div", "card-row card-links");
+      node.append(links);
+    }
+    links.prepend(peekButton(doc, number, "link"));
   }
   return root;
 }

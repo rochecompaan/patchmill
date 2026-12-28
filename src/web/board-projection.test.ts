@@ -361,3 +361,13 @@ test("labels carry their host colour, or none", () => {
     { name: "constructor", color: null },
   ]);
 });
+
+test("the comment count is the host's, or unknown", () => {
+  const issue = boardIssue(9, []);
+  assert.equal(
+    projectBoardIssue({ ...input(), issue: { ...issue, commentCount: 3 } })
+      ?.commentCount,
+    3,
+  );
+  assert.equal(projectBoardIssue({ ...input(), issue })?.commentCount, null);
+});

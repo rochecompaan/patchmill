@@ -13,6 +13,7 @@ import type {
   SyncedComment,
 } from "./types.ts";
 import { homedir } from "node:os";
+import { listedCommentCount } from "./comment-count.ts";
 import { labelColors } from "./label-colors.ts";
 import { originRepository } from "./origin.ts";
 import { redactLocalPaths } from "./public-text.ts";
@@ -23,15 +24,18 @@ type RawIssue = {
   body: string | null;
   state: "open" | "closed";
   html_url: string;
-  user: { login: string };
+  // Null once the account is deleted.
+  user: { login: string } | null;
   created_at: string;
   labels: { name: string; color?: unknown }[];
+  /** The number of comments. */
+  comments?: unknown;
   pull_request?: unknown;
 };
 type RawComment = {
   html_url: string;
   issue_url: string;
-  user: { login: string };
+  user: { login: string } | null;
   body: string;
   created_at: string;
 };
@@ -65,7 +69,7 @@ function mapIssue(raw: RawIssue, comments: IssueComment[] = []): Issue {
     body: raw.body ?? "",
     state: raw.state,
     url: raw.html_url,
-    author: raw.user.login,
+    author: raw.user?.login ?? "",
     createdAt: raw.created_at,
     labels: raw.labels.map((label) => label.name),
     comments,
@@ -186,7 +190,11 @@ export class ForgejoHost implements Host, RepositorySetupHost {
       await this.pages<RawIssue>("/repos/{owner}/{repo}/issues?state=open")
     )
       .filter((raw) => !raw.pull_request)
-      .map((raw) => ({ ...mapIssue(raw), ...labelColors(raw.labels) }));
+      .map((raw) => ({
+        ...mapIssue(raw),
+        ...labelColors(raw.labels),
+        ...listedCommentCount(raw.comments),
+      }));
   }
   async listIssuesSince(since?: string): Promise<Issue[]> {
     return (
@@ -209,7 +217,7 @@ export class ForgejoHost implements Host, RepositorySetupHost {
       return {
         issue: Number(match[1]),
         url: raw.html_url,
-        author: raw.user.login,
+        author: raw.user?.login ?? "",
         body: raw.body,
         createdAt: raw.created_at,
       };
@@ -223,7 +231,7 @@ export class ForgejoHost implements Host, RepositorySetupHost {
     return mapIssue(
       raw,
       comments.map((comment) => ({
-        author: comment.user.login,
+        author: comment.user?.login ?? "",
         body: comment.body,
         createdAt: comment.created_at,
         url: comment.html_url,

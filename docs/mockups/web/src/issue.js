@@ -36,28 +36,17 @@ export function renderIssue(
   const thread = page.querySelector(".thread");
   const composer = page.querySelector(".composer");
 
-  header
-    .querySelector(".control")
-    .prepend(peekButton(doc, issue.number, "Read issue"));
+  // The issue comes before its spec and plan, in the same group.
+  const pill = peekButton(doc, issue.number, "pill");
+  const label = header.querySelector(
+    '[aria-label="Planning artifacts"] .art-label',
+  );
+  if (label) label.after(pill);
+  else header.querySelector(".artifacts").prepend(pill);
 
-  // Issue text: open before the first run, folded above a thread.
+  // Before the first run, the page shows the issue itself.
   thread.querySelector(".issue-body")?.remove();
-  const started = events.length > 0;
-  if (started) {
-    const fold = el(doc, "details", "issue-fold");
-    fold.dataset.key = "issue-text";
-    const count = data.extra[issue.number].comments.length;
-    fold.append(
-      el(
-        doc,
-        "summary",
-        "",
-        `Issue text${count ? ` and ${count} ${count === 1 ? "comment" : "comments"}` : ""}`,
-      ),
-      issueText(doc, issue.number),
-    );
-    thread.prepend(fold);
-  } else {
+  if (!events.length) {
     thread.querySelector(".empty")?.remove();
     thread.prepend(issueText(doc, issue.number));
   }

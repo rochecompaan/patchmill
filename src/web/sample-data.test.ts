@@ -86,3 +86,19 @@ test("sample issues are view only", async () => {
   });
   assert.equal((reset as { sessions: boolean }).sessions, false);
 });
+
+test("every sample issue has a text, and its card counts the comments", async () => {
+  const source = createSampleRunDataSource();
+  const counts = new Set<number>();
+  for (const summary of (await source.snapshot()).issues) {
+    const text = await source.issueText!(summary.number);
+    assert.equal(text?.title, summary.title);
+    assert.equal(text.url, summary.url);
+    assert.ok(text.description.blocks.length > 0);
+    assert.equal(summary.commentCount, text.comments.length);
+    counts.add(text.comments.length);
+    assert.doesNotMatch(JSON.stringify(text), /patchmill:kernel-comment/);
+  }
+  assert.ok(counts.has(0) && counts.size > 1);
+  assert.equal(await source.issueText!(99999), null);
+});

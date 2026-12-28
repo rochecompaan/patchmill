@@ -1,4 +1,5 @@
 import type { Host, Issue, PullRequest } from "../host/types.ts";
+import { HostReadError } from "./host-read-error.ts";
 
 type HostBoardData = {
   issues: readonly Issue[];
@@ -41,7 +42,7 @@ export function createHostBoardCache(input: {
           failure = undefined;
           return cached;
         } catch {
-          failure = new Error("Could not refresh host board data.");
+          failure = new HostReadError("Could not refresh host board data.");
           input.warn(failure.message);
           if (cached) return cached;
           throw failure;

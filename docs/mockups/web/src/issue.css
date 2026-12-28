@@ -6,22 +6,6 @@
 }
 
 /* ---------- proposed: issue text ---------- */
-.issue-fold {
-  margin-bottom: 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-m);
-  background: var(--bg-raise);
-}
-.issue-fold > summary {
-  padding: 9px 14px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--dim);
-  cursor: pointer;
-}
-.issue-fold > .issue-text {
-  padding: 0 14px 4px;
-}
 
 /* ---------- proposed: model and thinking ---------- */
 .model {

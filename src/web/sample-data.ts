@@ -1,6 +1,8 @@
 import type { RunDataSnapshot, RunDataSource } from "./run-data.ts";
 import { sampleBoard } from "./samples/board.ts";
 import { sampleArtifacts } from "./samples/artifacts.ts";
+import { sampleIssueTexts } from "./samples/issue-texts.ts";
+import { issueTextResponse } from "./issue-text.ts";
 import { sampleThreads } from "./samples/threads.ts";
 
 function freeze(value: unknown): void {
@@ -31,6 +33,8 @@ export function createSampleRunDataSource(): RunDataSource {
       waitingReason: waits[0]?.reason ?? null,
       waits,
       documentLinks: [],
+      commentCount:
+        sampleIssueTexts[String(summary.number)]?.comments?.length ?? 0,
       artifacts: (sampleArtifacts[String(summary.number)] ?? []).map(
         ({ id, kind, title }) => ({ id, kind, title }),
       ),
@@ -71,6 +75,29 @@ export function createSampleRunDataSource(): RunDataSource {
   freeze(snapshot);
   return {
     snapshot: async () => snapshot,
+    async issueText(number) {
+      const issue = issues.find((summary) => summary.number === number);
+      const text = sampleIssueTexts[String(number)];
+      if (!issue || !text) return null;
+      return issueTextResponse(
+        {
+          issue: {
+            number,
+            title: issue.title,
+            url: issue.url,
+            body: text.body,
+            labels: [],
+            state: "open",
+            author: "sample-reporter",
+            createdAt: "2026-09-21T17:05:00Z",
+            comments: [...(text.comments ?? [])],
+          },
+          readAt: null,
+          stale: false,
+        },
+        "github-gh",
+      );
+    },
     subscribe: ({ issue }, listener) => {
       const detail = snapshot.details[String(issue)];
       listener(
