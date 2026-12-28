@@ -209,7 +209,8 @@ maintainer, calls Patchmill tools, and makes the pull request changes that the
 maintainer asks for during a Review wait. During a Guidance wait, it discusses
 the worker's question with the maintainer and sends the agreed answer. After a
 run ends, it explains a stop and resolves the problem when the maintainer
-agrees. It never chooses a phase.
+agrees. It can start the Issue run of an issue when the maintainer agrees to
+start that issue. It never chooses a phase.
 
 **Web session**: One Pi RPC process, started by `patchmill serve`, that drives a
 Run attempt of an Interactive Issue run from the issue's web page. Every browser
