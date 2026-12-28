@@ -1,0 +1,323 @@
+/** Checks the data of a design page, and compares two versions of it. */
+
+const isObject = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** A check takes a value and its path, and returns a list of problems. */
+const text =
+  (limit = 180) =>
+  (value, path) => {
+    if (typeof value !== "string" || !value.trim())
+      return [`${path} must be text`];
+    return value.length > limit
+      ? [`${path} has ${value.length} characters; the limit is ${limit}`]
+      : [];
+  };
+
+const oneOf =
+  (...values) =>
+  (value, path) =>
+    values.includes(value) ? [] : [`${path} must be ${values.join(", ")}`];
+
+const list =
+  (item, max = Infinity, min = 0) =>
+  (value, path) => {
+    if (!Array.isArray(value)) return [`${path} must be a list`];
+    const problems = value.flatMap((x, i) => item(x, `${path}[${i}]`));
+    if (value.length > max)
+      problems.unshift(
+        `${path} has ${value.length} items; the limit is ${max}`,
+      );
+    if (value.length < min) problems.unshift(`${path} must not be empty`);
+    return problems;
+  };
+
+/** The name of an optional field ends in "?". */
+const object = (fields) => (value, path) => {
+  if (!isObject(value)) return [`${path || "the data"} must be an object`];
+  const at = (key) => (path ? `${path}.${key}` : key);
+  const known = Object.entries(fields).map(([name, check]) => ({
+    key: name.replace("?", ""),
+    optional: name.endsWith("?"),
+    check,
+  }));
+  return [
+    ...known.flatMap(({ key, optional, check }) => {
+      if (Object.hasOwn(value, key)) return check(value[key], at(key));
+      return optional ? [] : [`${at(key)} is missing`];
+    }),
+    ...Object.keys(value)
+      .filter((key) => !known.some((field) => field.key === key))
+      .map((key) => `${at(key)} is not a known field`),
+  ];
+};
+
+const orNone = (check) => (value, path) =>
+  isObject(value) && Object.hasOwn(value, "none")
+    ? object({ none: text() })(value, path)
+    : check(value, path);
+
+const state = oneOf("new", "changed", "removed", "same");
+const change = oneOf("new", "changed", "removed");
+
+const member = object({
+  text: text(60),
+  "before?": text(60),
+  "state?": state,
+  "note?": text(),
+  "id?": text(),
+});
+
+const box = object({
+  id: text(),
+  lane: text(),
+  kind: text(),
+  name: text(),
+  file: text(),
+  state,
+  "note?": text(),
+  "members?": list(member, 10),
+});
+
+const link = object({
+  from: text(),
+  "fromRow?": text(),
+  to: text(),
+  "toRow?": text(),
+  "kind?": oneOf("call", "impl", "data", "provide"),
+  "state?": state,
+  "label?": text(),
+});
+
+const diagram = {
+  lanes: list(text(), 4, 1),
+  boxes: list(box, 14, 1),
+  links: list(link, 20),
+};
+const terms = list(object({ term: text(), state: change, meaning: text() }), 8);
+
+/** The domain has a diagram, a table of terms, or both. */
+const domain = (value, path) => {
+  const drawn =
+    isObject(value) &&
+    Object.keys(diagram).some((k) => Object.hasOwn(value, k));
+  return object({
+    say: text(240),
+    ...(drawn ? { ...diagram, "terms?": terms } : { terms }),
+  })(value, path);
+};
+
+const page = object({
+  issue: (value, path) =>
+    value === null || (Number.isInteger(value) && value > 0)
+      ? []
+      : [`${path} must be an issue number or null`],
+  title: text(),
+  summary: text(240),
+  spec: text(),
+  base: text(),
+  system: orNone(object({ say: text(240), ...diagram })),
+  domain: orNone(domain),
+  rules: orNone(
+    object({
+      rows: list(
+        object({ situation: text(), today: text(), proposed: text() }),
+        12,
+        1,
+      ),
+      same: list(text(), 5),
+      gaps: list(text(), 5),
+    }),
+  ),
+  files: list(object({ state: change, path: text(), why: text() }), 40, 1),
+  "otherFiles?": text(),
+  decisions: orNone(
+    list(object({ decision: text(), insteadOf: text(), why: text() }), 5, 1),
+  ),
+});
+
+/** The name of a member's row, which links use. */
+export const rowName = (m) => m.id ?? m.text.split(/[(:]/)[0].trim();
+
+/** Entries of the right type, with their paths. The checks above name others. */
+const entries = (value, path, type = "object") =>
+  (Array.isArray(value) ? value : [])
+    .map((item, i) => ({ item, path: `${path}[${i}]` }))
+    .filter(({ item }) =>
+      type === "object" ? isObject(item) : typeof item === type,
+    );
+
+/** `named` holds { name, path }. Entries without a usable name are skipped. */
+function repeats(named) {
+  const seen = new Set();
+  return named.flatMap(({ name, path }) => {
+    if (typeof name !== "string") return [];
+    if (seen.has(name)) return [`${path} repeats ${JSON.stringify(name)}`];
+    seen.add(name);
+    return [];
+  });
+}
+
+const repeated = (value, key, path) =>
+  repeats(
+    entries(value, path).map((x) => ({
+      name: x.item[key],
+      path: `${x.path}.${key}`,
+    })),
+  );
+
+function diagramProblems(value, path) {
+  const lanes = entries(value.lanes, `${path}.lanes`, "string");
+  const boxes = entries(value.boxes, `${path}.boxes`).map((x) => ({
+    ...x,
+    members: entries(x.item.members, `${x.path}.members`)
+      .filter(({ item }) => typeof (item.id ?? item.text) === "string")
+      .map((m) => ({ ...m, name: rowName(m.item) })),
+  }));
+  const problems = [
+    ...repeats(lanes.map((x) => ({ name: x.item, path: x.path }))),
+    ...repeated(value.boxes, "id", `${path}.boxes`),
+  ];
+  for (const { item, path: at, members } of boxes) {
+    if (
+      typeof item.lane === "string" &&
+      !lanes.some((lane) => lane.item === item.lane)
+    )
+      problems.push(`${at}.lane is not in lanes: ${JSON.stringify(item.lane)}`);
+    problems.push(...repeats(members));
+    for (const m of members)
+      if (m.item.before !== undefined && m.item.state !== "changed")
+        problems.push(`${m.path}.before needs the state "changed"`);
+  }
+  for (const { item, path: at } of entries(value.links, `${path}.links`)) {
+    for (const end of ["from", "to"]) {
+      const id = item[end];
+      const row = item[`${end}Row`];
+      if (typeof id !== "string") continue;
+      const box = boxes.find((x) => x.item.id === id);
+      if (!box)
+        problems.push(`${at}.${end} names no box: ${JSON.stringify(id)}`);
+      else if (
+        typeof row === "string" &&
+        row !== "@head" &&
+        !box.members.some((m) => m.name === row)
+      )
+        problems.push(
+          `${at}.${end}Row names no member of ${id}: ${JSON.stringify(row)}`,
+        );
+    }
+    if (typeof item.from === "string" && item.from === item.to)
+      problems.push(`${at} joins a box to itself`);
+  }
+  return problems;
+}
+
+/** Every problem in the data. Each one starts with the path of its field. */
+export function pageProblems(data) {
+  const problems = page(data, "");
+  if (!isObject(data)) return problems;
+  for (const tab of ["system", "domain"])
+    if (isObject(data[tab])) problems.push(...diagramProblems(data[tab], tab));
+  return [
+    ...problems,
+    ...repeated(data.domain?.terms, "term", "domain.terms"),
+    ...repeated(data.rules?.rows, "situation", "rules.rows"),
+    ...repeated(data.files, "path", "files"),
+    ...repeated(data.decisions, "decision", "decisions"),
+  ];
+}
+
+/**
+ * What changed between the approved data and the current data. Wording, such as
+ * notes and reasons, does not count.
+ * @returns {{ tab: string, change: "added"|"changed"|"removed", text: string }[]}
+ */
+export function pageChanges(approved, data) {
+  const changes = [];
+  const defaults = { state: "same", kind: "call" };
+  /** `name` pairs the entries, and `fields` are what makes one different. */
+  const compare = (tab, was = [], now = [], name, fields, label) => {
+    const old = new Map(was.map((x) => [name(x), x]));
+    const current = new Map(now.map((x) => [name(x), x]));
+    const content = (x) =>
+      JSON.stringify(fields.map((k) => x[k] ?? defaults[k] ?? null));
+    const add = (change, x) => changes.push({ tab, change, text: label(x) });
+    for (const [key, x] of current)
+      if (!old.has(key)) add("added", x);
+      else if (content(old.get(key)) !== content(x)) add("changed", x);
+    for (const [key, x] of old) if (!current.has(key)) add("removed", x);
+  };
+  for (const tab of ["system", "domain"]) {
+    const was = approved[tab].boxes ?? [];
+    const now = data[tab].boxes ?? [];
+    compare(
+      tab,
+      was,
+      now,
+      (b) => b.id,
+      ["name", "file", "kind", "state"],
+      (b) => `${b.name} (${b.file})`,
+    );
+    for (const b of now) {
+      const old = was.find((x) => x.id === b.id);
+      if (old)
+        compare(
+          tab,
+          old.members,
+          b.members,
+          rowName,
+          ["text", "before", "state"],
+          (m) => `${b.name}: ${m.text}`,
+        );
+    }
+    const boxName = (id) =>
+      [...now, ...was].find((b) => b.id === id)?.name ?? id;
+    compare(
+      tab,
+      approved[tab].links,
+      data[tab].links,
+      (l) => JSON.stringify([l.from, l.fromRow, l.to, l.toRow]),
+      ["kind", "state"],
+      (l) => `${boxName(l.from)} → ${boxName(l.to)}`,
+    );
+  }
+  const by = (key) => (x) => x[key];
+  const itself = (x) => x;
+  compare(
+    "domain",
+    approved.domain.terms,
+    data.domain.terms,
+    by("term"),
+    ["state", "meaning"],
+    by("term"),
+  );
+  compare(
+    "rules",
+    approved.rules.rows,
+    data.rules.rows,
+    by("situation"),
+    ["today", "proposed"],
+    by("situation"),
+  );
+  for (const key of ["same", "gaps"])
+    compare("rules", approved.rules[key], data.rules[key], itself, [], itself);
+  compare(
+    "files",
+    approved.files,
+    data.files,
+    by("path"),
+    ["state"],
+    by("path"),
+  );
+  const choices = (page) =>
+    Array.isArray(page.decisions) ? page.decisions : [];
+  compare(
+    "decisions",
+    choices(approved),
+    choices(data),
+    by("decision"),
+    ["insteadOf"],
+    by("decision"),
+  );
+  return changes;
+}

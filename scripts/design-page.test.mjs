@@ -1,0 +1,211 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  pageChanges,
+  pageProblems,
+} from "../skills/patchmill-design-page/scripts/page-data.mjs";
+import {
+  readPageData,
+  renderPage,
+} from "../skills/patchmill-design-page/scripts/render-page.mjs";
+
+const skill = new URL("../skills/patchmill-design-page/", import.meta.url);
+const exampleText = fs.readFileSync(
+  new URL("references/example.json", skill),
+  "utf8",
+);
+const example = () => JSON.parse(exampleText);
+
+test("the example is valid", () => {
+  assert.deepEqual(pageProblems(example()), []);
+});
+
+test("problems are named together", () => {
+  const d = example();
+  delete d.summary;
+  d.system.links[0].to = "nowhere";
+  d.system.links[1].toRow = "missing";
+  d.system.boxes[0].lane = "Nowhere";
+  d.files[0].state = "same";
+  d.extra = 1;
+  d.decisions = Array(6).fill(d.decisions[0]);
+  const text = pageProblems(d).join("\n");
+  for (const path of [
+    "summary",
+    "system.links[0].to",
+    "system.links[1].toRow",
+    "system.boxes[0].lane",
+    "files[0].state",
+    "extra",
+    "decisions",
+  ])
+    assert.match(text, new RegExp(`^${RegExp.escape(path)}(?![\\w.[])`, "m"));
+});
+
+test("a repeated name is refused, because changes are matched by name", () => {
+  const d = example();
+  d.system.boxes[1].id = d.system.boxes[0].id;
+  d.system.boxes[2].members.push(d.system.boxes[2].members[0]);
+  d.files.push(d.files[0]);
+  d.rules.rows.push(d.rules.rows[0]);
+  const text = pageProblems(d).join("\n");
+  for (const path of [
+    "system.boxes[1].id",
+    `system.boxes[2].members[${d.system.boxes[2].members.length - 1}]`,
+    `files[${d.files.length - 1}].path`,
+    `rules.rows[${d.rules.rows.length - 1}].situation`,
+  ])
+    assert.match(text, new RegExp(`^${RegExp.escape(path)}(?![\\w.[])`, "m"));
+});
+
+test("data of the wrong shape is a problem, not a crash", () => {
+  for (const value of [null, [], "text", 7])
+    assert.notDeepEqual(pageProblems(value), []);
+  for (const key of Object.keys(example()))
+    for (const value of [null, [], {}, "", 7, [null], { boxes: [null] }]) {
+      const d = { ...example(), [key]: value };
+      if (key === "issue" && (value === null || value === 7)) continue;
+      assert.match(
+        pageProblems(d).join("\n"),
+        new RegExp(`^${key}\\b`, "m"),
+        `${key}: ${JSON.stringify(value)}`,
+      );
+    }
+});
+
+test("data survives the page, and text cannot become markup", () => {
+  const d = example();
+  d.title = "</script><img src=x> <!-- & `code`";
+  const html = renderPage(d, null);
+  assert.deepEqual(readPageData(html), { data: d, approved: null });
+  assert.doesNotMatch(html, /<img/);
+});
+
+test("changes since approval cover each kind of entry", () => {
+  const approved = example();
+  const d = example();
+  d.system.boxes[0].members.push({ text: "stop(): void", state: "new" });
+  d.system.boxes[1].members[0].text += ": Promise<void>";
+  d.system.links.pop();
+  d.rules.gaps.pop();
+  d.files[0].state = "changed";
+  d.files[1].why = "Only the wording differs";
+  assert.deepEqual(
+    pageChanges(approved, d).map((c) => `${c.tab} ${c.change}`),
+    [
+      "system added",
+      "system changed",
+      "system removed",
+      "rules removed",
+      "files changed",
+    ],
+  );
+  d.rules = { none: "No rule changes." };
+  const entries =
+    approved.rules.rows.length +
+    approved.rules.same.length +
+    approved.rules.gaps.length;
+  const rules = (from, to) =>
+    pageChanges(from, to).filter((c) => c.tab === "rules");
+  assert.equal(rules(approved, d).length, entries);
+  assert.deepEqual(
+    new Set(rules(d, approved).map((c) => c.change)),
+    new Set(["added"]),
+  );
+  assert.equal(rules(d, approved).length, entries);
+});
+
+test("every tab can become empty after approval, and back", () => {
+  const d = example();
+  for (const tab of ["system", "domain", "rules", "decisions"])
+    d[tab] = { none: "Nothing changes." };
+  assert.deepEqual(pageProblems(d), []);
+  for (const [approved, data] of [
+    [example(), d],
+    [d, example()],
+  ]) {
+    const html = renderPage(data, approved);
+    assert.deepEqual(readPageData(html), { data, approved });
+    assert.deepEqual(
+      new Set(pageChanges(approved, data).map((c) => c.tab)),
+      new Set(["system", "domain", "rules", "decisions"]),
+    );
+  }
+});
+
+/** Run the command in a temporary directory that holds `files`. */
+function workspace(t, files) {
+  const cwd = fs.mkdtempSync(join(tmpdir(), "design-page-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  for (const [name, value] of Object.entries(files))
+    fs.writeFileSync(join(cwd, name), value);
+  return {
+    read: (name) => fs.readFileSync(join(cwd, name), "utf8"),
+    names: () => fs.readdirSync(cwd).sort(),
+    write: (name, value) => fs.writeFileSync(join(cwd, name), value),
+    run: (...args) =>
+      spawnSync(
+        process.execPath,
+        [fileURLToPath(new URL("scripts/design-page.mjs", skill)), ...args],
+        { cwd, encoding: "utf8" },
+      ),
+  };
+}
+
+test("invalid data exits 1 and leaves the page unchanged", (t) => {
+  const bad = example();
+  delete bad.summary;
+  bad.files[0].state = "same";
+  const w = workspace(t, {
+    "bad.json": JSON.stringify(bad),
+    "broken.json": "{",
+    "page.html": "before",
+  });
+  const result = w.run("build", "bad.json", "page.html");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^summary\b/m);
+  assert.match(result.stderr, /^files\[0\]\.state\b/m);
+  assert.equal(w.run("build", "broken.json", "page.html").status, 1);
+  assert.equal(w.read("page.html"), "before");
+  assert.deepEqual(w.names(), ["bad.json", "broken.json", "page.html"]);
+});
+
+test("a page keeps its approved data until a new approval", (t) => {
+  const version = (title) => ({ ...example(), title });
+  const w = workspace(t, {
+    "one.json": JSON.stringify(version("One")),
+    "two.json": JSON.stringify(version("Two")),
+    "three.json": JSON.stringify(version("Three")),
+  });
+  const build = (...args) => {
+    const result = w.run("build", ...args);
+    assert.equal(result.status, 0, result.stderr);
+    return readPageData(w.read(args[1]));
+  };
+  assert.equal(build("one.json", "page.html").approved, null);
+  w.write("approved.html", w.read("page.html"));
+  const second = build("two.json", "page.html", "--approved", "approved.html");
+  assert.equal(second.approved.title, "One");
+  const third = build("three.json", "page.html");
+  assert.equal(third.data.title, "Three");
+  assert.equal(third.approved.title, "One");
+  w.write("approved.html", w.read("page.html"));
+  const fourth = build("two.json", "page.html", "--approved", "approved.html");
+  assert.equal(fourth.approved.title, "Three");
+});
+
+test("data prints what build accepts", (t) => {
+  const w = workspace(t, { "one.json": exampleText });
+  assert.equal(w.run("build", "one.json", "page.html").status, 0);
+  const printed = w.run("data", "page.html");
+  assert.equal(printed.status, 0, printed.stderr);
+  assert.deepEqual(JSON.parse(printed.stdout), example());
+  w.write("two.json", printed.stdout);
+  assert.equal(w.run("build", "two.json", "two.html").status, 0);
+  assert.equal(w.read("two.html"), w.read("page.html"));
+});

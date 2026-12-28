@@ -1,0 +1,135 @@
+/*
+ * Layout for structure diagrams. Pure: sizes in, positions and paths out.
+ * Boxes fill their lane, and lines run only in the gutters between lanes and
+ * the gaps between boxes, so a line never passes behind a box.
+ */
+(function () {
+  const MARGIN = 20,
+    TOP = 44,
+    GAP = 46,
+    GUTTER = 96;
+
+  /** lanes: count. boxes: [{ id, lane, w, h }], in order from the top. */
+  function place(lanes, boxes, links) {
+    const columns = Array.from({ length: lanes }, (_, i) =>
+      boxes.filter((b) => b.lane === i),
+    );
+    const height = (c) => c.reduce((sum, b) => sum + b.h, 0);
+    const tallest = Math.max(
+      ...columns.map((c) => height(c) + GAP * Math.max(0, c.length - 1)),
+    );
+    const at = Object.create(null),
+      bands = [];
+    let x = MARGIN;
+    for (const column of columns) {
+      const w = Math.max(150, ...column.map((b) => b.w));
+      // A short lane spreads out a little, then sits in the middle.
+      const gap =
+        column.length < 2
+          ? 0
+          : Math.min(GAP * 2, (tallest - height(column)) / (column.length - 1));
+      let y = TOP + (tallest - height(column) - gap * (column.length - 1)) / 2;
+      for (const b of column) {
+        at[b.id] = { x, y, w, h: b.h, lane: b.lane };
+        y += b.h + gap;
+      }
+      bands.push({ x, w });
+      x += w + GUTTER;
+    }
+    const last = lanes - 1;
+    const loops = links.some(
+      (l) => at[l.from].lane === last && at[l.to].lane === last,
+    );
+    return {
+      at,
+      bands,
+      width: x - GUTTER + (loops ? GUTTER : 0) + MARGIN,
+      height: TOP + tallest + GAP,
+    };
+  }
+
+  /** The free heights in a lane: above, between, and below its boxes. */
+  function gaps(layout, lane) {
+    const boxes = Object.values(layout.at)
+      .filter((b) => b.lane === lane)
+      .sort((a, b) => a.y - b.y);
+    if (!boxes.length) return [];
+    const end = boxes.at(-1);
+    return [
+      boxes[0].y - 10,
+      ...boxes.slice(1).map((b, i) => (boxes[i].y + boxes[i].h + b.y) / 2),
+      end.y + end.h + 16,
+    ];
+  }
+
+  const curve = (a, b) => {
+    const mid = (a.x + b.x) / 2;
+    return `C${mid},${a.y} ${mid},${b.y} ${b.x},${b.y}`;
+  };
+
+  /** from, to: box ids. fromY, toY: heights of a row, or undefined. */
+  function route(layout, link) {
+    const A = layout.at[link.from],
+      B = layout.at[link.to];
+    const ay = link.fromY ?? A.y + A.h / 2,
+      by = link.toY ?? B.y + B.h / 2;
+    if (A.lane === B.lane) {
+      const between = Object.values(layout.at).some(
+        (b) =>
+          b.lane === A.lane &&
+          b.y > Math.min(A.y, B.y) &&
+          b.y < Math.max(A.y, B.y),
+      );
+      if (!between && link.fromY === undefined && link.toY === undefined) {
+        const x = A.x + A.w / 2,
+          down = B.y > A.y;
+        const y1 = down ? A.y + A.h : A.y,
+          y2 = down ? B.y : B.y + B.h;
+        return {
+          d: `M${x},${y1} L${x},${y2}`,
+          label: { x: x + 8, y: (y1 + y2) / 2 + 6, side: true },
+        };
+      }
+      const x = A.x + A.w,
+        k = x + GUTTER * 0.7;
+      return {
+        d: `M${x},${ay} C${k},${ay} ${k},${by} ${x},${by}`,
+        label: { x: x + GUTTER / 2, y: (ay + by) / 2 },
+      };
+    }
+    const right = B.lane > A.lane,
+      step = right ? 1 : -1;
+    const points = [{ x: right ? A.x + A.w : A.x, y: ay }];
+    for (let lane = A.lane + step; lane !== B.lane; lane += step) {
+      const band = layout.bands[lane];
+      const share = (lane - A.lane) / (B.lane - A.lane);
+      const wanted = ay + (by - ay) * share;
+      const free = gaps(layout, lane);
+      const y = free.length
+        ? free.reduce((p, q) =>
+            Math.abs(q - wanted) < Math.abs(p - wanted) ? q : p,
+          )
+        : wanted;
+      points.push(
+        { x: right ? band.x : band.x + band.w, y },
+        { x: right ? band.x + band.w : band.x, y },
+      );
+    }
+    points.push({ x: right ? B.x : B.x + B.w, y: by });
+    let d = `M${points[0].x},${points[0].y} `;
+    for (let i = 1; i < points.length; i++)
+      d +=
+        i % 2
+          ? curve(points[i - 1], points[i]) + " "
+          : `L${points[i].x},${points[i].y} `;
+    return {
+      d: d.trim(),
+      label: {
+        x: (points[0].x + points[1].x) / 2,
+        y: (points[0].y + points[1].y) / 2,
+      },
+    };
+  }
+
+  globalThis.DiagramLayout = { place, route };
+})();
