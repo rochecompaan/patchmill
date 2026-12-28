@@ -519,7 +519,7 @@
         "to": "used",
         "toRow": "@head",
         "state": "new",
-        "label": "each model call"
+        "label": "model calls"
       },
       {
         "from": "other",

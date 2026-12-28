@@ -128,6 +128,25 @@ test("the design page comes first, without a link", async (t) => {
   assert.equal(file?.body.toString("utf8"), "<p>v1</p>");
 });
 
+// A run on another computer can push. This checkout then has an old branch.
+test("a pushed branch wins over a local branch that is behind it", async (t) => {
+  const r = await repo(t);
+  r.git("checkout", "-q", "-b", BRANCH);
+  await r.commit({ [SPEC]: "# Docs\n", [PAGE]: "<p>old</p>" });
+  const old = r.git("rev-parse", "HEAD");
+  const pushed = await r.commit({ [PAGE]: "<p>pushed</p>" });
+  r.git("update-ref", `refs/remotes/origin/${BRANCH}`, pushed);
+  r.git("reset", "-q", "--hard", old);
+  const body = async () => {
+    const docs = await createIssueDocumentReader(r.input)(9, [BRANCH]);
+    const file = await docs.file(id("design", PAGE));
+    return file?.body.toString("utf8");
+  };
+  assert.equal(await body(), "<p>pushed</p>");
+  await r.commit({ [PAGE]: "<p>local draft</p>" });
+  assert.equal(await body(), "<p>local draft</p>");
+});
+
 // Planning can update the page after the spec is approved.
 test("the plan's branch decides the version of the design page", async (t) => {
   const r = await repo(t);

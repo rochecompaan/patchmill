@@ -132,6 +132,48 @@ test("changes since approval cover each kind of entry", () => {
   assert.equal(rules(d, approved).length, entries);
 });
 
+test("changes since approval cover each of several links between two boxes", () => {
+  const approved = example();
+  const [link] = approved.domain.links;
+  approved.domain.links.push({ ...link, label: "notifies" });
+  assert.deepEqual(pageProblems(approved), []);
+  const changes = (edit) => {
+    const d = structuredClone(approved);
+    edit(d.domain.links);
+    return pageChanges(approved, d).map((c) => `${c.change} ${c.text}`);
+  };
+  const ends = "Run attempt → Usage recorded";
+  assert.deepEqual(
+    changes((links) => links.pop()),
+    [`removed ${ends} (notifies)`],
+  );
+  assert.deepEqual(
+    changes((links) => (links.at(-1).label = "owns")),
+    [`added ${ends} (owns)`, `removed ${ends} (notifies)`],
+  );
+  const single = example();
+  single.domain.links[1].label = "owns";
+  assert.equal(pageChanges(example(), single)[0]?.change, "changed");
+
+  approved.domain.links.push({ ...link });
+  assert.match(pageProblems(approved).join(), /^domain\.links\[6\] repeats/);
+});
+
+test("a domain tab without a diagram needs a term", () => {
+  const d = example();
+  d.domain = { say: "Words", terms: [] };
+  assert.match(pageProblems(d).join(), /^domain\.terms\b/);
+});
+
+test("a member cannot take the name of the box's title row", () => {
+  const d = example();
+  d.system.boxes[0].members[0].id = "@head";
+  assert.match(
+    pageProblems(d).join("\n"),
+    /^system\.boxes\[0\]\.members\[0\]/m,
+  );
+});
+
 test("every tab can become empty after approval, and back", () => {
   const d = example();
   for (const tab of ["system", "domain", "rules", "decisions"])
@@ -209,6 +251,25 @@ test("a page keeps its approved data until a new approval", (t) => {
   w.write("approved.html", w.read("page.html"));
   const fourth = build("two.json", "page.html", "--approved", "approved.html");
   assert.equal(fourth.approved.title, "Three");
+});
+
+test("the approved page of another issue is refused", (t) => {
+  const other = { ...example(), issue: 9 };
+  const w = workspace(t, {
+    "own.json": exampleText,
+    "other.json": JSON.stringify(other),
+  });
+  assert.equal(w.run("build", "other.json", "other.html").status, 0);
+  const result = w.run(
+    "build",
+    "own.json",
+    "page.html",
+    "--approved",
+    "other.html",
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^other\.html: .*#9/);
+  assert.ok(!w.names().includes("page.html"));
 });
 
 test("data prints what build accepts", (t) => {

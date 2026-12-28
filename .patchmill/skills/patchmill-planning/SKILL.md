@@ -186,7 +186,8 @@ from that page, without the spec, the plan, or the code. Read
   spec, and before self-review. Link it once under `## Companion artifacts`.
 - **With the plan.** After you draft the plan, compare it with the page. If the
   plan adds to or settles the design, update the page. If the spec was approved
-  before, build with `--approved`. Do not edit an approved spec for this, not
+  before, give the approved page with `--approved` on the first build after that
+  approval. Later builds remember it. Do not edit an approved spec for this, not
   even to add a link. If an approved spec has no page, build one, without
   `--approved`.
 - **Conflicts.** A plan never departs from an approved spec on its own
@@ -389,9 +390,11 @@ boundary reviews both documents together. A record is **ready** when its latest
 entry has the outcome `ready` and every finding has a disposition. A document
 crosses a boundary only when its record is current and ready.
 
-A record that holds a page hash is current only when that hash also matches the
-page. An edit to the page therefore needs a new review. When a plan exists, the
-page hash in the spec's record no longer counts.
+When the issue has a design page, one record must also hold the current hash of
+that page: the plan's record, or the spec's record when no plan exists. If that
+hash is missing or different, the record is not current. A page that is added or
+edited after a review therefore needs a new review. When a plan exists, the page
+hash in the spec's record does not count.
 
 ## Final result
 

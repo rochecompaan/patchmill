@@ -205,6 +205,16 @@ export function createIssueDocumentReader(
       if (result.code === 0 && /^[a-f0-9]{40,64}$/.test(sha))
         refs.push({ ...ref, commit: sha });
     }
+    // A local branch that its pushed branch contains has nothing newer.
+    for (const local of refs.filter((ref) => !ref.remote)) {
+      const pushed = refs.find((r) => r.remote && r.branch === local.branch);
+      if (!pushed) continue;
+      const { code } = await git(
+        ["merge-base", "--is-ancestor", local.commit, pushed.commit],
+        [0, 1],
+      );
+      if (code === 0) refs.splice(refs.indexOf(local), 1);
+    }
     const entries = new Map<string, Promise<Entry | null>>();
     const entry = (commit: string, path: string) => {
       const key = `${commit}:${path}`;

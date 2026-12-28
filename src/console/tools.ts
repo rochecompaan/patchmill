@@ -45,10 +45,19 @@ export function registerConsoleTools(
         typeof value === "number" && Number.isFinite(value) && value > 0
           ? value
           : fallback;
-      const dialog = renderPlanningDialog(facts, gate, params.highlights, {
-        columns: dimension(process.stdout.columns, 80),
-        rows: dimension(process.stdout.rows, 24),
-      });
+      // The web app scrolls, and finds the design page in the question.
+      const viewport = current.terminalOnly
+        ? {
+            columns: dimension(process.stdout.columns, 80),
+            rows: dimension(process.stdout.rows, 24),
+          }
+        : { columns: 80, rows: Infinity };
+      const dialog = renderPlanningDialog(
+        facts,
+        gate,
+        params.highlights,
+        viewport,
+      );
       if (dialog.notification) ctx.ui.notify(dialog.notification, "info");
       const choice = await current.withDialogWait("Approve planning", () =>
         ctx.ui.select(dialog.title, dialog.options),

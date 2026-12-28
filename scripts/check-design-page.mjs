@@ -107,6 +107,25 @@ try {
         }
       }
 
+    // Colour alone must not tell a new link from a removed one.
+    const signs = (mode) =>
+      evaluate(`(() => {
+        document.querySelector('#system [data-m="${mode}"]').click();
+        return [...document.querySelectorAll("#system .sd-el")].map((e) => e.textContent[0]).join("");
+      })()`);
+    const marks = { new: "+", changed: "~", removed: "−" };
+    assert.deepEqual(
+      [...(await signs("changes"))].sort(),
+      example.system.links.flatMap((l) => marks[l.state] ?? []).sort(),
+    );
+    assert.ok(
+      await evaluate(
+        `[...document.querySelectorAll("#system .sd-canvas [role=img]")].some((e) => /, new$/.test(e.getAttribute("aria-label")))`,
+      ),
+    );
+    assert.doesNotMatch(await signs("after"), /[+~−]/);
+    await signs("changes");
+
     const box = example.system.boxes.find((b) => b.note);
     await evaluate(
       `document.querySelector('#system [data-id="${box.id}"]').dispatchEvent(new MouseEvent("click", { bubbles: true }))`,

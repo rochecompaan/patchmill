@@ -100,7 +100,7 @@ const link = object({
   "toRow?": text(),
   "kind?": oneOf("call", "impl", "data", "provide"),
   "state?": state,
-  "label?": text(16),
+  "label?": text(14),
 });
 
 const diagram = {
@@ -108,7 +108,7 @@ const diagram = {
   boxes: list(box, 14, 1),
   links: list(link, 20),
 };
-const terms = list(object({ term: text(), state: change, meaning: text() }), 8);
+const term = object({ term: text(), state: change, meaning: text() });
 
 /** The domain has a diagram, a table of terms, or both. */
 const domain = (value, path) => {
@@ -117,7 +117,9 @@ const domain = (value, path) => {
     Object.keys(diagram).some((k) => Object.hasOwn(value, k));
   return object({
     say: text(240),
-    ...(drawn ? { ...diagram, "terms?": terms } : { terms }),
+    ...(drawn
+      ? { ...diagram, "terms?": list(term, 8) }
+      : { terms: list(term, 8, 1) }),
   })(value, path);
 };
 
@@ -152,6 +154,11 @@ const page = object({
 
 /** The name of a member's row, which links use. */
 export const rowName = (m) => m.id ?? m.text.split(/[(:]/)[0].trim();
+
+/** What tells apart several links between the same two rows. */
+const linkEnds = (l) => JSON.stringify([l.from, l.fromRow, l.to, l.toRow]);
+const linkName = (l) =>
+  JSON.stringify([linkEnds(l), l.kind ?? "call", l.label]);
 
 /** Entries of the right type, with their paths. The checks above name others. */
 const entries = (value, path, type = "object") =>
@@ -199,11 +206,19 @@ function diagramProblems(value, path) {
     )
       problems.push(`${at}.lane is not in lanes: ${JSON.stringify(item.lane)}`);
     problems.push(...repeats(members));
-    for (const m of members)
+    for (const m of members) {
+      if (m.name === "@head")
+        problems.push(`${m.path} has the name of the box's title, "@head"`);
       if (m.item.before !== undefined && m.item.state !== "changed")
         problems.push(`${m.path}.before needs the state "changed"`);
+    }
   }
-  for (const { item, path: at } of entries(value.links, `${path}.links`)) {
+  const links = entries(value.links, `${path}.links`);
+  const linked = new Set();
+  for (const { item, path: at } of links) {
+    const name = linkName(item);
+    if (linked.has(name)) problems.push(`${at} repeats another link`);
+    linked.add(name);
     for (const end of ["from", "to"]) {
       const id = item[end];
       const row = item[`${end}Row`];
@@ -286,13 +301,18 @@ export function pageChanges(approved, data) {
     }
     const boxName = (id) =>
       [...now, ...was].find((b) => b.id === id)?.name ?? id;
+    const links = [approved[tab].links ?? [], data[tab].links ?? []];
+    const alone = (l) =>
+      links.every(
+        (all) => all.filter((x) => linkEnds(x) === linkEnds(l)).length < 2,
+      );
     compare(
       tab,
-      approved[tab].links,
-      data[tab].links,
-      (l) => JSON.stringify([l.from, l.fromRow, l.to, l.toRow]),
-      ["kind", "state"],
-      (l) => `${boxName(l.from)} → ${boxName(l.to)}`,
+      ...links,
+      (l) => (alone(l) ? linkEnds(l) : linkName(l)),
+      ["kind", "state", "label"],
+      (l) =>
+        `${boxName(l.from)} → ${boxName(l.to)}${l.label ? ` (${l.label})` : ""}`,
     );
   }
   const by = (key) => (x) => x[key];

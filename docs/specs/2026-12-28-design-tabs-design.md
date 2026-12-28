@@ -84,8 +84,9 @@ term       { term, state, meaning }
 - `none` is the one-line reason for an empty tab.
 
 The script refuses data that has an unknown or missing field, a link to a
-missing box or row, a repeated `id` or row name, a member with unmatched
-brackets, or a value over a limit. It names every problem at once.
+missing box or row, a repeated `id`, row name, or link, a member with unmatched
+brackets, or a value over a limit. A domain tab needs a diagram or a term. The
+script names every problem at once.
 
 | Limit                          | Value  |
 | ------------------------------ | ------ |
@@ -99,7 +100,7 @@ brackets, or a value over a limit. It names every problem at once.
 | Files                          | 40     |
 | Decisions                      | 5      |
 | Characters in a member         | 60     |
-| Characters in a link's label   | 16     |
+| Characters in a link's label   | 14     |
 | Characters in `summary`, `say` | 240    |
 | Characters in any other text   | 180    |
 
@@ -110,7 +111,9 @@ in `otherFiles`.
 
 The agent names a column for each box and orders the boxes. The script does the
 rest. Boxes fill their column. Lines run only in the space between columns and
-between boxes, so a line never passes behind a box.
+between boxes, so a line never passes behind a box. A new, changed, or removed
+line has the sign `+`, `~`, or `−`, so that its meaning does not depend on
+colour.
 
 ### Changes since approval
 
@@ -123,6 +126,9 @@ that tab, beside the number of changes and a list of them that opens on a click.
   does not write the list.
 - It compares boxes, signatures, links, terms, rules, files, and the options in
   each decision. It ignores wording, such as notes and reasons.
+- A link counts as changed when its label changes. Several links between the
+  same two rows are compared one by one.
+- The script refuses an approved page that belongs to another issue.
 - The page stores the approved data. Later builds keep it until a new approval
   replaces it.
 - The tab itself shows only the dot. Its accessible name adds "changed since
@@ -135,12 +141,15 @@ that tab, beside the number of changes and a list of them that opens on a click.
   page in the existing viewer, which is wider for this page: 1,440 px instead of
   860 px, or the full screen when that is narrower.
 - **Approval question in the web app:** the question has an "Open design" button
-  above the choices, because the header buttons can be out of view by then.
+  above the choices, because the header buttons can be out of view by then. A
+  Web session always puts every document in the question. Only a small terminal
+  moves them to a notification.
 - **Title:** the viewer already shows the title, so the page hides its own title
   when it is inside the viewer.
 - **Which version:** when the issue has a plan, the web app takes the page from
   the plan's branch. If it is not there, it takes the page from the spec's
-  branch.
+  branch. A local branch that is behind its pushed branch does not count, for
+  the page or any other document.
 - **Terminal:** the approval question lists the page above the spec.
 - Both find the page by its file name, so a missing link cannot hide it. A link
   to a design page never counts as a mockup or a second Design button.
@@ -157,8 +166,8 @@ that tab, beside the number of changes and a list of them that opens on a click.
 - The reviewer checks the page against the spec, the plan, and the code. A wrong
   entry or a missing material change is a blocker.
 - The review record of the plan, or of the spec when there is no plan yet, also
-  holds the page's Git object hash. If the page changes, that record is out of
-  date and a new review runs.
+  holds the page's Git object hash. If the page changes, or the record has no
+  hash for it, that record is out of date and a new review runs.
 
 ## What is removed
 

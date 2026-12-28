@@ -58,6 +58,7 @@ svg.sd-canvas{display:block;margin:0 auto}
 .mode-changes .sd-e.s-changed path{stroke:var(--brass);stroke-width:1.9}
 .mode-changes .sd-e.s-removed path{stroke:var(--del);stroke-width:1.9}
 .sd-el{font:10px var(--font-mono);fill:var(--dim);paint-order:stroke;stroke:var(--bg-raise);stroke-width:4px;stroke-linejoin:round}
+.mode-changes .sd-e:not(.s-same) .sd-el{font-weight:700}
 .mode-changes .sd-e.s-new .sd-el{fill:var(--add)}
 .mode-changes .sd-e.s-changed .sd-el{fill:var(--brass)}
 .mode-changes .sd-e.s-removed .sd-el{fill:var(--del-text);font-style:italic}
@@ -290,13 +291,17 @@ svg.sd-canvas{display:block;margin:0 auto}
       });
       const state = link.state ?? "same";
       const kind = link.kind ?? "call";
-      const marker = `${id}-${kind === "impl" ? "t" : "a"}-${mode === "changes" ? state : "same"}`;
+      const shown = mode === "changes" ? state : "same";
+      const marker = `${id}-${kind === "impl" ? "t" : "a"}-${shown}`;
+      const words = [`${from.name} to ${to.name}`, link.label, shown];
+      const name = words.filter((w) => w && w !== "same").join(", ");
+      const text = [SIGNS[shown].trim(), link.label].filter(Boolean).join(" ");
       const near = selected === link.from || selected === link.to;
       const classes = `sd-e k-${kind} s-${state}${near ? " hl" : ""}`;
       return {
-        line: `<g class="${classes}"><path d="${d}" marker-end="url(#${marker})"/></g>`,
-        label: link.label
-          ? `<g class="${classes}"><text class="sd-el" x="${label.x}" y="${label.y - 3}" text-anchor="${label.side ? "start" : "middle"}">${esc(link.label)}</text></g>`
+        line: `<g class="${classes}" role="img" aria-label="${esc(name)}"><path d="${d}" marker-end="url(#${marker})"/></g>`,
+        label: text
+          ? `<g class="${classes}" aria-hidden="true"><text class="sd-el" x="${label.x}" y="${label.y - 3}" text-anchor="${label.side ? "start" : "middle"}">${esc(text)}</text></g>`
           : "",
       };
     }

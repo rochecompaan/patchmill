@@ -20,12 +20,23 @@ function from(path, parse) {
   }
 }
 
+/** The data of the approved page, which must be a version of the same page. */
+function approvedData(path, data) {
+  const approved = from(path, readPageData).data;
+  const name = (d) => (d.issue === null ? d.spec : `issue #${d.issue}`);
+  if (name(approved) !== name(data))
+    throw new Error(
+      `${path}: this is the page of ${name(approved)}, not of ${name(data)}`,
+    );
+  return approved;
+}
+
 function build(dataPath, pagePath, approvedPath) {
   const data = from(dataPath, JSON.parse);
   const problems = pageProblems(data);
   if (problems.length) throw new Error(problems.join("\n"));
   let approved = null;
-  if (approvedPath) approved = from(approvedPath, readPageData).data;
+  if (approvedPath) approved = approvedData(approvedPath, data);
   else if (fs.existsSync(pagePath))
     approved = from(pagePath, readPageData).approved;
   const html = renderPage(data, approved);
