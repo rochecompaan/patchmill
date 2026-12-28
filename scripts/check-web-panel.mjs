@@ -476,6 +476,32 @@ try {
     await evaluate("document.querySelector('.issue-text').dataset.old === '1'"),
     "an update without a change of the text does not draw it again",
   );
+  const [first] = comments;
+  comments[0] = {
+    ...first,
+    blocks: [
+      {
+        kind: "paragraph",
+        content: [{ kind: "link", text: "New", href: `${LINK}/new` }],
+      },
+      ...first.blocks,
+    ],
+  };
+  await minute();
+  await until(
+    `document.querySelector('.issue-panel .prose a[href="${LINK}/new"]')`,
+  );
+  after = await panel();
+  check(
+    after.focus === LINK,
+    `a new link before the focused one keeps the focus: ${show(after)}`,
+  );
+  comments[0] = first;
+  await minute();
+  await until(
+    `!document.querySelector('.issue-panel .prose a[href="${LINK}/new"]')`,
+  );
+  await same("a comment that is changed back");
   const { column } = summary(LIVE);
   const target = column === "review" ? "ready" : summary(OTHER).column;
   await updateBoard((all) =>

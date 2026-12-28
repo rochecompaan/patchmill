@@ -11,7 +11,6 @@ import { renderIssueText } from "./issue-text.js";
 
 /** The panel then covers the whole page. The styles use the same width. */
 const FULL_WIDTH = "(max-width: 760px)";
-const FOCUSABLE = "a[href], button";
 
 /**
  * @param {HTMLElement} mount
@@ -104,9 +103,14 @@ export function createIssuePanel(
     const sideways = boxes().map((box) => box.scrollLeft);
     const focused = doc.activeElement;
     const inBody = body.contains(focused);
-    const controls = () => [...body.querySelectorAll(FOCUSABLE)];
-    const place = focused ? controls().indexOf(focused) : -1;
+    const inPost = posts().findIndex((post) => post.contains(focused));
     const href = focused?.getAttribute("href");
+    /** The links with the address of the focused one. @param {Element} [within] */
+    const links = (within) =>
+      [...(within?.querySelectorAll("a[href]") ?? [])].filter(
+        (link) => link.getAttribute("href") === href,
+      );
+    const nth = focused ? links(posts()[inPost]).indexOf(focused) : -1;
 
     body.replaceChildren(renderIssueText(doc, state));
     panel.drawn = state;
@@ -118,8 +122,9 @@ export function createIssuePanel(
     const post = posts()[reading];
     if (at && post) body.scrollTop += post.getBoundingClientRect().top - from;
     if (!inBody) return;
-    const same = controls()[place];
-    const next = href && same?.getAttribute("href") === href ? same : title;
+    const same = links(posts()[inPost]);
+    // A deleted comment moves the post: look in the others too.
+    const next = same[nth] ?? same[0] ?? links(body)[0] ?? title;
     /** @type {HTMLElement} */ (next).focus({ preventScroll: true });
   }
 
