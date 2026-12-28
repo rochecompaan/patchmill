@@ -12,6 +12,8 @@ import {
   saveName,
   preferredTheme,
 } from "./preferences.js";
+import { createCompactHeader } from "./compact-header.js";
+import { createLatest } from "./latest.js";
 import { mountViewSwitch } from "./view-switch.js";
 import { mountArtifactViewer } from "./artifacts.js";
 import { mountSyncStatus } from "./sync-status.js";
@@ -90,6 +92,8 @@ const drafts = createDraftStore();
 const viewState = createViewState(mount, drafts);
 const { captureDraft } = viewState;
 const boardPosition = createBoardPosition(mount);
+const compactHeader = createCompactHeader(mount);
+const latest = createLatest(mount, compactHeader.focus);
 let boardView = readBoardView(storage);
 /** Stages that the reader opened in Rows. @type {Set<import('../src/web/api-types.ts').ColumnId>} */
 const openedStages = new Set();
@@ -126,18 +130,17 @@ function openLinkedArtifact(state) {
   const artifactId = state.route.artifactId;
   const key = `${state.route.number}:${artifactId}`;
   const artifact = state.issue.issue.artifacts.find((a) => a.id === artifactId);
-  const origin = [...mount.querySelectorAll("button")].find(
-    (b) => b.dataset.artifactId === artifact?.id,
-  );
-  if (artifact && origin && linkedArtifact !== key) {
+  if (artifact && linkedArtifact !== key) {
     linkedArtifact = key;
-    viewer.open(artifact, origin);
+    // The reader did not use the chip, and it can be far out of view.
+    viewer.open(artifact, compactHeader.focus);
   }
 }
 function render() {
   if (!current) return;
   const saved = viewState.capture();
   boardPosition.capture();
+  latest.capture();
   const sameIssue =
     saved.issue !== null &&
     current.issue?.issue.summary.number === Number(saved.issue);
@@ -145,19 +148,23 @@ function render() {
     document.activeElement instanceof HTMLElement &&
     document.activeElement.tagName === "H1" &&
     mount.contains(document.activeElement);
-  const scrollY = window.scrollY;
-  const follow =
-    window.innerHeight + scrollY >= document.documentElement.scrollHeight - 120;
   mount.classList.toggle(
     "live-issue",
     current.status === "ready" && current.issue?.source === "live",
   );
+  // Firefox loses the Tab order when the element with the focus is removed.
+  // The page holds the focus meanwhile, and the steps below give it back.
+  const holdsFocus =
+    document.activeElement !== mount && mount.contains(document.activeElement);
+  if (holdsFocus) mount.focus({ preventScroll: true });
   mount.replaceChildren(
     renderPage(document, current, name, drafts, {
       view: boardView,
       opened: openedStages,
     }),
   );
+  if (holdsFocus) mount.blur();
+  compactHeader.carry();
   viewSwitch.update(boardView, current.route.view === "board");
   const meta = current.board ?? current.issue;
   if (meta) syncStatus.update(meta);
@@ -168,31 +175,23 @@ function render() {
   identity.show(repository?.name);
   (mount.querySelector(".composer") ?? mount).prepend(notice);
   viewState.restore(saved, { keepScroll: sameIssue });
+  // This changes the height of the page: do it before the scroll.
+  compactHeader.fit();
   boardPosition.restore(current.board?.issues ?? []);
-  if (sameIssue)
-    window.scrollTo({
-      top: follow ? document.documentElement.scrollHeight : scrollY,
-      behavior: "instant",
-    });
-  else if (current.route.view === "issue")
-    // Another page was on screen: do not carry over its position.
-    window.scrollTo({ top: 0, behavior: "instant" });
+  latest.restore(current);
+  compactHeader.sync();
   openLinkedArtifact(current);
   paintPresence(mount, savedName ?? name, people);
-  const focusHeadingNow =
-    (sameIssue && headingWasFocused) ||
-    (pendingFocusIssue !== null &&
-      current.status !== "loading" &&
-      current.route.view === "issue" &&
-      current.route.number === pendingFocusIssue);
-  if (
+  const opensFromMenu =
     pendingFocusIssue !== null &&
     current.status !== "loading" &&
     current.route.view === "issue" &&
-    current.route.number === pendingFocusIssue
-  )
-    pendingFocusIssue = null;
-  if (focusHeadingNow) {
+    current.route.number === pendingFocusIssue;
+  if (opensFromMenu) pendingFocusIssue = null;
+  if (opensFromMenu && mount.querySelector(".ihead")) {
+    // The page opens at its end, where the heading can be out of view.
+    compactHeader.focus();
+  } else if (opensFromMenu || (sameIssue && headingWasFocused)) {
     const heading = mount.querySelector("h1, h2");
     if (heading instanceof HTMLElement) {
       if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
@@ -419,7 +418,16 @@ function route() {
   linkedArtifact = "";
   captureDraft();
   notice.hidden = true;
-  void controller.navigate(parseRoute(location.hash));
+  const next = parseRoute(location.hash);
+  const shown = current?.route;
+  // Another document on the same issue is not a new visit.
+  if (
+    next.view !== "issue" ||
+    shown?.view !== "issue" ||
+    next.number !== shown.number
+  )
+    compactHeader.reset();
+  void controller.navigate(next);
 }
 window.addEventListener("hashchange", route);
 document.addEventListener("visibilitychange", () => {
@@ -542,6 +550,9 @@ document.addEventListener("click", (event) => {
     applyTheme(next, true);
   } else if (action === "board-left") boardPosition.move(-1);
   else if (action === "board-right") boardPosition.move(1);
+  else if (action === "latest") latest.jump();
+  else if (action === "pin-header") compactHeader.pin(true);
+  else if (action === "unpin-header") compactHeader.pin(false);
   else if (action === "toggle-stage") {
     const stage = STAGES.find(
       ([id]) =>
@@ -560,12 +571,16 @@ document.addEventListener("click", (event) => {
       const expanded = block.classList.toggle("is-expanded");
       toggle.setAttribute("aria-expanded", String(expanded));
       toggle.textContent = expanded ? "Show less" : "Show more";
-      // Keep the toggle in view above the sticky composer.
-      const limit =
-        document.querySelector(".composer")?.getBoundingClientRect().top ??
-        window.innerHeight;
+      // Keep the toggle in view above the sticky composer, or in a pinned
+      // header, which scrolls inside itself.
+      const pinned = toggle.closest(".is-pinned");
+      const limit = pinned
+        ? pinned.getBoundingClientRect().bottom
+        : (document.querySelector(".composer")?.getBoundingClientRect().top ??
+          window.innerHeight);
       const over = toggle.getBoundingClientRect().bottom + 8 - limit;
-      if (over > 0) window.scrollBy({ top: over, behavior: "instant" });
+      if (over > 0)
+        (pinned ?? window).scrollBy({ top: over, behavior: "instant" });
     }
   } else if (action === "earlier")
     showNote("These are sample steps. No earlier history is loaded.");

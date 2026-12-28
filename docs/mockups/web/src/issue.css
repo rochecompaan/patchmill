@@ -1,81 +1,8 @@
-/* ---------- proposed: issue header ---------- */
-/* The full header is normal content. Pinned, it stays on screen. Neither
-   state changes its height, so the thread never jumps. */
-.proposed .ihead {
-  position: relative;
-  top: auto;
-}
-.proposed .ihead.is-pinned {
-  position: sticky;
-  top: var(--topbar-h);
-  z-index: 6;
-  background: var(--bg);
-}
+/* ---------- proposed: read the issue ---------- */
 .proposed .control {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.head-collapse {
-  display: none;
-}
-.is-pinned .head-collapse {
-  display: inline-flex;
-}
-.ihead-labels {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 8px;
-}
-.mini-slot {
-  position: sticky;
-  top: var(--topbar-h);
-  z-index: 5;
-  height: 0;
-}
-.mini {
-  position: absolute;
-  inset: 0 0 auto;
-  background: color-mix(in srgb, var(--bg) 96%, transparent);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--line);
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.12s,
-    visibility 0.12s;
-}
-.mini.is-shown {
-  opacity: 1;
-  visibility: visible;
-}
-.mini-inner {
-  max-width: calc(var(--thread-w) + 220px);
-  height: 46px;
-  margin: 0 auto;
-  padding: 0 24px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.mini-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 700;
-}
-.mini-phase,
-.mini-status {
-  flex: none;
-  font-size: 13px;
-  color: var(--dim);
-}
-.mini-status b {
-  font-weight: 500;
-  color: var(--text);
 }
 
 /* ---------- proposed: issue text ---------- */
@@ -94,25 +21,6 @@
 }
 .issue-fold > .issue-text {
   padding: 0 14px 4px;
-}
-
-/* ---------- proposed: jump to the latest message ---------- */
-.composer .jump {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% - 8px);
-  transform: translateX(-50%);
-  border-radius: 999px;
-  background: var(--panel);
-  box-shadow: 0 4px 18px var(--scrim);
-}
-.composer .jump.has-new {
-  color: var(--on-brass);
-  background: var(--brass);
-  border-color: var(--brass);
-}
-.composer .jump[hidden] {
-  display: none;
 }
 
 /* ---------- proposed: model and thinking ---------- */
@@ -211,14 +119,4 @@
   margin-left: auto;
   white-space: nowrap;
   color: var(--text);
-}
-@media (max-width: 760px) {
-  .mini-inner {
-    padding: 0 12px;
-    gap: 8px;
-  }
-  .mini-phase,
-  .mini-status b {
-    display: none;
-  }
 }

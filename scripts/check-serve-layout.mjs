@@ -315,6 +315,7 @@ try {
       await evaluate(
         `(()=>{window.__layoutSubmits=0;document.querySelector('#composer').addEventListener('submit',()=>window.__layoutSubmits++);const input=document.querySelector('#composer-input');input.value='Synthetic draft';input.dispatchEvent(new Event('input',{bubbles:true}));})()`,
       );
+      await evaluate("window.scrollTo(0,0)");
       await click(".control button");
       for (const action of ["Pause", "Send"]) {
         if (action === "Send") await click("#composer button[type=submit]");
@@ -429,6 +430,7 @@ try {
         const before = await evaluate(
           "document.querySelector('.thread').innerText",
         );
+        await evaluate("window.scrollTo(0,0)");
         await click(".control button");
         check(
           (await evaluate("document.querySelector('.thread').innerText")) ===

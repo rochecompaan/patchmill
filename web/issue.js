@@ -1,6 +1,7 @@
 import { el, icon, externalLink, person, elapsed } from "./dom.js";
 import { renderLabel } from "./labels.js";
 import { renderThread } from "./thread.js";
+import { renderCompactHeader } from "./compact-header.js";
 import {
   presentationFor,
   sessionPresentation,
@@ -481,6 +482,7 @@ export function renderIssue(
   }
   fragment.append(
     header,
+    renderCompactHeader(doc, detail.summary, header),
     thread,
     renderComposer(doc, detail.summary, name, draft, shown, source, sessions),
   );

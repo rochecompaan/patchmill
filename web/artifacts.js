@@ -6,12 +6,12 @@ import {
   mermaidFramePort,
 } from "./mermaid.js";
 /** @typedef {import('../src/web/api-types.ts').Artifact} Artifact */
-/** @param {HTMLDialogElement} dialog @returns {{open:(artifact:Artifact,origin:HTMLElement)=>void,close:()=>void}} */
+/** @param {HTMLDialogElement} dialog @returns {{open:(artifact:Artifact,origin:HTMLElement|(()=>void))=>void,close:()=>void}} */
 export function mountArtifactViewer(dialog) {
   const doc = dialog.ownerDocument,
     container = /** @type {HTMLElement} */ (dialog.querySelector(".vw"));
   /** @type {Artifact|null} */ let active = null;
-  /** @type {HTMLElement|null} */ let trigger = null;
+  /** @type {HTMLElement|(() => void)|null} */ let trigger = null;
   let index = 0;
   /** @type {import('./mermaid.js').MermaidRenderer|null} */ let mermaid = null;
   /** @type {{ release(): void }|null} */ let diagrams = null;
@@ -189,6 +189,11 @@ export function mountArtifactViewer(dialog) {
     if (dialog.open) return;
     releaseDiagrams();
     active = null;
+    if (typeof trigger === "function") {
+      trigger();
+      trigger = null;
+      return;
+    }
     // A live update can replace the chip while the viewer is open; return
     // focus to the chip that now stands for the same artifact.
     const id = trigger?.dataset.artifactId;
@@ -240,10 +245,11 @@ export function mountArtifactViewer(dialog) {
     }
   });
   return {
-    /** @param {Artifact} artifact @param {HTMLElement} origin */ open(
-      artifact,
-      origin,
-    ) {
+    /**
+     * @param {Artifact} artifact
+     * @param {HTMLElement | (() => void)} origin the chip, or what returns the focus
+     */
+    open(artifact, origin) {
       active = artifact;
       trigger = origin;
       index = 0;

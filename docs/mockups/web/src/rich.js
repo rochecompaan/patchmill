@@ -1,25 +1,6 @@
-// Issue text, comments and messages with images. Also the solid labels.
+// Issue text, comments and messages with images.
 import { el, externalLink, person, renderBlocks } from "web/dom.js";
 import { data } from "mock/mode.js";
-
-/** White text when it is readable (4.5:1) on the colour, else black. */
-function inkOn(hex) {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return 1.05 / (light + 0.05) >= 4.5 ? "#fff" : "#000";
-}
-export function paintLabel(node, name) {
-  const color = data.colors[name] ?? "#6e7681";
-  node.classList.add("is-solid");
-  node.style.setProperty("--label", color);
-  node.style.setProperty("--label-ink", inkOn(color));
-  return node;
-}
-export const label = (doc, name) =>
-  paintLabel(el(doc, "span", "label", name), name);
 
 let lightbox;
 function zoom(src, alt) {

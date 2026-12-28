@@ -2,7 +2,10 @@
 // the reasons come from scripts/roadmap-selection.mjs, this repository's
 // Selection skill. Groups follow the same rules.
 import { el } from "web/dom.js";
+import { runMarkers, stateClass } from "web/board-parts.js";
+import { renderLabel } from "web/labels.js";
 import { data } from "mock/mode.js";
+import { peekButton, peeked } from "mock/peek.js";
 
 const RUNNING = new Set(["planning", "review", "implementing", "code"]);
 
@@ -13,7 +16,41 @@ function groupOf(issue) {
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function renderQueue(doc, board, line) {
+/** One issue on one line, like the client's Rows view, with its place. */
+function line(doc, issue, { lead, note }) {
+  const mark = stateClass(issue);
+  const row = el(doc, "li", "line" + (mark ? " " + mark : ""));
+  row.dataset.issueCard = String(issue.number);
+  row.classList.toggle("is-peeked", issue.number === peeked);
+  const main = el(doc, "div", "line-main");
+  const link = el(doc, "a", "line-title", issue.title);
+  link.href = `#/issue/${issue.number}`;
+  main.append(link);
+  if (note)
+    main.append(
+      el(
+        doc,
+        "span",
+        "line-note" + (note === issue.blockedReason ? " is-stop" : ""),
+        note,
+      ),
+    );
+  const labels = el(doc, "div", "line-labels");
+  for (const item of issue.labels) labels.append(renderLabel(doc, item));
+  const state = el(doc, "div", "line-state");
+  state.append(...runMarkers(doc, issue));
+  row.append(
+    lead,
+    el(doc, "span", "line-num", `#${issue.number}`),
+    main,
+    labels,
+    state,
+    peekButton(doc, issue.number),
+  );
+  return row;
+}
+
+export function renderQueue(doc, board) {
   const root = el(doc, "div", "queue");
   const rank = new Map(
     data.order.map((o, i) => [o.issue, { place: i + 1, ...o }]),

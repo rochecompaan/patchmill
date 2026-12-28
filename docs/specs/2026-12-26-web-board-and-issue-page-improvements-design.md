@@ -200,7 +200,8 @@ Columns and Rows use one shared list of stages, so that they cannot differ.
   has a button to collapse it. Both have a correct `aria-expanded` value. The
   pin lasts for the visit and survives live updates.
 - A pinned header that is taller than 60% of the window scrolls inside itself,
-  so it cannot cover the message box.
+  so it cannot cover the message box. When a long draft or a notice makes the
+  message box higher, the pinned header becomes shorter. The thread stays still.
 - The exception for stop reasons in `web/styles/issue.css` is removed, because
   the header now always scrolls away.
 
@@ -217,8 +218,10 @@ the reader is going back to.
 - After a live update, focus returns to the same copy of the main button, not to
   the first button with the same action. `web/view-state.js` must tell the two
   apart.
-- Focused items must not hide behind the bars, so the page sets a scroll padding
-  for the top bar and the compact header.
+- Focused items must not hide behind the bars, so links and buttons in the
+  thread and the full header have a scroll margin for the top bar and the
+  compact or pinned header. A scroll padding on the page does not work: it also
+  moves the page when the focus goes to a control in the bars.
 
 ## Approaches
 

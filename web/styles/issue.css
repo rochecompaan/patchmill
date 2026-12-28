@@ -21,13 +21,137 @@
   margin: 9vh auto 0;
 }
 
+/* The full header scrolls away with the page. It passes under the sticky
+   composer, as the thread does. */
+.ihead,
+.thread {
+  --pinned-max: min(60dvh, calc(100dvh - var(--topbar-h) - 170px));
+}
 .ihead {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  border-bottom: 1px solid var(--line-soft);
+}
+/* Pinned, it stays below the top bar and leaves room for the composer. When a
+   draft or a notice makes the composer higher, the script shortens it more. */
+.ihead.is-pinned {
+  position: sticky;
+  top: var(--topbar-h);
+  max-height: var(--pinned-max);
+  overflow-y: auto;
+  background: var(--bg);
+}
+.header-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--dim);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  cursor: pointer;
+}
+.header-toggle:hover {
+  color: var(--text);
+}
+.header-toggle::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.header-toggle[aria-expanded="true"]::before {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+.ihead:not(.is-pinned) .header-toggle {
+  display: none;
+}
+.ihead-top > .control {
+  margin-left: auto;
+}
+
+/* One line over the thread, in place of a full header that is out of view. */
+.compact-slot {
   position: sticky;
   top: var(--topbar-h);
   z-index: 5;
-  background: color-mix(in srgb, var(--bg) 93%, transparent);
+  flex: none;
+  height: 0;
+}
+.compact {
+  position: absolute;
+  inset: 0 0 auto;
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
   backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.compact.is-shown {
+  opacity: 1;
+}
+.compact-inner {
+  max-width: calc(var(--thread-w) + 220px);
+  height: 46px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.compact-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.compact-phase,
+.compact-status {
+  flex: none;
+  font-size: 13px;
+  color: var(--dim);
+}
+/* A focused item must not stay behind the bars. A scroll padding on the page
+   would also move it for a control in the bars themselves. */
+:is(.ihead:not(.is-pinned), .thread) :is(a, button, summary, pre, table) {
+  scroll-margin-top: calc(var(--topbar-h) + 54px);
+}
+.is-pinned ~ .thread :is(a, button, summary, pre, table) {
+  scroll-margin-top: calc(var(--topbar-h) + var(--pinned-max) + 8px);
+}
+@media (max-width: 760px) {
+  .compact-phase {
+    display: none;
+  }
+  /* The title and the main button are stacked: use the free corner. */
+  .is-pinned .ihead-inner {
+    position: relative;
+  }
+  .is-pinned .header-toggle {
+    position: absolute;
+    top: 8px;
+    right: 24px;
+  }
+  /* Only the dot shows, but a screen reader still reads the status. */
+  .compact-status b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 .ihead-inner {
   max-width: calc(var(--thread-w) + 220px);
@@ -166,27 +290,6 @@
 .stop-reason button:hover {
   color: var(--text);
 }
-/* A reason makes the header tall. On a short screen the header scrolls with
-   the page, so it never covers the composer or hides Show less. It stays in
-   its place below the top bar and passes under the sticky composer, as the
-   thread does. */
-@media (max-height: 900px) {
-  .ihead:has(.stop-reason) {
-    position: relative;
-    top: auto;
-    z-index: 3;
-  }
-}
-/* Labels can wrap to many lines on a phone, held either way up, so the header
-   scrolls with the page there too. */
-@media (max-width: 760px), (max-height: 500px) {
-  .ihead:has(.ihead-labels) {
-    position: relative;
-    top: auto;
-    z-index: 3;
-  }
-}
-
 .meta {
   display: flex;
   flex-wrap: wrap;
@@ -327,6 +430,24 @@
   padding: 18px 24px 14px;
   background: linear-gradient(to bottom, transparent, var(--bg) 26px);
 }
+/* Floats above the message box and takes no space. */
+.composer .jump {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% - 8px);
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: 0 4px 18px var(--scrim);
+}
+.composer .jump.has-new {
+  color: var(--on-brass);
+  background: var(--brass);
+  border-color: var(--brass);
+}
+.composer .jump[hidden] {
+  display: none;
+}
 .composer-box {
   max-width: calc(var(--thread-w) - 48px);
   margin: 0 auto;
@@ -348,7 +469,11 @@
 .composer textarea {
   flex: 1;
   min-height: 26px;
-  max-height: 200px;
+  /* In a low window, leave the compact header free. */
+  max-height: min(
+    200px,
+    calc(100dvh - var(--topbar-h) - 180px - var(--notice-h, 0px))
+  );
   padding: 6px 0;
   resize: none;
   border: 0;
@@ -469,9 +594,20 @@
   max-width: calc(var(--thread-w) - 48px);
   margin: 0 auto 12px;
 }
+/* A long notice scrolls inside itself, and a draft makes room for it. */
+.composer:has(#notice:not([hidden])) {
+  --notice-h: calc(clamp(58px, 20dvh, 200px) + 12px);
+}
+.composer #notice {
+  max-height: calc(var(--notice-h) - 12px);
+  overflow-y: auto;
+}
 @media (max-width: 760px) {
   .ihead-top {
     flex-direction: column;
+  }
+  .ihead-top > .control {
+    margin-left: 0;
   }
   .ititle {
     font-size: 19px;

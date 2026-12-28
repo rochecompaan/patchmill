@@ -2,7 +2,8 @@
 // live updates of the page never close it or move its scroll position.
 import { el } from "web/dom.js";
 import { data } from "mock/mode.js";
-import { hostLink, issueText, label } from "mock/rich.js";
+import { renderLabel } from "web/labels.js";
+import { hostLink, issueText } from "mock/rich.js";
 
 let panel = null;
 let opener = null;
@@ -52,7 +53,7 @@ function openPeek(number, from) {
   const title = el(doc, "h2", "peek-title", issue.title);
   title.tabIndex = -1;
   const labels = el(doc, "div", "peek-labels");
-  for (const item of issue.labels) labels.append(label(doc, item.name));
+  for (const item of issue.labels) labels.append(renderLabel(doc, item));
   const milestone = data.extra[number].milestone;
   if (milestone) labels.append(el(doc, "span", "peek-milestone", milestone));
   head.append(top, title, labels);
