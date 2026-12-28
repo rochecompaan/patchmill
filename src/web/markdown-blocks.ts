@@ -29,6 +29,8 @@ function tokens(source: string, hide: boolean): Token[] {
       out[out.length - 1] = { kind: "text", text: last.text + t.text };
     else out.push(t);
   };
+  // After one comment that nothing closes, no later one is closed either.
+  let closes = hide;
   let i = 0;
   while (i < source.length) {
     const c = source[i]!;
@@ -42,12 +44,13 @@ function tokens(source: string, hide: boolean): Token[] {
       i += 2;
       continue;
     }
-    if (hide && source.startsWith("<!--", i)) {
+    if (closes && source.startsWith("<!--", i)) {
       const end = source.indexOf("-->", i + 4);
       if (end >= 0) {
         i = end + 3;
         continue;
       }
+      closes = false;
     }
     if (c === "`") {
       const run = /^`+/.exec(source.slice(i))![0];
@@ -165,7 +168,6 @@ function scan(
     text(raw);
     return inline(raw, hide);
   };
-  // After one comment that nothing closes, no later one is closed either.
   let closes = hide;
   const startsComment = (n: number) => closes && commentStart.test(lines[n]!);
   while (i < lines.length) {
