@@ -11,7 +11,7 @@ Facts:
 - Plan: {{plan}}
 - Pull request: {{pullRequest}}{{mergeConflict}}
 - Planning stage: {{stage}}
-- Gate: {{gate}}{{handoff}}{{specExplainer}}{{timeLimit}}{{commandTimeout}}
+- Gate: {{gate}}{{handoff}}{{timeLimit}}{{commandTimeout}}
 
 {{resultRules}}{{planningRules}}{{parentSpecRules}}
 

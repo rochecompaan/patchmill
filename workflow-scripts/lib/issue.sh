@@ -1,8 +1,7 @@
 # shellcheck shell=bash
 # Issue commands.
 
-# has-label <label>: exit 0 when the issue has the label in any letter case,
-# as specExplainerRequest matches it.
+# has-label <label>: exit 0 when the issue has the label in any letter case.
 cmd_has_label() {
   [[ $# -eq 1 && -n "$1" ]] || die "Usage: has-label <label>"
   local labels label want=${1,,}

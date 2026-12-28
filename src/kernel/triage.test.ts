@@ -45,8 +45,8 @@ test("selects open unclassified issues and needs-info with the latest trusted re
     issue(1),
     ...WORKFLOW_STATUSES.map((status, n) => issue(n + 2, [labels[status]])),
   ];
-  // Opt-in and approval labels are not a status: the issues stay untriaged.
-  issues.push(issue(24, [labels.specExplainer, labels.skipSpecApproval]));
+  // Approval labels are not a status: the issue stays untriaged.
+  issues.push(issue(24, [labels.requirePlanApproval, labels.skipSpecApproval]));
   issues.push({ ...issue(20), state: "closed" });
   const trusted = issue(21, [labels.needsInfo]);
   trusted.comments = [
@@ -413,7 +413,6 @@ test("creates missing configured workflow labels once before applying triage res
       "in-progress",
       "agent-done",
       "agent-unsuitable",
-      "spec-explainer",
       "require-spec-approval",
       "skip-spec-approval",
       "require-plan-approval",
@@ -427,7 +426,7 @@ test("creates missing configured workflow labels once before applying triage res
   assert.equal(
     f.host.state().calls.filter((call) => call.startsWith("createLabel:"))
       .length,
-    9,
+    8,
   );
   assert.deepEqual(f.stderr, []);
 });

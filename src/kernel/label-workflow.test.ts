@@ -68,16 +68,6 @@ test("setStatus leaves exactly one workflow label", async (t) => {
   assert.deepEqual(host.state().issues[0]!.labels, ["bug", "needs-info"]);
 });
 
-// Removing the opt-in label at the claim would hide it from the envelope.
-test("setStatus keeps the spec explainer label", async (t) => {
-  const { host, workflow } = await setup(t, ["spec-explainer", "agent-ready"]);
-  await workflow.setStatus(9, { status: "inProgress" });
-  assert.deepEqual(host.state().issues[0]!.labels, [
-    "spec-explainer",
-    "in-progress",
-  ]);
-});
-
 // Removing an approval label would change the gates of a claimed issue.
 test("setStatus keeps the four approval labels", async (t) => {
   const approval = [

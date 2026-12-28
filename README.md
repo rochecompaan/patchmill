@@ -443,11 +443,6 @@ measurements, set `LAYOUT_EVIDENCE` to a local JSON path.
 `agent-done` means that the pull request exists. It does not mean that the pull
 request merged.
 
-The opt-in label `spec-explainer` is not a state. A human sets it. Then Planning
-makes a spec explainer page for each spec that it writes, also in an unattended
-run. Without the label, an interactive or Web run asks the maintainer first.
-Patchmill never removes it.
-
 Four approval labels select the planning gates of one issue:
 `require-spec-approval`, `skip-spec-approval`, `require-plan-approval` and
 `skip-plan-approval`. A human sets and removes them. For each stage, the
@@ -484,7 +479,6 @@ Each key is optional. Patchmill rejects unknown keys by name.
     "needsInfo": "needs-info",
     "done": "agent-done",
     "unsuitable": "agent-unsuitable",
-    "specExplainer": "spec-explainer",
     "requireSpecApproval": "require-spec-approval",
     "skipSpecApproval": "skip-spec-approval",
     "requirePlanApproval": "require-plan-approval",
@@ -601,10 +595,9 @@ computer. The default is `"labels"`.
 
 In local mode, Patchmill keeps issue copies and status history in
 `.patchmill/state/`. It does not use status labels or status comments. It still
-reads the `spec-explainer` label and the approval labels, which you create on
-the host by hand. It still posts questions, opens pull requests, adds cost
-reports to pull request bodies, and adds dependency links. Questions are the
-only issue comments that it posts.
+reads the approval labels, which you create on the host by hand. It still posts
+questions, opens pull requests, adds cost reports to pull request bodies, and
+adds dependency links. Questions are the only issue comments that it posts.
 
 `patchmill status` reads the local state without a sync, and shows the time of
 the last sync. It reads the blockers of ready and in-progress issues live from

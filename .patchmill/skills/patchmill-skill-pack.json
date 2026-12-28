@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-28T15:26:03.810Z",
+  "installedAt": "2026-12-28T15:29:27.405Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -181,7 +181,7 @@
     },
     {
       "path": "patchmill-label/SKILL.md",
-      "sha256": "97e68b46c3f068e0f80841a3a38bff015be41d30e7e338c8b410b0989f8ee5c5"
+      "sha256": "567ba57128cc638ca6681075eaa559c3c6401ca9e180301f590e968d9364fd7f"
     },
     {
       "path": "patchmill-plan/SKILL.md",

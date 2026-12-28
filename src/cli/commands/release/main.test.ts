@@ -49,7 +49,6 @@ async function harness(t: TestContext) {
             "needs-info",
             "agent-done",
             "agent-unsuitable",
-            "spec-explainer",
             "require-spec-approval",
             "skip-spec-approval",
             "require-plan-approval",
