@@ -62,7 +62,8 @@ These are proposals, unless marked as agreed.
 - **Issue text and comments** open in a side panel (#432 asks for comments on
   the issue page). An **Issue** button opens it. On the issue page and on the
   cards, the button comes first, before Spec and Plan. In Rows and Queue, it is
-  a small button at the end of the line.
+  a small button at the end of the line. Before the first run, the issue page
+  shows the issue text itself.
 - **Images** show in issue text, comments and messages. The current client shows
   only their alternative text.
 - **Model and thinking level** can be changed below the message box, for one
