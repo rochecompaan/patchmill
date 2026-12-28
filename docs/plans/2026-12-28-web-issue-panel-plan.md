@@ -163,41 +163,26 @@ export interface IssueTextResponse {
 }
 ```
 
-- Produces, in `issue-text.ts`: `withoutHtmlComments(source: string): string`,
+- Produces, in `markdown-blocks.ts`: the option `{ hideComments?: boolean }` of
+  `markdownBlocks`.
+- Produces, in `issue-text.ts`:
   `type IssueText = { issue: Issue; readAt: string | null; stale: boolean }` and
   `issueTextResponse(text: IssueText, provider: HostProviderId): IssueTextResponse`.
 - Produces, in `issue-text-cache.ts`:
   `createIssueTextCache(input: { host: Pick<Host, "viewIssue">; now: () => Date; warn: (message: string) => void }): { read(issue: number): Promise<IssueText> }`
 
-- [ ] **Step 1: Write the failing tests for `withoutHtmlComments`**
-
-````ts
-for (const [name, source, expected] of [
-  ["a marker", "<!-- patchmill:kernel-comment -->\n\nHi", "\n\nHi"],
-  ["more than one line", "a <!-- x\ny --> b", "a  b"],
-  ["a code span", "`<!-- a -->` <!-- b -->", "`<!-- a -->` "],
-  [
-    "a fence",
-    "```html\n<!-- a -->\n```\n<!-- b -->c",
-    "```html\n<!-- a -->\n```\nc",
-  ],
-  [
-    "a fence in a list",
-    "- x\n      ```\n      <!-- a -->\n      ```\n<!-- b -->z",
-    "- x\n      ```\n      <!-- a -->\n      ```\nz",
-  ],
-  ["an open fence", "~~~\n<!-- a -->", "~~~\n<!-- a -->"],
-  ["an open comment", "a <!-- open", "a <!-- open"],
-  ["a single backtick", "it`s <!-- b -->x", "it`s x"],
-  [
-    "backticks in two paragraphs",
-    "a ` b\n\n<!-- x -->\n\nc ` d",
-    "a ` b\n\n\n\nc ` d",
-  ],
-] as const)
-  test(`withoutHtmlComments: ${name}`, () =>
-    assert.equal(withoutHtmlComments(source), expected));
-````
+- [ ] **Step 1: Write the failing tests for hidden comments** in
+      `src/web/markdown-comments.test.ts`. Compare the blocks that
+      `markdownBlocks(source, { hideComments: true })` returns:
+  - Hidden: a marker alone, a comment with blank lines, and a comment in a line,
+    in bold text, in a link and in a table cell, also when the comment contains
+    `**`, a backtick or `|`.
+  - Kept: a comment in a code span, in a fence and in a quoted fence, an escaped
+    comment, and a comment that nothing closes.
+  - A stray or escaped backtick before a comment does not make it visible, also
+    across a heading, a list item and a quote.
+  - Without the option, comments stay visible.
+  - 60 kB of quote marks, open comments or backticks takes less than a second.
 
 Add tests for `issueTextResponse`: comments that arrive newest first come out
 oldest first; author `""` gives `null`; `<script>` in a comment is text in a
@@ -212,48 +197,12 @@ oldest first; author `""` gives `null`; `<script>` in a comment is text in a
     and `warn` gets a message without the error's own text.
   - After 51 different issues, the first is read again. At most 50 are kept.
 - [ ] **Step 3: Run both files.** Expected: they fail.
-- [ ] **Step 4: Implement.** Use this function. It was tried with the cases
-      above and with 60 kB of unclosed comments, fences and backticks (at most
-      about 50 ms):
-
-```ts
-const CODE_OR_COMMENT = /^[ \t]*(`{3,}|~{3,})[^\n]*|(`+)|<!--/gm;
-
-/** Hosts hide HTML comments. Code keeps them. */
-export function withoutHtmlComments(source: string): string {
-  const next = new RegExp(CODE_OR_COMMENT);
-  let out = "";
-  let from = 0;
-  for (let m; (m = next.exec(source)); ) {
-    const after = next.lastIndex;
-    const [, fence, ticks] = m;
-    if (fence) {
-      const close = new RegExp(
-        `^[ \\t]*${fence[0]}{${fence.length},}[ \\t\\r]*$`,
-        "gm",
-      );
-      close.lastIndex = after;
-      if (!close.exec(source)) break;
-      next.lastIndex = close.lastIndex;
-    } else if (ticks) {
-      const close = new RegExp(`(?<!\`)${ticks}(?!\`)`, "g");
-      close.lastIndex = after;
-      const end = close.exec(source);
-      // A code span does not go past the end of its paragraph.
-      if (end && !/\n[ \t]*\n/.test(source.slice(after, end.index)))
-        next.lastIndex = close.lastIndex;
-    } else {
-      const end = source.indexOf("-->", after);
-      if (end < 0) break;
-      out += source.slice(from, m.index);
-      from = end + 3;
-      next.lastIndex = from;
-    }
-  }
-  return out + source.slice(from);
-}
-```
-
+- [ ] **Step 4: Implement.** The Markdown parser hides the comments, because
+      only the parser knows where code starts and ends. A separate pass before
+      the parser would disagree with it. Remove the comments of one text run or
+      table row before its inline marks and cells are read. A comment that
+      starts a line can contain blank lines. `issueTextResponse` uses the
+      option; agent messages and documents do not.
 - [ ] **Step 5: Run both files again.** Expected: pass.
 - [ ] **Step 6: Commit** `feat(web): prepare issue text and comments`
 
@@ -274,15 +223,19 @@ export function withoutHtmlComments(source: string): string {
 - Produces:
   `RunDataSource.issueText?(issue: number): Promise<IssueTextResponse | null>`.
   Null means that the page does not show this issue.
-- Produces: `BoardState.issueText(issue: number): Promise<IssueText | null>`.
+- Produces: `BoardState.issue(number: number): Promise<Issue | null>` and
+  `BoardState.issueText(issue: Issue): Promise<IssueText | null>`.
+- Produces, in `host-read-error.ts`: `class HostReadError extends Error`. The
+  host caches throw it when the host does not answer.
 - Produces: the error code `"host_unavailable"` in `ApiError`.
 
 - [ ] **Step 1: Write the failing tests**
   - API: 200 with the response; 404 for `null` and for a source without
     `issueText`; 400 for `/api/issues/0/text` and `/api/issues/x/text`; 502 with
     code `host_unavailable` and the message "Could not read the issue from the
-    host." when the source throws, without the thrown text; 401 without the
-    cookie; 405 for `POST`.
+    host." when the source throws a `HostReadError`; 500 with code
+    `internal_error` when it throws anything else, both without the thrown text;
+    401 without the cookie; 405 for `POST`.
   - File source: an open issue; a closed issue with a retained run, whose text
     comes from `viewIssue`; an issue with the unsuitable role gives `null` and
     no `viewIssue` call; an unknown issue the same; a snapshot makes no
@@ -296,10 +249,11 @@ export function withoutHtmlComments(source: string): string {
 - [ ] **Step 3: Implement.** Match `/api/issues/<number>/text` in `apiResponse`
       with the number rule that is already there. Give the file board state a
       `createIssueTextCache`, and add `viewIssue` to its `Pick<Host, …>`. In
-      `createFileRunDataSource`, find the issue as `documentFile` does, but with
-      the options that `project` uses for a retained run and a live session.
-      Return `null` when `observeIssue` returns `null`, before the text is read.
-      The control-plane state reads `store.issue(number)`.
+      `createFileRunDataSource`, read the one issue with `board.issue`, and
+      resolve it with the options that `project` uses for a retained run and a
+      live session. The resolver decides whether the issue is shown, for the
+      page and for the text. The text path reads no run or pull request data to
+      project the board. The control-plane state reads the stored issue once.
 - [ ] **Step 4: Write the sample texts.** Issue 247: headings, a list, a code
       block, a wide table, a very long word and three comments. Issue 227: a
       description and no comment. One `needs-info` issue: the questions that
