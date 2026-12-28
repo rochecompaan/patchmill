@@ -387,6 +387,15 @@ user info. With a public origin, the server also accepts:
   scheme: 443 for `https`, 80 for `http`;
 - for a `POST`, the `Origin` header that is equal to the public origin.
 
+The proxy must pass on the `Host` header that the browser sent. If it sends its
+own upstream address instead, the server answers `421 Misdirected request.`
+Traefik passes the header on by default. nginx does not, so add this line to the
+`location` block:
+
+```nginx
+proxy_set_header Host $http_host;
+```
+
 An `https` public origin adds `Secure` to the session cookie. The startup line
 shows the public origin instead of the bound address. The server does not trust
 `X-Forwarded-Host`, `X-Forwarded-Proto` or `Forwarded`. Only the explicit
