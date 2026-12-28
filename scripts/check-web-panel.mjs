@@ -619,6 +619,26 @@ try {
     `Tab stays near the reader after closing: ${show({ at, next })}`,
   );
 
+  // A thread that fits until the panel makes the page narrower.
+  const long = thread;
+  await board();
+  await viewport(1101, 900);
+  thread = long.slice(0, 3);
+  await page(LIVE);
+  const height = () =>
+    evaluate("document.documentElement.scrollHeight - innerHeight");
+  const fits = await height();
+  await click(button(LIVE));
+  at = await reader();
+  check(
+    fits <= 0 && at.y > 0 && at.away <= 1,
+    `opening keeps the latest message of a short thread: ${show({ fits, at })}`,
+  );
+  await key("Escape");
+  thread = long;
+  await board();
+  await viewport(1440, 900);
+
   // An issue without messages shows its text on the page.
   const own = () =>
     evaluate(`(() => ({
