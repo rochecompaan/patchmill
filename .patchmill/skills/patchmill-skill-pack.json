@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-28T19:52:38.065Z",
+  "installedAt": "2026-12-28T19:52:45.911Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -189,7 +189,7 @@
     },
     {
       "path": "patchmill-planning/planning-review.md",
-      "sha256": "107b84c1873c9270d7e7d371023118c7e3ccef0adc2747d24325b5c22d1ba5c6"
+      "sha256": "cf4e11ee19367a461cb044993b2152a1f9a45a3332b88acfca584fe45eeafc4f"
     },
     {
       "path": "patchmill-planning/scripts/body-hash.mjs",

@@ -36,9 +36,11 @@ is as serious as an error in the spec. Print its data with
 - Look for what is missing: a material module, method, term, rule, gap, file, or
   decision that the spec or plan has and the page does not.
 - Check that each `none` reason is true.
-- When the spec was approved before this plan and had a design page then, check
-  that the page contains the approved version, so that it can list what changed.
-  An older spec can have no page. Its new page has no approved version, and that
+- When the spec was approved before this plan and had a design page then,
+  compare the page with that approved page. If the two files are the same, the
+  plan did not change the page, and that is correct. If they differ, the page
+  must contain the approved version, so that it can list what changed.
+- An older spec can have no page. Its new page has no approved version, and that
   is correct.
 
 A missing page, a wrong entry, or a missing material change is a blocker.
