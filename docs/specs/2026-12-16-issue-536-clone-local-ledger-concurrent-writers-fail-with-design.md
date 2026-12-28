@@ -138,7 +138,10 @@ behind earlier appends on the same handle is not part of its deadline.
 
 ### Changes in `CloneLocalLedger.append`
 
-- `append` validates the events, as today, before it waits for the lock.
+- `append` validates and copies the events as soon as it is called, before it
+  waits for earlier appends or for the lock. The caller can then reuse its
+  objects while the append waits. A validation error is reported when the turn
+  of the append comes.
 - Then it calls
   `inWriteTransaction(this.#db, { path, checkOpen }, () => this.#appendInTransaction(valid))`.
   `checkOpen` throws `EventLedgerError("closed")` when `close()` ran during the
@@ -240,7 +243,8 @@ sequenceDiagram
     participant Lock as inWriteTransaction
     participant SQLite
     Caller->>Ledger: append(events)
-    Ledger->>Ledger: wait for earlier appends on this handle, validate
+    Ledger->>Ledger: validate and copy the events
+    Ledger->>Ledger: wait for earlier appends on this handle
     Ledger->>Lock: inWriteTransaction(db, {path, checkOpen}, work)
     loop each try
         Lock->>Lock: checkOpen() (close gives its own error)
@@ -262,8 +266,9 @@ The change in the append, as a diff of its control flow:
 
 ```diff
  append(events)
-+  wait for earlier appends on this handle
    validate events
++  copy the events            # the caller can reuse its objects
++  wait for earlier appends on this handle
 -  BEGIN IMMEDIATE            # blocks up to 5 s, then SQLITE_BUSY
 -  insert events
 -  COMMIT

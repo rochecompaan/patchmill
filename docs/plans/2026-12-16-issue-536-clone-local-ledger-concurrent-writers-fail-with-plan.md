@@ -189,8 +189,10 @@ no spec explainer, and no domain companions.
   - Add `#appendChain: Promise<unknown> = Promise.resolve()`. `append` starts
     its work after the chain settles, also after a rejection, and stores a
     version of the new promise that never rejects.
-  - In the work: check closed, validate, return `[]` for an empty batch, then
-    return
+  - Validate and copy the events when `append` is called, before the wait for
+    the chain, so that the caller can reuse its objects. Keep a validation error
+    and throw it in the work.
+  - In the work: check closed, return `[]` for an empty batch, then return
     `inWriteTransaction(this.#db, { path: this.#path, checkOpen }, () => this.#appendInTransaction(valid))`.
     `checkOpen` throws
     `new EventLedgerError("closed", "The Event ledger is closed.")` when
