@@ -221,7 +221,7 @@ same as for `run-once`. `--issue N` is optional. Without it, Patchmill selects
 the next eligible issue. If no issue is eligible, the command exits without an
 error. You cannot combine `--interactive` with `--dry-run` or `--plan-only`.
 
-The console agent uses four tools:
+The console agent uses these tools:
 
 - `patchmill_submit_planning_result`: submit a planning result after your
   review, in one dialog. If you request changes or press Escape, planning stays
@@ -233,6 +233,8 @@ The console agent uses four tools:
   and the estimated cost.
 - `patchmill_confirm_block_guidance`: send guidance to a blocked worker after
   you confirm it.
+- `patchmill_start_issue_run`: start the run of another issue after you agree.
+  It does the same as `/patchmill-issue <N>`.
 
 When the implementation is done and its checks pass, the console asks how the
 pull request goes to review: "Mark ready for review" or "Keep as draft". With
@@ -273,9 +275,10 @@ restart, Patchmill reads approvals from the pushed documents, not from saved
 state. If you quit or pause before you answer the dialog, the documents stay
 local, and the next run goes back to planning to ask you again.
 
-To start another issue after the current run ends, type `/patchmill-issue <N>`.
-Each issue has its own conversation under `<runsDir>/issue-<N>/console/`. When
-you open an issue again, the console resumes its newest session.
+To start another issue after the current run ends, type `/patchmill-issue <N>`,
+or ask the console agent to start it. Each issue has its own conversation under
+`<runsDir>/issue-<N>/console/`. When you open an issue again, the console
+resumes its newest session.
 
 After the implementation pull request merges, an interactive run removes the
 worktrees and local branches of the issue. It keeps each worktree that has
