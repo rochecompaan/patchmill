@@ -153,6 +153,11 @@ function cells(line: string, hide: boolean): string[] {
   return body.split(/(?<!\\)\|/).map((cell) => plain(cell.trim(), hide).trim());
 }
 
+function closesFence(line: string, marker: string): boolean {
+  const close = line.trim();
+  return close.startsWith(marker) && /^(`+|~+)$/.test(close);
+}
+
 function startsBlock(line: string): boolean {
   return (
     fence.test(line) ||
@@ -206,12 +211,7 @@ function scan(
       const body: string[] = [];
       i++;
       while (i < lines.length) {
-        const close = lines[i]!.trim();
-        if (
-          close.startsWith(marker[0]!.repeat(marker.length)) &&
-          /^(`+|~+)$/.test(close)
-        )
-          break;
+        if (closesFence(lines[i]!, marker)) break;
         const raw = lines[i]!;
         const lead = /^[ \t]*/.exec(raw)![0].length;
         body.push(raw.slice(Math.min(lead, indent)));
@@ -226,14 +226,16 @@ function scan(
     }
     if (quote.test(line)) {
       const quoted: string[] = [];
-      while (
-        i < lines.length &&
-        (quote.test(lines[i]!) ||
-          !(blank(i) || startsBlock(lines[i]!) || startsComment(i)))
-      ) {
-        const q = quote.exec(lines[i]!);
-        quoted.push(q ? q[1]! : lines[i]!);
-        i++;
+      // A line without ">" can continue quoted prose, but not quoted code.
+      let code: string | undefined;
+      for (; i < lines.length; i++) {
+        const next = lines[i]!;
+        const inner = quote.exec(next)?.[1];
+        if (inner === undefined) {
+          if (code || blank(i) || startsBlock(next) || startsComment(i)) break;
+        } else if (!code) code = fence.exec(inner)?.[2];
+        else if (closesFence(inner, code)) code = undefined;
+        quoted.push(inner ?? next);
       }
       // The blocks of a quote show without the quote. Its headings give no
       // title.
