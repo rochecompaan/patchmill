@@ -1,4 +1,5 @@
 import type { Host, Issue } from "../host/types.ts";
+import { HostReadError } from "./host-read-error.ts";
 import type { IssueText } from "./issue-text.ts";
 
 const FRESH_MS = 30_000;
@@ -38,7 +39,7 @@ export function createIssueTextCache(input: {
       // The error can hold command output: do not pass it on.
       input.warn(`Could not read issue #${number} from the host.`);
       if (earlier) return answer(earlier, true);
-      throw new Error("Could not read the issue from the host.");
+      throw new HostReadError("Could not read the issue from the host.");
     }
   }
   const answer = (entry: { issue: Issue; at: Date }, stale: boolean) => ({

@@ -4,6 +4,7 @@ import type {
   IssueTextResponse,
   ApiError,
 } from "./api-types.ts";
+import { HostReadError } from "./host-read-error.ts";
 import type { RunDataSource, RunDataSnapshot } from "./run-data.ts";
 
 function error(
@@ -49,7 +50,8 @@ export async function apiResponse(
       return text
         ? { status: 200, body: text }
         : error(404, "not_found", "Issue not found.");
-    } catch {
+    } catch (failure) {
+      if (!(failure instanceof HostReadError)) throw failure;
       return error(
         502,
         "host_unavailable",

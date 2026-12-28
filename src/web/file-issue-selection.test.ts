@@ -8,12 +8,14 @@ import {
 } from "../../test-support/issue-thread-fixture.ts";
 import { boardIssue } from "../../test-support/board-fixture.ts";
 import { createFileRunDataSource } from "./file-run-data.ts";
+import { HostReadError } from "./host-read-error.ts";
 import { startWebFixture } from "../../test-support/web-fixture.ts";
 
 async function fixture(t: TestContext) {
   const f = await issueThreadFixture(t);
   let calls = 0;
   let open = true;
+  let down: "board" | "text" | null = null;
   const viewed: number[] = [];
   let now = new Date("2026-11-14T14:00:00Z");
   const source = createFileRunDataSource({
@@ -26,6 +28,7 @@ async function fixture(t: TestContext) {
     host: {
       listOpenIssues: async () => {
         calls++;
+        if (down === "board") throw Error("secret output");
         if (!open) return [];
         return [
           f.issue,
@@ -36,6 +39,7 @@ async function fixture(t: TestContext) {
       listOpenPullRequests: async () => [],
       viewIssue: async (number) => {
         viewed.push(number);
+        if (down === "text") throw Error("secret output");
         return {
           ...boardIssue(number),
           body: `Text of ${number}`,
@@ -50,6 +54,9 @@ async function fixture(t: TestContext) {
     ...f,
     source,
     viewed,
+    fail: (part: "board" | "text") => {
+      down = part;
+    },
     close: () => {
       open = false;
     },
@@ -189,3 +196,10 @@ test("a closed issue with a recorded run keeps its text", async (t) => {
   assert.equal(await f.source.issueText!(10), null, "closed without a run");
   assert.deepEqual(f.viewed, [9]);
 });
+
+for (const part of ["board", "text"] as const)
+  test(`a host that fails to give the ${part} is a host failure`, async (t) => {
+    const f = await fixture(t);
+    f.fail(part);
+    await assert.rejects(f.source.issueText!(10), HostReadError);
+  });

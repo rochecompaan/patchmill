@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { startWebFixture } from "../../test-support/web-fixture.ts";
+import { HostReadError } from "./host-read-error.ts";
 import { createSampleRunDataSource } from "./sample-data.ts";
 import { resolveWebRoot } from "./assets.ts";
 
@@ -139,10 +140,20 @@ test("issue text: the sample, and every way it can fail", async (t) => {
     ["no support", without, "247", 404, "not_found"],
     [
       "a failed host",
-      { ...base, issueText: () => Promise.reject(Error("secret output")) },
+      {
+        ...base,
+        issueText: () => Promise.reject(new HostReadError("secret output")),
+      },
       "247",
       502,
       "host_unavailable",
+    ],
+    [
+      "another failure",
+      { ...base, issueText: () => Promise.reject(Error("secret output")) },
+      "247",
+      500,
+      "internal_error",
     ],
   ] as const) {
     const f = await startWebFixture(t, { source });
