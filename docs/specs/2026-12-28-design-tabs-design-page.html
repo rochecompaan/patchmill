@@ -304,11 +304,9 @@ if (window.self !== window.top) document.documentElement.classList.add("framed")
     GAP = 46,
     GUTTER = 96;
 
-  /** lanes: count. boxes: [{ id, lane, w, h }], in order from the top. */
+  /** lanes: the width of each heading. boxes: [{ id, lane, w, h }], in order from the top. */
   function place(lanes, boxes, links) {
-    const columns = Array.from({ length: lanes }, (_, i) =>
-      boxes.filter((b) => b.lane === i),
-    );
+    const columns = lanes.map((_, i) => boxes.filter((b) => b.lane === i));
     const height = (c) => c.reduce((sum, b) => sum + b.h, 0);
     const tallest = Math.max(
       ...columns.map((c) => height(c) + GAP * Math.max(0, c.length - 1)),
@@ -316,8 +314,8 @@ if (window.self !== window.top) document.documentElement.classList.add("framed")
     const at = Object.create(null),
       bands = [];
     let x = MARGIN;
-    for (const column of columns) {
-      const w = Math.max(150, ...column.map((b) => b.w));
+    for (const [i, column] of columns.entries()) {
+      const w = Math.max(150, lanes[i], ...column.map((b) => b.w));
       // A short lane spreads out a little, then sits in the middle.
       const gap =
         column.length < 2
@@ -331,7 +329,7 @@ if (window.self !== window.top) document.documentElement.classList.add("framed")
       bands.push({ x, w });
       x += w + GUTTER;
     }
-    const last = lanes - 1;
+    const last = lanes.length - 1;
     const loops = links.some(
       (l) => at[l.from].lane === last && at[l.to].lane === last,
     );
@@ -625,6 +623,10 @@ svg.sd-canvas{display:block;margin:0 auto}
     );
   }
 
+  /** The width of a lane's heading, with its letter spacing. */
+  const headingWidth = (lane) =>
+    Math.ceil(textWidth(lane.toUpperCase(), "600 10px") + lane.length * 0.8);
+
   const heightOf = (rows) => HEAD + (rows.length ? rows.length * ROW + PAD : 0);
 
   /** The height of a row, for the end of a link. */
@@ -746,7 +748,7 @@ svg.sd-canvas{display:block;margin:0 auto}
     /** Boxes keep their places in every view, so the views can be compared. */
     function place() {
       const layout = DiagramLayout.place(
-        data.lanes.length,
+        data.lanes.map(headingWidth),
         nodes.map((node) => ({
           id: node.id,
           lane: node.lane,
