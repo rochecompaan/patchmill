@@ -158,6 +158,7 @@ export const rowName = (m) => m.id ?? m.text.split(/[(:]/)[0].trim();
 /** What tells apart several links between the same two rows. */
 const linkEnds = (l) => JSON.stringify([l.from, l.fromRow, l.to, l.toRow]);
 const linkKind = (l) => JSON.stringify([linkEnds(l), l.kind ?? "call"]);
+const linkLabel = (l) => JSON.stringify([linkEnds(l), "", l.label ?? null]);
 const linkName = (l) => JSON.stringify([linkKind(l), l.label ?? null]);
 
 /** Entries of the right type, with their paths. The checks above name others. */
@@ -321,11 +322,11 @@ export function pageChanges(approved, data) {
     const boxName = (id) =>
       [...now, ...was].find((b) => b.id === id)?.name ?? id;
     const links = [approved[tab].links ?? [], data[tab].links ?? []];
-    // A renamed link pairs with the only one left of its kind between the same
-    // rows, or else with the only one left between them.
+    // A changed link pairs with the only one left between the same rows that has
+    // its label, or else its kind, or else with the only one left.
     const pair = new Map();
     let rest = links;
-    for (const key of [linkName, linkKind, linkEnds]) {
+    for (const key of [linkName, linkLabel, linkKind, linkEnds]) {
       for (const l of rest.flat())
         if (
           rest.every((all) => all.filter((x) => key(x) === key(l)).length === 1)

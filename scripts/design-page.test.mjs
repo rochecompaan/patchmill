@@ -174,6 +174,14 @@ test("changes since approval cover each of several links between two boxes", () 
     pageChanges(mixed, both).map((c) => c.change),
     ["changed", "changed"],
   );
+  // So do their labels, when the kinds change.
+  const kinds = structuredClone(mixed);
+  kinds.domain.links.find((l) => l.label === link.label).kind = "provide";
+  kinds.domain.links.at(-1).kind = "data";
+  assert.deepEqual(
+    pageChanges(mixed, kinds).map((c) => c.change),
+    ["changed", "changed"],
+  );
   const single = example();
   single.domain.links[1].label = "owns";
   assert.equal(pageChanges(example(), single)[0]?.change, "changed");
