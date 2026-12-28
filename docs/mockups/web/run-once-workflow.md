@@ -44,10 +44,15 @@ These started here as proposals. **Current** and **Proposed** both show them:
 - the Rows view, and the view switch in the top bar;
 - the issue page that opens at the latest message, with a button that counts new
   messages;
-- the issue header that scrolls away and leaves one line.
+- the issue header that scrolls away and leaves one line;
+- the issue text and comments in a side panel. An **Issue** button opens it. On
+  the issue page and on the cards, the button comes first, before Spec and Plan.
+  In Rows, it is a small button at the end of the line. Before the first
+  message, the issue page shows the issue text itself.
 
-The design is in
-`docs/specs/2026-12-26-web-board-and-issue-page-improvements-design.md`.
+The designs are in
+`docs/specs/2026-12-26-web-board-and-issue-page-improvements-design.md` and
+`docs/specs/2026-12-28-web-issue-panel-design.md`.
 
 ## Proposed changes (December 2026)
 
@@ -59,11 +64,6 @@ These are proposals, unless marked as agreed.
   `scripts/roadmap-selection-lib.mjs`. That script belongs to this repository.
   Another repository can use another Selection skill, so the server must supply
   the order, the reasons and maybe the groups.
-- **Issue text and comments** open in a side panel (#432 asks for comments on
-  the issue page). An **Issue** button opens it. On the issue page and on the
-  cards, the button comes first, before Spec and Plan. In Rows and Queue, it is
-  a small button at the end of the line. Before the first run, the issue page
-  shows the issue text itself.
 - **Images** show in issue text, comments and messages. The current client shows
   only their alternative text.
 - **Model and thinking level** can be changed below the message box, for one

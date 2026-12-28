@@ -1,29 +1,4 @@
 /* ---------- proposed: shared ---------- */
-.icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
-  font: 12px var(--font-mono);
-  color: var(--dim);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--r-s);
-  cursor: pointer;
-}
-.icon-btn:hover {
-  color: var(--text);
-  background: var(--panel-2);
-  border-color: var(--line);
-}
-.icon-btn svg {
-  width: 15px;
-  height: 15px;
-  flex: none;
-}
 .seg {
   display: inline-flex;
   padding: 2px;
@@ -46,40 +21,6 @@
 .seg button[aria-pressed="true"] {
   background: var(--brass);
   color: var(--on-brass);
-}
-.is-peeked {
-  outline: 2px solid var(--brass);
-  outline-offset: -1px;
-}
-
-/* ---------- proposed: side panel buttons on the board ---------- */
-.peek-link {
-  display: inline-flex;
-  gap: 4px;
-  padding: 0;
-  font: inherit;
-  font-size: 12px;
-  color: var(--dim);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-.peek-link .peek-word {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.peek-link:hover {
-  color: var(--text);
-}
-.proposed .line {
-  grid-template-columns:
-    46px minmax(0, 1fr) fit-content(35%) fit-content(25%)
-    52px;
-  padding-right: 6px;
-}
-.line .peek-btn {
-  grid-column: -2;
-  justify-self: end;
 }
 
 /* ---------- proposed: queue ---------- */
@@ -260,22 +201,16 @@ i.p-held,
 }
 
 @media (min-width: 1101px) {
-  .proposed .line-labels:has(+ .line-state:empty) {
+  .lot .line-labels:has(+ .line-state:empty) {
     grid-column: -4 / -2;
   }
 }
 @media (max-width: 1100px) {
-  .proposed .line {
-    grid-template-columns: 46px minmax(0, 1fr) 52px;
-  }
   .proposed .lot .line {
     grid-template-columns: 30px 46px minmax(0, 1fr) 52px;
   }
   .lot .line :is(.line-main, .line-labels, .line-state) {
     grid-column: 3;
-  }
-  .line .peek-btn {
-    grid-row: 1;
   }
 }
 @media (max-width: 760px) {

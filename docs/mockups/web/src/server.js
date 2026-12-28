@@ -221,6 +221,23 @@ export function setModel(issue, next, author) {
     });
 }
 
+function issueText(issue) {
+  const { summary } = details[issue];
+  const extra = data.extra[issue];
+  const post = ({ author, at, blocks }) => ({ author, at, url: null, blocks });
+  return {
+    schemaVersion: 1,
+    number: issue,
+    title: summary.title,
+    url: summary.url,
+    hostName: "GitHub",
+    description: post({ ...extra, at: extra.createdAt }),
+    comments: extra.comments.map(post),
+    readAt: new Date().toISOString(),
+    stale: false,
+  };
+}
+
 globalThis.fetch = async (path, init = {}) => {
   if (path === "/images/mark.svg") return new Response(data.mark);
   if (path === "/api/board") return reply({ ...envelope(), issues });
@@ -232,6 +249,7 @@ globalThis.fetch = async (path, init = {}) => {
     return reply(
       asSent({ ...envelope(), sessions: true, issue: details[issue] }),
     );
+  if (match[2] === "text") return reply(asSent(issueText(issue)));
   if (match[2].startsWith("session")) {
     const action = match[2].split("/")[1] ?? "start";
     actions[action]?.(issue, JSON.parse(init.body));

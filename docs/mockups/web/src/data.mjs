@@ -136,11 +136,10 @@ export function mockData(sample, open, rank) {
     if (number === 250) {
       thread.push(...pictureEvents());
     }
+    from.summary.commentCount = 0;
     issues.push(from.summary);
     details[number] = {
       ...from,
-      // The live server sends no issue text once an issue has a run.
-      body: null,
       run: runFor(status, now),
       thread: web ? [] : thread,
       session: web
@@ -172,10 +171,11 @@ export function mockData(sample, open, rank) {
       continue;
     const item = summary(issue, columnOf(issue.labels), "none");
     issues.push(item);
-    details[issue.number] = { ...base, summary: item, body: issue.body };
+    details[issue.number] = { ...base, summary: item };
     const comments = [...issue.comments, EXTRA_COMMENTS[issue.number]].filter(
       Boolean,
     );
+    item.commentCount = comments.length;
     extra[issue.number] = {
       milestone: issue.milestone,
       createdAt: issue.createdAt,

@@ -2,8 +2,7 @@
 import { el } from "web/dom.js";
 import { renderIssue as currentIssue } from "web/issue.js";
 import { PROPOSED, data } from "mock/mode.js";
-import { issueText, rich } from "mock/rich.js";
-import { peekButton } from "mock/peek.js";
+import { rich } from "mock/rich.js";
 import { modelFor, modelName, setModel } from "mock/server.js";
 
 let picking = false; // The model menu is open.
@@ -19,6 +18,7 @@ export function renderIssue(
   source,
   connection,
   sessions,
+  text,
 ) {
   const page = currentIssue(
     doc,
@@ -28,28 +28,14 @@ export function renderIssue(
     source,
     connection,
     sessions,
+    text,
   );
   if (!PROPOSED) return page;
   const issue = detail.summary;
   const events = [...detail.thread, ...(detail.session?.entries ?? [])];
-  const header = page.querySelector(".ihead");
   const thread = page.querySelector(".thread");
   const composer = page.querySelector(".composer");
 
-  // The issue comes before its spec and plan, in the same group.
-  const pill = peekButton(doc, issue.number, "pill");
-  const label = header.querySelector(
-    '[aria-label="Planning artifacts"] .art-label',
-  );
-  if (label) label.after(pill);
-  else header.querySelector(".artifacts").prepend(pill);
-
-  // Before the first run, the page shows the issue itself.
-  thread.querySelector(".issue-body")?.remove();
-  if (!events.length) {
-    thread.querySelector(".empty")?.remove();
-    thread.prepend(issueText(doc, issue.number));
-  }
   for (const event of events)
     if (event.blocks?.some((b) => b.kind === "image"))
       thread

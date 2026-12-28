@@ -1,12 +1,3 @@
-/* ---------- proposed: read the issue ---------- */
-.proposed .control {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* ---------- proposed: issue text ---------- */
-
 /* ---------- proposed: model and thinking ---------- */
 .model {
   position: relative;
