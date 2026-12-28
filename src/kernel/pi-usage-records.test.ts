@@ -4,6 +4,7 @@ import { parseSessionRows } from "./pi-cost.ts";
 import {
   parseUsageRecord,
   asyncLaunch,
+  childUsageRow,
   notifiedChildFiles,
   readUsageAmounts,
   usageCandidates,
@@ -232,4 +233,60 @@ test("parseUsageRecord keeps reading a null cache count as 0", () => {
     },
   });
   assert.equal(parsed.own.length, 1);
+});
+
+const usageRow = {
+  type: "usage",
+  kind: "subagent",
+  id: "u1",
+  provider: "openai-codex",
+  model: "gpt-6.3-astra",
+  usage: { input: 1, output: 2, cost: { total: 0.1 } },
+  note: "reviewer r1",
+};
+
+test("childUsageRow reads the run ID at the end of the note", () => {
+  assert.deepEqual(childUsageRow(usageRow), { runId: "r1" });
+  assert.deepEqual(childUsageRow({ ...usageRow, note: undefined }), {});
+  assert.equal(childUsageRow({ ...usageRow, kind: "other" }), undefined);
+  assert.equal(childUsageRow({ ...usageRow, type: "message" }), undefined);
+});
+
+test("usageCandidates gives a row candidate for a child usage row", () => {
+  assert.deepEqual(usageCandidates(usageRow), [
+    {
+      kind: "row",
+      runId: "r1",
+      raw: usageRow.usage,
+      model: "gpt-6.3-astra",
+      provider: "openai-codex",
+    },
+  ]);
+});
+
+test("a child with its own run ID names it next to the completion's", () => {
+  const usage = { input: 1, output: 1, cost: 1 };
+  const [candidate] = usageCandidates({
+    message: {
+      role: "toolResult",
+      toolName: "subagent_wait",
+      details: {
+        completions: [
+          { runId: "R", results: [{ ...child("p/m", usage), runId: "C" }] },
+        ],
+      },
+    },
+  });
+  assert.equal(candidate?.runId, "R");
+  assert.equal(candidate?.childRunId, "C");
+});
+
+test("asyncLaunch reads each tool that starts a run", () => {
+  const launched = (toolName: string) =>
+    asyncLaunch({
+      message: { role: "toolResult", toolName, details: { asyncId: "r1" } },
+    });
+  assert.equal(launched("subagent_resume"), "r1");
+  assert.equal(launched("subagent_workflow"), "r1");
+  assert.equal(launched("subagent_wait"), undefined);
 });

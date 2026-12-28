@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import { join } from "node:path";
+import { SUBAGENT_START_TOOLS } from "../pi/subagent-tools.ts";
 import type { ParsedResult } from "./result.ts";
 
 export type UnfinishedRun = { runId: string; agent?: string };
@@ -58,6 +59,11 @@ function runIds(list: unknown): string[] {
     .filter((id): id is string => typeof id === "string");
 }
 
+/** The reply line of `subagent_stop` for each run that it stops or pauses. The
+ * lines for a refused ID, a stop of one child, and a drain do not match. */
+const STOPPED =
+  /\b(?:Stop requested for|Interrupt requested for|Stopped paused) async (?:run|workflow) ([\w-]+)/gu;
+
 /** Background runs that a session started or resumed and never saw finish. */
 export function unfinishedRuns(sessionText: string): UnfinishedRun[] {
   const calls = new Map<string, Entry>();
@@ -88,15 +94,26 @@ export function unfinishedRuns(sessionText: string): UnfinishedRun[] {
     if (message.role !== "toolResult" || message.isError === true) continue;
     const details = isObject(message.details) ? message.details : {};
 
-    if (message.toolName === "bg_wait") {
+    if (
+      message.toolName === "subagent_wait" ||
+      message.toolName === "bg_wait"
+    ) {
       for (const id of runIds(details.completions)) running.delete(id);
       continue;
     }
-    if (message.toolName !== "subagent") continue;
     const args =
       typeof message.toolCallId === "string"
         ? calls.get(message.toolCallId)
         : undefined;
+    if (message.toolName === "subagent_stop") {
+      // One call can stop some of its runs and fail for others, so the call
+      // arguments do not show which runs ended.
+      for (const [, runId] of resultText(message).matchAll(STOPPED))
+        running.delete(runId!);
+      continue;
+    }
+    if (!SUBAGENT_START_TOOLS.has(message.toolName as string)) continue;
+    // In pi-subagents 0.90, `subagent` also stopped and resumed runs.
     if (args?.action === "stop" && typeof args.id === "string") {
       running.delete(args.id);
       continue;
@@ -106,7 +123,8 @@ export function unfinishedRuns(sessionText: string): UnfinishedRun[] {
 
     const agent =
       (typeof args?.agent === "string" ? args.agent : undefined) ??
-      (args?.action === "resume" && typeof args.id === "string"
+      ((message.toolName === "subagent_resume" || args?.action === "resume") &&
+      typeof args?.id === "string"
         ? agents.get(args.id)
         : undefined) ??
       /^Agent: (\S+)$/m.exec(resultText(message))?.[1];

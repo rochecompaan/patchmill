@@ -17,9 +17,11 @@ import {
 } from "./inventory.ts";
 import {
   addFault,
+  attributionOf,
   completionRows,
   readFileRows,
   sha256,
+  type Completion,
   type FileRead,
   type Sink,
   type UsageFact,
@@ -55,6 +57,8 @@ export type AsyncForms = {
   asyncId: string;
   completion?: AsyncForm;
   file?: AsyncForm;
+  /** The child usage rows of the run, when no completion form has the child. */
+  rows?: AsyncForm;
 };
 
 export type UsageEvidence = {
@@ -163,6 +167,8 @@ class EvidenceReader {
   readonly skipped: Skip[] = [];
   readonly inventory = new Map<string, FileStamp>();
   readonly asyncForms: AsyncForms[] = [];
+  /** The child run IDs that a completion form counts. */
+  readonly completed = new Set<string>();
   unstable = false;
 
   constructor(source: UsageSource, stat: StatFn) {
@@ -246,28 +252,58 @@ async function consoleNotices(reader: EvidenceReader): Promise<{
   return { notices, stamps, failed };
 }
 
+/** The completion form of one background run. */
+function completionForm(
+  reader: EvidenceReader,
+  files: ReadFile[],
+  asyncId: string,
+  completion: Completion,
+  from: { file: string; hash: string; phase: UsagePhase },
+): AsyncForm {
+  const form: AsyncForm = { facts: [], faults: [] };
+  completionRows(form, completion, {
+    source: reader.source.key,
+    phase: from.phase,
+    asyncId,
+    file: from.file,
+    hash: from.hash,
+    oldKeys: (runId, attributed) =>
+      files.flatMap(
+        (read) =>
+          (attributed ? read.rowKeys : read.resultKeys).get(runId) ?? [],
+      ),
+  });
+  for (const child of completion.children) {
+    const id = attributionOf(child);
+    if (id) reader.completed.add(id);
+  }
+  return form;
+}
+
 /** Finds the completion form and the file form of each async launch. */
 async function resolveLaunches(
   reader: EvidenceReader,
   files: ReadFile[],
   launches: Launch[],
+  rows: Map<string, AsyncForm>,
 ): Promise<void> {
   const key = reader.source.key;
   let console: Awaited<ReturnType<typeof consoleNotices>> | undefined;
   for (const launch of launches) {
     const read = files.find((file) => file.file === launch.file)!;
     const forms: AsyncForms = { asyncId: launch.asyncId };
-    const completion = read.completions.get(launch.asyncId);
-    if (completion) {
-      forms.completion = { facts: [], faults: [] };
-      completionRows(forms.completion, completion, {
-        source: key,
-        phase: launch.phase,
-        asyncId: launch.asyncId,
-        file: launch.file,
-        hash: read.hash,
-      });
-    }
+    // Another session of the source can wait for the run.
+    const waiter = [read, ...files].find((file) =>
+      file.completions.has(launch.asyncId),
+    );
+    if (waiter)
+      forms.completion = completionForm(
+        reader,
+        files,
+        launch.asyncId,
+        waiter.completions.get(launch.asyncId)!,
+        { file: waiter.file, hash: waiter.hash, phase: launch.phase },
+      );
     let named = read.notices.get(launch.asyncId);
     let searchedConsole = false;
     if (
@@ -308,7 +344,9 @@ async function resolveLaunches(
     if (searchedConsole && console)
       for (const entry of console.stamps)
         reader.inventory.set(entry.path, entry);
-    if (!forms.file && searchedConsole && console?.failed)
+    if (rows.has(launch.asyncId)) {
+      // The child usage rows show the usage of the run.
+    } else if (!forms.file && searchedConsole && console?.failed)
       // A notice can be in the log that failed; read the source again later.
       reader.unreadable(`async/${launch.asyncId}/file`);
     else if (!forms.completion && !forms.file)
@@ -362,6 +400,8 @@ export async function readUsageEvidence(
   }
   const files: ReadFile[] = [];
   const launches: Launch[] = [];
+  /** The child usage rows of all session files, by the run that they name. */
+  const rows = new Map<string, AsyncForm>();
   for (const folder of folders) {
     let names: string[];
     try {
@@ -402,34 +442,36 @@ export async function readUsageEvidence(
         reader.unreadable(file);
         continue;
       }
-      const rows = readFileRows(reader.sink, read.bytes, {
+      const fileRead = readFileRows(reader.sink, read.bytes, {
         source: source.key,
         phase,
         file,
+        rows,
         hash: read.hash,
       });
-      files.push({ ...rows, file, hash: read.hash, phase });
-      for (const launch of rows.launches)
+      files.push({ ...fileRead, file, hash: read.hash, phase });
+      for (const launch of fileRead.launches)
         if (!launches.some((known) => known.asyncId === launch.asyncId))
           launches.push({ ...launch, file, phase });
     }
   }
-  await resolveLaunches(reader, files, launches);
+  await resolveLaunches(reader, files, launches, rows);
   // A completion without a launch row is a completion form too, once per run
   // ID, so that the recorder keeps the form that the ledger holds.
   for (const read of files)
     for (const [runId, completion] of read.completions) {
       if (reader.asyncForms.some((forms) => forms.asyncId === runId)) continue;
-      const form: AsyncForm = { facts: [], faults: [] };
-      completionRows(form, completion, {
-        source: source.key,
-        phase: read.phase,
+      reader.asyncForms.push({
         asyncId: runId,
-        file: read.file,
-        hash: read.hash,
+        completion: completionForm(reader, files, runId, completion, read),
       });
-      reader.asyncForms.push({ asyncId: runId, completion: form });
     }
+  for (const [runId, form] of rows) {
+    if (reader.completed.has(runId)) continue;
+    const forms = reader.asyncForms.find((known) => known.asyncId === runId);
+    if (forms) forms.rows = form;
+    else reader.asyncForms.push({ asyncId: runId, rows: form });
+  }
   // A producer file that appeared, changed, or went away during the read.
   if (
     JSON.stringify(await stamp(producerPath, reader.stat)) !==

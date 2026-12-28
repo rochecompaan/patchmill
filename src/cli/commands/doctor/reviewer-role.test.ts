@@ -118,6 +118,25 @@ test("an agentOverrides tools entry fails the tools check", async (t) => {
   assert.match(result.message, /effective tools: read(,|$)/);
 });
 
+test("an override that lets the reviewer delegate fails the tools check", async (t) => {
+  const f = await fixture(t);
+  await provisionReviewerAgent(f.root, agentDir, null);
+  await settings(
+    f.root,
+    JSON.stringify({
+      subagents: {
+        agentOverrides: {
+          reviewer: { tools: ["read", "bash", "subagent_resume"] },
+        },
+      },
+    }),
+  );
+  const result = await check(f.root);
+  assert.ok(!result.ok);
+  assert.equal(result.repairable, false);
+  assert.match(result.message, /effective tools: .*subagent_resume/);
+});
+
 test("a disabled reviewer is not resolved", async (t) => {
   const f = await fixture(t);
   await provisionReviewerAgent(f.root, agentDir, null);

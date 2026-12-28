@@ -28,24 +28,25 @@ help before you rely on them.
 - Start the reviewer with the `subagent` tool, agent `reviewer`, with a fresh
   context (not a fork of your session).
 - Choose the reviewer's model this way. Never compose or guess a model ID.
-  - Run `subagent({ action: "models", agent: "reviewer" })`. When `Source` ends
-    with `override` or `agent config`, the reviewer has a configured model. Use
-    it: dispatch without `model`. An explicit `model` replaces the configured
-    model.
-  - When the configured model is marked
-    `(unavailable in the active model registry)`, do not choose another model
-    yourself. Ask the author. When nobody can answer, use the
-    `Current session model` from the same output, and say so in the result.
+  - Run `subagent_agents({ agent: "reviewer" })`. A `Model:` line means that the
+    reviewer has a configured model. Use it: dispatch without `model`. An
+    explicit `model` replaces the configured model.
+  - No `Model:` line means that no model is configured.
+  - If the launch fails because the configured model is not available, do not
+    choose another model yourself. Ask the author. When nobody can answer, use
+    the session model, which `printf '%s/%s\n' "$PI_PROVIDER" "$PI_MODEL"`
+    prints, and say so in the result.
   - To pass another model, which `SKILL.md` section 2 must allow, copy its exact
-    `provider/id` from `subagent({ action: "models" })`. Put a thinking level in
-    a suffix, such as `:high`. Never add `:default`.
+    `provider/id` from the project rules, or from that command. Put a thinking
+    level in a suffix, such as `:high`. Never add `:default`.
 - Set the subagent's timeout to fit the branch. The default can be too short for
   a large branch. When the subagent times out or is stopped, read that attempt's
   report file before you start another reviewer. It counts only when its last
   line is the completion marker (`SKILL.md` section 5).
-- When the caller gives reviewer rules, such as `async: true` with `bg_wait`,
-  they replace the advice in this section. In unattended mode with a deadline,
-  `SKILL.md` section 12 says how to wait for and stop a reviewer.
+- When the caller gives reviewer rules, such as `async: true` with
+  `subagent_wait`, they replace the advice in this section. In unattended mode
+  with a deadline, `SKILL.md` section 12 says how to wait for and stop a
+  reviewer.
 - The `reviewer` agent's tools depend on your configuration. Check its tool list
   before the first round. Save the diff to files only when it has no shell. When
   it has a shell, the read-only rule rests on the prompt alone.

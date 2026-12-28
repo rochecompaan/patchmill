@@ -1,13 +1,20 @@
 import { readFile, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { resolveSubagentLaunchContract } from "pi-subagents/preflight";
+import { SUBAGENT_TOOLS } from "../../../pi/subagent-tools.ts";
 import { reviewerAgent } from "../init/agent-dir.ts";
 
 export type ReviewerRoleCheck =
   | { ok: true }
   | { ok: false; repairable: boolean; message: string };
 
-const FORBIDDEN_TOOLS = ["edit", "write", "subagent"];
+// pi-subagents also gives subagent_wait to a child that cannot start agents,
+// and a child cannot delegate with it.
+const FORBIDDEN_TOOLS = [
+  "edit",
+  "write",
+  ...SUBAGENT_TOOLS.filter((tool) => tool !== "subagent_wait"),
+];
 
 /**
  * Answers "Does the isolated runtime resolve the managed reviewer?" through
@@ -64,7 +71,7 @@ export async function checkReviewerRole(input: {
     return {
       ok: false,
       repairable: false,
-      message: `Reviewer needs bash and no edit, write or subagent; effective tools: ${effective.join(", ")}`,
+      message: `Reviewer needs bash and no edit, write or subagent tools; effective tools: ${effective.join(", ")}`,
     };
   return { ok: true };
 }

@@ -1,18 +1,37 @@
+import { SUBAGENT_START_TOOLS } from "../pi/subagent-tools.ts";
 import type { PiUsage, PiUsageRecord } from "./pi-cost.ts";
 
 /** Files that a parent tool result names for one subagent child. */
 export type ChildFiles = { sessionFile?: string; transcriptPath?: string };
+export type ParsedChild = {
+  record: PiUsageRecord;
+  files: ChildFiles;
+  /** The delivery ID and the index. A repeated wait gives the same pair. */
+  run?: { id: string; index: number };
+  /** The run ID that a child usage row of this child names. pi-subagents
+   * writes that row only when the provider is known. */
+  attribution?: { id: string; known: boolean };
+};
 export type ParsedRecord = {
   /** Own container usage, or the aggregate fallback of a tool result. */
   own: PiUsageRecord[];
   /** One entry per Child usage record with valid usage, in index order. */
-  children: { record: PiUsageRecord; files: ChildFiles }[];
+  children: ParsedChild[];
   /** Files of every child entry, also of entries without valid usage. */
   childFiles: ChildFiles[];
+  /** The attribution IDs of the child entries that have a `usage` key. */
+  childRuns: string[];
+  /** The usage of a child usage row, which copies a child entry. */
+  childRows: { record: PiUsageRecord; runId?: string }[];
 };
 
 const UNKNOWN_MODEL = "Unknown model";
-const SUBAGENT_TOOLS = new Set(["subagent", "bg_wait"]);
+/** The tools whose results hold child entries. 0.90 has `bg_wait`. */
+const CHILD_TOOLS = new Set([
+  ...SUBAGENT_START_TOOLS,
+  "subagent_wait",
+  "bg_wait",
+]);
 const THINKING_LEVELS = new Set([
   "off",
   "minimal",
@@ -87,9 +106,21 @@ function keyed(
   };
 }
 
-/** The child entries in one flat list; the legacy reader keys by this position. */
-function childEntries(message: Record<string, unknown>): unknown[] {
-  return indexedChildEntries(message).map(({ entry }) => entry);
+/** The provider of a recorded `provider/id` model. */
+function providerOf(model: string | undefined): string | undefined {
+  const slash = model?.indexOf("/") ?? -1;
+  return slash > 0 ? model!.slice(0, slash) : undefined;
+}
+
+/**
+ * A `type: "usage"` row that pi-subagents 0.91 writes for one child. It copies
+ * the usage of a child entry. Its `note` is `<agent> <runId>`.
+ */
+export function childUsageRow(record: unknown): { runId?: string } | undefined {
+  const top = object(record);
+  if (top?.type !== "usage" || top.kind !== "subagent") return undefined;
+  const runId = recordedModel(top.note)?.trim().split(/\s+/).at(-1);
+  return runId ? { runId } : {};
 }
 
 function filesOf(child: Record<string, unknown> | undefined): ChildFiles {
@@ -111,28 +142,54 @@ export const LEDGER_ONLY = "patchmillLedgerOnly";
 
 /** Turns one JSON session record into the usage records it holds. */
 export function parseUsageRecord(record: unknown): ParsedRecord {
-  const result: ParsedRecord = { own: [], children: [], childFiles: [] };
+  const result: ParsedRecord = {
+    own: [],
+    children: [],
+    childFiles: [],
+    childRuns: [],
+    childRows: [],
+  };
   const top = object(record);
   if (!top || top[LEDGER_ONLY] === true) return result;
   const message = object(top.message);
   // A transcript record repeats its usage at the top level and in `message`.
   const container = message && "usage" in message ? message : top;
   const own = parseUsage(container.usage);
+  const row = childUsageRow(top);
+  if (row) {
+    const model = recordedModel(top.model) ?? UNKNOWN_MODEL;
+    if (own)
+      result.childRows.push({ record: keyed(top.id, model, own), ...row });
+    return result;
+  }
   // The tool name alone marks a tool result; its aggregate can be absent.
-  if (message && SUBAGENT_TOOLS.has(message.toolName as string)) {
+  if (message && CHILD_TOOLS.has(message.toolName as string)) {
     const aggregate = parseUsage(message.usage);
-    for (const [index, entry] of childEntries(message).entries()) {
+    // The key of a record uses the position in the one flat list.
+    for (const [position, item] of indexedChildEntries(message).entries()) {
+      const { entry, index, deliveryId, attributionId } = item;
       const child = object(entry);
       const files = filesOf(child);
       result.childFiles.push(files);
+      if (attributionId && hasUsage(entry))
+        result.childRuns.push(attributionId);
       const usage = parseUsage(child?.usage);
       if (!usage) continue;
       result.children.push({
         record: keyed(top.id, childModel(child?.model), usage, [
           "child",
-          index,
+          position,
         ]),
         files,
+        ...(deliveryId ? { run: { id: deliveryId, index } } : {}),
+        ...(attributionId
+          ? {
+              attribution: {
+                id: attributionId,
+                known: providerOf(recordedModel(child?.model)) !== undefined,
+              },
+            }
+          : {}),
       });
     }
     // The aggregate counts only when pi-subagents recorded no child usage.
@@ -149,11 +206,13 @@ export function parseUsageRecord(record: unknown): ParsedRecord {
 
 /** One usage object of a session row, with its identity in that row. */
 export type UsageCandidate = {
-  kind: "own" | "child" | "aggregate";
+  kind: "own" | "child" | "aggregate" | "row";
   /** For `child`: the index in `results[]`, or in its completion's `results[]`. */
   childIndex?: number;
-  /** For a child of `completions[]`: the async run ID. */
+  /** For a child of `completions[]`: the async run ID. For `row`: its run ID. */
   runId?: string;
+  /** For `child`: the run ID that its row names, when it is not `runId`. */
+  childRunId?: string;
   /** The usage object, not checked. */
   raw: unknown;
   /** The raw recorded model ID. */
@@ -161,22 +220,43 @@ export type UsageCandidate = {
   provider?: string;
 };
 
-type ChildEntry = { entry: unknown; index: number; runId?: string };
+type ChildEntry = {
+  entry: unknown;
+  index: number;
+  /** The run ID of the completion that holds the entry. */
+  runId?: string;
+  /** The run that returned the entry. */
+  deliveryId?: string;
+  /** The run ID that pi-subagents writes in the child usage row. A completion
+   * can hold a child that has its own run ID. */
+  attributionId?: string;
+};
 
 /** The one walk of `details.results` and `details.completions[].results`. */
 function indexedChildEntries(message: Record<string, unknown>): ChildEntry[] {
   const details = object(message.details);
   const entries: ChildEntry[] = [];
-  if (Array.isArray(details?.results))
-    for (const [index, entry] of details.results.entries())
-      entries.push({ entry, index });
+  const detailsRun = recordedModel(details?.runId);
+  const add = (results: unknown[], runId?: string) => {
+    for (const [index, entry] of results.entries()) {
+      const own = recordedModel(object(entry)?.runId);
+      const deliveryId = runId ?? detailsRun ?? own;
+      const attributionId = own ?? runId ?? detailsRun;
+      entries.push({
+        entry,
+        index,
+        ...(runId ? { runId } : {}),
+        ...(deliveryId ? { deliveryId } : {}),
+        ...(attributionId ? { attributionId } : {}),
+      });
+    }
+  };
+  if (Array.isArray(details?.results)) add(details.results);
   if (Array.isArray(details?.completions))
     for (const completion of details.completions) {
       const results = object(completion)?.results;
       const runId = recordedModel(object(completion)?.runId);
-      if (Array.isArray(results))
-        for (const [index, entry] of results.entries())
-          entries.push({ entry, index, ...(runId ? { runId } : {}) });
+      if (Array.isArray(results)) add(results, runId);
     }
   return entries;
 }
@@ -196,18 +276,21 @@ export function usageCandidates(record: unknown): UsageCandidate[] {
   const top = object(record);
   if (!top) return [];
   const message = object(top.message);
-  if (message && SUBAGENT_TOOLS.has(message.toolName as string)) {
+  if (message && CHILD_TOOLS.has(message.toolName as string)) {
     const candidates: UsageCandidate[] = [];
-    for (const { entry, index, runId } of indexedChildEntries(message)) {
+    for (const item of indexedChildEntries(message)) {
+      const { entry, index, runId, attributionId } = item;
       if (!hasUsage(entry)) continue;
       const child = object(entry)!;
       const model = recordedModel(child.model);
-      const slash = model?.indexOf("/") ?? -1;
-      const provider = slash > 0 ? model!.slice(0, slash) : undefined;
+      const provider = providerOf(model);
       candidates.push({
         kind: "child",
         childIndex: index,
         ...(runId ? { runId } : {}),
+        ...(attributionId && attributionId !== runId
+          ? { childRunId: attributionId }
+          : {}),
         raw: child.usage,
         ...(model ? { model } : {}),
         ...(provider ? { provider } : {}),
@@ -226,9 +309,10 @@ export function usageCandidates(record: unknown): UsageCandidate[] {
   if (!container) return [];
   const model = recordedModel(container.model);
   const provider = recordedModel(container.provider);
+  const row = childUsageRow(top);
   return [
     {
-      kind: "own",
+      ...(row ? { kind: "row", ...row } : { kind: "own" }),
       raw: container.usage,
       ...(model ? { model } : {}),
       ...(provider ? { provider } : {}),
@@ -276,10 +360,11 @@ export function readUsageAmounts(
   return { ...tokens, cost };
 }
 
-/** The `asyncId` of a `subagent` tool result that starts a background run. */
+/** The `asyncId` of a tool result that starts a background run. */
 export function asyncLaunch(record: unknown): string | undefined {
   const message = object(object(record)?.message);
-  if (message?.toolName !== "subagent") return undefined;
+  if (!message || !SUBAGENT_START_TOOLS.has(message.toolName as string))
+    return undefined;
   const asyncId = recordedModel(object(message.details)?.asyncId);
   if (!asyncId) return undefined;
   return indexedChildEntries(message).some(({ entry }) => hasUsage(entry))

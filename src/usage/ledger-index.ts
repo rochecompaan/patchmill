@@ -3,6 +3,9 @@ import type { EventLedger, LedgerEvent } from "../ledger/types.ts";
 const FAULT_PREFIX = "usage-fault:";
 const ASYNC_FILE = /^async\/(.+)\/(completion|file)$/u;
 
+const ROWS_FILE = /^async\/(.+)\/rows$/u;
+const NONE: ReadonlySet<string> = new Set();
+
 export type AsyncFormName = "completion" | "file";
 
 /** `usage-fault:<base>:<n>`. */
@@ -22,6 +25,16 @@ function baseOf(key: string): string | undefined {
     : undefined;
 }
 
+function addTo(
+  map: Map<string, Set<string>>,
+  key: string,
+  value: string,
+): void {
+  const values = map.get(key) ?? new Set<string>();
+  values.add(value);
+  map.set(key, values);
+}
+
 /**
  * What the recorder needs from the ledger: the usage faults and their
  * clearings, and the async form that each launch already holds. It reads the
@@ -37,6 +50,10 @@ export class LedgerIndex {
   readonly #held = new Map<string, AsyncFormName>();
   /** asyncId → the sources that recorded its usage. */
   readonly #holders = new Map<string, Set<string>>();
+  /** Child run ID → the sources that recorded its child usage rows. */
+  readonly #rowHolders = new Map<string, Set<string>>();
+  /** The keys of the usage facts, by source. */
+  readonly #keys = new Map<string, Set<string>>();
 
   constructor(ledger: EventLedger) {
     this.#ledger = ledger;
@@ -64,15 +81,14 @@ export class LedgerIndex {
     } else if (event.type === "usage.fault-cleared") {
       this.#cleared.add(event.payload.faultKey);
     } else if (event.type === "usage.recorded") {
-      const match = ASYNC_FILE.exec(event.payload.file);
+      const { source, file } = event.payload;
+      addTo(this.#keys, source, event.idempotencyKey);
+      const child = ROWS_FILE.exec(file)?.[1];
+      if (child) addTo(this.#rowHolders, child, source);
+      const match = ASYNC_FILE.exec(file);
       if (match) {
-        this.#held.set(
-          `${event.payload.source}\n${match[1]}`,
-          match[2] as AsyncFormName,
-        );
-        const holders = this.#holders.get(match[1]!) ?? new Set<string>();
-        holders.add(event.payload.source);
-        this.#holders.set(match[1]!, holders);
+        this.#held.set(`${source}\n${match[1]}`, match[2] as AsyncFormName);
+        addTo(this.#holders, match[1]!, source);
       }
     }
   }
@@ -96,6 +112,16 @@ export class LedgerIndex {
 
   heldForm(source: string, asyncId: string): AsyncFormName | undefined {
     return this.#held.get(`${source}\n${asyncId}`);
+  }
+
+  /** True when the source recorded a usage fact with this key. */
+  holds(source: string, key: string): boolean {
+    return this.#keys.get(source)?.has(key) ?? false;
+  }
+
+  /** The sources that recorded the child usage rows of a child run. */
+  rowHolders(runId: string): ReadonlySet<string> {
+    return this.#rowHolders.get(runId) ?? NONE;
   }
 
   /** True when a source other than `source` recorded the async run's usage. */

@@ -50,3 +50,12 @@ with `bash`. `patchmill doctor --fix` restores a missing or stale definition. It
 does not remove another `reviewer` definition that overrides it. If a child
 cannot start, inspect its provider credentials and model settings before
 changing unrelated roles.
+
+Doctor warns when the implementation worker file,
+`agents/patchmill-implementation.md`, is missing or stale.
+`patchmill doctor --fix` restores it too.
+
+Doctor fails when `extensions/subagent/config.json` in the Pi agent directory
+has `toolActivation`, `toolDescriptionMode`, or `waitTool`. pi-subagents 0.91
+removed these keys and does not load with them. Remove them yourself: `--fix`
+does not change this file.

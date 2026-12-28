@@ -100,8 +100,7 @@ test("provisioning writes and repairs the implementation worker without rewritin
   await agent.provisionAgentDir(root, "agent", null);
   const content = await readFile(file, "utf8");
   assert.match(content, /name: patchmill-implementation/);
-  const tools =
-    /^tools: read, grep, find, ls, bash, edit, write, subagent, bg_wait, subagent_supervisor$/m;
+  const tools = /^tools: read, grep, find, ls, bash, edit, write, subagent$/m;
   assert.match(content, tools);
   const skills = join(root, "skills");
   await mkdir(skills);

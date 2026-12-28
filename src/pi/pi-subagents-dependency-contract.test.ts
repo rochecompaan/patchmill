@@ -10,7 +10,7 @@ import {
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   assertInstalledPiSubagentsMatchesRootPin,
   isExactNpmVersion,
@@ -19,6 +19,7 @@ import {
   readRootPiSubagentsPin,
   resolvePiSubagentsPackageRoot,
 } from "./pi-subagents-package.ts";
+import { SUBAGENT_TOOLS } from "./subagent-tools.ts";
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -72,6 +73,15 @@ test("installed pi-subagents manifest declares existing extension files", () => 
       `not a file ${extensionFile}`,
     );
   }
+});
+
+test("the installed pi-subagents has every tool that Patchmill uses", async () => {
+  // The package does not export this module, so read it by its path.
+  const file = join(resolvePiSubagentsPackageRoot(), "src/shared/tool-call.js");
+  const { SUBAGENT_TOOL_NAMES } = (await import(pathToFileURL(file).href)) as {
+    SUBAGENT_TOOL_NAMES: Set<string>;
+  };
+  assert.deepEqual([...SUBAGENT_TOOL_NAMES].sort(), [...SUBAGENT_TOOLS].sort());
 });
 
 test("pi loads the resolved pi-subagents extension package without model execution", () => {

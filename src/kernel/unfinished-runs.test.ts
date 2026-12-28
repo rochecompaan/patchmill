@@ -48,13 +48,14 @@ const receipt = (
   asyncId: string,
   text = "Async run started.",
   isError = false,
+  toolName = "subagent",
 ) => ({
   type: "message",
   timestamp,
   message: {
     role: "toolResult",
     toolCallId,
-    toolName: "subagent",
+    toolName,
     content: [{ type: "text", text }],
     details: { asyncId },
     isError,
@@ -68,13 +69,13 @@ const notify = (timestamp: string, runId: string) => ({
   details: { runs: [{ runId, status: "completed" }] },
 });
 
-const waited = (timestamp: string, runId: string) => ({
+const waited = (timestamp: string, runId: string, toolName = "bg_wait") => ({
   type: "message",
   timestamp,
   message: {
     role: "toolResult",
     toolCallId: "w1",
-    toolName: "bg_wait",
+    toolName,
     content: [{ type: "text", text: "done" }],
     details: { completions: [{ runId, state: "complete" }] },
     isError: false,
@@ -157,6 +158,137 @@ test("a stop of the run finishes it", () => {
     [],
   );
 });
+
+test("subagent_wait completion finishes a run", () => {
+  assert.deepEqual(
+    unfinishedRuns(resumeSession + lines(waited(LATER, RUN, "subagent_wait"))),
+    [],
+  );
+});
+
+test("subagent_resume starts a run with the agent it resumes", () => {
+  const text = lines(
+    header(START),
+    call(LATER, "c1", { agent: "reviewer" }),
+    receipt(LATER, "c1", "first"),
+    notify(LATER, "first"),
+    call(LATER, "c2", { id: "first" }, "subagent_resume"),
+    receipt(LATER, "c2", RUN, undefined, false, "subagent_resume"),
+  );
+  assert.deepEqual(unfinishedRuns(text), [{ runId: RUN, agent: "reviewer" }]);
+});
+
+test("subagent_workflow starts a run", () => {
+  const text = lines(
+    header(START),
+    call(LATER, "c1", { name: "review" }, "subagent_workflow"),
+    receipt(LATER, "c1", RUN, undefined, false, "subagent_workflow"),
+  );
+  assert.deepEqual(unfinishedRuns(text), [{ runId: RUN }]);
+});
+
+/** A `subagent_stop` call with the reply texts of pi-subagents 0.91. */
+const stopped = (
+  args: Record<string, unknown>,
+  reply: string,
+  isError = false,
+) =>
+  lines(call(LATER, "s1", args, "subagent_stop"), {
+    type: "message",
+    timestamp: LATER,
+    message: {
+      role: "toolResult",
+      toolCallId: "s1",
+      toolName: "subagent_stop",
+      content: [{ type: "text", text: reply }],
+      isError,
+    },
+  });
+
+const launchedRuns = (...ids: string[]) =>
+  lines(header(START)) +
+  ids
+    .map((id) =>
+      lines(call(LATER, id, { agent: "reviewer" }), receipt(LATER, id, id)),
+    )
+    .join("");
+
+test("subagent_stop ends the runs that its reply names", () => {
+  assert.deepEqual(
+    unfinishedRuns(
+      launchedRuns("aaaa1111", "bbbb2222", "cccc3333", "dddd4444") +
+        stopped(
+          { ids: ["aaaa1111", "bbbb", "dddd4444"] },
+          "Stop requested for async run aaaa1111.\nStop requested for async workflow bbbb2222.\nStopped paused async run dddd4444.",
+        ),
+    ),
+    [{ runId: "cccc3333", agent: "reviewer" }],
+  );
+});
+
+test("a stop that fails for some ids ends only the others", () => {
+  assert.deepEqual(
+    unfinishedRuns(
+      launchedRuns("aaaa1111", "aaaa2222", "bbbb3333") +
+        stopped(
+          { ids: ["aaaa", "bbbb3333"] },
+          "Ambiguous subagent run id prefix 'aaaa' matched: async:aaaa1111, async:aaaa2222. Provide a longer id.\nStop requested for async run bbbb3333.",
+        ),
+    ),
+    [
+      { runId: "aaaa1111", agent: "reviewer" },
+      { runId: "aaaa2222", agent: "reviewer" },
+    ],
+  );
+});
+
+test("a paused run is not running", () => {
+  assert.deepEqual(
+    unfinishedRuns(
+      resumeSession +
+        stopped(
+          { ids: [RUN], interrupt: true },
+          `Interrupt requested for async run ${RUN}.`,
+        ),
+    ),
+    [],
+  );
+});
+
+for (const [name, args, reply, isError] of [
+  [
+    "a failed stop",
+    {},
+    `No running or queued async run was found for '${RUN}'.`,
+    true,
+  ],
+  [
+    "a canceled stop",
+    {},
+    "Action 'stop' canceled; authority was not granted.",
+    false,
+  ],
+  [
+    "a stop of one child",
+    { childId: "c" },
+    `Stop requested for child c in async run ${RUN}.`,
+    false,
+  ],
+  [
+    "a drain",
+    { drain: true },
+    `Drain requested for async workflow ${RUN}: no new children will start; 1 started child(ren) will finish.`,
+    false,
+  ],
+] as const)
+  test(`${name} ends no run`, () => {
+    assert.deepEqual(
+      unfinishedRuns(
+        resumeSession + stopped({ ids: [RUN], ...args }, reply, isError),
+      ),
+      [{ runId: RUN, agent: "reviewer" }],
+    );
+  });
 
 test("an error tool result starts no run", () => {
   const text = lines(
