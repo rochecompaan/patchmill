@@ -390,11 +390,15 @@ boundary reviews both documents together. A record is **ready** when its latest
 entry has the outcome `ready` and every finding has a disposition. A document
 crosses a boundary only when its record is current and ready.
 
-When the issue has a design page, one record must also hold the current hash of
-that page: the plan's record, or the spec's record when no plan exists. If that
-hash is missing or different, the record is not current. A page that is added or
-edited after a review therefore needs a new review. When a plan exists, the page
-hash in the spec's record does not count.
+The design page must exist at every review boundary, and one record must hold
+its current hash: the plan's record, or the spec's record when no plan exists.
+If the page is missing, or the hash is missing or different, that record is not
+current. A page that is added, edited, or deleted after a review therefore stops
+the boundary. Restore a deleted page from Git, or build it if Git does not have
+it. When a plan exists, the page hash in the spec's record does not count.
+
+There is one exception. Documents that were approved without a design page keep
+their records until you revise them or write a plan.
 
 ## Final result
 
