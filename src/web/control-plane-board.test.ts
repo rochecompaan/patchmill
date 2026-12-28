@@ -152,3 +152,28 @@ test("subscribe reports an update after a status change", async (t) => {
   );
   assert.equal(updates.at(-1)?.kind, "header");
 });
+
+test("snapshot counts the stored comments", async (t) => {
+  const { source, store } = await setup(t);
+  store.applyDownload({
+    full: false,
+    startedAt: "2026-12-04T09:30:00.000Z",
+    issues: [],
+    comments: [1, 2].map((n) => ({
+      issue: 1,
+      author: "bob",
+      body: `Comment ${n}`,
+      createdAt: `2026-12-02T00:00:0${n}Z`,
+      url: `https://github.com/owner/repo/issues/1#issuecomment-${n}`,
+    })),
+    pullRequests: [pull],
+  });
+  assert.deepEqual(
+    (await source.snapshot()).issues.map((i) => [i.number, i.commentCount]),
+    [
+      [1, 2],
+      [2, 0],
+      [3, 0],
+    ],
+  );
+});

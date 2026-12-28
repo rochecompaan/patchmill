@@ -61,6 +61,8 @@ export interface DocumentLink {
 export interface IssueSummary {
   readonly live: boolean;
   readonly documentLinks: readonly DocumentLink[];
+  /** Null when the host did not report it. */
+  readonly commentCount: number | null;
   readonly number: number;
   readonly title: string;
   readonly url: string;

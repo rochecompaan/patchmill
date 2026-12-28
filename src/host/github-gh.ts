@@ -17,6 +17,7 @@ import type {
   SyncedComment,
 } from "./types.ts";
 import { homedir } from "node:os";
+import { listedCommentCount } from "./comment-count.ts";
 import { labelColors } from "./label-colors.ts";
 import { originRepository } from "./origin.ts";
 import { redactLocalPaths } from "./public-text.ts";
@@ -27,7 +28,8 @@ type RawIssue = Omit<Issue, "labels" | "author" | "comments" | "state"> & {
   author: { login: string };
   state: string;
   comments?: {
-    author: { login: string };
+    // Null once the account is deleted.
+    author: { login: string } | null;
     body: string;
     createdAt: string;
     url?: string;
@@ -61,11 +63,13 @@ const mapIssue = (raw: RawIssue): Issue => ({
   state: raw.state.toLowerCase() as Issue["state"],
   comments: (raw.comments ?? []).map((comment) => ({
     ...comment,
-    author: comment.author.login,
+    author: comment.author?.login ?? "",
   })),
 });
 type ApiIssue = Omit<RawIssue, "comments" | "body"> & {
   body: string | null;
+  /** The number of comments. */
+  comments?: unknown;
   user: { login: string };
   html_url: string;
   created_at: string;
@@ -193,12 +197,13 @@ export class GitHubHost implements Host, RepositorySetupHost {
     ]);
     // Only this live listing adds the listed blocker count. Stored copies,
     // such as issue sync rows, must not: a blocker can reopen without the
-    // blocked issue appearing in a later incremental listing. Label colours,
-    // too, serve only the live board.
+    // blocked issue appearing in a later incremental listing. Label colours
+    // and comment counts, too, serve only the live board.
     return apiIssues(result.stdout).map((raw) => ({
       ...mapApiIssue(raw),
       ...listedBlockerCount(raw),
       ...labelColors(raw.labels),
+      ...listedCommentCount(raw.comments),
     }));
   }
 

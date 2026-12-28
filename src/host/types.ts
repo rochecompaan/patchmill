@@ -27,6 +27,11 @@ export type Issue = {
    * label has a valid colour.
    */
   labelColors?: Readonly<Record<string, string>>;
+  /**
+   * How many comments the host lists, for the live board only: `comments` is
+   * empty in a listing. Absent when the host does not report it.
+   */
+  commentCount?: number;
 };
 export type IssueDependency = {
   repository: string;

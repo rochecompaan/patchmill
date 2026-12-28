@@ -1019,3 +1019,47 @@ test("forgejo keeps label colours in the live listing only", async () => {
   });
   assert.equal("labelColors" in (await host.listIssuesSince())[0]!, false);
 });
+
+test("forgejo counts comments in the live listing only", async () => {
+  const { comments: _, ...plain } = { comments: 0, ...rawIssue };
+  const { host } = fixture(
+    JSON.stringify([
+      { ...plain, comments: 3 },
+      plain,
+      { ...plain, comments: "3" },
+    ]),
+  );
+  const listed = await host.listOpenIssues();
+  assert.deepEqual(
+    listed.map((issue) => ["commentCount" in issue, issue.commentCount]),
+    [
+      [true, 3],
+      [false, undefined],
+      [false, undefined],
+    ],
+  );
+  assert.deepEqual(listed[0]!.comments, []);
+  assert.equal("commentCount" in (await host.listIssuesSince())[0]!, false);
+});
+
+test("forgejo viewIssue keeps a comment whose account is gone", async () => {
+  const comment = { body: "yes", created_at: "later", html_url: "https://h/3" };
+  const runner = recordingRunner([
+    { match: /^git /, result: { stdout: "git@host:owner/repo.git" } },
+    {
+      match: /comments\?page=1&limit=50/,
+      result: {
+        stdout: JSON.stringify([
+          { ...comment, user: { login: "reviewer" } },
+          { ...comment, user: null },
+        ]),
+      },
+    },
+    { match: /issues\/3/, result: { stdout: JSON.stringify(rawIssue) } },
+  ]);
+  const host = new ForgejoHost({ runner, repoRoot: "/repo", login: "" });
+  assert.deepEqual(
+    (await host.viewIssue(3)).comments.map(({ author }) => author),
+    ["reviewer", ""],
+  );
+});

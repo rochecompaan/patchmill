@@ -13,6 +13,7 @@ import type {
   SyncedComment,
 } from "./types.ts";
 import { homedir } from "node:os";
+import { listedCommentCount } from "./comment-count.ts";
 import { labelColors } from "./label-colors.ts";
 import { originRepository } from "./origin.ts";
 import { redactLocalPaths } from "./public-text.ts";
@@ -26,6 +27,8 @@ type RawIssue = {
   user: { login: string };
   created_at: string;
   labels: { name: string; color?: unknown }[];
+  /** The number of comments. */
+  comments?: unknown;
   pull_request?: unknown;
 };
 type RawComment = {
@@ -186,7 +189,11 @@ export class ForgejoHost implements Host, RepositorySetupHost {
       await this.pages<RawIssue>("/repos/{owner}/{repo}/issues?state=open")
     )
       .filter((raw) => !raw.pull_request)
-      .map((raw) => ({ ...mapIssue(raw), ...labelColors(raw.labels) }));
+      .map((raw) => ({
+        ...mapIssue(raw),
+        ...labelColors(raw.labels),
+        ...listedCommentCount(raw.comments),
+      }));
   }
   async listIssuesSince(since?: string): Promise<Issue[]> {
     return (
@@ -217,13 +224,14 @@ export class ForgejoHost implements Host, RepositorySetupHost {
   }
   async viewIssue(n: number): Promise<Issue> {
     const raw = await this.api<RawIssue>(`/repos/{owner}/{repo}/issues/${n}`);
-    const comments = await this.pages<RawComment>(
-      `/repos/{owner}/{repo}/issues/${n}/comments`,
-    );
+    const comments = await this.pages<
+      // The user is null once the account is deleted.
+      Omit<RawComment, "user"> & { user: RawComment["user"] | null }
+    >(`/repos/{owner}/{repo}/issues/${n}/comments`);
     return mapIssue(
       raw,
       comments.map((comment) => ({
-        author: comment.user.login,
+        author: comment.user?.login ?? "",
         body: comment.body,
         createdAt: comment.created_at,
         url: comment.html_url,

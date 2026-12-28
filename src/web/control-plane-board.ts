@@ -13,7 +13,10 @@ export function createControlPlaneBoardState(input: {
   return {
     async read() {
       return {
-        issues: store.issues({ state: "open" }),
+        issues: store.issues({ state: "open" }).map((issue) => ({
+          ...issue,
+          commentCount: issue.comments.length,
+        })),
         pullRequests: store.pullRequests(),
         syncedAt: store.syncedAt(),
       };

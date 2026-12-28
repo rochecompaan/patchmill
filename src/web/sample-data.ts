@@ -31,6 +31,7 @@ export function createSampleRunDataSource(): RunDataSource {
       waitingReason: waits[0]?.reason ?? null,
       waits,
       documentLinks: [],
+      commentCount: null,
       artifacts: (sampleArtifacts[String(summary.number)] ?? []).map(
         ({ id, kind, title }) => ({ id, kind, title }),
       ),

@@ -187,6 +187,7 @@ export function projectBoardIssue(input: {
       name,
       color: Object.hasOwn(colors, name) ? colors[name]! : null,
     })),
+    commentCount: issue.commentCount ?? null,
     pullRequests,
     documentLinks,
     artifacts: [],

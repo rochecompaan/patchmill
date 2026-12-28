@@ -998,3 +998,69 @@ test("github keeps label colours in the live listing only", async () => {
   });
   assert.equal("labelColors" in (await host.listIssuesSince())[0]!, false);
 });
+
+test("github counts comments in the live listing only", async () => {
+  const raw = (number: number, extra: object) => ({
+    number,
+    title: "Fix",
+    body: "Details",
+    labels: [],
+    state: "open",
+    html_url: `https://host/${number}`,
+    user: { login: "author" },
+    created_at: "today",
+    ...extra,
+  });
+  const runner = recordingRunner([
+    {
+      match: /gh api/,
+      result: {
+        stdout: JSON.stringify([
+          [raw(1, { comments: 3 }), raw(2, {}), raw(3, { comments: "3" })],
+        ]),
+      },
+    },
+  ]);
+  const host = new GitHubHost({ runner, repoRoot: "/repo" });
+  const listed = await host.listOpenIssues();
+  assert.deepEqual(
+    listed.map((issue) => ["commentCount" in issue, issue.commentCount]),
+    [
+      [true, 3],
+      [false, undefined],
+      [false, undefined],
+    ],
+  );
+  assert.deepEqual(listed[0]!.comments, []);
+  assert.equal("commentCount" in (await host.listIssuesSince())[0]!, false);
+});
+
+test("github viewIssue keeps a comment whose account is gone", async () => {
+  const comment = { body: "yes", createdAt: "later", url: "https://host/3#c" };
+  const runner = recordingRunner([
+    {
+      match: /gh issue view/,
+      result: {
+        stdout: JSON.stringify({
+          number: 3,
+          title: "Fix",
+          body: "Details",
+          labels: [],
+          state: "OPEN",
+          url: "https://host/3",
+          author: { login: "octocat" },
+          createdAt: "today",
+          comments: [
+            { ...comment, author: { login: "reviewer" } },
+            { ...comment, author: null },
+          ],
+        }),
+      },
+    },
+  ]);
+  const host = new GitHubHost({ runner, repoRoot: "/repo" });
+  assert.deepEqual(
+    (await host.viewIssue(3)).comments.map(({ author }) => author),
+    ["reviewer", ""],
+  );
+});

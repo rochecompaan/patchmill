@@ -1,7 +1,12 @@
 import type { IssueSummary } from "../api-types.ts";
 export const sampleBoard: readonly Omit<
   IssueSummary,
-  "artifacts" | "live" | "documentLinks" | "waitingReason" | "waits"
+  | "artifacts"
+  | "live"
+  | "documentLinks"
+  | "waitingReason"
+  | "waits"
+  | "commentCount"
 >[] = [
   {
     number: 298,
