@@ -37,7 +37,8 @@ function closingRun(source: string, from: number, length: number): number {
 function withoutComments(source: string): string {
   let out = "";
   let from = 0;
-  const marks = /\\[\\`<]|`+|<!--/g;
+  // A link target is not code, so its backticks do not start any.
+  const marks = /\\[\\`<]|\]\([^\s<>()]*\)|`+|<!--/g;
   for (let m = marks.exec(source); m; m = marks.exec(source)) {
     const after = marks.lastIndex;
     if (m[0] === "\\<") {
