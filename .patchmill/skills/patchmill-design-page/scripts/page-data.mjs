@@ -157,8 +157,8 @@ export const rowName = (m) => m.id ?? m.text.split(/[(:]/)[0].trim();
 
 /** What tells apart several links between the same two rows. */
 const linkEnds = (l) => JSON.stringify([l.from, l.fromRow, l.to, l.toRow]);
-const linkName = (l) =>
-  JSON.stringify([linkEnds(l), l.kind ?? "call", l.label]);
+const linkKind = (l) => JSON.stringify([linkEnds(l), l.kind ?? "call"]);
+const linkName = (l) => JSON.stringify([linkKind(l), l.label ?? null]);
 
 /** Entries of the right type, with their paths. The checks above name others. */
 const entries = (value, path, type = "object") =>
@@ -302,20 +302,22 @@ export function pageChanges(approved, data) {
     const boxName = (id) =>
       [...now, ...was].find((b) => b.id === id)?.name ?? id;
     const links = [approved[tab].links ?? [], data[tab].links ?? []];
-    // Links between the same rows pair by label first. One link left over on
-    // each side is the same link with a new label.
-    const [old, current] = links.map((all) => new Set(all.map(linkName)));
-    const rest = links.map((all) =>
-      all.filter((l) => !(old.has(linkName(l)) && current.has(linkName(l)))),
-    );
-    const renamed = (l) =>
-      rest.every(
-        (all) => all.filter((x) => linkEnds(x) === linkEnds(l)).length === 1,
-      ) && rest.some((all) => all.includes(l));
+    // A renamed link pairs with the only one left of its kind between the same
+    // rows, or else with the only one left between them.
+    const pair = new Map();
+    let rest = links;
+    for (const key of [linkName, linkKind, linkEnds]) {
+      for (const l of rest.flat())
+        if (
+          rest.every((all) => all.filter((x) => key(x) === key(l)).length === 1)
+        )
+          pair.set(l, key(l));
+      rest = rest.map((all) => all.filter((l) => !pair.has(l)));
+    }
     compare(
       tab,
       ...links,
-      (l) => (renamed(l) ? linkEnds(l) : linkName(l)),
+      (l) => pair.get(l) ?? linkName(l),
       ["kind", "state", "label"],
       (l) =>
         `${boxName(l.from)} → ${boxName(l.to)}${l.label ? ` (${l.label})` : ""}`,

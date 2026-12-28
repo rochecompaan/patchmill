@@ -164,6 +164,16 @@ test("changes since approval cover each of several links between two boxes", () 
       `removed ${ends} (notifies)`,
     ],
   );
+  // Their kinds tell them apart.
+  const mixed = structuredClone(approved);
+  mixed.domain.links.at(-1).kind = "impl";
+  const both = structuredClone(mixed);
+  both.domain.links.find((l) => l.label === link.label).label = "keeps";
+  both.domain.links.at(-1).label = "owns";
+  assert.deepEqual(
+    pageChanges(mixed, both).map((c) => c.change),
+    ["changed", "changed"],
+  );
   const single = example();
   single.domain.links[1].label = "owns";
   assert.equal(pageChanges(example(), single)[0]?.change, "changed");
