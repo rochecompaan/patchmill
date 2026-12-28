@@ -201,9 +201,10 @@ try {
     assert.ok(
       names.slice(1).every((n) => !n.includes("changed since approval")),
     );
+    // The new box, its two signatures, and its link.
     assert.equal(
       await evaluate(`document.querySelector("#system summary").innerText`),
-      "2 changes since this design was approved",
+      "4 changes since this design was approved",
     );
     assert.ok(
       await evaluate(
