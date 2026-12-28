@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-28T15:49:29.979Z",
+  "installedAt": "2026-12-28T17:12:21.362Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -141,7 +141,7 @@
     },
     {
       "path": "patchmill-design-page/scripts/page-data.mjs",
-      "sha256": "ec04b232a11ec1381e7948fae39bf624e0aca20a16bebb6804a6d20d7ad013e5"
+      "sha256": "9fff58b2cf9349867dd6c865dfb0992183356f0d817fed5797f9319d4ba56a3c"
     },
     {
       "path": "patchmill-design-page/scripts/render-page.mjs",

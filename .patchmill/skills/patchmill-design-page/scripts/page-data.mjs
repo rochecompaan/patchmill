@@ -302,14 +302,20 @@ export function pageChanges(approved, data) {
     const boxName = (id) =>
       [...now, ...was].find((b) => b.id === id)?.name ?? id;
     const links = [approved[tab].links ?? [], data[tab].links ?? []];
-    const alone = (l) =>
-      links.every(
-        (all) => all.filter((x) => linkEnds(x) === linkEnds(l)).length < 2,
-      );
+    // Links between the same rows pair by label first. One link left over on
+    // each side is the same link with a new label.
+    const [old, current] = links.map((all) => new Set(all.map(linkName)));
+    const rest = links.map((all) =>
+      all.filter((l) => !(old.has(linkName(l)) && current.has(linkName(l)))),
+    );
+    const renamed = (l) =>
+      rest.every(
+        (all) => all.filter((x) => linkEnds(x) === linkEnds(l)).length === 1,
+      ) && rest.some((all) => all.includes(l));
     compare(
       tab,
       ...links,
-      (l) => (alone(l) ? linkEnds(l) : linkName(l)),
+      (l) => (renamed(l) ? linkEnds(l) : linkName(l)),
       ["kind", "state", "label"],
       (l) =>
         `${boxName(l.from)} → ${boxName(l.to)}${l.label ? ` (${l.label})` : ""}`,

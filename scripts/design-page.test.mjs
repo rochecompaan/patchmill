@@ -149,7 +149,20 @@ test("changes since approval cover each of several links between two boxes", () 
   );
   assert.deepEqual(
     changes((links) => (links.at(-1).label = "owns")),
-    [`added ${ends} (owns)`, `removed ${ends} (notifies)`],
+    [`changed ${ends} (owns)`],
+  );
+  // Two renamed links have no old name to pair them by.
+  assert.deepEqual(
+    changes((links) => {
+      links.find((l) => l.label === link.label).label = "keeps";
+      links.at(-1).label = "owns";
+    }),
+    [
+      `added ${ends} (keeps)`,
+      `added ${ends} (owns)`,
+      `removed ${ends} (${link.label})`,
+      `removed ${ends} (notifies)`,
+    ],
   );
   const single = example();
   single.domain.links[1].label = "owns";
