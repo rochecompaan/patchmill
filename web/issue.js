@@ -359,7 +359,21 @@ function renderQuestion(doc, session, artifacts) {
   const design = artifacts.find(
     (a) => a.kind === "design" && question.title.includes(a.path),
   );
-  if (design) {
+  // It also names a commit. The page can be newer if another computer pushed.
+  const asked = / @ ([0-9a-f]{7,40})$/m.exec(question.title)?.[1];
+  if (
+    design?.kind === "design" &&
+    !(asked && design.commits.some((commit) => commit.startsWith(asked)))
+  )
+    card.append(
+      el(
+        doc,
+        "p",
+        "question-note",
+        "The design page may have changed since this question was asked. Compare its commit with the one above before you answer.",
+      ),
+    );
+  else if (design) {
     const row = el(doc, "div", "question-choices"),
       open = el(doc, "button", "art-chip");
     open.type = "button";

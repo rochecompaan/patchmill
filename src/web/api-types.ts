@@ -216,7 +216,13 @@ export type Artifact = ArtifactLink & {
         };
       }
     | {
-        readonly kind: "design" | "mockup" | "diagram" | "explainer";
+        readonly kind: "design";
+        /** Newest commits of the issue's branches that have this version. */
+        readonly commits: readonly string[];
+        readonly preview: { readonly kind: "page"; readonly url: string };
+      }
+    | {
+        readonly kind: "mockup" | "diagram" | "explainer";
         readonly preview: { readonly kind: "page"; readonly url: string };
       }
     | {

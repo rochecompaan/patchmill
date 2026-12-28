@@ -24,7 +24,9 @@ const PROBE = `<!doctype html><title>probe</title><p id="p">probe</p><script>
 </script>`;
 
 /** The title of the approval question. The last checks replace it. */
-let title = `Approve the spec for issue #210?\n\n  Design   ${PAGE}`;
+const approval = (commit) =>
+  `Approve the spec for issue #210?\n\n  Design   ${PAGE}\n  Branch   agent/issue-210-x @ ${commit}`;
+let title = approval("01234567");
 
 const sample = createSampleRunDataSource();
 const timers = [];
@@ -69,6 +71,7 @@ const server = await startServeServer({
                 title: "Probe page",
                 path: PAGE,
                 commit: "0123456",
+                commits: [`01234567${"0".repeat(32)}`],
                 location: "On local branch agent/issue-210-x. Not pushed yet.",
                 draft: true,
                 sourceUrl: null,
@@ -398,18 +401,31 @@ try {
   assert.equal(await panelWidth(ID), 390, "design page width on a phone");
   assert.ok(await fits(), "the open page fits a phone");
 
-  // A question that does not name the page has no button for it.
-  title = "Which option do you want?";
-  await evaluate(page, "location.reload(); true");
-  await until(
-    () =>
-      evaluate(
+  // A question about another version, or no page, has no button for the page.
+  for (const [other, warns] of [
+    [approval("89abcde"), true],
+    ["Which option do you want?", false],
+  ]) {
+    title = other;
+    await evaluate(page, "location.reload(); true");
+    await until(
+      () =>
+        evaluate(
+          page,
+          `document.querySelector(".question-text")?.textContent === ${JSON.stringify(other)}`,
+        ),
+      "the other question",
+    );
+    assert.ok(await evaluate(page, `!document.querySelector('${ask}')`), other);
+    assert.equal(
+      await evaluate(
         page,
-        `document.querySelector(".question-text")?.textContent === "${title}"`,
+        `document.querySelector(".question-card").innerText.includes("may have changed")`,
       ),
-    "the other question",
-  );
-  assert.ok(await evaluate(page, `!document.querySelector('${ask}')`));
+      warns,
+      other,
+    );
+  }
 
   // Opened as its own tab, the file still has an opaque origin.
   const tab = await open(server.origin + FILE);

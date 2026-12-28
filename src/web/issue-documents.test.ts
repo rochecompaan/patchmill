@@ -66,6 +66,20 @@ async function repo(t: TestContext) {
   return { root, git, write, commit, calls, warnings, input };
 }
 
+/** The address of a page has its content in it. Its ID does not. */
+const fileId = (kind: string, path: string, body: string) => {
+  const blob = createHash("sha1")
+    .update(`blob ${Buffer.byteLength(body)}\0${body}`)
+    .digest("hex");
+  return id(kind, `${path}\0${blob}`);
+};
+const fileOf = (page: Artifact) => {
+  assert.equal(page.preview.kind, "page");
+  return page.preview.kind === "page"
+    ? page.preview.url.replace("/files/issues/9/", "")
+    : "";
+};
+
 const byKind = (artifacts: readonly Artifact[], kind: Artifact["kind"]) =>
   artifacts.find((a) => a.kind === kind)!;
 
@@ -98,7 +112,7 @@ test("local-only documents are drafts", async (t) => {
   assert.equal(mockup.title, "Full-page mockup");
   assert.deepEqual(mockup.preview, {
     kind: "page",
-    url: `/files/issues/9/${id("mockup", MOCKUP)}`,
+    url: `/files/issues/9/${fileId("mockup", MOCKUP, "<p>m</p>")}`,
   });
   assert.equal(mockup.draft, true);
   assert.equal(mockup.location, local);
@@ -122,9 +136,9 @@ test("the design page comes first, without a link", async (t) => {
   assert.equal(page.path, PAGE);
   assert.deepEqual(page.preview, {
     kind: "page",
-    url: `/files/issues/9/${page.id}`,
+    url: `/files/issues/9/${fileId("design", PAGE, "<p>v1</p>")}`,
   });
-  const file = await docs.file(page.id);
+  const file = await docs.file(fileOf(page));
   assert.equal(file?.body.toString("utf8"), "<p>v1</p>");
 });
 
@@ -139,12 +153,45 @@ test("a pushed branch wins over a local branch that is behind it", async (t) => 
   r.git("reset", "-q", "--hard", old);
   const body = async () => {
     const docs = await createIssueDocumentReader(r.input)(9, [BRANCH]);
-    const file = await docs.file(id("design", PAGE));
+    const file = await docs.file(fileOf(byKind(docs.artifacts, "design")));
     return file?.body.toString("utf8");
   };
   assert.equal(await body(), "<p>pushed</p>");
   await r.commit({ [PAGE]: "<p>local draft</p>" });
   assert.equal(await body(), "<p>local draft</p>");
+});
+
+// An approval question names a commit. Another computer can push meanwhile.
+test("a design page names the commits that have it", async (t) => {
+  const r = await repo(t);
+  const read = async () => {
+    const docs = await createIssueDocumentReader(r.input)(9, [BRANCH]);
+    const page = byKind(docs.artifacts, "design");
+    assert.ok(page.kind === "design");
+    return { docs, page };
+  };
+  r.git("checkout", "-q", "-b", BRANCH);
+  const asked = await r.commit({ [SPEC]: "# Docs\n", [PAGE]: "<p>v1</p>" });
+  const first = await read();
+  assert.deepEqual(first.page.commits, [asked]);
+
+  const push = async (files: Record<string, string>) => {
+    const pushed = await r.commit(files);
+    r.git("update-ref", `refs/remotes/origin/${BRANCH}`, pushed);
+    r.git("reset", "-q", "--hard", asked);
+    return pushed;
+  };
+  const same = await push({ [SPEC]: "# Other words\n" });
+  assert.deepEqual(
+    (await read()).page.commits.toSorted(),
+    [asked, same].sort(),
+  );
+
+  const newer = await push({ [PAGE]: "<p>v2</p>" });
+  const later = await read();
+  assert.deepEqual(later.page.commits, [newer]);
+  assert.equal(later.page.id, first.page.id);
+  assert.equal(await later.docs.file(fileOf(first.page)), null);
 });
 
 // Planning can update the page after the spec is approved.
@@ -161,7 +208,7 @@ test("the plan's branch decides the version of the design page", async (t) => {
       specBranch,
       planBranch,
     ]);
-    const file = await docs.file(id("design", PAGE));
+    const file = await docs.file(fileOf(byKind(docs.artifacts, "design")));
     return file?.body.toString("utf8");
   };
   assert.equal(await body(), "<p>v2</p>");
@@ -208,9 +255,9 @@ test("a linked spec explainer is an explainer artifact", async (t) => {
   assert.match(page.id, /^explainer-[0-9a-f]{12}$/);
   assert.deepEqual(page.preview, {
     kind: "page",
-    url: `/files/issues/9/${page.id}`,
+    url: `/files/issues/9/${fileId("explainer", explainer, "<p>e</p>")}`,
   });
-  const file = await docs.file(page.id);
+  const file = await docs.file(fileOf(page));
   assert.equal(file?.body.toString("utf8"), "<p>e</p>");
 });
 
@@ -374,14 +421,14 @@ test("file returns only listed HTML", async (t) => {
   });
   const reader = createIssueDocumentReader(r.input);
   const docs = await reader(9, [BRANCH]);
-  const file = await docs.file(id("mockup", MOCKUP));
+  const file = await docs.file(fileId("mockup", MOCKUP, "<p>m ✓</p>"));
   assert.equal(file?.contentType, "text/html; charset=utf-8");
   assert.equal(file?.body.toString("utf8"), "<p>m ✓</p>");
   for (const other of [
     "spec",
     "plan",
     "mockup-000000000000",
-    id("mockup", "docs/mockups/o.html"),
+    fileId("mockup", "docs/mockups/o.html", "<p>o</p>"),
     "../package.json",
   ])
     assert.equal(await docs.file(other), null, other);

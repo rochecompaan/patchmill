@@ -205,6 +205,7 @@ export function createIssueDocumentReader(
       if (result.code === 0 && /^[a-f0-9]{40,64}$/.test(sha))
         refs.push({ ...ref, commit: sha });
     }
+    const newest = refs.map((ref) => ref.commit);
     // A local branch that its pushed branch contains has nothing newer.
     for (const local of refs.filter((ref) => !ref.remote)) {
       const pushed = refs.find((r) => r.remote && r.branch === local.branch);
@@ -312,18 +313,28 @@ export function createIssueDocumentReader(
         skip(found.blob, path);
         return true;
       }
-      const id = `${kind}-${createHash("sha256").update(path).digest("hex").slice(0, 12)}`;
-      files.set(id, found.blob);
-      const page: Artifact = {
-        id,
-        kind,
+      const name = (text: string) =>
+        `${kind}-${createHash("sha256").update(text).digest("hex").slice(0, 12)}`;
+      // An address gives one version, so an old one never opens a newer page.
+      const file = name(`${path}\0${found.blob}`);
+      files.set(file, found.blob);
+      const page = {
+        id: name(path),
         title,
         path,
         ...(await place(ref, path, found.blob)),
-        preview: { kind: "page", url: `/files/issues/${issue}/${id}` },
+        preview: {
+          kind: "page" as const,
+          url: `/files/issues/${issue}/${file}`,
+        },
       };
-      if (kind === "design") artifacts.unshift(page);
-      else artifacts.push(page);
+      if (kind === "design") {
+        const commits = new Set<string>();
+        for (const commit of newest)
+          if ((await entry(commit, path))?.blob === found.blob)
+            commits.add(commit);
+        artifacts.unshift({ ...page, kind, commits: [...commits] });
+      } else artifacts.push({ ...page, kind });
       return true;
     };
     // The name gives the page, not a link: an approved spec may have none.

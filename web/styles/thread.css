@@ -485,6 +485,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.question-note {
+  margin: 12px 0 0;
+  font-weight: 700;
+}
 .question-choices {
   display: flex;
   flex-wrap: wrap;
