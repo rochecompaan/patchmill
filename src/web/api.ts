@@ -1,4 +1,9 @@
-import type { BoardResponse, IssueResponse, ApiError } from "./api-types.ts";
+import type {
+  BoardResponse,
+  IssueResponse,
+  IssueTextResponse,
+  ApiError,
+} from "./api-types.ts";
 import type { RunDataSource, RunDataSnapshot } from "./run-data.ts";
 
 function error(
@@ -22,7 +27,7 @@ export async function apiResponse(
   source: RunDataSource,
 ): Promise<{
   status: number;
-  body: BoardResponse | IssueResponse | ApiError;
+  body: BoardResponse | IssueResponse | IssueTextResponse | ApiError;
 } | null> {
   if (!path.startsWith("/api/")) return null;
   if (path === "/api/board") {
@@ -32,12 +37,26 @@ export async function apiResponse(
       body: { ...metadata(snapshot), issues: snapshot.issues },
     };
   }
-  const match = /^\/api\/issues\/([^/]*)$/.exec(path);
+  const match = /^\/api\/issues\/([^/]*?)(\/text)?$/.exec(path);
   if (!match) return error(404, "not_found", "Not found.");
   const rawNumber = match[1] ?? "";
   const number = Number(rawNumber);
   if (!/^[1-9]\d*$/.test(rawNumber) || !Number.isSafeInteger(number))
     return error(400, "invalid_issue", "Use a positive issue number.");
+  if (match[2]) {
+    try {
+      const text = await source.issueText?.(number);
+      return text
+        ? { status: 200, body: text }
+        : error(404, "not_found", "Issue not found.");
+    } catch {
+      return error(
+        502,
+        "host_unavailable",
+        "Could not read the issue from the host.",
+      );
+    }
+  }
   const snapshot = await source.snapshot({ issue: number });
   const issue = snapshot.details[String(number)];
   return issue

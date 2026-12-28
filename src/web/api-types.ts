@@ -256,6 +256,7 @@ export interface ApiError {
       | "invalid_issue"
       | "not_found"
       | "internal_error"
+      | "host_unavailable"
       | "invalid_request"
       | "invalid_author"
       | "unsupported_media_type"

@@ -177,3 +177,30 @@ test("snapshot counts the stored comments", async (t) => {
     ],
   );
 });
+
+test("issue text comes from the store, not from the host", async (t) => {
+  const { source, store, write } = await setup(t);
+  store.applyDownload({
+    full: false,
+    startedAt: "2026-12-04T09:30:00.000Z",
+    issues: [],
+    comments: [
+      {
+        issue: 1,
+        author: "bob",
+        body: "Stored comment",
+        createdAt: "2026-12-02T00:00:00Z",
+        url: "https://github.com/owner/repo/issues/1#issuecomment-1",
+      },
+    ],
+    pullRequests: [pull],
+  });
+  const text = await source.issueText!(1);
+  assert.match(JSON.stringify(text?.description), /Body 1/);
+  assert.match(JSON.stringify(text?.comments), /Stored comment/);
+  assert.equal(text?.readAt, store.syncedAt());
+  assert.equal(text?.stale, false);
+  write(2, "unsuitable");
+  assert.equal(await source.issueText!(2), null);
+  assert.equal(await source.issueText!(99), null);
+});

@@ -32,6 +32,10 @@ export function createControlPlaneBoardState(input: {
         )
         .digest("hex");
     },
+    async issueText(number) {
+      const issue = store.issue(number);
+      return issue ? { issue, readAt: store.syncedAt(), stale: false } : null;
+    },
     readsRunFiles: false,
     // The store refused another repository's database when it opened.
     async checkRepository() {},

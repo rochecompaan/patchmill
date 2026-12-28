@@ -33,6 +33,8 @@ import type {
 } from "./api-types.ts";
 import type { SessionHub } from "./session/types.ts";
 import { readIssueDetail } from "./file-issue-detail.ts";
+import { issueTextResponse, type IssueText } from "./issue-text.ts";
+import { createIssueTextCache } from "./issue-text-cache.ts";
 import type { RunDataSource, RunDataSnapshot } from "./run-data.ts";
 import { createIssueFeed, type FeedClock } from "./issue-feed.ts";
 import { issueFingerprint } from "./run-fingerprint.ts";
@@ -52,6 +54,8 @@ export type BoardState = {
   roles(issue: Issue): Promise<readonly WorkflowStatus[]>;
   /** Changes when anything the board shows for this issue changes. */
   fingerprint(issue: number): Promise<string>;
+  /** The issue with its comments. The board and the feed never need it. */
+  issueText(issue: number): Promise<IssueText | null>;
   /** False when there are no run files to read, as in control-plane mode. */
   readonly readsRunFiles: boolean;
   checkRepository(): Promise<void>;
@@ -61,13 +65,14 @@ export type BoardState = {
 export function createFileBoardState(input: {
   repoRoot: string;
   config: PatchmillConfig;
-  host: Pick<Host, "listOpenIssues" | "listOpenPullRequests">;
+  host: Pick<Host, "listOpenIssues" | "listOpenPullRequests" | "viewIssue">;
   metadata: BoardRepository;
   now: () => Date;
   warn: (message: string) => void;
 }): BoardState {
   const { config, metadata, repoRoot, warn } = input;
   const cache = createHostBoardCache(input);
+  const texts = createIssueTextCache(input);
   const store = new StateStore(stateDir(repoRoot), () =>
     warn("Could not read optional local workflow data."),
   );
@@ -75,6 +80,7 @@ export function createFileBoardState(input: {
     read: () => cache.read(),
     roles: (issue) => readWorkflowRoles(issue, { config, store }),
     fingerprint: (issue) => issueFingerprint({ ...input, issue }),
+    issueText: (issue) => texts.read(issue),
     readsRunFiles: true,
     async checkRepository() {
       if (config.workflow.stateTracking !== "local") return;
@@ -267,7 +273,7 @@ export function createEligibleIssueResolver(input: {
 export function createFileRunDataSource(input: {
   repoRoot: string;
   config: PatchmillConfig;
-  host: Pick<Host, "listOpenIssues" | "listOpenPullRequests">;
+  host: Pick<Host, "listOpenIssues" | "listOpenPullRequests" | "viewIssue">;
   metadata: BoardRepository;
   runner: CommandRunner;
   now: () => Date;
@@ -468,6 +474,19 @@ export function createFileRunDataSource(input: {
       return work;
     },
     subscribe: feed.subscribe,
+    async issueText(number) {
+      await checkRepository();
+      const host = await cache.read();
+      // Also an issue that closed while a reader had its page open.
+      const issue = await resolver.resolveOne(host.issues, number, {
+        retained: true,
+        ...(live(number) ? { hasLiveSession: true } : {}),
+      });
+      if (!issue || !(await observeIssue(issue, host.pullRequests)))
+        return null;
+      const text = await board.issueText(number);
+      return text && issueTextResponse(text, config.host.provider);
+    },
     async documentFile(number, id) {
       await checkRepository();
       const host = await cache.read();
