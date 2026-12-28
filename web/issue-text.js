@@ -27,6 +27,8 @@ function time(doc, value) {
 /** @param {Document} doc @param {IssuePost} post @param {string} verb @param {string} [none] */
 function renderPost(doc, post, verb, none = "") {
   const node = el(doc, "article", "post");
+  // The same post has the same key in the next text.
+  node.dataset.post = post.url ?? `${post.author} ${post.at}`;
   const head = el(doc, "header", "post-head");
   const author = post.author ?? "unknown";
   const avatar = person(doc, author, true);
@@ -87,6 +89,62 @@ export function renderIssueText(doc, { status, text }) {
   for (const comment of text.comments)
     root.append(renderPost(doc, comment, "commented"));
   return root;
+}
+
+/** @param {Element | undefined} post */
+const controls = (post) => [
+  ...(post?.querySelectorAll("a[href], pre, table") ?? []),
+];
+/** What a link or a scroll box is, apart from its place. @param {Element} node */
+const identity = (node) =>
+  `${node.tagName} ${node.getAttribute("href") ?? node.textContent}`;
+
+/**
+ * Replace the text with a new one, and keep what the reader sees and has the focus on.
+ * Posts can come and go, so look for the same ones and not at their places.
+ * @param {HTMLElement} root the text on screen
+ * @param {HTMLElement} next from renderIssueText
+ * @param {{ scroller: Element, top: number, giveFocus: () => void }} view
+ * `top` is where the text comes into view. `giveFocus` moves the focus when the
+ * control that had it is gone.
+ */
+export function replaceIssueText(root, next, { scroller, top, giveFocus }) {
+  const doc = root.ownerDocument;
+  /** @param {Element} within */
+  const posts = (within) =>
+    /** @type {HTMLElement[]} */ ([...within.querySelectorAll(".post")]);
+  /** @param {string | undefined} key */
+  const same = (key) => posts(next).find((post) => post.dataset.post === key);
+  /** The control in the new text that is the same as this one. @param {Element} node */
+  const counterpart = (node) => {
+    const post = posts(root).find((post) => post.contains(node));
+    if (!post) return undefined;
+    /** @param {Element | undefined} within */
+    const alike = (within) =>
+      controls(within).filter((other) => identity(other) === identity(node));
+    const found = alike(same(post.dataset.post));
+    return found[alike(post).indexOf(node)] ?? found[0];
+  };
+
+  const at = scroller.scrollTop;
+  const inView = posts(root)
+    .map((post) => ({ post, box: post.getBoundingClientRect() }))
+    .filter(({ box }) => box.bottom > top)
+    .map(({ post, box }) => ({ now: same(post.dataset.post), from: box.top }))
+    .find(({ now }) => now);
+  const sideways = [...root.querySelectorAll("pre, table")]
+    .filter((box) => box.scrollLeft)
+    .map((box) => ({ now: counterpart(box), left: box.scrollLeft }));
+  const focused = root.contains(doc.activeElement) ? doc.activeElement : null;
+  const focus = focused && counterpart(focused);
+
+  root.replaceWith(next);
+  for (const { now, left } of sideways) if (now) now.scrollLeft = left;
+  scroller.scrollTop = at;
+  if (at && inView?.now)
+    scroller.scrollTop += inView.now.getBoundingClientRect().top - inView.from;
+  if (focus) /** @type {HTMLElement} */ (focus).focus({ preventScroll: true });
+  else if (focused) giveFocus();
 }
 
 /**

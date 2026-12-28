@@ -19,10 +19,12 @@ const text = (value) => ({
   kind: "paragraph",
   content: [{ kind: "text", text: value }],
 });
+let posted = 0;
+/** A comment, or the description with the address of the issue. */
 const post = (author, ...blocks) => ({
   author,
   at: "2026-11-19T10:06:00Z",
-  url: null,
+  url: `https://github.com/example/repo/issues/1#comment-${++posted}`,
   blocks,
 });
 const message = (id) => ({
@@ -98,18 +100,21 @@ async function issueText(number) {
     title: summary(number)?.title ?? "Gone",
     url: `https://github.com/example/repo/issues/${number}`,
     hostName: "GitHub",
-    description: post(
-      "grace",
-      text(`Description of ${number}. `.repeat(60)),
-      { kind: "code", lang: null, text: "wide code ".repeat(60) },
-      {
-        kind: "table",
-        headers: Array.from({ length: 14 }, (_, i) => `Header ${i}`),
-        rows: [Array.from({ length: 14 }, (_, i) => `Cell number ${i}`)],
-      },
-      text("averylongidentifierwithoutanybreaks".repeat(8)),
-      text("The end of the description. ".repeat(60)),
-    ),
+    description: {
+      ...post(
+        "grace",
+        text(`Description of ${number}. `.repeat(60)),
+        { kind: "code", lang: null, text: "wide code ".repeat(60) },
+        {
+          kind: "table",
+          headers: Array.from({ length: 14 }, (_, i) => `Header ${i}`),
+          rows: [Array.from({ length: 14 }, (_, i) => `Cell number ${i}`)],
+        },
+        text("averylongidentifierwithoutanybreaks".repeat(8)),
+        text("The end of the description. ".repeat(60)),
+      ),
+      url: `https://github.com/example/repo/issues/${number}`,
+    },
     comments: number === OTHER ? [] : [...comments],
     readAt: new Date().toISOString(),
     stale: false,
@@ -502,6 +507,46 @@ try {
     `!document.querySelector('.issue-panel .prose a[href="${LINK}/new"]')`,
   );
   await same("a comment that is changed back");
+  comments.unshift(
+    post("grace", text("An early comment. ".repeat(40)), {
+      kind: "code",
+      lang: null,
+      text: "early code ".repeat(60),
+    }),
+  );
+  await minute();
+  await until("document.querySelectorAll('.issue-panel .post').length === 5");
+  await same("a comment before the one in view");
+  comments.shift();
+  await minute();
+  await until("document.querySelectorAll('.issue-panel .post').length === 4");
+  await same("a deleted comment before the one in view");
+
+  // A wide code block that the reader scrolls with the arrow keys.
+  const code = () =>
+    evaluate(`(() => {
+      const box = document.querySelector('.issue-panel .post pre');
+      return { focus: document.activeElement === box, left: box.scrollLeft };
+    })()`);
+  await evaluate(`(() => {
+    const box = document.querySelector('.issue-panel .post pre');
+    box.focus({ preventScroll: true });
+    box.scrollLeft = 200;
+  })()`);
+  const late = comments.pop();
+  await minute();
+  await until("document.querySelectorAll('.issue-panel .post').length === 3");
+  const box = await code();
+  check(
+    box.focus && box.left === 200,
+    `an update keeps the focus on a wide code block: ${show(box)}`,
+  );
+  comments.push(late);
+  await minute();
+  await until("document.querySelectorAll('.issue-panel .post').length === 4");
+  await evaluate(
+    `document.querySelector('.issue-panel .prose a[href="${LINK}"]').focus({ preventScroll: true })`,
+  );
   const { column } = summary(LIVE);
   const target = column === "review" ? "ready" : summary(OTHER).column;
   await updateBoard((all) =>
@@ -712,12 +757,8 @@ try {
   delay = 600;
   count = requests.length;
   await page(EMPTY);
-  await evaluate(`(() => {
-    const input = document.querySelector('#composer-input');
-    input.focus();
-    input.value = 'A draft';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  })()`);
+  await evaluate("document.querySelector('#composer-input').focus()");
+  await send("Input.insertText", { text: "A draft" });
   mine = await own();
   check(
     mine.canType && mine.note?.startsWith("Loading") && mine.posts === 0,
@@ -735,6 +776,12 @@ try {
       mine.focus === "composer-input" &&
       requests.length === count + 1,
     `the text arrives at the top and keeps the draft: ${show(mine)}`,
+  );
+  await evaluate("document.execCommand('undo')");
+  mine = await own();
+  check(
+    mine.input === "",
+    `the reader can undo the draft after the text arrives: ${show(mine)}`,
   );
   await click(button(EMPTY));
   await loaded(EMPTY);

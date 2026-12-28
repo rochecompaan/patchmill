@@ -3,7 +3,7 @@ import { renderIssueText as currentIssueText } from "web/issue-text.js";
 import { PROPOSED } from "mock/mode.js";
 import { rich } from "mock/rich.js";
 
-export { issueButton } from "web/issue-text.js";
+export { issueButton, replaceIssueText } from "web/issue-text.js";
 
 export function renderIssueText(doc, state) {
   const root = currentIssueText(doc, state);

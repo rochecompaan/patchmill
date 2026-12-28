@@ -15,6 +15,7 @@ import {
 import { createCompactHeader } from "./compact-header.js";
 import { createLatest, entryCount } from "./latest.js";
 import { createIssuePanel } from "./issue-panel.js";
+import { renderIssueText, replaceIssueText } from "./issue-text.js";
 import { createIssueTexts } from "./issue-texts.js";
 import { mountViewSwitch } from "./view-switch.js";
 import { mountArtifactViewer } from "./artifacts.js";
@@ -215,9 +216,19 @@ const api = createApi();
 const texts = createIssueTexts({
   load: api.issueText,
   changed: (issue) => {
-    // A render updates the panel too.
-    if (issue === pageTextIssue()) render();
-    else panel.update();
+    panel.update();
+    if (issue !== pageTextIssue()) return;
+    // Only the text: a new message box would lose the undo history.
+    /** @type {HTMLElement | null} */
+    const root = mount.querySelector(".thread .issue-text");
+    if (root)
+      replaceIssueText(root, renderIssueText(document, texts.get(issue)), {
+        scroller: document.documentElement,
+        top:
+          document.querySelector(".topbar")?.getBoundingClientRect().bottom ??
+          0,
+        giveFocus: () => compactHeader.giveFocus(),
+      });
   },
   visible: () => !document.hidden,
   clock: {

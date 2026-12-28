@@ -58,7 +58,7 @@ const skip = new Set(["theme-init.js", "mermaid-frame.js"]);
 const wrapped = {
   "board.js": ["page.js"],
   "issue.js": ["page.js"],
-  "issue-text.js": ["issue.js", "issue-panel.js"],
+  "issue-text.js": ["app.js", "issue.js", "issue-panel.js"],
 };
 for (const name of readdirSync(web("")).filter((f) => f.endsWith(".js"))) {
   if (skip.has(name)) continue;

@@ -5,8 +5,6 @@ const SESSION_ACTIONS = new Set([
   "pause",
   "stop-reply",
   "answer",
-  // The text of the issue replaces its button.
-  "retry-issue-text",
 ]);
 /** @param {HTMLElement} mount @param {ReturnType<import('./state.js').createDraftStore>} drafts */
 export function createViewState(mount, drafts) {

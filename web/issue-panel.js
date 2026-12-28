@@ -1,6 +1,6 @@
 import { el, externalLink } from "./dom.js";
 import { renderLabel } from "./labels.js";
-import { renderIssueText } from "./issue-text.js";
+import { renderIssueText, replaceIssueText } from "./issue-text.js";
 /**
  * The side panel with the text and comments of one issue. It is outside #app,
  * so an update of the page does not close it or move its scroll position.
@@ -85,47 +85,24 @@ export function createIssuePanel(
       node.classList.toggle("is-reading", node.dataset.issueCard === open);
   }
 
-  /** Draw the text again, and keep what the reader sees and has the focus on. */
+  /** Draw the text when it changed. */
   function drawText() {
     if (!panel) return;
     const state = texts(panel.number);
     if (state === panel.drawn) return;
     const { body, title, link } = panel;
     if (state.text) link.textContent = `View on ${state.text.hostName}`;
-    const posts = () => [...body.querySelectorAll(".post")];
-    const boxes = () => [...body.querySelectorAll("pre, table")];
-    const top = body.getBoundingClientRect().top;
-    const reading = posts().findIndex(
-      (post) => post.getBoundingClientRect().bottom > top,
-    );
-    const at = body.scrollTop;
-    const from = posts()[reading]?.getBoundingClientRect().top ?? 0;
-    const sideways = boxes().map((box) => box.scrollLeft);
-    const focused = doc.activeElement;
-    const inBody = body.contains(focused);
-    const inPost = posts().findIndex((post) => post.contains(focused));
-    const href = focused?.getAttribute("href");
-    /** The links with the address of the focused one. @param {Element} [within] */
-    const links = (within) =>
-      [...(within?.querySelectorAll("a[href]") ?? [])].filter(
-        (link) => link.getAttribute("href") === href,
-      );
-    const nth = focused ? links(posts()[inPost]).indexOf(focused) : -1;
-
-    body.replaceChildren(renderIssueText(doc, state));
+    /** @type {HTMLElement | null} */
+    const root = body.querySelector(".issue-text");
+    const next = renderIssueText(doc, state);
+    if (root)
+      replaceIssueText(root, next, {
+        scroller: body,
+        top: body.getBoundingClientRect().top,
+        giveFocus: () => title.focus({ preventScroll: true }),
+      });
+    else body.append(next);
     panel.drawn = state;
-    boxes().forEach((box, index) => {
-      box.scrollLeft = sideways[index] ?? 0;
-    });
-    body.scrollTop = at;
-    // A line above the text comes and goes: keep the post in view still.
-    const post = posts()[reading];
-    if (at && post) body.scrollTop += post.getBoundingClientRect().top - from;
-    if (!inBody) return;
-    const same = links(posts()[inPost]);
-    // A deleted comment moves the post: look in the others too.
-    const next = same[nth] ?? same[0] ?? links(body)[0] ?? title;
-    /** @type {HTMLElement} */ (next).focus({ preventScroll: true });
   }
 
   /** Show new data of the issue. @param {IssueSummary} [issue] */
