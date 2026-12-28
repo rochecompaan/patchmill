@@ -243,6 +243,79 @@ test("a new or removed box lists its signatures too", () => {
   }
 });
 
+test("a changed link is listed with its rows and kind", () => {
+  const approved = example();
+  const box = (id, name, members) => ({
+    id,
+    lane: approved.system.lanes[0],
+    name,
+    file: `${id}.ts`,
+    kind: "module",
+    state: "same",
+    members,
+  });
+  approved.system.boxes = [
+    box("a", "Handler", [
+      { text: "load(id): Row" },
+      { text: "save(row): void" },
+      { id: "saveAll", text: "save(rows): void" },
+    ]),
+    box("b", "Store", [{ text: "get(id): Row" }, { text: "put(row): void" }]),
+  ];
+  approved.system.links = [];
+  const d = structuredClone(approved);
+  const link = (fromRow, toRow, more) => ({
+    from: "a",
+    fromRow,
+    to: "b",
+    toRow,
+    state: "new",
+    ...more,
+  });
+  d.system.links = [
+    link("load", "get"),
+    link("load", "get", { kind: "data" }),
+    link("save", "put", { label: "one" }),
+    link("saveAll", "put", { label: "all", kind: "impl" }),
+    link("@head", "@head"),
+  ];
+  assert.deepEqual(pageProblems(d), []);
+  const texts = [
+    "Handler.load → Store.get",
+    "Handler.load → Store.get (reads / returns)",
+    "Handler.save → Store.put (one)",
+    "Handler.save(rows): void → Store.put (all, implements)",
+    "Handler → Store",
+  ];
+  const list = (from, to) => pageChanges(from, to).map((c) => c.text);
+  assert.deepEqual(list(approved, d), texts);
+  // A removed link can end at a row that only the approved page has.
+  const none = { ...d, system: { none: "Nothing changes." } };
+  for (const text of texts) assert.ok(list(d, none).includes(text), text);
+});
+
+test("a member of a new or removed box has the state of its box", () => {
+  for (const state of ["new", "removed"]) {
+    const d = example();
+    d.system.links = [];
+    const box = d.system.boxes[0];
+    box.state = state;
+    box.members = [{ text: "purge(): void", state }];
+    assert.deepEqual(pageProblems(d), []);
+    for (const other of ["new", "removed", "changed", "same", undefined]) {
+      if (other === state) continue;
+      box.members[0].state = other;
+      assert.match(
+        pageProblems(d).join("\n"),
+        new RegExp(
+          `^system\\.boxes\\[0\\]\\.members\\[0\\]\\.state must be "${state}"`,
+          "m",
+        ),
+      );
+    }
+  }
+});
+
 test("a link end of the wrong type does not hide the other problems", () => {
   const d = example();
   d.title = "";

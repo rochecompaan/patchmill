@@ -155,6 +155,13 @@ const page = object({
 /** The name of a member's row, which links use. */
 export const rowName = (m) => m.id ?? m.text.split(/[(:]/)[0].trim();
 
+/** How the list of changes names a kind of link. A call needs no name. */
+const KIND_NAMES = {
+  impl: "implements",
+  data: "reads / returns",
+  provide: "provides",
+};
+
 /** What tells apart several links between the same two rows. */
 const linkEnds = (l) => JSON.stringify([l.from, l.fromRow, l.to, l.toRow]);
 const linkKind = (l) => JSON.stringify([linkEnds(l), l.kind ?? "call"]);
@@ -212,6 +219,12 @@ function diagramProblems(value, path) {
         problems.push(`${m.path} has the name of the box's title, "@head"`);
       if (m.item.before !== undefined && m.item.state !== "changed")
         problems.push(`${m.path}.before needs the state "changed"`);
+      // Today has no part of a new box, and Proposed has none of a removed one.
+      if (
+        ["new", "removed"].includes(item.state) &&
+        m.item.state !== item.state
+      )
+        problems.push(`${m.path}.state must be "${item.state}", like its box`);
     }
   }
   const links = entries(value.links, `${path}.links`);
@@ -316,6 +329,16 @@ export function pageChanges(approved, data) {
         ["text", "before", "state"],
         (m) => `${boxName(id)}: ${m.text}`,
       );
+    /** An end of a link: the box, and the row when the link names one. */
+    const endName = (id, row) => {
+      const member = [...now, ...was]
+        .filter((b) => b.id === id)
+        .flatMap((b) => b.members ?? [])
+        .find((m) => rowName(m) === row);
+      if (!member) return boxName(id);
+      // Rows with an id can have the same short name.
+      return `${boxName(id)}.${member.id ? member.text : rowName(member)}`;
+    };
     const links = [approved[tab].links ?? [], data[tab].links ?? []];
     // A changed link pairs with the only one left between the same rows that has
     // its label, or else its kind, or else with the only one left.
@@ -334,8 +357,11 @@ export function pageChanges(approved, data) {
       ...links,
       (l) => pair.get(l) ?? linkName(l),
       ["kind", "state", "label"],
-      (l) =>
-        `${boxName(l.from)} → ${boxName(l.to)}${l.label ? ` (${l.label})` : ""}`,
+      (l) => {
+        const more = [l.label, KIND_NAMES[l.kind]].filter(Boolean).join(", ");
+        const ends = `${endName(l.from, l.fromRow)} → ${endName(l.to, l.toRow)}`;
+        return more ? `${ends} (${more})` : ends;
+      },
     );
   }
   const by = (key) => (x) => x[key];

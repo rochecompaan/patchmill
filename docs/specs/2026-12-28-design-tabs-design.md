@@ -109,7 +109,8 @@ A design that does not fit groups related modules in one box, or sums up files
 in `otherFiles`.
 
 A link to a new box or row must be new, and a link to a removed one must be
-removed. Otherwise a view would show a link without its end.
+removed. Otherwise a view would show a link without its end. In the same way,
+each member of a new box is new, and each member of a removed box is removed.
 
 ### Diagram layout
 
@@ -130,7 +131,8 @@ that tab, beside the number of changes and a list of them that opens on a click.
   does not write the list.
 - It compares boxes, signatures, links, terms, rules, files, and the options in
   each decision. It ignores wording, such as notes and reasons.
-- A new or removed box is listed together with each of its signatures.
+- A new or removed box is listed together with each of its signatures. A link is
+  listed with its rows and its kind, so that two calls can be told apart.
 - A link counts as changed when its label changes. Several links between the
   same two rows are compared one by one.
 - The script refuses an approved page that belongs to another issue.
