@@ -368,8 +368,8 @@ test("a Web session asks with every document in the question", async () => {
     terminalOnly: false,
   });
   const path = (name: string) => `docs/${"long-directory/".repeat(8)}${name}`;
+  const design = { path: path("design-page.html"), version: "1a2b3c4" };
   const facts = {
-    design: { path: path("design-page.html"), version: "1a2b3c4" },
     specPath: path("design.md"),
     planPath: path("plan.md"),
     mockupPath: path("mockup.html"),
@@ -379,6 +379,7 @@ test("a Web session asks with every document in the question", async () => {
     stage: "plan",
     branch: review.branch,
     commit: "9064d2a",
+    design,
     ...facts,
   });
   registerConsoleTools(pi, () => controller);
@@ -402,6 +403,7 @@ test("a Web session asks with every document in the question", async () => {
       } as unknown as ExtensionToolContext,
     );
   assert.equal(titles.length, 1);
-  for (const detail of [...Object.values(facts), ...highlights])
+  const page = `${design.path} (version ${design.version})`;
+  for (const detail of [page, ...Object.values(facts), ...highlights])
     assert.ok(titles[0]!.includes(detail), detail);
 });

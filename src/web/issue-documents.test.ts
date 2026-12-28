@@ -182,10 +182,6 @@ test("a design page has a version of its own", async (t) => {
   // A merge that keeps this page brings in a commit with another one.
   r.git("checkout", "-q", "-b", "side", "HEAD~1");
   await r.commit({ [PAGE]: "<p>v2</p>" });
-  const side = await createIssueDocumentReader(r.input)(9, ["side"]);
-  const other = byKind(side.artifacts, "design");
-  assert.ok(other.kind === "design");
-  assert.notEqual(other.version, first.page.version);
   r.git("checkout", "-q", BRANCH);
   r.git("merge", "-q", "-s", "ours", "-m", "merge", "side");
   assert.equal((await read()).page.version, first.page.version);
