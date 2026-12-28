@@ -47,6 +47,18 @@ test("problems are named together", () => {
     assert.match(text, new RegExp(`^${RegExp.escape(path)}(?![\\w.[])`, "m"));
 });
 
+test("a signature that is split over rows is refused", () => {
+  const d = example();
+  const [m] = d.system.boxes[0].members;
+  const problems = (text) => {
+    m.text = text;
+    return pageProblems(d).filter((p) => p.includes("members[0].text"));
+  };
+  for (const part of ["run(deps: {", "host: Host })", ")run("])
+    assert.equal(problems(part).length, 1, part);
+  assert.deepEqual(problems("run(deps: { … }): (a: string[]) => void"), []);
+});
+
 test("a repeated name is refused, because changes are matched by name", () => {
   const d = example();
   d.system.boxes[1].id = d.system.boxes[0].id;

@@ -60,9 +60,23 @@ const orNone = (check) => (value, path) =>
 const state = oneOf("new", "changed", "removed", "same");
 const change = oneOf("new", "changed", "removed");
 
+/** Each row is one member. A part of a signature would look like another one. */
+const signature = (value, path) => {
+  const problems = text(60)(value, path);
+  if (problems.length) return problems;
+  const open = [];
+  const pairs = { ")": "(", "]": "[", "}": "{" };
+  for (const c of value)
+    if ("([{".includes(c)) open.push(c);
+    else if (pairs[c] && open.pop() !== pairs[c]) return [split(path)];
+  return open.length ? [split(path)] : [];
+};
+const split = (path) =>
+  `${path} has unmatched brackets; put the whole member in one row, and shorten it with …`;
+
 const member = object({
-  text: text(60),
-  "before?": text(60),
+  text: signature,
+  "before?": signature,
   "state?": state,
   "note?": text(),
   "id?": text(),
@@ -86,7 +100,7 @@ const link = object({
   "toRow?": text(),
   "kind?": oneOf("call", "impl", "data", "provide"),
   "state?": state,
-  "label?": text(),
+  "label?": text(16),
 });
 
 const diagram = {

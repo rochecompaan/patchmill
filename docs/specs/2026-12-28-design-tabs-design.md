@@ -84,8 +84,8 @@ term       { term, state, meaning }
 - `none` is the one-line reason for an empty tab.
 
 The script refuses data that has an unknown or missing field, a link to a
-missing box or row, a repeated `id` or row name, or a value over a limit. It
-names every problem at once.
+missing box or row, a repeated `id` or row name, a member with unmatched
+brackets, or a value over a limit. It names every problem at once.
 
 | Limit                          | Value  |
 | ------------------------------ | ------ |
@@ -99,6 +99,7 @@ names every problem at once.
 | Files                          | 40     |
 | Decisions                      | 5      |
 | Characters in a member         | 60     |
+| Characters in a link's label   | 16     |
 | Characters in `summary`, `say` | 240    |
 | Characters in any other text   | 180    |
 

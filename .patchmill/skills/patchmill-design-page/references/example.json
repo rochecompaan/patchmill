@@ -361,7 +361,7 @@
         "from": "ledger",
         "to": "parsers",
         "state": "new",
-        "label": "checks events with"
+        "label": "checks with"
       }
     ]
   },
