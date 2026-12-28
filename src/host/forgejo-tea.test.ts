@@ -1063,3 +1063,13 @@ test("forgejo viewIssue keeps a comment whose account is gone", async () => {
     ["reviewer", ""],
   );
 });
+
+test("forgejo listings keep issues and comments whose account is gone", async () => {
+  const { host } = fixture(
+    JSON.stringify([
+      { ...rawIssue, issue_url: "https://host/o/r/issues/3", user: null },
+    ]),
+  );
+  assert.equal((await host.listCommentsSince())[0]?.author, "");
+  assert.equal((await host.listIssuesSince())[0]?.author, "");
+});

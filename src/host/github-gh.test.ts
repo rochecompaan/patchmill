@@ -1064,3 +1064,23 @@ test("github viewIssue keeps a comment whose account is gone", async () => {
     ["reviewer", ""],
   );
 });
+
+test("github listings keep issues and comments whose account is gone", async () => {
+  const raw = {
+    number: 3,
+    title: "Fix",
+    body: "Details",
+    labels: [],
+    state: "open",
+    html_url: "https://host/3",
+    issue_url: "https://api.host/repos/o/r/issues/3",
+    user: null,
+    created_at: "today",
+  };
+  const runner = recordingRunner([
+    { match: /gh api/, result: { stdout: JSON.stringify([[raw]]) } },
+  ]);
+  const host = new GitHubHost({ runner, repoRoot: "/repo" });
+  assert.equal((await host.listCommentsSince())[0]?.author, "");
+  assert.equal((await host.listIssuesSince())[0]?.author, "");
+});

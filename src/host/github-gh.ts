@@ -25,10 +25,10 @@ import { parseGitHubOpenPullRequests } from "./github-open-pulls.ts";
 
 type RawIssue = Omit<Issue, "labels" | "author" | "comments" | "state"> & {
   labels: { name: string; color?: unknown }[];
-  author: { login: string };
+  // Null once the account is deleted.
+  author: { login: string } | null;
   state: string;
   comments?: {
-    // Null once the account is deleted.
     author: { login: string } | null;
     body: string;
     createdAt: string;
@@ -59,7 +59,7 @@ function parseJson(stdout: string, label: string): unknown {
 const mapIssue = (raw: RawIssue): Issue => ({
   ...raw,
   labels: raw.labels.map((label) => label.name),
-  author: raw.author.login,
+  author: raw.author?.login ?? "",
   state: raw.state.toLowerCase() as Issue["state"],
   comments: (raw.comments ?? []).map((comment) => ({
     ...comment,
@@ -70,7 +70,7 @@ type ApiIssue = Omit<RawIssue, "comments" | "body"> & {
   body: string | null;
   /** The number of comments. */
   comments?: unknown;
-  user: { login: string };
+  user: { login: string } | null;
   html_url: string;
   created_at: string;
   pull_request?: unknown;
@@ -229,7 +229,7 @@ export class GitHubHost implements Host, RepositorySetupHost {
     const pages = parseJson(result.stdout, "gh api comments") as {
       issue_url: string;
       html_url: string;
-      user: { login: string };
+      user: { login: string } | null;
       body: string;
       created_at: string;
     }[][];
@@ -239,7 +239,7 @@ export class GitHubHost implements Host, RepositorySetupHost {
       return {
         issue: Number(match[1]),
         url: raw.html_url,
-        author: raw.user.login,
+        author: raw.user?.login ?? "",
         body: raw.body,
         createdAt: raw.created_at,
       };

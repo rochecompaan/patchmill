@@ -24,7 +24,8 @@ type RawIssue = {
   body: string | null;
   state: "open" | "closed";
   html_url: string;
-  user: { login: string };
+  // Null once the account is deleted.
+  user: { login: string } | null;
   created_at: string;
   labels: { name: string; color?: unknown }[];
   /** The number of comments. */
@@ -34,7 +35,7 @@ type RawIssue = {
 type RawComment = {
   html_url: string;
   issue_url: string;
-  user: { login: string };
+  user: { login: string } | null;
   body: string;
   created_at: string;
 };
@@ -68,7 +69,7 @@ function mapIssue(raw: RawIssue, comments: IssueComment[] = []): Issue {
     body: raw.body ?? "",
     state: raw.state,
     url: raw.html_url,
-    author: raw.user.login,
+    author: raw.user?.login ?? "",
     createdAt: raw.created_at,
     labels: raw.labels.map((label) => label.name),
     comments,
@@ -216,7 +217,7 @@ export class ForgejoHost implements Host, RepositorySetupHost {
       return {
         issue: Number(match[1]),
         url: raw.html_url,
-        author: raw.user.login,
+        author: raw.user?.login ?? "",
         body: raw.body,
         createdAt: raw.created_at,
       };
@@ -224,10 +225,9 @@ export class ForgejoHost implements Host, RepositorySetupHost {
   }
   async viewIssue(n: number): Promise<Issue> {
     const raw = await this.api<RawIssue>(`/repos/{owner}/{repo}/issues/${n}`);
-    const comments = await this.pages<
-      // The user is null once the account is deleted.
-      Omit<RawComment, "user"> & { user: RawComment["user"] | null }
-    >(`/repos/{owner}/{repo}/issues/${n}/comments`);
+    const comments = await this.pages<RawComment>(
+      `/repos/{owner}/{repo}/issues/${n}/comments`,
+    );
     return mapIssue(
       raw,
       comments.map((comment) => ({
