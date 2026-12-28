@@ -26,6 +26,22 @@ for (const [name, source, expected] of [
   ["a comment in a line", "a <!-- x\ny -->b", ["paragraph: a b"]],
   ["a comment in strong text", "**a<!-- x -->**", ["paragraph: a"]],
   ["a comment in a table", "| a<!-- x --> |\n| - |\n| b |", ["table: a / b"]],
+  [
+    "formatting marks in a comment",
+    "**bold <!-- private ** stuff --> still** *a <!-- * --> b*",
+    ["paragraph: bold  still a  b"],
+  ],
+  [
+    "a link in a comment",
+    "[a <!-- ](x) --> b](https://c.d)",
+    ["paragraph: a  b"],
+  ],
+  [
+    "a bar in a comment",
+    "| a <!-- x | y --> | b |\n| - | - |\n| c | <!-- | -->d |",
+    ["table: a / b / c / d"],
+  ],
+  ["a backtick in a comment", "a <!-- ` --> b ` c", ["paragraph: a  b ` c"]],
   ["an open comment", "a <!-- x", ["paragraph: a <!-- x"]],
   [
     "an open comment first",
@@ -100,11 +116,13 @@ test("comments stay visible unless a caller hides them", () => {
   ]);
 });
 
-test("deep quotes and many open comments stay cheap", () => {
+test("deep quotes, open comments and long backtick runs stay cheap", () => {
   for (const source of [
     "> ".repeat(30_000) + "a",
     ">     ".repeat(10_000) + "a",
     "<!--\n".repeat(13_000),
+    "`".repeat(60_000) + "a`",
+    "a" + "`".repeat(60_000) + "b`",
   ]) {
     const start = performance.now();
     assert.equal(markdownBlocks(source, { hideComments: true }).length, 1);

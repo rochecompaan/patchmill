@@ -30,8 +30,35 @@ function closingRun(source: string, from: number, length: number): number {
   return -1;
 }
 
+/**
+ * One text run without its closed HTML comments. This comes before the inline
+ * parser, so marks inside a comment cannot pair with marks outside it.
+ */
+function withoutComments(source: string): string {
+  let out = "";
+  let from = 0;
+  const marks = /\\[\\`<]|`+|<!--/g;
+  for (let m = marks.exec(source); m; m = marks.exec(source)) {
+    const after = marks.lastIndex;
+    if (m[0] === "\\<") {
+      // The inline parser has no escape for "<".
+      out += source.slice(from, m.index);
+      from = m.index + 1;
+    } else if (m[0][0] === "`") {
+      const end = closingRun(source, after, m[0].length);
+      if (end >= 0) marks.lastIndex = end + m[0].length;
+    } else if (m[0] === "<!--") {
+      const end = source.indexOf("-->", after);
+      if (end < 0) break;
+      out += source.slice(from, m.index);
+      from = marks.lastIndex = end + 3;
+    }
+  }
+  return out + source.slice(from);
+}
+
 /** Parses inline Markdown into tokens. Unclosed markers stay text. */
-function tokens(source: string, hide: boolean): Token[] {
+function tokens(source: string): Token[] {
   const out: Token[] = [];
   const push = (t: Token) => {
     const last = out.at(-1);
@@ -39,8 +66,6 @@ function tokens(source: string, hide: boolean): Token[] {
       out[out.length - 1] = { kind: "text", text: last.text + t.text };
     else out.push(t);
   };
-  // After one comment that nothing closes, no later one is closed either.
-  let closes = hide;
   let i = 0;
   while (i < source.length) {
     const c = source[i]!;
@@ -48,19 +73,6 @@ function tokens(source: string, hide: boolean): Token[] {
       push({ kind: "text", text: source[i + 1]! });
       i += 2;
       continue;
-    }
-    if (hide && c === "\\" && source[i + 1] === "<") {
-      push({ kind: "text", text: "<" });
-      i += 2;
-      continue;
-    }
-    if (closes && source.startsWith("<!--", i)) {
-      const end = source.indexOf("-->", i + 4);
-      if (end >= 0) {
-        i = end + 3;
-        continue;
-      }
-      closes = false;
     }
     if (c === "`") {
       const run = /^`+/.exec(source.slice(i))![0];
@@ -78,7 +90,7 @@ function tokens(source: string, hide: boolean): Token[] {
     if (source.startsWith("**", i)) {
       const end = source.indexOf("**", i + 2);
       if (end > i + 2) {
-        push({ kind: "strong", text: plain(source.slice(i + 2, end), hide) });
+        push({ kind: "strong", text: plain(source.slice(i + 2, end)) });
         i = end + 2;
       } else {
         push({ kind: "text", text: "**" });
@@ -93,7 +105,7 @@ function tokens(source: string, hide: boolean): Token[] {
         source[i + 1] !== " " &&
         !word.test(source[end + 1] ?? "")
       ) {
-        push({ kind: "emphasis", text: plain(source.slice(i + 1, end), hide) });
+        push({ kind: "emphasis", text: plain(source.slice(i + 1, end)) });
         i = end + 1;
         continue;
       }
@@ -108,7 +120,7 @@ function tokens(source: string, hide: boolean): Token[] {
         end > 0 &&
         !source.slice(open + 1, close).includes("]")
       ) {
-        const label = plain(source.slice(open + 1, close), hide);
+        const label = plain(source.slice(open + 1, close));
         const href = source.slice(close + 2, end).trim();
         if (image) push({ kind: "text", text: label });
         else push({ kind: "raw-link", text: label, href });
@@ -122,9 +134,9 @@ function tokens(source: string, hide: boolean): Token[] {
   return out;
 }
 
-function inline(source: string, hide: boolean): Inline[] {
+function inline(source: string): Inline[] {
   const out: Inline[] = [];
-  for (const t of tokens(source, hide)) {
+  for (const t of tokens(source)) {
     const next: Inline =
       t.kind !== "raw-link"
         ? t
@@ -139,18 +151,18 @@ function inline(source: string, hide: boolean): Inline[] {
   return out;
 }
 
-function plain(source: string, hide: boolean): string {
-  return tokens(source, hide)
+function plain(source: string): string {
+  return tokens(source)
     .map((t) => t.text)
     .join("");
 }
 
-function cells(line: string, hide: boolean): string[] {
+function cells(line: string): string[] {
   const body = line
     .trim()
     .replace(/^\|/, "")
     .replace(/(?<!\\)\|$/, "");
-  return body.split(/(?<!\\)\|/).map((cell) => plain(cell.trim(), hide).trim());
+  return body.split(/(?<!\\)\|/).map((cell) => plain(cell.trim()).trim());
 }
 
 function closesFence(line: string, marker: string): boolean {
@@ -179,8 +191,10 @@ function scan(
   const blank = (n: number) => (lines[n] ?? "").trim() === "";
   const content = (raw: string) => {
     text(raw);
-    return inline(raw, hide);
+    return inline(shown(raw));
   };
+  const shown = (raw: string) => (hide ? withoutComments(raw) : raw);
+  // After one comment that nothing closes, no later one is closed either.
   let closes = hide;
   const startsComment = (n: number) => closes && commentStart.test(lines[n]!);
   while (i < lines.length) {
@@ -259,11 +273,11 @@ function scan(
     ) {
       const rows: string[][] = [];
       text(line);
-      const headers = cells(line, hide);
+      const headers = cells(shown(line));
       i += 2;
       while (i < lines.length && !blank(i) && lines[i]!.includes("|")) {
         text(lines[i]!);
-        rows.push(cells(lines[i]!, hide));
+        rows.push(cells(shown(lines[i]!)));
         i++;
       }
       out.push({ block: { kind: "table", headers, rows } });
@@ -345,7 +359,7 @@ export function markdownTitle(source: string): string | null {
 export function markdownLinks(source: string): readonly MarkdownLink[] {
   const links: MarkdownLink[] = [];
   scan(source, (raw) => {
-    for (const t of tokens(raw, false))
+    for (const t of tokens(raw))
       if (t.kind === "raw-link") links.push({ text: t.text, target: t.href });
   });
   return links;
