@@ -181,11 +181,13 @@ test("a design page names the commits that have it", async (t) => {
     r.git("reset", "-q", "--hard", asked);
     return pushed;
   };
-  const same = await push({ [SPEC]: "# Other words\n" });
-  assert.deepEqual(
-    (await read()).page.commits.toSorted(),
-    [asked, same].sort(),
-  );
+  // Commits that leave the page alone, on both branches.
+  await r.commit({ "README.md": "one\n" });
+  const same = await r.commit({ "README.md": "two\n" });
+  r.git("update-ref", `refs/remotes/origin/${BRANCH}`, same);
+  const { commits } = (await read()).page;
+  assert.ok(commits.includes(asked) && commits.includes(same));
+  r.git("reset", "-q", "--hard", asked);
 
   const newer = await push({ [PAGE]: "<p>v2</p>" });
   const later = await read();

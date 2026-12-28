@@ -205,7 +205,6 @@ export function createIssueDocumentReader(
       if (result.code === 0 && /^[a-f0-9]{40,64}$/.test(sha))
         refs.push({ ...ref, commit: sha });
     }
-    const newest = refs.map((ref) => ref.commit);
     // A local branch that its pushed branch contains has nothing newer.
     for (const local of refs.filter((ref) => !ref.remote)) {
       const pushed = refs.find((r) => r.remote && r.branch === local.branch);
@@ -235,6 +234,27 @@ export function createIssueDocumentReader(
           ),
         );
       return entries.get(key)!;
+    };
+    /** The last commit that changed the file, and up to 100 newer ones. */
+    const sameSince = async (commit: string, path: string) => {
+      const lines = async (...args: string[]) =>
+        (await git(args)).stdout.split("\n").filter(Boolean);
+      const [changed] = await lines(
+        "log",
+        "-1",
+        "--format=%H",
+        commit,
+        "--",
+        path,
+      );
+      if (!changed) return [];
+      const newer = await lines(
+        "rev-list",
+        "--max-count=100",
+        "--ancestry-path",
+        `${changed}..${commit}`,
+      );
+      return [changed, ...newer];
     };
     /** The first remote ref that holds the same blob decides the location. */
     const place = async (found: Ref, path: string, sha: string) => {
@@ -330,9 +350,9 @@ export function createIssueDocumentReader(
       };
       if (kind === "design") {
         const commits = new Set<string>();
-        for (const commit of newest)
+        for (const { commit } of refs)
           if ((await entry(commit, path))?.blob === found.blob)
-            commits.add(commit);
+            for (const c of await sameSince(commit, path)) commits.add(c);
         artifacts.unshift({ ...page, kind, commits: [...commits] });
       } else artifacts.push({ ...page, kind });
       return true;
