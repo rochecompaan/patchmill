@@ -36,9 +36,13 @@ export function renderIssue(
   const thread = page.querySelector(".thread");
   const composer = page.querySelector(".composer");
 
-  header
-    .querySelector(".control")
-    .prepend(peekButton(doc, issue.number, "Read issue"));
+  // The issue comes before its spec and plan, in the same group.
+  const pill = peekButton(doc, issue.number, "pill");
+  const label = header.querySelector(
+    '[aria-label="Planning artifacts"] .art-label',
+  );
+  if (label) label.after(pill);
+  else header.querySelector(".artifacts").prepend(pill);
 
   // Issue text: open before the first run, folded above a thread.
   thread.querySelector(".issue-body")?.remove();
