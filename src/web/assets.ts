@@ -20,6 +20,8 @@ const publicFiles = new Set([
   "view-switch.js",
   "labels.js",
   "issue.js",
+  "issue-text.js",
+  "issue-texts.js",
   "live-issue.js",
   "latest.js",
   "compact-header.js",
