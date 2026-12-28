@@ -357,6 +357,9 @@ function scan(
 /**
  * Parses Markdown into text-safe data blocks. Raw HTML stays text, but
  * `hideComments` leaves out closed HTML comments outside code, as hosts do.
+ *
+ * Known limit: code by indentation, and a fence on the line of a list marker,
+ * are not code here. So `hideComments` also leaves out the comments in them.
  */
 export function markdownBlocks(
   source: string,
