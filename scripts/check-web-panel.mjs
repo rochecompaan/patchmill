@@ -467,6 +467,15 @@ try {
   await minute();
   await until("!document.querySelector('.issue-panel .is-stale')");
   await same("a check that works again");
+  await evaluate("document.querySelector('.issue-text').dataset.old = '1'");
+  await minute();
+  await updateBoard((all) =>
+    all.map((i) => (i.number === OTHER ? { ...i, title: "Another title" } : i)),
+  );
+  check(
+    await evaluate("document.querySelector('.issue-text').dataset.old === '1'"),
+    "an update without a change of the text does not draw it again",
+  );
   const { column } = summary(LIVE);
   const target = column === "review" ? "ready" : summary(OTHER).column;
   await updateBoard((all) =>

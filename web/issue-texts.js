@@ -5,12 +5,21 @@
  */
 /** @typedef {import('../src/web/api-types.ts').IssueTextResponse} IssueTextResponse */
 /** @typedef {{ status: "loading" | "ready" | "error", text: IssueTextResponse | null }} TextState */
-/** @typedef {{ state: TextState, busy: boolean, loadedAt: number, cancel: () => void }} Shown */
+/** `state` changes only with what the reader sees, `latest` with every load. */
+/** @typedef {{ state: TextState, latest: IssueTextResponse | null, busy: boolean, loadedAt: number, cancel: () => void }} Shown */
 
 const REFRESH_MS = 60_000;
 
-/** @param {IssueTextResponse | null} text what the reader sees of it */
-const content = (text) => text && JSON.stringify({ ...text, readAt: null });
+/** The line about a failed check shows when the text was last read. @param {TextState} state */
+const isStale = ({ status, text }) => status === "error" || !!text?.stale;
+
+/** @param {TextState} state what the reader sees of it */
+const visibleContent = (state) =>
+  JSON.stringify(
+    isStale(state)
+      ? state
+      : { ...state, text: state.text && { ...state.text, readAt: null } },
+  );
 
 /**
  * @param {{
@@ -25,13 +34,10 @@ export function createIssueTexts({ load, changed, visible, clock }) {
 
   /** @param {number} issue @param {Shown} entry @param {TextState} next */
   function set(issue, entry, next) {
-    const before = entry.state;
+    entry.latest = next.text;
+    if (visibleContent(entry.state) === visibleContent(next)) return;
     entry.state = next;
-    if (
-      before.status !== next.status ||
-      content(before.text) !== content(next.text)
-    )
-      changed(issue);
+    changed(issue);
   }
 
   /** @param {number} issue @param {Shown} entry */
@@ -43,7 +49,7 @@ export function createIssueTexts({ load, changed, visible, clock }) {
     try {
       next = { status: "ready", text: await load(issue) };
     } catch {
-      next = { status: "error", text: entry.state.text };
+      next = { status: "error", text: entry.latest };
     }
     // The reader closed it, or closed it and opened it again.
     if (shown.get(issue) !== entry) return;
@@ -75,6 +81,7 @@ export function createIssueTexts({ load, changed, visible, clock }) {
         /** @type {Shown} */
         const entry = {
           state: { status: "loading", text: null },
+          latest: null,
           busy: false,
           loadedAt: 0,
           cancel: () => {},
@@ -90,7 +97,7 @@ export function createIssueTexts({ load, changed, visible, clock }) {
     retry(issue) {
       const entry = shown.get(issue);
       if (!entry || entry.busy) return;
-      set(issue, entry, { status: "loading", text: entry.state.text });
+      set(issue, entry, { status: "loading", text: entry.latest });
       void refresh(issue, entry);
     },
     visibilityChanged() {

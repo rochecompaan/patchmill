@@ -171,6 +171,27 @@ test("a failed later load keeps the text, and the next one clears the error", as
   assert.deepEqual(f.changed, [1, 1, 1]);
 });
 
+test("the state stays the same until the reader can see a change", async () => {
+  const f = fixture();
+  f.texts.show([1]);
+  await f.answer(0, answer(1));
+  const first = f.texts.get(1);
+  f.tick(60);
+  await f.answer(1, answer(1, [], "2026-12-28T10:01:00.000Z"));
+  assert.equal(f.texts.get(1), first);
+  // The line about a failed check shows when the text was last read.
+  f.tick(60);
+  await f.answer(2, Error("down"));
+  assert.equal(f.texts.get(1).text?.readAt, "2026-12-28T10:01:00.000Z");
+  f.tick(60);
+  const stale = (readAt: string) => ({ ...answer(1, [], readAt), stale: true });
+  await f.answer(3, stale("2026-12-28T10:03:00.000Z"));
+  f.tick(60);
+  await f.answer(4, stale("2026-12-28T10:04:00.000Z"));
+  assert.equal(f.texts.get(1).text?.readAt, "2026-12-28T10:04:00.000Z");
+  assert.deepEqual(f.changed, [1, 1, 1, 1]);
+});
+
 test("nothing loads when no issue is shown, or after dispose", async () => {
   const f = fixture();
   f.texts.show([1]);
