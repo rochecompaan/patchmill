@@ -356,20 +356,20 @@ function renderQuestion(doc, session, artifacts) {
   }
   card.append(text);
   // The approval question names the page. On a phone, its chip is off screen.
+  const asked = /^ *Design +(.+ \(version [0-9a-f]+\))$/m.exec(
+    question.title,
+  )?.[1];
   const design = artifacts.find(
-    (a) => a.kind === "design" && question.title.includes(a.path),
+    (a) => a.kind === "design" && asked === `${a.path} (version ${a.version})`,
   );
-  // It also names a version. The page can be newer if another computer pushed.
-  if (
-    design?.kind === "design" &&
-    !question.title.includes(`${design.path} (version ${design.version})`)
-  )
+  // Another computer can push a newer page, rename it, or remove it.
+  if (asked && !design)
     card.append(
       el(
         doc,
         "p",
         "question-note",
-        "This is not the version of the design page that the web app has now. The page may have changed since this question was asked. Check what changed before you answer.",
+        "The web app does not have this version of the design page. The page may have changed since this question was asked. Check what changed before you answer.",
       ),
     );
   else if (design) {

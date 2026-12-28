@@ -23,10 +23,11 @@ const PROBE = `<!doctype html><title>probe</title><p id="p">probe</p><script>
 })();
 </script>`;
 
-/** The title of the approval question. The last checks replace it. */
-const approval = (version) =>
-  `Approve the spec for issue #210?\n\n  Design   ${PAGE} (version ${version})\n  Branch   agent/issue-210-x @ 0123456`;
+/** The approval question and the page's path. The last checks replace them. */
+const approval = (version, path = PAGE) =>
+  `Approve the spec for issue #210?\n\n  Design   ${path} (version ${version})\n  Branch   agent/issue-210-x @ 0123456`;
 let title = approval("1a2b3c4");
+let pagePath = PAGE;
 
 const sample = createSampleRunDataSource();
 const timers = [];
@@ -65,11 +66,11 @@ const server = await startServeServer({
             },
             artifacts: [
               ...detail.artifacts,
-              {
+              pagePath && {
                 id: ID,
                 kind: "design",
                 title: "Probe page",
-                path: PAGE,
+                path: pagePath,
                 commit: "0123456",
                 version: "1a2b3c4",
                 location: "On local branch agent/issue-210-x. Not pushed yet.",
@@ -77,7 +78,7 @@ const server = await startServeServer({
                 sourceUrl: null,
                 preview: { kind: "page", url: FILE },
               },
-            ],
+            ].filter(Boolean),
           },
         },
       };
@@ -402,11 +403,15 @@ try {
   assert.ok(await fits(), "the open page fits a phone");
 
   // A question about another version, or no page, has no button for the page.
-  for (const [other, warns] of [
-    [approval("89abcde"), true],
-    ["Which option do you want?", false],
+  // The web app can also have the page under another name, or not at all.
+  for (const [other, path, warns] of [
+    [approval("89abcde"), PAGE, true],
+    [approval("1a2b3c4"), "docs/specs/renamed-design-page.html", true],
+    [approval("1a2b3c4", "docs/specs/other-design-page.html"), null, true],
+    ["Which option do you want?", PAGE, false],
   ]) {
     title = other;
+    pagePath = path;
     await evaluate(page, "location.reload(); true");
     await until(
       () =>

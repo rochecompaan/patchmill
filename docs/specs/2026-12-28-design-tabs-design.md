@@ -157,8 +157,9 @@ that tab, beside the number of changes and a list of them that opens on a click.
 - **Version in the question:** the question names the version of the page, from
   the page's content. The "Open design" button is there only when the web app
   has that version. Another computer can push a newer page while the question is
-  open. The question then says that the page may have changed. The address of a
-  page includes its content, so an old address never opens a newer page.
+  open, or rename or remove the page. The question then says that the page may
+  have changed. The address of a page includes its content, so an old address
+  never opens a newer page.
 - **Terminal:** the approval question lists the page above the spec.
 - Both find the page by its file name, so a missing link cannot hide it. A link
   to a design page never counts as a mockup or a second Design button.
