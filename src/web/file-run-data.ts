@@ -397,6 +397,7 @@ export function createFileRunDataSource(input: {
         links,
         selection?.issue === issue.number,
       );
+      if (!projected) continue;
       issues.push(projected.summary);
       if (projected.detail)
         details[String(issue.number)] = withLiveSession(
@@ -445,7 +446,7 @@ export function createFileRunDataSource(input: {
         documents(),
         true,
       );
-      if (!projected.detail) return null;
+      if (!projected?.detail) return null;
       // After the last await: the feed folds later session changes itself.
       const detail = withLiveSession(projected.detail, live(number));
       const response = {
