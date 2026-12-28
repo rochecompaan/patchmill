@@ -280,6 +280,16 @@ svg.sd-canvas{display:block;margin:0 auto}
       return layout;
     }
 
+    /** Links with the same ends, in either direction, lie side by side. */
+    const ends = (l) =>
+      [`${l.from} ${l.fromRow ?? ""}`, `${l.to} ${l.toRow ?? ""}`]
+        .sort()
+        .join(" - ");
+    function shiftOf(link) {
+      const beside = data.links.filter((l) => ends(l) === ends(link));
+      return (beside.indexOf(link) - (beside.length - 1) / 2) * 14;
+    }
+
     function drawLink(layout, link) {
       const from = byId.get(link.from);
       const to = byId.get(link.to);
@@ -288,6 +298,7 @@ svg.sd-canvas{display:block;margin:0 auto}
         to: link.to,
         fromY: rowY(from, link.fromRow),
         toY: rowY(to, link.toRow),
+        shift: shiftOf(link),
       });
       const state = link.state ?? "same";
       const kind = link.kind ?? "call";

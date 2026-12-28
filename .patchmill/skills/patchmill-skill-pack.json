@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-28T17:12:21.362Z",
+  "installedAt": "2026-12-28T17:13:09.712Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -117,7 +117,7 @@
     },
     {
       "path": "patchmill-design-page/assets/diagram-layout.js",
-      "sha256": "16e71103882bef17ceb10c91f50642ec584b5c2376f2cf8a7a6c359c931ae464"
+      "sha256": "ddeacafbefeeec4eab584040f0f2ab1cb4bfb5976ee7e2f494c8db8c21c7e49f"
     },
     {
       "path": "patchmill-design-page/assets/page.css",
@@ -129,7 +129,7 @@
     },
     {
       "path": "patchmill-design-page/assets/structure-diagram.js",
-      "sha256": "ec160b4a0f7044d38b2c67ef67fec7418c0041dd8bfcedc9d94bbfdaa75a4198"
+      "sha256": "f0d97f01dcc1aa3020397bccd34e0cd755fcce1b6c6d2937b2da722a7abb85b5"
     },
     {
       "path": "patchmill-design-page/references/example.json",

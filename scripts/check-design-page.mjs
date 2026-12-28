@@ -42,6 +42,26 @@ await fs.writeFile(
   `<!doctype html><script>addEventListener("message", (e) => { window.shown = e.data; document.body.dataset.ready = ""; });</script><body><iframe sandbox="allow-scripts" src="framed.html"></iframe></body>`,
 );
 
+const parallel = structuredClone(example);
+const [first, ...others] = parallel.system.boxes;
+const across = others.find((b) => b.lane !== first.lane);
+const down = others.find((b) => b.lane === first.lane);
+for (const [group, { id: to }] of Object.entries({ across, down })) {
+  const from = first.id;
+  parallel.system.links = parallel.system.links.filter(
+    (l) => !(l.from === from && l.to === to),
+  );
+  parallel.system.links.push(
+    { from, to, label: `${group} 1` },
+    { from, to, label: `${group} 2` },
+    { from: to, to: from, label: `${group} back` },
+  );
+}
+await fs.writeFile(
+  join(directory, "parallel.html"),
+  renderPage(parallel, null),
+);
+
 const browser = await openBrowser(url("page.html"));
 const { evaluate, send, until, viewport } = browser;
 const show = (selector) =>
@@ -165,6 +185,31 @@ try {
     assert.notEqual(await show(".eyebrow"), "none");
   }
 
+  // Several links between the same rows stay apart, in both directions.
+  await viewport(1408);
+  await send("Page.navigate", { url: url("parallel.html") });
+  await until(`document.querySelector("#t-system")`);
+  await evaluate(`document.getElementById("t-system").click()`);
+  for (const group of ["across", "down"]) {
+    const { lines, labels } = await evaluate(`(() => {
+      const all = (s) => [...document.querySelectorAll("#system " + s)];
+      return {
+        lines: all(".sd-canvas [role=img]")
+          .filter((e) => e.getAttribute("aria-label").includes(", ${group} "))
+          .map((e) => e.querySelector("path").getAttribute("d")),
+        labels: all(".sd-el")
+          .filter((e) => e.textContent.startsWith("${group} "))
+          .map((e) => e.getBoundingClientRect())
+          .map((r) => [r.top, r.bottom])
+          .sort((a, b) => a[0] - b[0]),
+      };
+    })()`);
+    assert.equal(new Set(lines).size, 3, group);
+    assert.equal(labels.length, 3, group);
+    for (const [i, [top]] of labels.slice(1).entries())
+      assert.ok(labels[i][1] <= top, `${group} labels overlap`);
+  }
+
   await send("Page.navigate", { url: url("viewer.html") });
   await until(`document.body?.dataset.ready !== undefined`);
   const [title, eyebrow, lead] = await evaluate("window.shown");
@@ -173,7 +218,7 @@ try {
 
   const own = [
     "about:blank",
-    ...["page", "viewer", "framed"].map((n) => url(`${n}.html`)),
+    ...["page", "viewer", "framed", "parallel"].map((n) => url(`${n}.html`)),
   ];
   assert.deepEqual(
     browser.requests.map((r) => r.url).filter((u) => !own.includes(u)),

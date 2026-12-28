@@ -28,7 +28,12 @@ const diagrams = list(500, () => {
   };
   const paths = links.map(
     (link) =>
-      route(layout, { ...link, fromY: row(link.from), toY: row(link.to) }).d,
+      route(layout, {
+        ...link,
+        fromY: row(link.from),
+        toY: row(link.to),
+        shift: [0, -7, 7, -14, 14][random(5)],
+      }).d,
   );
   return { lanes, boxes, layout, paths };
 });
@@ -99,4 +104,20 @@ test("boxes in one lane keep their order and do not overlap", () => {
         assert.ok(lower.y >= upper.y + upper.h + 40);
       }
     }
+});
+
+test("a shift moves the line and its label by the same height", () => {
+  const boxes = [
+    { id: "a", lane: 0, w: 200, h: 80 },
+    { id: "b", lane: 0, w: 200, h: 80 },
+    { id: "c", lane: 1, w: 200, h: 80 },
+  ];
+  for (const to of ["b", "c"]) {
+    const layout = place(2, boxes, [{ from: "a", to }]);
+    const [up, down] = [-7, 7].map((shift) =>
+      route(layout, { from: "a", to, shift }),
+    );
+    assert.notEqual(up.d, down.d);
+    assert.equal(down.label.y - up.label.y, 14);
+  }
 });

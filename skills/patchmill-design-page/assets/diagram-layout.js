@@ -62,13 +62,18 @@
     ];
   }
 
-  const curve = (a, b) => {
-    const mid = (a.x + b.x) / 2;
-    return `C${mid},${a.y} ${mid},${b.y} ${b.x},${b.y}`;
+  /** The middle of the curve moves by `shift`. Its ends stay. */
+  const curve = (a, b, shift, mid = (a.x + b.x) / 2) => {
+    const pull = shift / 0.75;
+    return `C${mid},${a.y + pull} ${mid},${b.y + pull} ${b.x},${b.y}`;
   };
 
-  /** from, to: box ids. fromY, toY: heights of a row, or undefined. */
+  /**
+   * from, to: box ids. fromY, toY: heights of a row, or undefined.
+   * shift: moves the line and its label, to keep links with the same ends apart.
+   */
   function route(layout, link) {
+    const shift = link.shift ?? 0;
     const A = layout.at[link.from],
       B = layout.at[link.to];
     const ay = link.fromY ?? A.y + A.h / 2,
@@ -80,7 +85,8 @@
           b.y > Math.min(A.y, B.y) &&
           b.y < Math.max(A.y, B.y),
       );
-      if (!between && link.fromY === undefined && link.toY === undefined) {
+      const boxesOnly = link.fromY === undefined && link.toY === undefined;
+      if (!between && !shift && boxesOnly) {
         const x = A.x + A.w / 2,
           down = B.y > A.y;
         const y1 = down ? A.y + A.h : A.y,
@@ -91,10 +97,10 @@
         };
       }
       const x = A.x + A.w,
-        k = x + GUTTER * 0.7;
+        loop = curve({ x, y: ay }, { x, y: by }, shift, x + GUTTER * 0.7);
       return {
-        d: `M${x},${ay} C${k},${ay} ${k},${by} ${x},${by}`,
-        label: { x: x + GUTTER / 2, y: (ay + by) / 2 },
+        d: `M${x},${ay} ${loop}`,
+        label: { x: x + GUTTER / 2, y: (ay + by) / 2 + shift },
       };
     }
     const right = B.lane > A.lane,
@@ -105,11 +111,15 @@
       const share = (lane - A.lane) / (B.lane - A.lane);
       const wanted = ay + (by - ay) * share;
       const free = gaps(layout, lane);
-      const y = free.length
-        ? free.reduce((p, q) =>
-            Math.abs(q - wanted) < Math.abs(p - wanted) ? q : p,
-          )
-        : wanted;
+      // The space above a lane's first box is only 10 high.
+      const aside = Math.max(-8, Math.min(8, shift / 2));
+      const y =
+        aside +
+        (free.length
+          ? free.reduce((p, q) =>
+              Math.abs(q - wanted) < Math.abs(p - wanted) ? q : p,
+            )
+          : wanted);
       points.push(
         { x: right ? band.x : band.x + band.w, y },
         { x: right ? band.x + band.w : band.x, y },
@@ -120,13 +130,13 @@
     for (let i = 1; i < points.length; i++)
       d +=
         i % 2
-          ? curve(points[i - 1], points[i]) + " "
+          ? curve(points[i - 1], points[i], i === 1 ? shift : 0) + " "
           : `L${points[i].x},${points[i].y} `;
     return {
       d: d.trim(),
       label: {
         x: (points[0].x + points[1].x) / 2,
-        y: (points[0].y + points[1].y) / 2,
+        y: (points[0].y + points[1].y) / 2 + shift,
       },
     };
   }
