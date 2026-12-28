@@ -143,6 +143,12 @@ svg.sd-canvas{display:block;margin:0 auto}
   const headingWidth = (lane) =>
     Math.ceil(textWidth(lane.toUpperCase(), "600 10px") + lane.length * 0.8);
 
+  const labelText = (link, state) =>
+    [SIGNS[state].trim(), link.label].filter(Boolean).join(" ");
+  /** The width of a link's label with its sign, and a little space around it. */
+  const labelWidth = (link) =>
+    Math.ceil(textWidth(labelText(link, link.state ?? "same"), "10px")) + 8;
+
   const heightOf = (rows) => HEAD + (rows.length ? rows.length * ROW + PAD : 0);
 
   /** The height of a row, for the end of a link. */
@@ -272,6 +278,7 @@ svg.sd-canvas{display:block;margin:0 auto}
           h: heightOf(rowsFor(node, "changes")),
         })),
         data.links,
+        Math.max(0, ...data.links.map(labelWidth)),
       );
       for (const node of nodes) {
         node.ghost = mode === "before" && node.state === "new";
@@ -293,7 +300,7 @@ svg.sd-canvas{display:block;margin:0 auto}
       const marker = `${id}-${kind === "impl" ? "t" : "a"}-${shown}`;
       const words = [`${from.name} to ${to.name}`, link.label, shown];
       const name = words.filter((w) => w && w !== "same").join(", ");
-      const text = [SIGNS[shown].trim(), link.label].filter(Boolean).join(" ");
+      const text = labelText(link, shown);
       const near = selected === link.from || selected === link.to;
       const classes = `sd-e k-${kind} s-${state}${near ? " hl" : ""}`;
       return {

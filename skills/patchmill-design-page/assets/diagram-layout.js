@@ -9,8 +9,12 @@
     GAP = 46,
     GUTTER = 96;
 
-  /** lanes: the width of each heading. boxes: [{ id, lane, w, h }], in order from the top. */
-  function place(lanes, boxes, links) {
+  /**
+   * lanes: the width of each heading. boxes: [{ id, lane, w, h }], in order from
+   * the top. label: the width of the widest label, which must fit in a gutter.
+   */
+  function place(lanes, boxes, links, label = 0) {
+    const gutter = Math.max(GUTTER, label);
     const columns = lanes.map((_, i) => boxes.filter((b) => b.lane === i));
     const height = (c) => c.reduce((sum, b) => sum + b.h, 0);
     const tallest = Math.max(
@@ -32,7 +36,7 @@
         y += b.h + gap;
       }
       bands.push({ x, w });
-      x += w + GUTTER;
+      x += w + gutter;
     }
     const last = lanes.length - 1;
     const loops = links.some(
@@ -41,7 +45,8 @@
     return {
       at,
       bands,
-      width: x - GUTTER + (loops ? GUTTER : 0) + MARGIN,
+      gutter,
+      width: x - gutter + (loops ? gutter : 0) + MARGIN,
       height: TOP + tallest + GAP,
     };
   }
@@ -95,10 +100,15 @@
         };
       }
       const x = A.x + A.w,
-        loop = curve({ x, y: ay }, { x, y: by }, shift, x + GUTTER * 0.7);
+        loop = curve(
+          { x, y: ay },
+          { x, y: by },
+          shift,
+          x + layout.gutter * 0.7,
+        );
       return {
         d: `M${x},${ay} ${loop}`,
-        label: { x: x + GUTTER / 2, y: (ay + by) / 2 + shift },
+        label: { x: x + layout.gutter / 2, y: (ay + by) / 2 + shift },
       };
     }
     const right = B.lane > A.lane,
@@ -139,8 +149,8 @@
     };
   }
 
-  /** The width and height that the longest label needs. */
-  const LABEL = { w: 96, h: 14 };
+  /** The height that a label needs. The gutter is as wide as the widest one. */
+  const LABEL = 14;
   const near = (a, b, distance) => Math.abs(a - b) < distance;
 
   /**
@@ -149,6 +159,7 @@
    */
   function routes(layout, links) {
     const middle = (id) => layout.at[id].y + layout.at[id].h / 2;
+    const width = layout.gutter;
     const placed = [];
     for (const link of links) {
       const height = {
@@ -160,19 +171,19 @@
       );
       const at = (shift) => {
         const { d, label } = route(layout, { ...link, shift });
-        const left = label.side ? label.x : label.x - LABEL.w / 2;
+        const left = label.side ? label.x : label.x - width / 2;
         return { d, label, left, shift, height };
       };
       const clear = (r) =>
-        r.label.y >= LABEL.h &&
+        r.label.y >= LABEL &&
         r.label.y <= layout.height &&
         !beside.some(
           (p) =>
-            (near(p.left, r.left, LABEL.w) &&
-              near(p.label.y, r.label.y, LABEL.h)) ||
-            (near(p.shift, r.shift, LABEL.h) &&
+            (near(p.left, r.left, width) &&
+              near(p.label.y, r.label.y, LABEL)) ||
+            (near(p.shift, r.shift, LABEL) &&
               Object.keys(height).every((id) =>
-                near(p.height[id], height[id], LABEL.h),
+                near(p.height[id], height[id], LABEL),
               )),
         );
       const tries = [at(0)];

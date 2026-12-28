@@ -92,6 +92,14 @@ small.domain.links = six("a", "b");
 assert.deepEqual(pageProblems(small), []);
 await fs.writeFile(join(directory, "small.html"), renderPage(small, null));
 
+// Characters of double width need more space than the usual gutter.
+const wide = structuredClone(small);
+for (const tab of ["system", "domain"])
+  for (const link of wide[tab].links)
+    link.label = `${link.label[0]}${"設計文書確認".repeat(3).slice(0, 13)}`;
+assert.deepEqual(pageProblems(wide), []);
+await fs.writeFile(join(directory, "wide.html"), renderPage(wide, null));
+
 const browser = await openBrowser(url("page.html"));
 const { evaluate, send, until, viewport } = browser;
 const show = (selector) =>
@@ -250,14 +258,15 @@ try {
     assert.ok(!overlap(labels), `${group} labels overlap`);
   }
 
-  await send("Page.navigate", { url: url("small.html") });
-  await until(`document.querySelector("#t-domain")`);
-  for (const tab of ["system", "domain"]) {
-    await evaluate(`document.getElementById("t-${tab}").click()`);
-    await until(
-      `document.querySelectorAll("#${tab} .sd-el").length === ${small.system.links.length}`,
-    );
-    const outside = await evaluate(`(() => {
+  for (const name of ["small", "wide"]) {
+    await send("Page.navigate", { url: url(`${name}.html`) });
+    await until(`document.querySelector("#t-domain")`);
+    for (const tab of ["system", "domain"]) {
+      await evaluate(`document.getElementById("t-${tab}").click()`);
+      await until(
+        `document.querySelectorAll("#${tab} .sd-el").length === ${small.system.links.length}`,
+      );
+      const outside = await evaluate(`(() => {
       const labels = [...document.querySelectorAll("#${tab} .sd-el")];
       const svg = labels[0].ownerSVGElement.getBoundingClientRect();
       return labels
@@ -265,19 +274,26 @@ try {
         .filter(([, r]) => !r.width || r.top < svg.top || r.bottom > svg.bottom || r.left < svg.left || r.right > svg.right)
         .map(([text]) => text);
     })()`);
-    assert.deepEqual(outside, [], `${tab} labels leave the drawing`);
-    assert.ok(
-      await evaluate(`(() => {
+      assert.deepEqual(outside, [], `${name} ${tab} labels leave the drawing`);
+      assert.ok(
+        await evaluate(`(() => {
         const heads = [...document.querySelectorAll("#${tab} .sd-lane text")];
         const svg = heads[0].ownerSVGElement.getBoundingClientRect();
         return heads.every((e) => e.getBoundingClientRect().right <= svg.right);
       })()`),
-      `${tab} headings leave the drawing`,
-    );
-    const labels = await evaluate(
-      `[...document.querySelectorAll("#${tab} .sd-el")].map((e) => e.getBoundingClientRect().toJSON())`,
-    );
-    assert.ok(!overlap(labels), `${tab} labels overlap`);
+        `${name} ${tab} headings leave the drawing`,
+      );
+      const labels = await evaluate(
+        `[...document.querySelectorAll("#${tab} .sd-el")].map((e) => e.getBoundingClientRect().toJSON())`,
+      );
+      assert.ok(!overlap(labels), `${name} ${tab} labels overlap`);
+      const covered = await evaluate(`(() => {
+      const rects = (css) => [...document.querySelectorAll("#${tab} " + css)].map((e) => e.getBoundingClientRect());
+      const boxes = rects(".sd-box");
+      return rects(".sd-el").filter((l) => boxes.some((b) => l.left < b.right && b.left < l.right && l.top < b.bottom && b.top < l.bottom)).length + (boxes.length === 2 ? 0 : 100);
+    })()`);
+      assert.equal(covered, 0, `${name} ${tab} labels cover a box`);
+    }
   }
 
   await send("Page.navigate", { url: url("viewer.html") });
@@ -288,7 +304,7 @@ try {
 
   const own = [
     "about:blank",
-    ...["page", "viewer", "framed", "parallel", "small"].map((n) =>
+    ...["page", "viewer", "framed", "parallel", "small", "wide"].map((n) =>
       url(`${n}.html`),
     ),
   ];
