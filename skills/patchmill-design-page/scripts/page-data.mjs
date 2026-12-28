@@ -215,10 +215,23 @@ function diagramProblems(value, path) {
   }
   const links = entries(value.links, `${path}.links`);
   const linked = new Set();
+  const between = new Map();
   for (const { item, path: at } of links) {
     const name = linkName(item);
     if (linked.has(name)) problems.push(`${at} repeats another link`);
     linked.add(name);
+    // The diagram has room for this many side by side.
+    const rows = JSON.stringify(
+      [
+        [item.from, item.fromRow],
+        [item.to, item.toRow],
+      ].sort(),
+    );
+    between.set(rows, (between.get(rows) ?? 0) + 1);
+    if (between.get(rows) === 5)
+      problems.push(
+        `${at} is one too many between the same two rows; the limit is 4`,
+      );
     for (const end of ["from", "to"]) {
       const id = item[end];
       const row = item[`${end}Row`];

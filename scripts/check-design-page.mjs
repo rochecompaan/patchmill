@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { pageProblems } from "../skills/patchmill-design-page/scripts/page-data.mjs";
 import { renderPage } from "../skills/patchmill-design-page/scripts/render-page.mjs";
 import { openBrowser } from "./browser-session.mjs";
 
@@ -54,6 +55,7 @@ for (const [group, { id: to }] of Object.entries({ across, down })) {
   parallel.system.links.push(
     { from, to, label: `${group} 1` },
     { from, to, label: `${group} 2` },
+    { from, to, label: `${group} 3` },
     { from: to, to: from, label: `${group} back` },
   );
 }
@@ -61,6 +63,27 @@ await fs.writeFile(
   join(directory, "parallel.html"),
   renderPage(parallel, null),
 );
+
+// The smallest diagrams, with as many links as the script allows.
+const small = structuredClone(example);
+const box = (id, lane) => ({
+  id,
+  lane,
+  name: id,
+  file: `${id}.ts`,
+  kind: "module",
+  state: "same",
+});
+const four = (from, to) =>
+  ["1", "2", "3", "4"].map((n) => ({ from, to, label: `${n} fourteen chr` }));
+small.system.lanes = ["One", "Two"];
+small.system.boxes = [box("a", "One"), box("b", "Two")];
+small.system.links = four("a", "b");
+small.domain.lanes = ["One"];
+small.domain.boxes = [box("a", "One"), box("b", "One")];
+small.domain.links = four("a", "b");
+assert.deepEqual(pageProblems(small), []);
+await fs.writeFile(join(directory, "small.html"), renderPage(small, null));
 
 const browser = await openBrowser(url("page.html"));
 const { evaluate, send, until, viewport } = browser;
@@ -204,10 +227,28 @@ try {
           .sort((a, b) => a[0] - b[0]),
       };
     })()`);
-    assert.equal(new Set(lines).size, 3, group);
-    assert.equal(labels.length, 3, group);
+    assert.equal(new Set(lines).size, 4, group);
+    assert.equal(labels.length, 4, group);
     for (const [i, [top]] of labels.slice(1).entries())
       assert.ok(labels[i][1] <= top, `${group} labels overlap`);
+  }
+
+  await send("Page.navigate", { url: url("small.html") });
+  await until(`document.querySelector("#t-domain")`);
+  for (const tab of ["system", "domain"]) {
+    await evaluate(`document.getElementById("t-${tab}").click()`);
+    await until(
+      `document.querySelectorAll("#${tab} .sd-el").length === ${small.system.links.length}`,
+    );
+    const outside = await evaluate(`(() => {
+      const labels = [...document.querySelectorAll("#${tab} .sd-el")];
+      const svg = labels[0].ownerSVGElement.getBoundingClientRect();
+      return labels
+        .map((e) => [e.textContent, e.getBoundingClientRect()])
+        .filter(([, r]) => !r.width || r.top < svg.top || r.bottom > svg.bottom || r.left < svg.left || r.right > svg.right)
+        .map(([text]) => text);
+    })()`);
+    assert.deepEqual(outside, [], `${tab} labels leave the drawing`);
   }
 
   await send("Page.navigate", { url: url("viewer.html") });

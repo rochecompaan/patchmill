@@ -32,7 +32,7 @@ const diagrams = list(500, () => {
         ...link,
         fromY: row(link.from),
         toY: row(link.to),
-        shift: [0, -7, 7, -14, 14][random(5)],
+        shift: [0, -7, 7, -14, 14, -21, 21][random(7)],
       }).d,
   );
   return { lanes, boxes, layout, paths };
