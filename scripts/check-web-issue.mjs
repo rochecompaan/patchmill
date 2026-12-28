@@ -798,6 +798,34 @@ try {
   await notice("");
   await press(UNPIN);
 
+  // The main button hands over the focus when it scrolls out of view.
+  await viewport(1440, 900);
+  await evaluate("window.scrollTo({ top: 0, behavior: 'instant' })");
+  await settled();
+  await focus(".ihead .control [data-action=pause]");
+  await evaluate("window.scrollBy({ top: 800, behavior: 'instant' })");
+  await settled();
+  now = await header();
+  check(
+    now.shown && now.focus === "compact pause",
+    `the focus follows the main button to the compact header: ${show(now)}`,
+  );
+  still = now.y;
+  await tab(0);
+  now = await header();
+  check(
+    now.y >= still,
+    `Tab from the compact header does not go back up: ${show({ still, now })}`,
+  );
+
+  // An update leaves the focus on the page after the skip link.
+  await focus("#app");
+  await push({});
+  check(
+    (await evaluate("document.activeElement.id")) === "app",
+    "an update keeps the focus on the page itself",
+  );
+
   // On a short issue, the title can be out of view while the end of the full
   // header is not. The next Tab must not go back to the top. It can leave
   // room for the compact header.

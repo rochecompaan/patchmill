@@ -154,15 +154,16 @@ function render() {
   );
   // Firefox loses the Tab order when the element with the focus is removed.
   // The page holds the focus meanwhile, and the steps below give it back.
-  if (mount.contains(document.activeElement))
-    mount.focus({ preventScroll: true });
+  const holdsFocus =
+    document.activeElement !== mount && mount.contains(document.activeElement);
+  if (holdsFocus) mount.focus({ preventScroll: true });
   mount.replaceChildren(
     renderPage(document, current, name, drafts, {
       view: boardView,
       opened: openedStages,
     }),
   );
-  mount.blur();
+  if (holdsFocus) mount.blur();
   compactHeader.carry();
   viewSwitch.update(boardView, current.route.view === "board");
   const meta = current.board ?? current.issue;

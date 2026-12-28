@@ -164,16 +164,20 @@ export function createCompactHeader(mount) {
       window.scrollY > 0 &&
       slot.getBoundingClientRect().top <= barBottom() + 1;
     if (next === shown) return;
-    const focused = doc.activeElement?.closest(".compact [data-action]");
+    const focused = doc.activeElement?.closest(
+      ".compact [data-action], .ihead .control [data-action]",
+    );
     shown = next;
     carry();
-    if (shown || !focused) return;
-    // The compact header held the focus: go to the same control above.
-    focusInView(
-      find(
-        `.ihead .control [data-action="${focused.getAttribute("data-action")}"]`,
-      ),
+    // The header that goes away held the focus: go to its copy in the other.
+    const action = focused?.getAttribute("data-action");
+    if (!action) return;
+    const copy = find(
+      `${shown ? ".compact" : ".ihead .control"} [data-action="${action}"]`,
     );
+    if (!shown) focusInView(copy);
+    else if (focused && !inView(/** @type {HTMLElement} */ (focused)))
+      copy?.focus({ preventScroll: true });
   }
 
   /** @param {boolean} on */
