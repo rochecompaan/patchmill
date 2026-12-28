@@ -205,6 +205,53 @@ test("a member cannot take the name of the box's title row", () => {
   );
 });
 
+test("a new or removed box lists its signatures too", () => {
+  const approved = example();
+  const d = example();
+  d.system.boxes.push({
+    id: "audit",
+    lane: d.system.lanes[0],
+    name: "Audit log",
+    file: "audit.ts",
+    kind: "module",
+    state: "new",
+    members: [
+      { text: "record(): void", state: "new" },
+      { text: "replay(): void", state: "new" },
+    ],
+  });
+  assert.deepEqual(pageProblems(d), []);
+  const list = (from, to) =>
+    pageChanges(from, to).map((c) => `${c.change} ${c.text}`);
+  const texts = [
+    "Audit log (audit.ts)",
+    "Audit log: record(): void",
+    "Audit log: replay(): void",
+  ];
+  assert.deepEqual(
+    list(approved, d),
+    texts.map((t) => `added ${t}`),
+  );
+  assert.deepEqual(
+    list(d, approved),
+    texts.map((t) => `removed ${t}`),
+  );
+  const none = { ...d, system: { none: "Nothing changes." } };
+  for (const t of texts) {
+    assert.ok(list(d, none).includes(`removed ${t}`));
+    assert.ok(list(none, d).includes(`added ${t}`));
+  }
+});
+
+test("a link end of the wrong type does not hide the other problems", () => {
+  const d = example();
+  d.title = "";
+  d.system.links[0].from = { toString: 1 };
+  const text = pageProblems(d).join("\n");
+  assert.match(text, /^title\b/m);
+  assert.match(text, /^system\.links\[0\]\.from\b/m);
+});
+
 test("every tab can become empty after approval, and back", () => {
   const d = example();
   for (const tab of ["system", "domain", "rules", "decisions"])

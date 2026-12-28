@@ -222,7 +222,9 @@ function diagramProblems(value, path) {
     if (linked.has(name)) problems.push(`${at} repeats another link`);
     linked.add(name);
     // The smallest diagram has room for this many labels.
-    const ends = JSON.stringify([item.from, item.to].sort());
+    const ends = JSON.stringify(
+      [item.from, item.to].map((id) => JSON.stringify(id)).sort(),
+    );
     between.set(ends, (between.get(ends) ?? 0) + 1);
     if (between.get(ends) === 7)
       problems.push(
@@ -302,20 +304,18 @@ export function pageChanges(approved, data) {
       ["name", "file", "kind", "state"],
       (b) => `${b.name} (${b.file})`,
     );
-    for (const b of now) {
-      const old = was.find((x) => x.id === b.id);
-      if (old)
-        compare(
-          tab,
-          old.members,
-          b.members,
-          rowName,
-          ["text", "before", "state"],
-          (m) => `${b.name}: ${m.text}`,
-        );
-    }
     const boxName = (id) =>
       [...now, ...was].find((b) => b.id === id)?.name ?? id;
+    // A new or removed box has no members on the other side.
+    for (const id of new Set([...now, ...was].map((b) => b.id)))
+      compare(
+        tab,
+        was.find((b) => b.id === id)?.members,
+        now.find((b) => b.id === id)?.members,
+        rowName,
+        ["text", "before", "state"],
+        (m) => `${boxName(id)}: ${m.text}`,
+      );
     const links = [approved[tab].links ?? [], data[tab].links ?? []];
     // A changed link pairs with the only one left between the same rows that has
     // its label, or else its kind, or else with the only one left.
