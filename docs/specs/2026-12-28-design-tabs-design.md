@@ -107,6 +107,9 @@ script names every problem at once.
 A design that does not fit groups related modules in one box, or sums up files
 in `otherFiles`.
 
+A link to a new box or row must be new, and a link to a removed one must be
+removed. Otherwise a view would show a link without its end.
+
 ### Diagram layout
 
 The agent names a column for each box and orders the boxes. The script does the

@@ -305,3 +305,47 @@ test("data prints what build accepts", (t) => {
   assert.equal(w.run("build", "two.json", "two.html").status, 0);
   assert.equal(w.read("two.html"), w.read("page.html"));
 });
+
+test("a link cannot be drawn to a row or box that its view does not have", () => {
+  const problems = (edit) => {
+    const d = example();
+    d.system.boxes.push(
+      {
+        id: "x",
+        lane: d.system.lanes[0],
+        name: "x",
+        file: "x.ts",
+        kind: "module",
+        state: "changed",
+        members: [
+          { text: "now()" },
+          { text: "future()", state: "new" },
+          { text: "past()", state: "removed" },
+        ],
+      },
+      {
+        id: "y",
+        lane: d.system.lanes[1],
+        name: "y",
+        file: "y.ts",
+        kind: "module",
+        state: "new",
+      },
+    );
+    const link = { from: d.system.boxes[0].id, to: "x", ...edit };
+    d.system.links.push(link);
+    return pageProblems(d).join("\n");
+  };
+  assert.equal(problems({ toRow: "now" }), "");
+  assert.match(
+    problems({ toRow: "future" }),
+    /links\[\d+\]\.state must be "new"/,
+  );
+  assert.equal(problems({ toRow: "future", state: "new" }), "");
+  assert.match(
+    problems({ toRow: "past" }),
+    /links\[\d+\]\.state must be "removed"/,
+  );
+  assert.equal(problems({ toRow: "past", state: "removed" }), "");
+  assert.match(problems({ to: "y" }), /links\[\d+\]\.state must be "new"/);
+});

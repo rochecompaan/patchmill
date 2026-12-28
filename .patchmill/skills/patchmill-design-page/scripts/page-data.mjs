@@ -224,13 +224,19 @@ function diagramProblems(value, path) {
       const row = item[`${end}Row`];
       if (typeof id !== "string") continue;
       const box = boxes.find((x) => x.item.id === id);
+      const member = box?.members.find((m) => m.name === row);
+      // Today has nothing new, and Proposed has nothing that is removed.
+      for (const only of ["new", "removed"])
+        if (
+          [box, member].some((x) => x?.item.state === only) &&
+          item.state !== only
+        )
+          problems.push(
+            `${at}.state must be "${only}", like its ${end} end, ${JSON.stringify(member?.name ?? id)}`,
+          );
       if (!box)
         problems.push(`${at}.${end} names no box: ${JSON.stringify(id)}`);
-      else if (
-        typeof row === "string" &&
-        row !== "@head" &&
-        !box.members.some((m) => m.name === row)
-      )
+      else if (typeof row === "string" && row !== "@head" && !member)
         problems.push(
           `${at}.${end}Row names no member of ${id}: ${JSON.stringify(row)}`,
         );
