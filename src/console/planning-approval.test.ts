@@ -369,7 +369,7 @@ test("a Web session asks with every document in the question", async () => {
   });
   const path = (name: string) => `docs/${"long-directory/".repeat(8)}${name}`;
   const facts = {
-    designPath: path("design-page.html"),
+    design: { path: path("design-page.html"), version: "1a2b3c4" },
     specPath: path("design.md"),
     planPath: path("plan.md"),
     mockupPath: path("mockup.html"),

@@ -24,9 +24,9 @@ const PROBE = `<!doctype html><title>probe</title><p id="p">probe</p><script>
 </script>`;
 
 /** The title of the approval question. The last checks replace it. */
-const approval = (commit) =>
-  `Approve the spec for issue #210?\n\n  Design   ${PAGE}\n  Branch   agent/issue-210-x @ ${commit}`;
-let title = approval("01234567");
+const approval = (version) =>
+  `Approve the spec for issue #210?\n\n  Design   ${PAGE} (version ${version})\n  Branch   agent/issue-210-x @ 0123456`;
+let title = approval("1a2b3c4");
 
 const sample = createSampleRunDataSource();
 const timers = [];
@@ -71,7 +71,7 @@ const server = await startServeServer({
                 title: "Probe page",
                 path: PAGE,
                 commit: "0123456",
-                commits: [`01234567${"0".repeat(32)}`],
+                version: "1a2b3c4",
                 location: "On local branch agent/issue-210-x. Not pushed yet.",
                 draft: true,
                 sourceUrl: null,

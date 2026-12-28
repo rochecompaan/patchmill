@@ -217,8 +217,8 @@ export type Artifact = ArtifactLink & {
       }
     | {
         readonly kind: "design";
-        /** Recent commits of the issue's branches that have this version. */
-        readonly commits: readonly string[];
+        /** The version that an approval question names. */
+        readonly version: string;
         readonly preview: { readonly kind: "page"; readonly url: string };
       }
     | {

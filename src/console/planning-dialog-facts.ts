@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { PhaseLaunch } from "../kernel/launch.ts";
 import { worktreeArtifacts } from "../kernel/artifact-source.ts";
-import { designPagePath } from "../kernel/design-page.ts";
+import { designPagePath, designPageVersion } from "../kernel/design-page.ts";
 import { createKernelGit } from "../kernel/git.ts";
 import { CommandFailedError, runCommand } from "../process/command.ts";
 import type { PlanningDialogFacts } from "./planning-dialog.ts";
@@ -27,7 +27,7 @@ export async function collectPlanningDialogFacts(
   ]);
   if (head.code !== 0)
     throw new CommandFailedError("git", ["rev-parse", "--short", "HEAD"], head);
-  const designPath = specPath
+  const design = specPath
     ? await designPage(launch.worktree, specPath)
     : undefined;
   const mockupPath = specPath
@@ -39,7 +39,7 @@ export async function collectPlanningDialogFacts(
     branch: review.branch,
     commit: head.stdout.trim(),
     ...(review.parentSpec ? { parentSpec: review.parentSpec } : {}),
-    designPath,
+    design,
     specPath,
     planPath,
     mockupPath,
@@ -47,17 +47,17 @@ export async function collectPlanningDialogFacts(
   };
 }
 
+/** The committed page, because that is what the web app shows. */
 async function designPage(
   worktree: string,
   spec: string,
-): Promise<string | undefined> {
-  const page = designPagePath(spec);
-  try {
-    return (await fs.stat(resolve(worktree, page))).isFile() ? page : undefined;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    return undefined;
-  }
+): Promise<PlanningDialogFacts["design"]> {
+  const path = designPagePath(spec);
+  const args = ["rev-parse", "--verify", "--quiet", `HEAD:./${path}`];
+  const blob = await runCommand("git", args, { cwd: worktree });
+  return blob.code === 0
+    ? { path, version: designPageVersion(blob.stdout.trim()) }
+    : undefined;
 }
 
 async function linkedMockup(

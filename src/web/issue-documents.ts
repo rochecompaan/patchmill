@@ -4,7 +4,11 @@ import type { PatchmillConfig } from "../config/config.ts";
 import type { HostProviderId } from "../host/types.ts";
 import { isIssueBranch } from "../kernel/names.ts";
 import { refArtifacts } from "../kernel/artifact-source.ts";
-import { DESIGN_PAGE_SUFFIX, designPagePath } from "../kernel/design-page.ts";
+import {
+  DESIGN_PAGE_SUFFIX,
+  designPagePath,
+  designPageVersion,
+} from "../kernel/design-page.ts";
 import { createKernelGit } from "../kernel/git.ts";
 import type { CommandRunner } from "../process/command.ts";
 import type { Artifact } from "./api-types.ts";
@@ -235,27 +239,6 @@ export function createIssueDocumentReader(
         );
       return entries.get(key)!;
     };
-    /** The last commit that changed the file, and up to 100 newer ones. */
-    const sameSince = async (commit: string, path: string) => {
-      const lines = async (...args: string[]) =>
-        (await git(args)).stdout.split("\n").filter(Boolean);
-      const [changed] = await lines(
-        "log",
-        "-1",
-        "--format=%H",
-        commit,
-        "--",
-        path,
-      );
-      if (!changed) return [];
-      const newer = await lines(
-        "rev-list",
-        "--max-count=100",
-        "--ancestry-path",
-        `${changed}..${commit}`,
-      );
-      return [changed, ...newer];
-    };
     /** The first remote ref that holds the same blob decides the location. */
     const place = async (found: Ref, path: string, sha: string) => {
       for (const ref of refs)
@@ -348,13 +331,13 @@ export function createIssueDocumentReader(
           url: `/files/issues/${issue}/${file}`,
         },
       };
-      if (kind === "design") {
-        const commits = new Set<string>();
-        for (const { commit } of refs)
-          if ((await entry(commit, path))?.blob === found.blob)
-            for (const c of await sameSince(commit, path)) commits.add(c);
-        artifacts.unshift({ ...page, kind, commits: [...commits] });
-      } else artifacts.push({ ...page, kind });
+      if (kind === "design")
+        artifacts.unshift({
+          ...page,
+          kind,
+          version: designPageVersion(found.blob),
+        });
+      else artifacts.push({ ...page, kind });
       return true;
     };
     // The name gives the page, not a link: an approved spec may have none.

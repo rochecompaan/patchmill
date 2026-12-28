@@ -161,8 +161,8 @@ test("a pushed branch wins over a local branch that is behind it", async (t) => 
   assert.equal(await body(), "<p>local draft</p>");
 });
 
-// An approval question names a commit. Another computer can push meanwhile.
-test("a design page names the commits that have it", async (t) => {
+// An approval question names a version. Another computer can push meanwhile.
+test("a design page has a version of its own", async (t) => {
   const r = await repo(t);
   const read = async () => {
     const docs = await createIssueDocumentReader(r.input)(9, [BRANCH]);
@@ -171,27 +171,28 @@ test("a design page names the commits that have it", async (t) => {
     return { docs, page };
   };
   r.git("checkout", "-q", "-b", BRANCH);
-  const asked = await r.commit({ [SPEC]: "# Docs\n", [PAGE]: "<p>v1</p>" });
+  await r.commit({ [SPEC]: "# Docs\n", [PAGE]: "<p>v1</p>" });
   const first = await read();
-  assert.deepEqual(first.page.commits, [asked]);
+  const blob = r.git("rev-parse", `HEAD:${PAGE}`);
+  assert.equal(first.page.version, blob.slice(0, 7));
 
-  const push = async (files: Record<string, string>) => {
-    const pushed = await r.commit(files);
-    r.git("update-ref", `refs/remotes/origin/${BRANCH}`, pushed);
-    r.git("reset", "-q", "--hard", asked);
-    return pushed;
-  };
-  // Commits that leave the page alone, on both branches.
   await r.commit({ "README.md": "one\n" });
-  const same = await r.commit({ "README.md": "two\n" });
-  r.git("update-ref", `refs/remotes/origin/${BRANCH}`, same);
-  const { commits } = (await read()).page;
-  assert.ok(commits.includes(asked) && commits.includes(same));
-  r.git("reset", "-q", "--hard", asked);
+  assert.equal((await read()).page.version, first.page.version);
 
-  const newer = await push({ [PAGE]: "<p>v2</p>" });
+  // A merge that keeps this page brings in a commit with another one.
+  r.git("checkout", "-q", "-b", "side", "HEAD~1");
+  await r.commit({ [PAGE]: "<p>v2</p>" });
+  const side = await createIssueDocumentReader(r.input)(9, ["side"]);
+  const other = byKind(side.artifacts, "design");
+  assert.ok(other.kind === "design");
+  assert.notEqual(other.version, first.page.version);
+  r.git("checkout", "-q", BRANCH);
+  r.git("merge", "-q", "-s", "ours", "-m", "merge", "side");
+  assert.equal((await read()).page.version, first.page.version);
+
+  await r.commit({ [PAGE]: "<p>v3</p>" });
   const later = await read();
-  assert.deepEqual(later.page.commits, [newer]);
+  assert.notEqual(later.page.version, first.page.version);
   assert.equal(later.page.id, first.page.id);
   assert.equal(await later.docs.file(fileOf(first.page)), null);
 });
