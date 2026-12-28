@@ -16,6 +16,8 @@ const KEEP_FOCUS = [
   "href",
   "data-stage",
   "data-stage-heading",
+  // Before the action, which every one of these buttons has.
+  "data-issue-text",
   "data-action",
   "data-column",
   "data-scroller",
@@ -23,7 +25,7 @@ const KEEP_FOCUS = [
 
 /**
  * -1 or 1 for an arrow key that should move the board, or 0. A key belongs to
- * a text field, a dialog or the waiting menu while the reader uses one.
+ * a text field, a dialog, the waiting menu or the issue panel while the reader uses one.
  * @param {KeyboardEvent} event @returns {-1 | 0 | 1}
  */
 export function boardKeyDirection(event) {
@@ -35,7 +37,7 @@ export function boardKeyDirection(event) {
     event.metaKey ||
     event.shiftKey ||
     (event.target instanceof Element &&
-      event.target.closest("input,textarea,select")) ||
+      event.target.closest("input,textarea,select,.issue-panel")) ||
     document.querySelector("dialog[open], .wait-menu:not([hidden])")
   )
     return 0;
@@ -104,8 +106,8 @@ export function createBoardPosition(mount) {
         value,
         visible: visibility(control),
         stage: heading?.dataset.stageHeading,
-        index: [...(stage?.querySelectorAll(".line-title") ?? [])].indexOf(
-          control,
+        index: [...(stage?.querySelectorAll(".line") ?? [])].findIndex((line) =>
+          line.contains(control),
         ),
       };
     }
@@ -163,8 +165,11 @@ export function createBoardPosition(mount) {
    */
   function standIn(root, { name, value, stage, index }, issues) {
     // An issue that moved behind "Show N more": the button leads to it.
-    const issue =
-      name === "href" && issues.find((i) => value === `#/issue/${i.number}`);
+    const issue = issues.find((i) =>
+      name === "href"
+        ? value === `#/issue/${i.number}`
+        : name === "data-issue-text" && value === String(i.number),
+    );
     /** @type {HTMLElement | null} */
     const more = issue
       ? root.querySelector(`[data-stage="${issue.column}"]`)
@@ -224,7 +229,8 @@ export function createBoardPosition(mount) {
     if (focused === left && left.hidden) right.focus({ preventScroll: true });
     if (focused === right && right.hidden) left.focus({ preventScroll: true });
   }
-  window.addEventListener("resize", updateArrows);
+  // The issue panel changes the width of the board without a window resize.
+  new ResizeObserver(updateArrows).observe(mount);
 
   /** Move by the whole columns in view, less one. @param {-1 | 1} direction */
   function move(direction) {

@@ -1,5 +1,6 @@
 import { el, icon, externalLink, person, elapsed } from "./dom.js";
 import { renderLabel } from "./labels.js";
+import { issueButton } from "./issue-text.js";
 import { renderThread } from "./thread.js";
 import { renderCompactHeader } from "./compact-header.js";
 import {
@@ -183,9 +184,13 @@ function renderMeta(doc, detail, name, p, live) {
   return meta;
 }
 
-/** @param {Document} doc @param {IssueDetail['artifacts']} entries */
-function renderArtifactChips(doc, entries) {
+/**
+ * The issue comes before its planning documents, in the same group.
+ * @param {Document} doc @param {IssueDetail} detail
+ */
+function renderArtifactChips(doc, { summary, artifacts: entries }) {
   const artifacts = el(doc, "div", "artifacts");
+  const issue = issueButton(doc, summary, "pill");
   for (const [group, kinds] of [
     ["Planning", ["design", "spec", "plan", "mockup", "diagram", "explainer"]],
     ["Code review", ["shots"]],
@@ -196,6 +201,7 @@ function renderArtifactChips(doc, entries) {
     row.setAttribute("role", "group");
     row.setAttribute("aria-label", String(group) + " artifacts");
     row.append(el(doc, "span", "art-label", String(group)));
+    if (group === "Planning") row.append(issue);
     for (const artifact of items) {
       const chip = el(
         doc,
@@ -225,6 +231,7 @@ function renderArtifactChips(doc, entries) {
     }
     artifacts.append(row);
   }
+  if (!artifacts.contains(issue)) artifacts.prepend(issue);
   return artifacts;
 }
 
@@ -264,7 +271,7 @@ function renderHeader(doc, detail, name, p, live = false) {
   const reason = detail.run?.reason;
   if (typeof reason === "string" && reason.trim())
     inner.append(renderStopReason(doc, reason));
-  inner.append(renderArtifactChips(doc, detail.artifacts));
+  inner.append(renderArtifactChips(doc, detail));
   const hostLinks = remainingDocumentLinks(
     issue.documentLinks,
     detail.artifacts,

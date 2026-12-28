@@ -828,7 +828,7 @@ try {
 
   // On a short issue, the title can be out of view while the end of the full
   // header is not. The next Tab must not go back to the top. It can leave
-  // room for the compact header.
+  // room for the compact header, and show a pill that was half hidden.
   await viewport(390, 664);
   await push({ thread: [message("only")], session: session("idle") });
   const forward = async (name) => {
@@ -843,7 +843,7 @@ try {
     check(
       !from.shown &&
         from.y > 0 &&
-        Math.abs(to.y - from.y) <= 54 &&
+        Math.abs(to.y - from.y) <= 54 + 13 &&
         to.top >= 56 &&
         to.bottom <= 664,
       `Tab keeps the place on a short issue after ${name}: ${show({ from, to })}`,

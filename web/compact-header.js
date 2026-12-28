@@ -147,9 +147,14 @@ export function createCompactHeader(mount) {
     (target ?? mount).focus({ preventScroll: true });
   }
 
-  /** Focus the button of the header on screen, or else a control in view. */
-  function focus() {
+  /**
+   * Focus this control, the button of the header on screen, or else a control
+   * in view.
+   * @param {HTMLElement | null} [preferred]
+   */
+  function giveFocus(preferred = null) {
     focusInView(
+      preferred,
       find(".is-shown [data-action=pin-header]"),
       find(".is-pinned [data-action=unpin-header]"),
     );
@@ -192,7 +197,7 @@ export function createCompactHeader(mount) {
     const moved = (thread?.getBoundingClientRect().top ?? 0) - top;
     if (moved) window.scrollBy({ top: moved, behavior: "instant" });
     sync();
-    focus();
+    giveFocus();
   }
 
   window.addEventListener("scroll", sync, { passive: true });
@@ -206,7 +211,7 @@ export function createCompactHeader(mount) {
     fit,
     sync,
     pin,
-    focus,
+    giveFocus,
     /** The next page is a new visit. */
     reset() {
       shown = false;

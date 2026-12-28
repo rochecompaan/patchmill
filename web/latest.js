@@ -123,6 +123,30 @@ export function createLatest(mount, focusHeader) {
     }
   }
 
+  /**
+   * Run a change of the page width. A reader at the end stays there, and for
+   * others the first entry in view stays where it is.
+   * @param {() => void} change
+   */
+  function keep(change) {
+    if (!visit?.total || !window.scrollY) return change();
+    const end = jumping || atEnd();
+    const top =
+      doc.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+    const entry = [...mount.querySelectorAll(".thread [data-event-id]")].find(
+      (node) => node.getBoundingClientRect().bottom > top,
+    );
+    const before = entry?.getBoundingClientRect().top ?? 0;
+    change();
+    if (end) toEnd();
+    else if (entry)
+      window.scrollBy({
+        top: entry.getBoundingClientRect().top - before,
+        behavior: "instant",
+      });
+    updateButton();
+  }
+
   /** Go to the end, for the button. */
   function jump() {
     // Without the scrollend event, nothing would tell when the reader stops it.
@@ -133,5 +157,5 @@ export function createLatest(mount, focusHeader) {
     toEnd(smooth ? "smooth" : "instant");
   }
 
-  return { capture, restore, jump };
+  return { capture, restore, keep, jump };
 }
