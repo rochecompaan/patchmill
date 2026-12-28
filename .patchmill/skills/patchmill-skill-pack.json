@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-28T19:37:49.064Z",
+  "installedAt": "2026-12-28T19:52:38.065Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -141,7 +141,7 @@
     },
     {
       "path": "patchmill-design-page/scripts/page-data.mjs",
-      "sha256": "55d67c9e2c40908c057e64c9fc4e1317c229acf153d9d305a42b62f1902e6c3b"
+      "sha256": "4121e6705747cb725f8d1c6bfcf61f59e1ae869dc2729e75782e3454431a7ada"
     },
     {
       "path": "patchmill-design-page/scripts/render-page.mjs",
@@ -149,7 +149,7 @@
     },
     {
       "path": "patchmill-design-page/SKILL.md",
-      "sha256": "e1d0060c5509a369adee1177229d334ffaf90b7f5a191d70d72ad655995299fc"
+      "sha256": "0c49fdfddc62f2389745b8f69cad04a23c894f326e01ecdf4eba0bb593eed46d"
     },
     {
       "path": "patchmill-frontend-review/LICENSE",

@@ -110,7 +110,9 @@ in `otherFiles`.
 
 A link to a new box or row must be new, and a link to a removed one must be
 removed. Otherwise a view would show a link without its end. In the same way,
-each member of a new box is new, and each member of a removed box is removed.
+each member of a new box is new, and each member of a removed box is removed. A
+changed member needs its old text in `before`. If only its behaviour changes, it
+is `same`, with a note.
 
 ### Diagram layout
 
@@ -132,7 +134,8 @@ that tab, beside the number of changes and a list of them that opens on a click.
 - It compares boxes, signatures, links, terms, rules, files, and the options in
   each decision. It ignores wording, such as notes and reasons.
 - A new or removed box is listed together with each of its signatures. A link is
-  listed with its rows and its kind, so that two calls can be told apart.
+  listed with its rows and its kind, so that two calls can be told apart. A
+  removed entry has the names from the approved page.
 - A link counts as changed when its label changes. Several links between the
   same two rows are compared one by one.
 - The script refuses an approved page that belongs to another issue.

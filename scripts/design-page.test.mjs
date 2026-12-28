@@ -294,6 +294,53 @@ test("a changed link is listed with its rows and kind", () => {
   for (const text of texts) assert.ok(list(d, none).includes(text), text);
 });
 
+test("a removed entry has the names that were approved", () => {
+  const approved = example();
+  const box = (id, name, member) => ({
+    id,
+    lane: approved.system.lanes[0],
+    name,
+    file: `${id}.ts`,
+    kind: "module",
+    state: "same",
+    members: [{ id: "one", text: member }, { text: "gone(): void" }],
+  });
+  approved.system.boxes = [box("a", "A", "save()"), box("b", "B", "write()")];
+  approved.system.links = [
+    { from: "a", fromRow: "one", to: "b", toRow: "one", label: "persist" },
+  ];
+  const d = structuredClone(approved);
+  d.system.boxes[0].name = "Archive";
+  d.system.boxes[0].members = [{ id: "one", text: "archive()" }];
+  d.system.links = [];
+  assert.deepEqual(pageProblems(d), []);
+  assert.deepEqual(
+    pageChanges(approved, d).map((c) => `${c.change} ${c.text}`),
+    [
+      "changed Archive (a.ts)",
+      "changed Archive: archive()",
+      "removed A: gone(): void",
+      "removed A.save() → B.write() (persist)",
+    ],
+  );
+});
+
+test("a changed member needs its old text", () => {
+  const d = example();
+  const box = d.system.boxes.findIndex((b) => b.members?.some((m) => m.before));
+  const member = d.system.boxes[box].members.findIndex((m) => m.before);
+  const problem = new RegExp(
+    `^system\\.boxes\\[${box}\\]\\.members\\[${member}\\]\\.before `,
+    "m",
+  );
+  const { text } = d.system.boxes[box].members[member];
+  for (const before of [undefined, text]) {
+    if (before) d.system.boxes[box].members[member].before = before;
+    else delete d.system.boxes[box].members[member].before;
+    assert.match(pageProblems(d).join("\n"), problem);
+  }
+});
+
 test("a member of a new or removed box has the state of its box", () => {
   for (const state of ["new", "removed"]) {
     const d = example();

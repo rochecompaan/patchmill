@@ -219,6 +219,13 @@ function diagramProblems(value, path) {
         problems.push(`${m.path} has the name of the box's title, "@head"`);
       if (m.item.before !== undefined && m.item.state !== "changed")
         problems.push(`${m.path}.before needs the state "changed"`);
+      if (
+        m.item.state === "changed" &&
+        (m.item.before ?? m.item.text) === m.item.text
+      )
+        problems.push(
+          `${m.path}.before must be the old text; if the text stays, use the state "same" and a note`,
+        );
       // Today has no part of a new box, and Proposed has none of a removed one.
       if (
         ["new", "removed"].includes(item.state) &&
@@ -294,17 +301,22 @@ export function pageProblems(data) {
 export function pageChanges(approved, data) {
   const changes = [];
   const defaults = { state: "same", kind: "call" };
-  /** `name` pairs the entries, and `fields` are what makes one different. */
+  /**
+   * `name` pairs the entries, and `fields` are what makes one different.
+   * `label` also gets the page that has the entry, for the names of other ones.
+   */
   const compare = (tab, was = [], now = [], name, fields, label) => {
     const old = new Map(was.map((x) => [name(x), x]));
     const current = new Map(now.map((x) => [name(x), x]));
     const content = (x) =>
       JSON.stringify(fields.map((k) => x[k] ?? defaults[k] ?? null));
-    const add = (change, x) => changes.push({ tab, change, text: label(x) });
+    const add = (change, x, side) =>
+      changes.push({ tab, change, text: label(x, side) });
     for (const [key, x] of current)
-      if (!old.has(key)) add("added", x);
-      else if (content(old.get(key)) !== content(x)) add("changed", x);
-    for (const [key, x] of old) if (!current.has(key)) add("removed", x);
+      if (!old.has(key)) add("added", x, data);
+      else if (content(old.get(key)) !== content(x)) add("changed", x, data);
+    for (const [key, x] of old)
+      if (!current.has(key)) add("removed", x, approved);
   };
   for (const tab of ["system", "domain"]) {
     const was = approved[tab].boxes ?? [];
@@ -317,8 +329,8 @@ export function pageChanges(approved, data) {
       ["name", "file", "kind", "state"],
       (b) => `${b.name} (${b.file})`,
     );
-    const boxName = (id) =>
-      [...now, ...was].find((b) => b.id === id)?.name ?? id;
+    const boxOf = (side, id) =>
+      (side[tab].boxes ?? []).find((b) => b.id === id);
     // A new or removed box has no members on the other side.
     for (const id of new Set([...now, ...was].map((b) => b.id)))
       compare(
@@ -327,17 +339,15 @@ export function pageChanges(approved, data) {
         now.find((b) => b.id === id)?.members,
         rowName,
         ["text", "before", "state"],
-        (m) => `${boxName(id)}: ${m.text}`,
+        (m, side) => `${boxOf(side, id).name}: ${m.text}`,
       );
     /** An end of a link: the box, and the row when the link names one. */
-    const endName = (id, row) => {
-      const member = [...now, ...was]
-        .filter((b) => b.id === id)
-        .flatMap((b) => b.members ?? [])
-        .find((m) => rowName(m) === row);
-      if (!member) return boxName(id);
+    const endName = (side, id, row) => {
+      const box = boxOf(side, id);
+      const member = box.members?.find((m) => rowName(m) === row);
+      if (!member) return box.name;
       // Rows with an id can have the same short name.
-      return `${boxName(id)}.${member.id ? member.text : rowName(member)}`;
+      return `${box.name}.${member.id ? member.text : row}`;
     };
     const links = [approved[tab].links ?? [], data[tab].links ?? []];
     // A changed link pairs with the only one left between the same rows that has
@@ -357,9 +367,9 @@ export function pageChanges(approved, data) {
       ...links,
       (l) => pair.get(l) ?? linkName(l),
       ["kind", "state", "label"],
-      (l) => {
+      (l, side) => {
         const more = [l.label, KIND_NAMES[l.kind]].filter(Boolean).join(", ");
-        const ends = `${endName(l.from, l.fromRow)} → ${endName(l.to, l.toRow)}`;
+        const ends = `${endName(side, l.from, l.fromRow)} → ${endName(side, l.to, l.toRow)}`;
         return more ? `${ends} (${more})` : ends;
       },
     );

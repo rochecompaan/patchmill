@@ -39,9 +39,10 @@ If a tab has nothing to show, give its reason in `none`, for example
   signature is too long, shorten its parameters or types with `…`, and say in
   `note` what the change is. Never split it over rows. Every member of a new box
   is `new`, and every member of a removed box is `removed`. For a changed
-  signature, put the old one in `before`. Label a link only when one or two
-  words help. Add an unchanged box only when a change connects to it. Put
-  callers in the left column.
+  signature, put the old one in `before`. If only the behaviour changes, use the
+  state `same` and a `note`. Label a link only when one or two words help. Add
+  an unchanged box only when a change connects to it. Put callers in the left
+  column.
 - **Domain model** (`domain`): terms and events from the project's glossary, not
   code names. Use boxes when relationships or contents change. Use `terms` when
   only meanings change.
