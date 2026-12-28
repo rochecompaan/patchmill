@@ -363,10 +363,26 @@
         outline: 2px solid var(--brass);
         outline-offset: -2px;
       }
-      .tabs small {
-        font: 600 0.75rem var(--font-mono);
-        color: var(--faint);
-        margin-left: 6px;
+      .moved {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--del);
+      }
+      .moved span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .tabs .moved {
+        margin-left: 7px;
+        vertical-align: 5px;
+      }
+      .planned .moved {
+        margin: 0 8px 0 2px;
       }
       .say {
         max-width: 85ch;
@@ -520,20 +536,27 @@
       </p>
       <div class="tabs" role="tablist" aria-label="Design">
         <button role="tab" id="t-system" aria-controls="system">
-          System design<small>6 changed since approval</small></button
+          System design<span class="moved"
+            ><span>, changed since approval</span></span
+          ></button
         ><button role="tab" id="t-domain" aria-controls="domain">
           Domain model</button
         ><button role="tab" id="t-rules" aria-controls="rules">
           Business rules</button
         ><button role="tab" id="t-files" aria-controls="files">
-          Files<small>1 changed since approval</small></button
+          Files<span class="moved"
+            ><span>, changed since approval</span></span
+          ></button
         ><button role="tab" id="t-decisions" aria-controls="decisions">
           Decisions
         </button>
       </div>
       <section role="tabpanel" id="system" aria-labelledby="t-system">
         <details class="planned">
-          <summary><b>6 changes</b> since this design was approved</summary>
+          <summary>
+            <span class="moved"></span><b>6 changes</b> since this design was
+            approved
+          </summary>
           <ul>
             <li>
               + added:
@@ -706,7 +729,10 @@
       </section>
       <section role="tabpanel" id="files" aria-labelledby="t-files">
         <details class="planned">
-          <summary><b>1 change</b> since this design was approved</summary>
+          <summary>
+            <span class="moved"></span><b>1 change</b> since this design was
+            approved
+          </summary>
           <ul>
             <li>+ added: <code>src/kernel/usage-source-file.ts</code></li>
           </ul>

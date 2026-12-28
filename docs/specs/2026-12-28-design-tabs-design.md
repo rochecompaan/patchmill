@@ -115,7 +115,8 @@ between boxes, so a line never passes behind a box.
 
 Planning often settles details after the spec is approved. In the #234 prototype
 it added a module, four more signatures, a connection, and a file. The page then
-shows a count on each affected tab, and a list at the top of that tab.
+shows a small red dot on each affected tab. The same dot stands at the top of
+that tab, beside the number of changes and a list of them that opens on a click.
 
 - The script compares the approved page's data with the current data. The agent
   does not write the list.
@@ -123,6 +124,8 @@ shows a count on each affected tab, and a list at the top of that tab.
   each decision. It ignores wording, such as notes and reasons.
 - The page stores the approved data. Later builds keep it until a new approval
   replaces it.
+- The tab itself shows only the dot. Its accessible name adds "changed since
+  approval", so that a screen reader gives the same signal.
 - If nothing changed, the page says so. Before any approval, it says nothing.
 
 ## In Patchmill

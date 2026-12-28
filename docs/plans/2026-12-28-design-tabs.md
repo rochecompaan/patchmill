@@ -211,7 +211,9 @@ only `` `code` `` has a meaning.
    leaves the canvas.
 3. Each tab shows only its own panel. The arrow keys move between tabs.
 4. A click on a box shows its note.
-5. System design says "2 changed since approval".
+5. Only System design has a red dot on its tab, and "changed since approval" is
+   in its accessible name. Its panel shows the same dot beside "2 changes since
+   this design was approved".
 6. Inside an iframe with `sandbox="allow-scripts"`, the page hides its eyebrow
    and `h1`. Opened directly, it shows them.
 
