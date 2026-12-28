@@ -187,7 +187,7 @@ function renderMeta(doc, detail, name, p, live) {
 function renderArtifactChips(doc, entries) {
   const artifacts = el(doc, "div", "artifacts");
   for (const [group, kinds] of [
-    ["Planning", ["spec", "plan", "mockup", "diagram", "explainer"]],
+    ["Planning", ["design", "spec", "plan", "mockup", "diagram", "explainer"]],
     ["Code review", ["shots"]],
   ]) {
     const items = entries.filter((a) => kinds?.includes(a.kind));
@@ -208,6 +208,7 @@ function renderArtifactChips(doc, entries) {
       chip.dataset.key = `artifact:${artifact.id}`;
       chip.setAttribute("aria-haspopup", "dialog");
       const label = {
+        design: "Design",
         spec: "Spec",
         plan: "Plan",
         mockup: "Mockup",
@@ -333,8 +334,8 @@ function renderComposer(doc, issue, name, draft, p, source, sessions) {
   return footer;
 }
 
-/** @param {Document} doc @param {NonNullable<IssueDetail['session']>} session */
-function renderQuestion(doc, session) {
+/** @param {Document} doc @param {NonNullable<IssueDetail['session']>} session @param {IssueDetail['artifacts']} artifacts */
+function renderQuestion(doc, session, artifacts) {
   const question = session.question;
   const card = el(doc, "div", "question-card");
   if (!question) return card;
@@ -353,7 +354,23 @@ function renderQuestion(doc, session) {
     b.dataset.choice = option;
     choices.append(b);
   }
-  card.append(text, choices);
+  card.append(text);
+  // The approval question names the page. On a phone, its chip is off screen.
+  const design = artifacts.find(
+    (a) => a.kind === "design" && question.title.includes(a.path),
+  );
+  if (design) {
+    const row = el(doc, "div", "question-choices"),
+      open = el(doc, "button", "art-chip");
+    open.type = "button";
+    open.dataset.artifactId = design.id;
+    open.dataset.key = `question-artifact:${design.id}`;
+    open.setAttribute("aria-haspopup", "dialog");
+    open.append(icon(doc, "icon-design"), doc.createTextNode("Open design"));
+    row.append(open);
+    card.append(row);
+  }
+  card.append(choices);
   return card;
 }
 
@@ -375,7 +392,8 @@ function renderSession(doc, detail) {
   });
   entries.removeAttribute("aria-label");
   section.append(...entries.childNodes);
-  if (session.question) section.append(renderQuestion(doc, session));
+  if (session.question)
+    section.append(renderQuestion(doc, session, detail.artifacts));
   return section;
 }
 

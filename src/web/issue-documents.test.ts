@@ -19,6 +19,7 @@ const SPEC = "docs/specs/2026-11-20-issue-9-docs-design.md";
 const PLAN = "docs/plans/2026-11-20-issue-9-docs-plan.md";
 const MOCKUP = "docs/mockups/m.html";
 const SHOW_ME = "docs/specs/2026-11-20-issue-9-docs-design-show-me.html";
+const PAGE = "docs/specs/2026-11-20-issue-9-docs-design-page.html";
 const SPEC_BODY =
   "# Docs\n\nSee [Full-page mockup](../mockups/m.html) and " +
   "[](../specs/2026-11-20-issue-9-docs-design-show-me.html).\n";
@@ -104,6 +105,69 @@ test("local-only documents are drafts", async (t) => {
   const diagram = byKind(docs.artifacts, "diagram");
   assert.equal(diagram.id, id("diagram", SHOW_ME));
   assert.equal(diagram.title, "2026-11-20-issue-9-docs-design-show-me.html");
+});
+
+test("the design page comes first, without a link", async (t) => {
+  const r = await repo(t);
+  r.git("checkout", "-q", "-b", BRANCH);
+  await r.commit({ [SPEC]: "# Docs\n", [PAGE]: "<p>v1</p>" });
+  const docs = await createIssueDocumentReader(r.input)(9, [BRANCH]);
+  assert.deepEqual(
+    docs.artifacts.map((a) => a.kind),
+    ["design", "spec"],
+  );
+  const page = docs.artifacts[0]!;
+  assert.equal(page.id, id("design", PAGE));
+  assert.equal(page.title, "Docs");
+  assert.equal(page.path, PAGE);
+  assert.deepEqual(page.preview, {
+    kind: "page",
+    url: `/files/issues/9/${page.id}`,
+  });
+  const file = await docs.file(page.id);
+  assert.equal(file?.body.toString("utf8"), "<p>v1</p>");
+});
+
+// Planning can update the page after the spec is approved.
+test("the plan's branch decides the version of the design page", async (t) => {
+  const r = await repo(t);
+  const specBranch = `${BRANCH}--spec`;
+  const planBranch = `${BRANCH}--plan`;
+  r.git("checkout", "-q", "-b", specBranch);
+  await r.commit({ [SPEC]: "# Docs\n", [PAGE]: "<p>v1</p>" });
+  r.git("checkout", "-q", "-b", planBranch);
+  await r.commit({ [PLAN]: "# Plan\n", [PAGE]: "<p>v2</p>" });
+  const body = async () => {
+    const docs = await createIssueDocumentReader(r.input)(9, [
+      specBranch,
+      planBranch,
+    ]);
+    const file = await docs.file(id("design", PAGE));
+    return file?.body.toString("utf8");
+  };
+  assert.equal(await body(), "<p>v2</p>");
+  r.git("rm", "-q", PAGE);
+  r.git("commit", "-q", "-m", "Remove");
+  assert.equal(await body(), "<p>v1</p>");
+});
+
+test("a linked design page is not a mockup", async (t) => {
+  const r = await repo(t);
+  r.git("checkout", "-q", "-b", BRANCH);
+  const parent = "2026-11-01-issue-3-parent-design-page.html";
+  await r.commit({
+    [SPEC]: `# Docs\n\n[Design](${PAGE.split("/").pop()}) and [Parent](${parent})\n`,
+    [PAGE]: "<p>own</p>",
+    [`docs/specs/${parent}`]: "<p>parent</p>",
+  });
+  const docs = await createIssueDocumentReader(r.input)(9, [BRANCH]);
+  assert.deepEqual(
+    docs.artifacts.map((a) => [a.kind, a.path]),
+    [
+      ["design", PAGE],
+      ["spec", SPEC],
+    ],
+  );
 });
 
 // A linked explainer must open as its own kind, from an issued id.
