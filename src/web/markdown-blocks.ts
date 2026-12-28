@@ -8,7 +8,8 @@ type Scanned = { block: TextBlock; level?: number };
 
 // Any indentation, so a fence nested in a list item is still a code block.
 // The text after a backtick fence has no backticks: that is a code span.
-const fence = /^([ \t]*)(`{3,}(?!.*`)|~{3,})(.*)$/;
+// `(?!`)` keeps the check of the rest of the line to one pass.
+const fence = /^([ \t]*)(`{3,}(?!`)(?!.*`)|~{3,})(.*)$/;
 const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const thematic = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const item = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
@@ -19,6 +20,15 @@ const quote = /^ {0,3}>(?: {0,4}>)* ?(.*)$/;
 const separator =
   /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 const word = /[\p{L}\p{N}]/u;
+
+/** Where the backtick run that closes the run ending at `from` starts, or -1. */
+function closingRun(source: string, from: number, length: number): number {
+  const runs = /`+/g;
+  runs.lastIndex = from;
+  for (let m = runs.exec(source); m; m = runs.exec(source))
+    if (m[0].length === length) return m.index;
+  return -1;
+}
 
 /** Parses inline Markdown into tokens. Unclosed markers stay text. */
 function tokens(source: string, hide: boolean): Token[] {
@@ -54,9 +64,7 @@ function tokens(source: string, hide: boolean): Token[] {
     }
     if (c === "`") {
       const run = /^`+/.exec(source.slice(i))![0];
-      const close = new RegExp(`(?<!\`)${run}(?!\`)`, "g");
-      close.lastIndex = i + run.length;
-      const end = close.exec(source)?.index ?? -1;
+      const end = closingRun(source, i + run.length, run.length);
       if (end > i + run.length) {
         const body = source.slice(i + run.length, end);
         push({ kind: "code", text: run.length > 1 ? body.trim() : body });
