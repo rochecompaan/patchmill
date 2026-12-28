@@ -113,25 +113,26 @@ export function replaceIssueText(root, next, { scroller, top, giveFocus }) {
   /** @param {Element} within */
   const posts = (within) =>
     /** @type {HTMLElement[]} */ ([...within.querySelectorAll(".post")]);
-  /** @param {string | undefined} key */
-  const same = (key) => posts(next).find((post) => post.dataset.post === key);
+  const renewed = new Map(posts(next).map((post) => [post.dataset.post, post]));
   /** The control in the new text that is the same as this one. @param {Element} node */
   const counterpart = (node) => {
-    const post = posts(root).find((post) => post.contains(node));
+    /** @type {HTMLElement | null} */
+    const post = node.closest(".post");
     if (!post) return undefined;
     /** @param {Element | undefined} within */
     const alike = (within) =>
       controls(within).filter((other) => identity(other) === identity(node));
-    const found = alike(same(post.dataset.post));
+    const found = alike(renewed.get(post.dataset.post));
     return found[alike(post).indexOf(node)] ?? found[0];
   };
 
   const at = scroller.scrollTop;
-  const inView = posts(root)
-    .map((post) => ({ post, box: post.getBoundingClientRect() }))
-    .filter(({ box }) => box.bottom > top)
-    .map(({ post, box }) => ({ now: same(post.dataset.post), from: box.top }))
-    .find(({ now }) => now);
+  const reading = posts(root).find(
+    (post) =>
+      renewed.has(post.dataset.post) &&
+      post.getBoundingClientRect().bottom > top,
+  );
+  const from = reading?.getBoundingClientRect().top ?? 0;
   const sideways = [...root.querySelectorAll("pre, table")]
     .filter((box) => box.scrollLeft)
     .map((box) => ({ now: counterpart(box), left: box.scrollLeft }));
@@ -141,8 +142,8 @@ export function replaceIssueText(root, next, { scroller, top, giveFocus }) {
   root.replaceWith(next);
   for (const { now, left } of sideways) if (now) now.scrollLeft = left;
   scroller.scrollTop = at;
-  if (at && inView?.now)
-    scroller.scrollTop += inView.now.getBoundingClientRect().top - inView.from;
+  const post = renewed.get(reading?.dataset.post);
+  if (at && post) scroller.scrollTop += post.getBoundingClientRect().top - from;
   if (focus) /** @type {HTMLElement} */ (focus).focus({ preventScroll: true });
   else if (focused) giveFocus();
 }
