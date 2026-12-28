@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { text } from "./tools.ts";
 
 /** Lets the Console agent start an Issue run, as `/patchmill-issue N` does. */
 export function registerStartIssueTool(
@@ -7,10 +8,6 @@ export function registerStartIssueTool(
   startRefusal: () => string | undefined,
 ): void {
   let requested: number | undefined;
-  const text = (value: string) => ({
-    content: [{ type: "text" as const, text: value }],
-    details: {},
-  });
   pi.registerTool({
     name: "patchmill_start_issue_run",
     label: "Start an Issue run",
