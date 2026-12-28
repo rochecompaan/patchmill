@@ -62,7 +62,6 @@ test("finished snapshots join tools and retain attempts without counting the idl
     ],
   });
   const detail = await f.read();
-  assert.equal(detail.body, null);
   assert.equal(detail.summary.elapsedSeconds, 90);
   assert.deepEqual(
     detail.thread.filter((e) => e.kind === "divider").map((e) => e.text),
@@ -84,7 +83,8 @@ test("finished snapshots join tools and retain attempts without counting the idl
 test("blocked, missing transcript, and no-run snapshots preserve honest text", async (t) => {
   const f = await issueThreadFixture(t);
   const empty = await f.read();
-  assert.equal(empty.body, f.issue.body);
+  // The text of an issue has its own request.
+  assert.doesNotMatch(JSON.stringify(empty), /body stays text/);
   assert.deepEqual(empty.thread, []);
   await f.attempt({ label: "needsInfo", summary: "Which <branch>?" });
   const blocked = await f.read();

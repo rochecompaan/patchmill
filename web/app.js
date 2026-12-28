@@ -13,7 +13,7 @@ import {
   preferredTheme,
 } from "./preferences.js";
 import { createCompactHeader } from "./compact-header.js";
-import { createLatest } from "./latest.js";
+import { createLatest, entryCount } from "./latest.js";
 import { createIssuePanel } from "./issue-panel.js";
 import { createIssueTexts } from "./issue-texts.js";
 import { mountViewSwitch } from "./view-switch.js";
@@ -159,11 +159,17 @@ function render() {
   const holdsFocus =
     document.activeElement !== mount && mount.contains(document.activeElement);
   if (holdsFocus) mount.focus({ preventScroll: true });
+  showTexts();
+  const textIssue = pageTextIssue();
   mount.replaceChildren(
-    renderPage(document, current, name, drafts, {
-      view: boardView,
-      opened: openedStages,
-    }),
+    renderPage(
+      document,
+      current,
+      name,
+      drafts,
+      { view: boardView, opened: openedStages },
+      textIssue === null ? null : texts.get(textIssue),
+    ),
   );
   if (holdsFocus) mount.blur();
   compactHeader.carry();
@@ -208,7 +214,11 @@ function render() {
 const api = createApi();
 const texts = createIssueTexts({
   load: api.issueText,
-  changed: () => panel.update(),
+  changed: (issue) => {
+    // A render updates the panel too.
+    if (issue === pageTextIssue()) render();
+    else panel.update();
+  },
   visible: () => !document.hidden,
   clock: {
     now: () => Date.now(),
@@ -220,10 +230,7 @@ const texts = createIssueTexts({
 });
 const panel = createIssuePanel(mount, {
   texts: texts.get,
-  onChange: () => {
-    const issue = panel.issue();
-    texts.show(issue === null ? [] : [issue]);
-  },
+  onChange: showTexts,
   resize: (change) => {
     if (current?.route.view !== "issue") return change();
     latest.keep(() => {
@@ -234,6 +241,17 @@ const panel = createIssuePanel(mount, {
   },
   giveFocus: compactHeader.giveFocus,
 });
+/** The issue whose page shows its text: it has no messages yet. */
+function pageTextIssue() {
+  const detail = current?.status === "ready" ? current.issue?.issue : null;
+  return detail && !entryCount(detail) ? detail.summary.number : null;
+}
+/** Load the texts on screen, and forget the others. */
+function showTexts() {
+  texts.show(
+    [panel.issue(), pageTextIssue()].filter((issue) => issue !== null),
+  );
+}
 /** The issue on the board or the page. @param {number|null} number */
 function shownSummary(number) {
   const page = current?.issue?.issue.summary;
@@ -601,8 +619,10 @@ document.addEventListener("click", (event) => {
     );
     if (issue) panel.toggle(issue, current?.route.view === "board");
   } else if (action === "close-issue-text") panel.close();
-  else if (action === "retry-issue-text") texts.retry(panel.issue() ?? 0);
-  else if (action === "latest") latest.jump();
+  else if (action === "retry-issue-text") {
+    const issue = mount.contains(target) ? pageTextIssue() : panel.issue();
+    if (issue !== null) texts.retry(issue);
+  } else if (action === "latest") latest.jump();
   else if (action === "pin-header") compactHeader.pin(true);
   else if (action === "unpin-header") compactHeader.pin(false);
   else if (action === "toggle-stage") {

@@ -69,7 +69,6 @@ const details = {
     thread: [],
     session: null,
     run: null,
-    body: "A long issue text. ".repeat(900),
   }),
 };
 /** Fills the waiting menu. */
@@ -116,6 +115,29 @@ const server = await startServeServer({
       }
       return { ...sample, source: "live", sessions: true, details };
     },
+    issueText: async (number) => ({
+      schemaVersion: 1,
+      number,
+      title: base.summary.title,
+      url: base.summary.url,
+      hostName: "GitHub",
+      description: {
+        author: "ada",
+        at: "2026-11-19T10:00:00Z",
+        url: null,
+        blocks: [
+          {
+            kind: "paragraph",
+            content: [
+              { kind: "text", text: "A long issue text. ".repeat(900) },
+            ],
+          },
+        ],
+      },
+      comments: [],
+      readAt: null,
+      stale: false,
+    }),
     subscribe({ issue }, listener) {
       const entry = { issue, listener };
       listeners.add(entry);
@@ -310,6 +332,8 @@ try {
 
   // 7. An issue without entries opens at the top.
   await go(`#/issue/${EMPTY}`, onIssue(EMPTY));
+  await until("document.querySelector('.thread .post')");
+  await settled();
   at = await place();
   check(
     at.y === 0 && at.away > 120 && at.jump === null,

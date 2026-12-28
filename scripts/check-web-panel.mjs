@@ -8,6 +8,8 @@ import { openBrowser } from "./browser-session.mjs";
 
 const LIVE = 298;
 const OTHER = 206;
+/** An issue without a run or a message. */
+const EMPTY = 233;
 const LINK = "https://example.com/linked";
 const sample = await createSampleRunDataSource().snapshot();
 const { artifacts } = Object.values(sample.details).find(
@@ -39,6 +41,16 @@ let issues = sample.issues.map((i) => ({
   commentCount: i.number === LIVE ? 2 : 0,
 }));
 const summary = (number) => issues.find((i) => i.number === number);
+let emptyThread = [];
+const emptySession = {
+  id: "s2",
+  startedAt: "2026-11-19T10:05:00.000Z",
+  state: "idle",
+  status: null,
+  question: null,
+  ended: null,
+  entries: [],
+};
 let thread = Array.from({ length: 40 }, (_, i) => message(`m${i}`));
 const detail = (number) => ({
   ...sample.details[String(LIVE)],
@@ -61,6 +73,9 @@ const detail = (number) => ({
   },
   artifacts,
   thread,
+  ...(number === EMPTY
+    ? { run: null, session: emptySession, thread: emptyThread }
+    : {}),
 });
 const comments = [
   post("ada", text("A comment. ".repeat(200)), {
@@ -95,7 +110,7 @@ async function issueText(number) {
       text("averylongidentifierwithoutanybreaks".repeat(8)),
       text("The end of the description. ".repeat(60)),
     ),
-    comments: number === LIVE ? [...comments] : [],
+    comments: number === OTHER ? [] : [...comments],
     readAt: new Date().toISOString(),
     stale: false,
   };
@@ -604,9 +619,118 @@ try {
     `Tab stays near the reader after closing: ${show({ at, next })}`,
   );
 
+  // An issue without messages shows its text on the page.
+  const own = () =>
+    evaluate(`(() => ({
+      posts: document.querySelectorAll('.thread .post').length,
+      note: document.querySelector('.thread .issue-text-note')?.textContent ?? null,
+      retry: !!document.querySelector('.thread [data-action=retry-issue-text]'),
+      y: Math.round(scrollY),
+      away: Math.round(document.documentElement.scrollHeight - innerHeight - scrollY),
+      input: document.querySelector('#composer-input').value,
+      focus: document.activeElement.id,
+      canType: !document.querySelector('#composer-input').disabled,
+    }))()`);
+  await board();
+  let count = requests.length;
+  await page(LIVE);
+  let mine = await own();
+  check(
+    mine.posts === 0 && requests.length === count,
+    `an issue with messages shows and requests no text: ${show(mine)}`,
+  );
+  await board();
+  delay = 600;
+  count = requests.length;
+  await page(EMPTY);
+  await evaluate(`(() => {
+    const input = document.querySelector('#composer-input');
+    input.focus();
+    input.value = 'A draft';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  mine = await own();
+  check(
+    mine.canType && mine.note?.startsWith("Loading") && mine.posts === 0,
+    `the message box works while the text loads: ${show(mine)}`,
+  );
+  await until("document.querySelectorAll('.thread .post').length > 1");
+  await settled();
+  delay = 0;
+  mine = await own();
+  check(
+    mine.posts === comments.length + 1 &&
+      mine.y === 0 &&
+      mine.away > 120 &&
+      mine.input === "A draft" &&
+      mine.focus === "composer-input" &&
+      requests.length === count + 1,
+    `the text arrives at the top and keeps the draft: ${show(mine)}`,
+  );
+  await click(button(EMPTY));
+  await loaded(EMPTY);
+  check(
+    requests.length === count + 1,
+    "the panel and the page share one request",
+  );
+  await key("Escape");
+  check(
+    (await own()).posts === comments.length + 1,
+    "the page keeps its text after the panel closes",
+  );
+  await evaluate("window.scrollTo({ top: 1000, behavior: 'instant' })");
+  await settled();
+  const reading = await own();
+  comments.push(post("ada", text("One more comment.")));
+  await minute();
+  await until(
+    `document.querySelectorAll('.thread .post').length === ${comments.length + 1}`,
+  );
+  await settled();
+  mine = await own();
+  check(
+    mine.y === reading.y,
+    `a new comment does not move the page: ${show({ reading, mine })}`,
+  );
+  await evaluate("window.scrollTo({ top: 2000, behavior: 'instant' })");
+  await settled();
+  emptyThread = Array.from({ length: 30 }, (_, i) => message(`first${i}`));
+  await pushIssue();
+  mine = await own();
+  check(
+    mine.posts === 0 && mine.away <= 1 && mine.y > 0,
+    `the first messages replace the text, at the end: ${show(mine)}`,
+  );
+  await board();
+  emptyThread = [];
+  failing = true;
+  await page(EMPTY);
+  await until(
+    "document.querySelector('.thread [data-action=retry-issue-text]')",
+  );
+  mine = await own();
+  check(
+    mine.note === "Could not read the issue." && mine.canType,
+    `a failure shows on the page: ${show(mine)}`,
+  );
+  failing = false;
+  await click(".thread [data-action=retry-issue-text]");
+  await until("document.querySelector('.thread .post')");
+  await settled();
+  check(
+    await evaluate("document.activeElement !== document.body"),
+    "Try again on the page keeps a focus",
+  );
+
   // Every width, without a sideways scroll of the page.
   for (const width of [320, 390, 760, 1000, 1440]) {
     await viewport(width, 800);
+    await page(EMPTY);
+    await until("document.querySelector('.thread .post')");
+    const wide = await evaluate(
+      "document.documentElement.scrollWidth - document.documentElement.clientWidth",
+    );
+    check(wide <= 0, `the text on the page fits ${width}px: ${wide}`);
     for (const where of ["columns", "rows", "issue"]) {
       if (where === "issue") await page(LIVE);
       else {

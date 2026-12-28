@@ -107,10 +107,13 @@ test("a header update keeps the session", async () => {
   const updated = applyIssueUpdate(r, {
     id: "e-2",
     kind: "header",
-    header: { ...issueHeader, body: "new" },
+    header: {
+      ...issueHeader,
+      summary: { ...issueHeader.summary, title: "new" },
+    },
     syncedAt: null,
   });
-  assert.equal(updated.issue.body, "new");
+  assert.equal(updated.issue.summary.title, "new");
   assert.deepEqual(updated.issue.session, r.issue.session);
 });
 

@@ -1,6 +1,7 @@
 import { el, icon, externalLink, person, elapsed } from "./dom.js";
 import { renderLabel } from "./labels.js";
-import { issueButton } from "./issue-text.js";
+import { issueButton, renderIssueText } from "./issue-text.js";
+import { entryCount } from "./latest.js";
 import { renderThread } from "./thread.js";
 import { renderCompactHeader } from "./compact-header.js";
 import {
@@ -417,7 +418,7 @@ function renderSession(doc, detail) {
   return section;
 }
 
-/** @param {Document} doc @param {IssueDetail} detail @param {string} name @param {string} draft @param {'sample'|'live'} [source] @param {import('./controller.js').PageState['connection']} [connection] @param {boolean} [sessions] */
+/** @param {Document} doc @param {IssueDetail} detail @param {string} name @param {string} draft @param {'sample'|'live'} [source] @param {import('./controller.js').PageState['connection']} [connection] @param {boolean} [sessions] @param {import('./issue-texts.js').TextState | null} [text] */
 export function renderIssue(
   doc,
   detail,
@@ -426,6 +427,7 @@ export function renderIssue(
   source = "sample",
   connection = null,
   sessions = false,
+  text = null,
 ) {
   const p = presentationFor(detail.summary);
   const web = source === "live" ? sessionPresentation(detail, sessions) : null;
@@ -457,31 +459,12 @@ export function renderIssue(
   thread.setAttribute("aria-label", "Issue thread");
   if (source === "live") {
     thread.classList.add("is-recorded");
-    if (detail.body !== null)
-      thread.append(el(doc, "div", "issue-body", detail.body));
-    if (!detail.run) {
-      const empty = el(doc, "div", "empty");
-      empty.append(
-        el(doc, "h2", "", "No run yet"),
-        el(doc, "p", "", "This issue has no recorded Issue run."),
-      );
-      thread.append(empty);
-    }
-  } else if (!detail.thread.length) {
-    const empty = el(doc, "div", "empty");
-    empty.append(
-      icon(doc, "sym-wheel"),
-      el(doc, "h2", "", "No run yet"),
-      el(
-        doc,
-        "p",
-        "",
-        "Start planning to brainstorm this issue with an agent.",
-      ),
-      button(doc, "start", "Start planning", "btn btn-primary"),
-    );
-    thread.append(empty);
   }
+  // Until the first message, the page shows the issue itself.
+  if (!entryCount(detail))
+    thread.prepend(
+      renderIssueText(doc, text ?? { status: "loading", text: null }),
+    );
   // An ended session is in the run files; only a live one renders here.
   if (liveSession) thread.append(renderSession(doc, detail));
   /** @type {Presentation} */

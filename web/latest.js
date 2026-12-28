@@ -109,11 +109,14 @@ export function createLatest(mount, focusHeader) {
     if (route.view !== "issue" || visit?.issue !== route.number) visit = null;
     if (route.view !== "issue" || status !== "ready" || !response) return;
     const total = entryCount(response.issue);
-    const opens = !visit;
+    // The first message replaces the issue text: the page opens again.
+    const opens = !visit || (!visit.total && total > 0);
+    const follows = total > 0 && place.atEnd;
     if (visit) visit.total = total;
     else visit = { issue: route.number, counter: createEntryCounter(), total };
     mount.querySelector(".composer")?.prepend(button);
-    if (opens ? total : place.atEnd) toEnd();
+    // An issue text that arrives or grows does not move the page.
+    if (opens ? total : follows) toEnd();
     else window.scrollTo({ top: opens ? 0 : place.y, behavior: "instant" });
     updateButton();
     if (opens && total) void settle();

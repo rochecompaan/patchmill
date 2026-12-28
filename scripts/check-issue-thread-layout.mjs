@@ -214,6 +214,7 @@ const source = createFileRunDataSource({
   ...f,
   host: {
     listOpenIssues: async () => issues,
+    viewIssue: async (number) => issues.find((i) => i.number === number),
     listOpenPullRequests: async () => [],
   },
   metadata: {
@@ -581,8 +582,11 @@ try {
             false,
           );
         } else {
+          await until("document.querySelector('.thread .post')");
           assert.equal(
-            await evaluate('document.querySelector(".issue-body").textContent'),
+            await evaluate(
+              'document.querySelector(".thread .post .prose").textContent',
+            ),
             attack,
           );
           assert.equal(

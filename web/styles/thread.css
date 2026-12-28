@@ -72,8 +72,7 @@
   cursor: pointer;
   width: fit-content;
 }
-.prompt pre,
-.issue-body {
+.prompt pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -85,9 +84,6 @@
   border-radius: var(--r-m);
   background: var(--bg-raise);
   font: inherit;
-}
-.issue-body {
-  margin: 10px 0 24px;
 }
 .is-recorded .prose p {
   white-space: pre-wrap;

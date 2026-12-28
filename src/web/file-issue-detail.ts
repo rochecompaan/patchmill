@@ -36,7 +36,6 @@ export async function readIssueDetail(input: {
   if (input.readsRunFiles === false)
     return {
       summary: input.summary,
-      body: input.issue.body,
       run: null,
       participants: [],
       thread: [],
@@ -114,7 +113,6 @@ export async function readIssueDetail(input: {
   };
   const base: IssueDetail = {
     summary,
-    body: null,
     run: null,
     participants: [],
     thread: [],
@@ -122,8 +120,7 @@ export async function readIssueDetail(input: {
     artifacts: input.artifacts,
     finalUsage: null,
   };
-  if (!latest && !input.observation.live)
-    return { ...base, body: input.issue.body };
+  if (!latest && !input.observation.live) return base;
   const run: NonNullable<IssueDetail["run"]> = {
     startedAt: records[0]?.startedAt ?? "",
     activeSince: active?.startedAt ?? null,

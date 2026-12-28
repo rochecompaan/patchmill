@@ -11,14 +11,8 @@
   display: grid;
   place-content: center;
 }
-.live-issue .thread .empty {
-  margin: 0 auto;
-}
 .live-issue > .thread.is-recorded {
   display: block;
-}
-.live-issue .thread.is-recorded .empty {
-  margin: 9vh auto 0;
 }
 
 /* The full header scrolls away with the page. It passes under the sticky
