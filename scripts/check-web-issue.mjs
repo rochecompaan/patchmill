@@ -766,18 +766,29 @@ try {
   await push({
     artifacts: [],
     summary: { ...details[ISSUE].summary, title: "Short" },
-    run: { ...details[ISSUE].run, reason: null },
+    run: {
+      ...details[ISSUE].run,
+      activeSince: "2026-11-19T10:00:00Z",
+      reason: null,
+    },
   });
+  await away(3000);
   await draft("line\n".repeat(20));
+  await away(0);
   await notice("The agent did not take the message. ".repeat(6));
+  await settled();
   await away(0);
   await press(PIN);
-  await away(0);
+  check(
+    (await place()).away <= 1 &&
+      (await evaluate("document.querySelector('.ihead').style.maxHeight")),
+    "the message box shortens the pinned header at the end",
+  );
   await push({
     artifacts,
+    thread: [...details[ISSUE].thread, message("grown")],
     summary: { ...details[ISSUE].summary, title: "A long title ".repeat(12) },
     run: { ...details[ISSUE].run, reason: "A long reason.\n".repeat(30) },
-    thread: [...details[ISSUE].thread, message("grown")],
   });
   at = await place();
   check(
