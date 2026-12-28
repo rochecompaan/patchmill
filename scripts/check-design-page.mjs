@@ -259,7 +259,9 @@ try {
 
   const own = [
     "about:blank",
-    ...["page", "viewer", "framed", "parallel"].map((n) => url(`${n}.html`)),
+    ...["page", "viewer", "framed", "parallel", "small"].map((n) =>
+      url(`${n}.html`),
+    ),
   ];
   assert.deepEqual(
     browser.requests.map((r) => r.url).filter((u) => !own.includes(u)),
