@@ -670,6 +670,20 @@ try {
     `opening keeps the latest message of a short thread: ${show({ fits, at })}`,
   );
   await key("Escape");
+  // One that almost fits: a reader at its top stays there.
+  await board();
+  thread = long.slice(0, 4);
+  await page(LIVE);
+  const rest = await height();
+  await evaluate("window.scrollTo({ top: 0, behavior: 'instant' })");
+  await settled();
+  await click(button(LIVE));
+  at = await reader();
+  check(
+    rest > 0 && rest <= 120 && at.y === 0,
+    `opening at the top of a short thread stays there: ${show({ rest, at })}`,
+  );
+  await key("Escape");
   thread = long;
   await board();
   await viewport(1440, 900);

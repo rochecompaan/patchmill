@@ -132,9 +132,10 @@ export function createLatest(mount, focusHeader) {
    * @param {() => void} change
    */
   function keep(change) {
+    // A reader at the top stays there, but a page that fits keeps its end.
+    const fits = page.scrollHeight <= window.innerHeight;
+    if (!visit?.total || (!window.scrollY && !fits)) return change();
     const end = jumping || atEnd();
-    // A page that fits is at its top and at its end: it keeps the end.
-    if (!visit?.total || (!window.scrollY && !end)) return change();
     const top =
       doc.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
     const entry = [...mount.querySelectorAll(".thread [data-event-id]")].find(
