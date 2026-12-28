@@ -24,13 +24,13 @@ Patchmill vendors the following third-party components:
 - Installed directory: `.patchmill/skills/show-me/`
 - License: MIT, from the pinned repository root `LICENSE`, copied to
   `skills/show-me/LICENSE` and `.patchmill/skills/show-me/LICENSE`
-- Purpose: Conceptual visual explanations of specifications and plans.
+- Purpose: Visual explanations, for people who ask an agent for one.
 - Modification status: The complete selected skill tree and license remain
-  verbatim. Patchmill workflow adaptations live in the planning wrapper.
+  verbatim.
 
 The installer copies these resources through the existing bundled skill pack and
-records their hashes under its Patchmill source version. Planning reads the
-installed sibling explicitly. It does not download upstream content.
+records their hashes under its Patchmill source version. Planning does not use
+the skill.
 
 ## Vercel web-design-guidelines reference
 

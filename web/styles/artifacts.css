@@ -142,6 +142,10 @@ dialog.viewer {
   border-radius: 0;
   background: var(--bg-raise);
 }
+/* A design page has diagrams that need the room. */
+dialog.viewer.is-wide {
+  width: min(1440px, 100vw);
+}
 /* The panel spans the whole screen here, so its edge line has nothing to separate. */
 @media (max-width: 860px) {
   dialog.viewer {

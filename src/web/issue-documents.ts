@@ -4,6 +4,11 @@ import type { PatchmillConfig } from "../config/config.ts";
 import type { HostProviderId } from "../host/types.ts";
 import { isIssueBranch } from "../kernel/names.ts";
 import { refArtifacts } from "../kernel/artifact-source.ts";
+import {
+  DESIGN_PAGE_SUFFIX,
+  designPagePath,
+  designPageVersion,
+} from "../kernel/design-page.ts";
 import { createKernelGit } from "../kernel/git.ts";
 import type { CommandRunner } from "../process/command.ts";
 import type { Artifact } from "./api-types.ts";
@@ -45,7 +50,7 @@ function htmlKind(path: string): "explainer" | "diagram" | "mockup" {
   return "mockup";
 }
 
-export const fileIdPattern = /^(mockup|diagram|explainer)-[0-9a-f]{12}$/;
+export const fileIdPattern = /^(design|mockup|diagram|explainer)-[0-9a-f]{12}$/;
 const MARKDOWN_LIMIT = 1024 * 1024;
 const HTML_LIMIT = 5 * 1024 * 1024;
 const HTML_ENTRIES = 20;
@@ -122,7 +127,7 @@ function linkedPath(document: string, target: string): string | null {
 }
 
 /**
- * Finds the spec, plan, mockups and diagrams of an issue in committed Git
+ * Finds the design page, spec, plan, mockups and diagrams of an issue in committed Git
  * objects. A Git failure throws. A skipped document calls `warn`.
  */
 export function createIssueDocumentReader(
@@ -204,6 +209,16 @@ export function createIssueDocumentReader(
       if (result.code === 0 && /^[a-f0-9]{40,64}$/.test(sha))
         refs.push({ ...ref, commit: sha });
     }
+    // A local branch that its pushed branch contains has nothing newer.
+    for (const local of refs.filter((ref) => !ref.remote)) {
+      const pushed = refs.find((r) => r.remote && r.branch === local.branch);
+      if (!pushed) continue;
+      const { code } = await git(
+        ["merge-base", "--is-ancestor", local.commit, pushed.commit],
+        [0, 1],
+      );
+      if (code === 0) refs.splice(refs.indexOf(local), 1);
+    }
     const entries = new Map<string, Promise<Entry | null>>();
     const entry = (commit: string, path: string) => {
       const key = `${commit}:${path}`;
@@ -249,6 +264,8 @@ export function createIssueDocumentReader(
     };
     const artifacts: Artifact[] = [];
     const sources: {
+      kind: "spec" | "plan";
+      title: string;
       ref: Ref;
       path: string;
       links: readonly MarkdownLink[];
@@ -272,43 +289,85 @@ export function createIssueDocumentReader(
           break;
         }
         const doc = await parsed(stored.blob);
+        const title = doc.title ?? name;
         artifacts.push({
           id: kind,
           kind,
-          title: doc.title ?? name,
+          title,
           path,
           ...(await place(ref, path, stored.blob)),
           preview: { kind: "document", blocks: doc.blocks },
         });
-        sources.push({ ref, path, links: doc.links });
+        sources.push({ kind, title, ref, path, links: doc.links });
         break;
       }
     }
     const files = new Map<string, string>();
+    /** Adds an HTML file. False when the ref does not have it. */
+    const addPage = async (
+      ref: Ref,
+      path: string,
+      kind: "design" | ReturnType<typeof htmlKind>,
+      title: string,
+    ): Promise<boolean> => {
+      const found = await entry(ref.commit, path);
+      if (!found) return false;
+      if (found.size > HTML_LIMIT) {
+        skip(found.blob, path);
+        return true;
+      }
+      const name = (text: string) =>
+        `${kind}-${createHash("sha256").update(text).digest("hex").slice(0, 12)}`;
+      // An address gives one version, so an old one never opens a newer page.
+      const file = name(`${path}\0${found.blob}`);
+      files.set(file, found.blob);
+      const page = {
+        id: name(path),
+        title,
+        path,
+        ...(await place(ref, path, found.blob)),
+        preview: {
+          kind: "page" as const,
+          url: `/files/issues/${issue}/${file}`,
+        },
+      };
+      if (kind === "design")
+        artifacts.unshift({
+          ...page,
+          kind,
+          version: designPageVersion(found.blob),
+        });
+      else artifacts.push({ ...page, kind });
+      return true;
+    };
+    // The name gives the page, not a link: an approved spec may have none.
+    // Planning can update the page with the plan, so the plan's ref is first. It
+    // can have the spec without the page, so the spec's other refs come last.
+    const spec = sources.find((source) => source.kind === "spec");
+    if (spec) {
+      const plan = sources.find((source) => source.kind === "plan");
+      const path = designPagePath(spec.path);
+      const holders = plan ? [plan.ref, spec.ref] : [spec.ref];
+      for (const ref of refs)
+        if (await entry(ref.commit, spec.path)) holders.push(ref);
+      for (const ref of new Set(holders))
+        if (await addPage(ref, path, "design", spec.title)) break;
+    }
     const seen = new Set<string>();
     for (const source of sources)
       for (const link of source.links) {
         if (files.size >= HTML_ENTRIES) break;
         const path = linkedPath(source.path, link.target);
-        if (!path || seen.has(path)) continue;
-        seen.add(path);
-        const found = await entry(source.ref.commit, path);
-        if (!found) continue;
-        if (found.size > HTML_LIMIT) {
-          skip(found.blob, path);
+        // A linked design page is this issue's own, or its parent's.
+        if (!path || seen.has(path) || path.endsWith(DESIGN_PAGE_SUFFIX))
           continue;
-        }
-        const kind = htmlKind(path);
-        const id = `${kind}-${createHash("sha256").update(path).digest("hex").slice(0, 12)}`;
-        files.set(id, found.blob);
-        artifacts.push({
-          id,
-          kind,
-          title: link.text.trim() || posix.basename(path),
+        seen.add(path);
+        await addPage(
+          source.ref,
           path,
-          ...(await place(source.ref, path, found.blob)),
-          preview: { kind: "page", url: `/files/issues/${issue}/${id}` },
-        });
+          htmlKind(path),
+          link.text.trim() || posix.basename(path),
+        );
       }
     return {
       artifacts,

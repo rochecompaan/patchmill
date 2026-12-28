@@ -10,7 +10,6 @@ const labels: LabelsConfig = {
   needsInfo: "question",
   done: "finished",
   unsuitable: "manual",
-  specExplainer: "explain",
   requireSpecApproval: "ask-spec",
   skipSpecApproval: "trust-spec",
   requirePlanApproval: "ask-plan",
@@ -22,7 +21,6 @@ const names = [
   "question",
   "finished",
   "manual",
-  "explain",
   "ask-spec",
   "trust-spec",
   "ask-plan",
@@ -59,14 +57,14 @@ function fakeHost(existing: LabelDefinition[]) {
   return { host, stored, lists: () => lists };
 }
 
-test("catalog maps all ten roles to configured names and keeps role metadata", () => {
+test("catalog maps all nine roles to configured names and keeps role metadata", () => {
   const custom = labelCatalog(labels);
   assert.deepEqual(
     custom.map((label) => label.name),
     names,
   );
   const defaults = labelCatalog(DEFAULT_CONFIG.labels);
-  assert.equal(defaults.length, 10);
+  assert.equal(defaults.length, 9);
   assert.deepEqual(
     custom.map(({ color, description }) => ({ color, description })),
     defaults.map(({ color, description }) => ({ color, description })),
@@ -84,7 +82,6 @@ test("ensureLabels lists once, creates only the missing names, and preserves exi
     "working",
     "question",
     "manual",
-    "explain",
     "ask-spec",
     "trust-spec",
     "ask-plan",
@@ -99,7 +96,7 @@ test("ensureLabels lists once, creates only the missing names, and preserves exi
     ),
   );
   assert.deepEqual(await ensureLabels(h.host, labels), []);
-  assert.equal(h.stored.length, 12);
+  assert.equal(h.stored.length, 11);
 });
 
 test("ensureLabels propagates list and create errors without continuing", async () => {
@@ -135,22 +132,6 @@ test("two roles sharing a missing label create and return that name once", async
   );
   assert.deepEqual(await ensureLabels(h.host, shared), ["shared"]);
   assert.equal(h.stored.filter((label) => label.name === "shared").length, 1);
-});
-
-test("ensureLabels creates the missing spec explainer label", async () => {
-  const h = fakeHost(
-    labelCatalog(DEFAULT_CONFIG.labels).filter(
-      (label) => label.name !== "spec-explainer",
-    ),
-  );
-  assert.deepEqual(await ensureLabels(h.host, DEFAULT_CONFIG.labels), [
-    "spec-explainer",
-  ]);
-  assert.deepEqual(h.stored.at(-1), {
-    name: "spec-explainer",
-    color: "#1d76db",
-    description: "Planning makes a spec explainer page for this issue",
-  });
 });
 
 // The host refuses a second name that differs only in letter case.

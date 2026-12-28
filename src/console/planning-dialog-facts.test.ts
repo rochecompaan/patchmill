@@ -72,3 +72,27 @@ test("the Mockup line skips spec explainer and show-me pages", async (t) => {
     undefined,
   );
 });
+
+test("the design page beside the spec is listed, and is not the mockup", async (t) => {
+  const page = "2026-11-02-issue-6-persist-polls-design-page.html";
+  const parent = "2026-10-01-issue-5-polls-design-page.html";
+  const spec = `[Design page](${page}) and [Parent design](${parent})`;
+  const parentPage = { [`docs/specs/${parent}`]: "<p>p</p>" };
+  const withPage = await collectPlanningDialogFacts(
+    await worktree(t, {
+      [SPEC]: spec,
+      [`docs/specs/${page}`]: "<p>d</p>",
+      ...parentPage,
+    }),
+  );
+  // The version is the page's own content, as "git hash-object" prints it.
+  assert.deepEqual(withPage?.design, {
+    path: `docs/specs/${page}`,
+    version: "cb10400",
+  });
+  assert.equal(withPage?.mockupPath, undefined);
+  const withoutPage = await collectPlanningDialogFacts(
+    await worktree(t, { [SPEC]: spec, ...parentPage }),
+  );
+  assert.equal(withoutPage?.design, undefined);
+});

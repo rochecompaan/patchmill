@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-18T17:27:26.376Z",
+  "installedAt": "2026-12-28T15:29:27.421Z",
   "sources": {
     "patchmill": "1.4.0"
   },
@@ -90,7 +90,7 @@
     },
     {
       "path": "lib/issue.sh",
-      "sha256": "2d8eac930f3d09124d9b53b3655036cc8c52ce2c153c65a483ba7b4adc92a9d0"
+      "sha256": "c133ec487fd9ce67edc95ee1920676f10bebfde7e124933f8d47bb73912bf3f2"
     },
     {
       "path": "lib/names.sh",

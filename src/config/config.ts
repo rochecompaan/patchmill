@@ -10,8 +10,6 @@ export type LabelsConfig = {
   needsInfo: string;
   done: string;
   unsuitable: string;
-  /** The opt-in label for a spec explainer at Planning. Not a status. */
-  specExplainer: string;
   /** The Approval choice of one issue: a human sets these. Not a status. */
   requireSpecApproval: string;
   skipSpecApproval: string;
@@ -89,7 +87,6 @@ export const DEFAULT_CONFIG: PatchmillConfig = {
     needsInfo: "needs-info",
     done: "agent-done",
     unsuitable: "agent-unsuitable",
-    specExplainer: "spec-explainer",
     requireSpecApproval: "require-spec-approval",
     skipSpecApproval: "skip-spec-approval",
     requirePlanApproval: "require-plan-approval",
@@ -153,7 +150,6 @@ const schema: { path: string; kind: Kind }[] = [
   { path: "labels.needsInfo", kind: "string" },
   { path: "labels.done", kind: "string" },
   { path: "labels.unsuitable", kind: "string" },
-  { path: "labels.specExplainer", kind: "string" },
   { path: "labels.requireSpecApproval", kind: "string" },
   { path: "labels.skipSpecApproval", kind: "string" },
   { path: "labels.requirePlanApproval", kind: "string" },
@@ -329,7 +325,7 @@ export function parseConfig(raw: unknown): PatchmillConfig {
         throw new ConfigError(`Unknown config key: ${path}`);
       // Accept retired generated settings on upgrade, without retaining or using them.
       if (
-        /^labels\.(blocked|specReview|specApproved|planReview|planApproved)$/.test(
+        /^labels\.(blocked|specReview|specApproved|planReview|planApproved|specExplainer)$/.test(
           path,
         )
       ) {
@@ -383,7 +379,7 @@ export function parseConfig(raw: unknown): PatchmillConfig {
   checkRun(config.run);
   checkControlPlane(config);
   checkPi(config.pi);
-  // Every label key, not only statuses: a status must never share the opt-in
+  // Every label key, not only statuses: a status must never share an approval
   // label. The key order sets which pair the message names.
   const keys = Object.keys(DEFAULT_CONFIG.labels) as (keyof LabelsConfig)[];
   for (const [index, first] of keys.entries()) {

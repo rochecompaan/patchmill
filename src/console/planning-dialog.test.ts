@@ -34,6 +34,19 @@ test("a parent spec appears above the spec and fits narrow viewports", () => {
   assert.ok(parentLine.length <= 23);
 });
 
+test("the design page comes directly above the spec", () => {
+  const design = {
+    path: "docs/specs/polls-design-page.html",
+    version: "1a2b3c4",
+  };
+  const dialog = renderPlanningDialog({ ...facts, design }, undefined, []);
+  assert.ok(
+    dialog.title.includes(
+      "  Design   docs/specs/polls-design-page.html (version 1a2b3c4)\n  Spec     docs/specs/polls-design.md",
+    ),
+  );
+});
+
 test("required spec review presents trustworthy details and highlights, not the agent summary", () => {
   const submittedFacts = { ...facts, summary: "UNTRUSTED SUMMARY" };
   const dialog = renderPlanningDialog(

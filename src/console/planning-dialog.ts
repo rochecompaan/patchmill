@@ -12,6 +12,7 @@ export type PlanningDialogFacts = {
   branch: string;
   commit: string;
   parentSpec?: { issue: number; path: string };
+  design?: { path: string; version: string } | undefined;
   specPath?: string | undefined;
   planPath?: string | undefined;
   mockupPath?: string | undefined;
@@ -86,6 +87,9 @@ export function renderPlanningDialog(
               width,
             ),
           ]
+        : []),
+      ...(facts.design
+        ? [`  Design   ${facts.design.path} (version ${facts.design.version})`]
         : []),
       ...(facts.specPath ? [`  Spec     ${facts.specPath}`] : []),
       ...(facts.planPath ? [`  Plan     ${facts.planPath}`] : []),

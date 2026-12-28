@@ -303,7 +303,7 @@ test("tools confirm submissions, preserve declined planning, and expose status",
     },
   })(api);
   await api.fire("session_start");
-  assert.equal(api.tools.size, 7);
+  assert.equal(api.tools.size, 6);
   assert.equal(api.tools.has("patchmill_start_issue_run"), false);
   assert.equal(
     await api.callTool(
@@ -454,18 +454,6 @@ test("extension wires dialog waits, question waits, and leaves post-run retro un
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(channel);
   assert.equal(channel.terminalOnly, false);
-
-  // Spec explainer dialog opens and closes a dialog wait.
-  await api.callTool("patchmill_ask_spec_explainer", {}, { confirm: false });
-  assert.ok(
-    opened.some(
-      (w) =>
-        w.kind === "dialog" &&
-        w.reason === "Spec explainer?" &&
-        !w.terminalOnly,
-    ),
-  );
-  assert.equal(open.size, 0);
 
   // agent_settled during planning opens a question wait; before_agent_start closes it.
   await api.fire("agent_end", {

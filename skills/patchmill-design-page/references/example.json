@@ -1,0 +1,719 @@
+{
+  "issue": 234,
+  "title": "Record Pi usage in the Event ledger",
+  "summary": "Budgets need one usage total they can trust. Patchmill will record each model call once, as a permanent event, and will record bad data as a fault instead of a $0 cost.",
+  "spec": "docs/specs/2026-12-14-issue-234-record-pi-usage-in-the-event-ledger-design.md",
+  "base": "b00946f",
+  "system": {
+    "say": "One new module, `src/usage`, does all the recording. The run, triage, ranking and retro code only tells it \"this session folder is finished\".",
+    "lanes": ["Session flows", "src/usage", "Ledger and log parsing"],
+    "boxes": [
+      {
+        "id": "main",
+        "lane": "Session flows",
+        "kind": "command",
+        "name": "patchmill run",
+        "file": "src/cli/commands/run/main.ts",
+        "state": "changed",
+        "note": "Creates the recorder when there is a ledger, and catches up before the Runner starts.",
+        "members": [
+          {
+            "text": "main(…)",
+            "note": "same signature; now also catches up at start"
+          },
+          {
+            "text": "Options.createUsageRecorder?",
+            "state": "new",
+            "note": "for tests"
+          }
+        ]
+      },
+      {
+        "id": "once",
+        "lane": "Session flows",
+        "kind": "module",
+        "name": "run-once",
+        "file": "src/kernel/run-once.ts",
+        "state": "changed",
+        "note": "Says when an attempt has finished and when a selection is about to start. It never sees the ledger.",
+        "members": [
+          {
+            "text": "runOneIssue(…)",
+            "note": "same signature; now calls both hooks"
+          },
+          {
+            "text": "RunOnceDeps.usage?.sourceEnded(dir)",
+            "state": "new"
+          },
+          {
+            "text": "RunOnceDeps.usage?.beforeSelection()",
+            "state": "new"
+          }
+        ]
+      },
+      {
+        "id": "flows",
+        "lane": "Session flows",
+        "kind": "3 modules",
+        "name": "triage, issue-ranking, retro",
+        "file": "src/kernel/",
+        "state": "changed",
+        "note": "Each one writes source.json when it starts, and reports its folder when it ends, also after an error.",
+        "members": [
+          {
+            "text": "runTriage(config, deps, options)",
+            "note": "same signature"
+          },
+          {
+            "text": "rankEligibleIssues(input)",
+            "note": "same signature"
+          },
+          {
+            "text": "runUnattendedRetro(config, deps, input)",
+            "note": "same signature"
+          },
+          {
+            "text": "TriageDeps.usage?",
+            "state": "new"
+          },
+          {
+            "text": "RankingDeps.usage?",
+            "state": "new"
+          },
+          {
+            "text": "RetroSessionDeps.usage?",
+            "state": "new"
+          }
+        ]
+      },
+      {
+        "id": "srcfile",
+        "lane": "Session flows",
+        "kind": "module",
+        "name": "usage-source-file",
+        "file": "src/kernel/usage-source-file.ts",
+        "state": "new",
+        "note": "Added in planning. Records which issue and process own a session folder, and when the session ended. A failed write never stops the session.",
+        "members": [
+          {
+            "text": "writeSourceFile(dir, { issue?, warn })",
+            "state": "new"
+          },
+          {
+            "text": "endSourceFile(dir, { now, warn })",
+            "state": "new"
+          }
+        ]
+      },
+      {
+        "id": "rec",
+        "lane": "src/usage",
+        "kind": "module",
+        "name": "UsageRecorder",
+        "file": "src/usage/recorder.ts",
+        "state": "new",
+        "note": "The only code that writes usage to the ledger. It hides folder discovery, marker files, event keys and fault tracking. Its two methods never throw.",
+        "members": [
+          {
+            "text": "createUsageRecorder(input): UsageRecorder",
+            "state": "new"
+          },
+          {
+            "text": "sourceEnded(dir): Promise<void>",
+            "state": "new"
+          },
+          {
+            "text": "catchUp(): Promise<void>",
+            "state": "new"
+          },
+          {
+            "text": "isUsageRecorded(dir, ledgerId)",
+            "state": "new",
+            "note": "returns Promise<boolean>; a later clean-up must check this before it deletes a run folder"
+          }
+        ]
+      },
+      {
+        "id": "source",
+        "lane": "src/usage",
+        "kind": "module",
+        "name": "source",
+        "file": "src/usage/source.ts",
+        "state": "new",
+        "note": "Finds session folders and decides whether each one is finished.",
+        "members": [
+          {
+            "text": "sourceAt(runsDir, dir)",
+            "state": "new",
+            "note": "returns Promise<UsageSource | undefined>"
+          },
+          {
+            "text": "listSources(runsDir)",
+            "state": "new",
+            "note": "returns Promise<UsageSource[]>"
+          },
+          {
+            "text": "isFinished(source, input)",
+            "state": "new",
+            "note": "returns Promise<boolean>"
+          }
+        ]
+      },
+      {
+        "id": "ev",
+        "lane": "src/usage",
+        "kind": "module",
+        "name": "evidence",
+        "file": "src/usage/evidence.ts",
+        "state": "new",
+        "note": "Reads one session folder and writes nothing. The same folder always gives the same result.",
+        "members": [
+          {
+            "text": "readUsageEvidence(source)",
+            "state": "new",
+            "note": "returns Promise<UsageEvidence>: facts, faults and skips"
+          }
+        ]
+      },
+      {
+        "id": "ledger",
+        "lane": "Ledger and log parsing",
+        "kind": "interface",
+        "name": "EventLedger",
+        "file": "src/ledger/types.ts",
+        "state": "same",
+        "note": "Used as it is. Every ledger backend works without a change.",
+        "members": [
+          {
+            "text": "append(events): Promise<AppendedEvent[]>"
+          },
+          {
+            "text": "readAfter(position, options?)"
+          },
+          {
+            "text": "summary(): Promise<LedgerSummary>"
+          },
+          {
+            "text": "close(): Promise<void>"
+          }
+        ]
+      },
+      {
+        "id": "parsers",
+        "lane": "Ledger and log parsing",
+        "kind": "module",
+        "name": "usage-events",
+        "file": "src/ledger/usage-events.ts",
+        "state": "new",
+        "note": "Rejects an event with unknown fields, negative numbers or no tokens.",
+        "members": [
+          {
+            "text": "parseUsageRecorded(value)",
+            "state": "new"
+          },
+          {
+            "text": "parseUsageFaulted(value)",
+            "state": "new"
+          },
+          {
+            "text": "parseUsageFaultCleared(value)",
+            "state": "new"
+          }
+        ]
+      },
+      {
+        "id": "cost",
+        "lane": "Ledger and log parsing",
+        "kind": "module",
+        "name": "pi-cost",
+        "file": "src/kernel/pi-cost.ts",
+        "state": "changed",
+        "note": "Can now read a log row by row, so one broken line no longer hides the rest. The cost reports keep their current behaviour.",
+        "members": [
+          {
+            "text": "readSessionFiles(dir)",
+            "note": "same signature and result"
+          },
+          {
+            "text": "parseSessionRows(bytes): SessionRow[]",
+            "state": "new"
+          },
+          {
+            "text": "readSessionRows(path)",
+            "state": "new",
+            "note": "added in planning; returns Promise<SessionRow[]>"
+          }
+        ]
+      },
+      {
+        "id": "records",
+        "lane": "Ledger and log parsing",
+        "kind": "module",
+        "name": "pi-usage-records",
+        "file": "src/kernel/pi-usage-records.ts",
+        "state": "changed",
+        "note": "Lists and checks the usage in one log row.",
+        "members": [
+          {
+            "text": "parseUsageRecord(record): ParsedRecord",
+            "note": "same signature and result"
+          },
+          {
+            "text": "childModel(raw): string",
+            "before": "childModel(raw): string (private)",
+            "state": "changed",
+            "note": "now exported"
+          },
+          {
+            "text": "usageCandidates(record): UsageCandidate[]",
+            "state": "new"
+          },
+          {
+            "text": "readUsageAmounts(raw): UsageAmounts | fault",
+            "state": "new"
+          },
+          {
+            "text": "asyncLaunch(record): string | undefined",
+            "state": "new",
+            "note": "added in planning"
+          },
+          {
+            "text": "notifiedChildFiles(record)",
+            "state": "new",
+            "note": "added in planning; returns { runId, sessionFile }[]"
+          }
+        ]
+      }
+    ],
+    "links": [
+      {
+        "from": "main",
+        "fromRow": "main",
+        "to": "rec",
+        "toRow": "createUsageRecorder",
+        "state": "new"
+      },
+      {
+        "from": "once",
+        "fromRow": "RunOnceDeps.usage?.sourceEnded",
+        "to": "rec",
+        "toRow": "sourceEnded",
+        "state": "new"
+      },
+      {
+        "from": "once",
+        "fromRow": "RunOnceDeps.usage?.beforeSelection",
+        "to": "rec",
+        "toRow": "catchUp",
+        "state": "new"
+      },
+      {
+        "from": "flows",
+        "fromRow": "@head",
+        "to": "rec",
+        "toRow": "sourceEnded",
+        "state": "new"
+      },
+      {
+        "from": "flows",
+        "to": "srcfile",
+        "state": "new"
+      },
+      {
+        "from": "rec",
+        "to": "source",
+        "state": "new"
+      },
+      {
+        "from": "rec",
+        "to": "ev",
+        "state": "new"
+      },
+      {
+        "from": "rec",
+        "fromRow": "@head",
+        "to": "ledger",
+        "toRow": "append",
+        "state": "new"
+      },
+      {
+        "from": "rec",
+        "fromRow": "@head",
+        "to": "ledger",
+        "toRow": "readAfter",
+        "state": "new"
+      },
+      {
+        "from": "ev",
+        "fromRow": "@head",
+        "to": "cost",
+        "toRow": "parseSessionRows",
+        "state": "new"
+      },
+      {
+        "from": "ev",
+        "fromRow": "readUsageEvidence",
+        "to": "records",
+        "toRow": "usageCandidates",
+        "state": "new"
+      },
+      {
+        "from": "ledger",
+        "to": "parsers",
+        "state": "new",
+        "label": "checks with"
+      }
+    ]
+  },
+  "domain": {
+    "say": "Three new kinds of Ledger event. Existing events and the ledger's interface stay as they are.",
+    "lanes": ["Where usage comes from", "Recorded events", "Repair"],
+    "boxes": [
+      {
+        "id": "attempt",
+        "lane": "Where usage comes from",
+        "kind": "term",
+        "name": "Run attempt",
+        "file": "one try at an issue",
+        "state": "same"
+      },
+      {
+        "id": "other",
+        "lane": "Where usage comes from",
+        "kind": "term",
+        "name": "Triage, Issue ranking, Retro",
+        "file": "sessions outside a Run attempt",
+        "state": "same",
+        "note": "An Issue ranking session has no issue. None of the three has a Run attempt."
+      },
+      {
+        "id": "ledger",
+        "lane": "Where usage comes from",
+        "kind": "term",
+        "name": "Event ledger",
+        "file": "the permanent record",
+        "state": "changed",
+        "note": "Accepts three more kinds of event.",
+        "members": [
+          {
+            "text": "runner started, stopped"
+          },
+          {
+            "text": "run attempt started, finished"
+          },
+          {
+            "text": "usage recorded",
+            "state": "new"
+          },
+          {
+            "text": "usage faulted",
+            "state": "new"
+          },
+          {
+            "text": "usage fault cleared",
+            "state": "new"
+          }
+        ]
+      },
+      {
+        "id": "used",
+        "lane": "Recorded events",
+        "kind": "event",
+        "name": "Usage recorded",
+        "file": "usage.recorded",
+        "state": "new",
+        "note": "One event for each model call that used tokens.",
+        "members": [
+          {
+            "text": "issue?, run attempt?",
+            "state": "new",
+            "note": "a ranking session has no issue; only a Run attempt has a run attempt"
+          },
+          {
+            "text": "phase",
+            "state": "new",
+            "note": "planning, implementation, triage, selection or retro"
+          },
+          {
+            "text": "provider?, model?",
+            "state": "new",
+            "note": "missing when the log does not name them"
+          },
+          {
+            "text": "input, output tokens",
+            "state": "new",
+            "note": "cache tokens are not included"
+          },
+          {
+            "text": "cache read, cache write tokens",
+            "state": "new"
+          },
+          {
+            "text": "cost in USD",
+            "state": "new",
+            "note": "Pi's estimate"
+          },
+          {
+            "text": "unpriced",
+            "state": "new",
+            "note": "true exactly when the cost is 0"
+          },
+          {
+            "text": "source folder, log file",
+            "state": "new"
+          }
+        ]
+      },
+      {
+        "id": "fault",
+        "lane": "Recorded events",
+        "kind": "event",
+        "name": "Usage-data fault",
+        "file": "usage.faulted",
+        "state": "new",
+        "note": "Usage that Patchmill found but cannot trust. Issue #235 will decide how open faults hold back new work.",
+        "members": [
+          {
+            "text": "issue?, run attempt?",
+            "state": "new"
+          },
+          {
+            "text": "reason",
+            "state": "new",
+            "note": "unreadable, invalid usage, missing cost or conflict"
+          },
+          {
+            "text": "source folder, file?, line?",
+            "state": "new"
+          },
+          {
+            "text": "detail",
+            "state": "new",
+            "note": "a fixed text; never log content"
+          }
+        ]
+      },
+      {
+        "id": "cleared",
+        "lane": "Repair",
+        "kind": "event",
+        "name": "Usage fault cleared",
+        "file": "usage.fault-cleared",
+        "state": "new",
+        "note": "Recorded when a later read no longer finds the fault. If the fault returns, it is a new fault.",
+        "members": [
+          {
+            "text": "fault key",
+            "state": "new"
+          },
+          {
+            "text": "source folder",
+            "state": "new"
+          }
+        ]
+      }
+    ],
+    "links": [
+      {
+        "from": "attempt",
+        "to": "used",
+        "toRow": "@head",
+        "state": "new",
+        "label": "model calls"
+      },
+      {
+        "from": "other",
+        "to": "used",
+        "toRow": "@head",
+        "state": "new"
+      },
+      {
+        "from": "other",
+        "to": "fault",
+        "toRow": "@head",
+        "state": "new",
+        "label": "bad data"
+      },
+      {
+        "from": "attempt",
+        "to": "fault",
+        "toRow": "@head",
+        "state": "new"
+      },
+      {
+        "from": "cleared",
+        "fromRow": "fault key",
+        "to": "fault",
+        "toRow": "@head",
+        "kind": "data",
+        "state": "new",
+        "label": "closes"
+      }
+    ],
+    "terms": [
+      {
+        "term": "Usage-data fault",
+        "state": "new",
+        "meaning": "Pi usage evidence that Patchmill cannot turn into a trusted usage fact, because it is missing, malformed, or conflicting."
+      }
+    ]
+  },
+  "rules": {
+    "rows": [
+      {
+        "situation": "A session ends",
+        "today": "Nothing is stored. Reports read the logs again each time.",
+        "proposed": "Its usage goes into the ledger straight away."
+      },
+      {
+        "situation": "Patchmill stops before it records",
+        "today": "Not applicable",
+        "proposed": "`patchmill run` catches up at start and before it selects each issue. Repeating this never counts a call twice."
+      },
+      {
+        "situation": "A call has tokens but no cost",
+        "today": "The cost total is unavailable.",
+        "proposed": "The call becomes a fault. The other calls in the session still count."
+      },
+      {
+        "situation": "One line of a log is broken",
+        "today": "Reports drop the whole file.",
+        "proposed": "Only that line becomes a fault in the ledger."
+      },
+      {
+        "situation": "A bad log is repaired",
+        "today": "Not applicable",
+        "proposed": "The usage is recorded and the fault is marked as cleared."
+      },
+      {
+        "situation": "A recorded call later changes",
+        "today": "Reports show the new value.",
+        "proposed": "The first value stays, and a conflict fault is recorded."
+      },
+      {
+        "situation": "The phase, or a background subagent's usage, cannot be found",
+        "today": "Not applicable",
+        "proposed": "It is skipped and reported once. It never blocks a budget."
+      },
+      {
+        "situation": "Recording itself fails",
+        "today": "Not applicable",
+        "proposed": "Patchmill prints a line and tries again later. The run carries on."
+      }
+    ],
+    "same": [
+      "The cost line, the issue cost report and the pull request cost report.",
+      "Control-plane mode, which has no ledger yet, so nothing is recorded there."
+    ],
+    "gaps": [
+      "Console sessions are not counted, except for planning done as part of a run.",
+      "Some background subagent usage is lost: 5 of the 82 background launches in this clone.",
+      "`patchmill run-once` and `patchmill triage` record nothing themselves. The next `patchmill run` does it."
+    ]
+  },
+  "files": [
+    {
+      "state": "new",
+      "path": "src/usage/recorder.ts",
+      "why": "Records finished sources and catches up on missed ones"
+    },
+    {
+      "state": "new",
+      "path": "src/usage/evidence.ts",
+      "why": "Turns one session folder into facts, faults and skips"
+    },
+    {
+      "state": "new",
+      "path": "src/usage/source.ts",
+      "why": "Finds session folders and decides whether each is finished"
+    },
+    {
+      "state": "new",
+      "path": "src/ledger/usage-events.ts",
+      "why": "Checks the contents of the three new events"
+    },
+    {
+      "state": "changed",
+      "path": "src/ledger/types.ts",
+      "why": "Types for the new events"
+    },
+    {
+      "state": "changed",
+      "path": "src/ledger/events.ts",
+      "why": "Registers the new events"
+    },
+    {
+      "state": "new",
+      "path": "src/kernel/usage-source-file.ts",
+      "why": "Writes `source.json`: which issue and process own a session folder"
+    },
+    {
+      "state": "changed",
+      "path": "src/kernel/run-once.ts",
+      "why": "Reports a finished attempt, and catches up before selection"
+    },
+    {
+      "state": "changed",
+      "path": "src/kernel/triage.ts",
+      "why": "Writes `source.json` and reports a finished session"
+    },
+    {
+      "state": "changed",
+      "path": "src/kernel/issue-ranking.ts",
+      "why": "The same"
+    },
+    {
+      "state": "changed",
+      "path": "src/kernel/retro-session.ts",
+      "why": "The same"
+    },
+    {
+      "state": "changed",
+      "path": "src/kernel/pi-cost.ts",
+      "why": "Reads a log row by row"
+    },
+    {
+      "state": "changed",
+      "path": "src/kernel/pi-usage-records.ts",
+      "why": "Lists and checks the usage in one row"
+    },
+    {
+      "state": "changed",
+      "path": "src/cli/commands/run/main.ts",
+      "why": "Creates the recorder when there is a ledger"
+    },
+    {
+      "state": "changed",
+      "path": "site/src/content/docs/using-patchmill/run.md",
+      "why": "One paragraph on usage recording"
+    }
+  ],
+  "otherFiles": "Tests: 4 new files and 6 changed.",
+  "decisions": [
+    {
+      "decision": "Leave a small marker file in each session folder once it is recorded",
+      "insteadOf": "Searching the ledger for what is already recorded",
+      "why": "A catch-up opens only the folders that changed. If a marker is lost, the folder is read again and nothing is counted twice."
+    },
+    {
+      "decision": "Store bad data as a fault event",
+      "insteadOf": "Counting it as $0",
+      "why": "A $0 entry would make a budget look healthier than it is."
+    },
+    {
+      "decision": "Skip what can never be repaired",
+      "insteadOf": "Making it a fault",
+      "why": "Old damage would otherwise block budgets forever."
+    },
+    {
+      "decision": "Record runs, triage, ranking and unattended retros",
+      "insteadOf": "Recording console sessions as well",
+      "why": "Console sessions are attended and long-lived. A later issue can add them."
+    },
+    {
+      "decision": "Follow background subagents to their own logs",
+      "insteadOf": "Counting only what the parent log holds",
+      "why": "The parent log holds 61 of the 82 launches in this clone. Following the logs recovers 16 more."
+    }
+  ]
+}

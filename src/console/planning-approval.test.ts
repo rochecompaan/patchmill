@@ -357,3 +357,53 @@ for (const dimensions of [
     assert.match(title, /^Approve the plan for issue #6:/);
     assert.match(title, /A planning PR isn't offered/);
   });
+
+// The web app finds the page in the question, and has no fixed number of rows.
+test("a Web session asks with every document in the question", async () => {
+  const pi = fakeExtensionApi();
+  const controller = new ConsoleController({
+    pi,
+    startRun: async () => ({ status: "no-work" }),
+    workers: {} as never,
+    terminalOnly: false,
+  });
+  const path = (name: string) => `docs/${"long-directory/".repeat(8)}${name}`;
+  const design = { path: path("design-page.html"), version: "1a2b3c4" };
+  const facts = {
+    specPath: path("design.md"),
+    planPath: path("plan.md"),
+    mockupPath: path("mockup.html"),
+  };
+  controller.planningDialogFacts = async () => ({
+    issue: review.issue,
+    stage: "plan",
+    branch: review.branch,
+    commit: "9064d2a",
+    design,
+    ...facts,
+  });
+  registerConsoleTools(pi, () => controller);
+  const titles: string[] = [];
+  const highlights = ["First decision", "Second decision"];
+  await pi.tools
+    .get("patchmill_submit_planning_result")!
+    .execute(
+      "id",
+      { status: "done", summary: "Summary", highlights },
+      undefined,
+      undefined,
+      {
+        ui: {
+          notify: () => assert.fail("The question must hold the details"),
+          select: async (title: string) => {
+            titles.push(title);
+            return "Request changes";
+          },
+        },
+      } as unknown as ExtensionToolContext,
+    );
+  assert.equal(titles.length, 1);
+  const page = `${design.path} (version ${design.version})`;
+  for (const detail of [page, ...Object.values(facts), ...highlights])
+    assert.ok(titles[0]!.includes(detail), detail);
+});

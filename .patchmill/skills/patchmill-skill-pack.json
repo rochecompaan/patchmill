@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-27T13:55:38.510Z",
+  "installedAt": "2026-12-28T19:52:45.911Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -116,6 +116,42 @@
       "sha256": "9078e90314ed0021cc221b3318954cf97ae9cb107db911d01563efa91e483d02"
     },
     {
+      "path": "patchmill-design-page/assets/diagram-layout.js",
+      "sha256": "9674a97cd523eadc167680ef8eecc3bbe1ea1e6b74ff865e0a53ed5b15139ea9"
+    },
+    {
+      "path": "patchmill-design-page/assets/page.css",
+      "sha256": "5b6bc68ecc95cf793e3cacb8c92df039e4b6845bd4131e66b487cf34cebe704f"
+    },
+    {
+      "path": "patchmill-design-page/assets/page.js",
+      "sha256": "7b1dfe728781347c11a9a84a67c3379ddd398f7233ae16071e19e23e5d8ea897"
+    },
+    {
+      "path": "patchmill-design-page/assets/structure-diagram.js",
+      "sha256": "95f7d0a2df4e4df1c6a7dbb26b2cdc0e9ce516d3c6408d53d273760d36de3ad7"
+    },
+    {
+      "path": "patchmill-design-page/references/example.json",
+      "sha256": "fe9c9cd1c8a1fac193b231cb69bb04bef395584e24e3383c3b220d9128423513"
+    },
+    {
+      "path": "patchmill-design-page/scripts/design-page.mjs",
+      "sha256": "e62a9a219e3ad3468adf2e4b56f88ae574f94ee525e00aa1f599a870b44b27f7"
+    },
+    {
+      "path": "patchmill-design-page/scripts/page-data.mjs",
+      "sha256": "4121e6705747cb725f8d1c6bfcf61f59e1ae869dc2729e75782e3454431a7ada"
+    },
+    {
+      "path": "patchmill-design-page/scripts/render-page.mjs",
+      "sha256": "cf5153a069fa96b6a90bf0f06b41933769ca7569f433436a10bdf2285cac7830"
+    },
+    {
+      "path": "patchmill-design-page/SKILL.md",
+      "sha256": "0c49fdfddc62f2389745b8f69cad04a23c894f326e01ecdf4eba0bb593eed46d"
+    },
+    {
       "path": "patchmill-frontend-review/LICENSE",
       "sha256": "6cd1609c9c12233507cdd2ce0d32e9a721e3c27494951be06b90090deeeb7af2"
     },
@@ -145,15 +181,15 @@
     },
     {
       "path": "patchmill-label/SKILL.md",
-      "sha256": "97e68b46c3f068e0f80841a3a38bff015be41d30e7e338c8b410b0989f8ee5c5"
+      "sha256": "567ba57128cc638ca6681075eaa559c3c6401ca9e180301f590e968d9364fd7f"
     },
     {
       "path": "patchmill-plan/SKILL.md",
-      "sha256": "8bd94d9892aa034d87b72adcb527789a348130c69a74641c5141610dad795164"
+      "sha256": "3fc8ff20d58833e44507abfe1d8a43ee22dfaa45e6cf5f65f7ce6d8c41d5b7a0"
     },
     {
       "path": "patchmill-planning/planning-review.md",
-      "sha256": "7914bdf9e3b1c81e97f6faf0d55eb59a7dfc5e3340b610b3e8ae55e8c5664695"
+      "sha256": "cf4e11ee19367a461cb044993b2152a1f9a45a3332b88acfca584fe45eeafc4f"
     },
     {
       "path": "patchmill-planning/scripts/body-hash.mjs",
@@ -161,7 +197,7 @@
     },
     {
       "path": "patchmill-planning/SKILL.md",
-      "sha256": "11ef1c78353ced9a0514ecaf85a5728f9cb352dbb369c79ca9f1a382c0108c70"
+      "sha256": "f7b563145328b73866096b1797898be6f247227b6f3748c81021a511e0703209"
     },
     {
       "path": "patchmill-retro/LICENSE",
@@ -170,34 +206,6 @@
     {
       "path": "patchmill-retro/SKILL.md",
       "sha256": "4d1023737b44d86f673778fa3e2bee1dd54c0fe6310978b6bcc5557d400d5380"
-    },
-    {
-      "path": "patchmill-spec-explainer/assets/explainer.css",
-      "sha256": "a5ed40c0813b099122761f5d183758df6ac1ab771c4cca7ab03d57b0b63c60fb"
-    },
-    {
-      "path": "patchmill-spec-explainer/assets/skeleton.html",
-      "sha256": "defe316372221becf492f3acc8ec0109d83aa425b03ef764297a574d72db0968"
-    },
-    {
-      "path": "patchmill-spec-explainer/assets/structure-diagram.js",
-      "sha256": "84c4612ed40e805a8f263e964869fc1e8827640bd5a1eaabbf29d896caa9728c"
-    },
-    {
-      "path": "patchmill-spec-explainer/references/anatomy.md",
-      "sha256": "5ac27c135c5436b33a31b7eac622d234b4c7abf2cc1405aaa2c94af0ce9ad494"
-    },
-    {
-      "path": "patchmill-spec-explainer/scripts/assemble.mjs",
-      "sha256": "29cf08f7a7e4805a47e4c04670198f7f75ece1493ce123048615997e8f5ce287"
-    },
-    {
-      "path": "patchmill-spec-explainer/scripts/check-explainer.mjs",
-      "sha256": "56026f0c2c4234cf33f1afbe282850877efe7d3cdbc77ea28afd44a6ed477f39"
-    },
-    {
-      "path": "patchmill-spec-explainer/SKILL.md",
-      "sha256": "d480fa640123bd20cbcc12e64af37dde316e5a4f706adf821190356c90b9c137"
     },
     {
       "path": "patchmill-visual-evidence/scripts/capture-visual-evidence.cjs",

@@ -10,7 +10,7 @@ export const PATCHMILL_SKILLS = [
   "pr-review-loop",
   "patchmill-retro",
   "patchmill-visual-evidence",
-  "patchmill-spec-explainer",
+  "patchmill-design-page",
   "patchmill-frontend-review",
   "frontend-design",
   "show-me",

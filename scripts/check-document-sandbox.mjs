@@ -8,9 +8,10 @@ import { startServeServer } from "../src/web/server.ts";
 import { createServeAuth } from "../src/web/auth.ts";
 import { createSampleRunDataSource } from "../src/web/sample-data.ts";
 
-const ID = "mockup-0123456789ab";
+const ID = "design-0123456789ab";
+const PAGE = "docs/specs/probe-design-page.html";
 const FILE = `/files/issues/210/${ID}`;
-const MOCKUP = `<!doctype html><title>probe</title><p id="p">probe</p><script>
+const PROBE = `<!doctype html><title>probe</title><p id="p">probe</p><script>
 (async () => {
   const results = {};
   try { results.cookie = document.cookie; } catch { results.cookie = "threw"; }
@@ -21,6 +22,12 @@ const MOCKUP = `<!doctype html><title>probe</title><p id="p">probe</p><script>
   window.results = results;
 })();
 </script>`;
+
+/** The approval question and the page's path. The last checks replace them. */
+const approval = (version, path = PAGE) =>
+  `Approve the spec for issue #210?\n\n  Design   ${path} (version ${version})\n  Branch   agent/issue-210-x @ 0123456`;
+let title = approval("1a2b3c4");
+let pagePath = PAGE;
 
 const sample = createSampleRunDataSource();
 const timers = [];
@@ -37,24 +44,41 @@ const server = await startServeServer({
       return {
         ...snapshot,
         source: "live",
+        sessions: true,
         details: {
           ...snapshot.details,
           210: {
             ...detail,
+            session: {
+              id: "probe",
+              startedAt: "2026-12-28T09:00:00.000Z",
+              state: "question",
+              status: null,
+              question: {
+                id: "approve",
+                kind: "select",
+                title,
+                message: null,
+                options: ["Approve", "Request changes"],
+              },
+              ended: null,
+              entries: [],
+            },
             artifacts: [
-              ...detail.artifacts.filter((a) => a.kind !== "mockup"),
-              {
+              ...detail.artifacts,
+              pagePath && {
                 id: ID,
-                kind: "mockup",
-                title: "Probe mockup",
-                path: "docs/mockups/probe.html",
+                kind: "design",
+                title: "Probe page",
+                path: pagePath,
                 commit: "0123456",
+                version: "1a2b3c4",
                 location: "On local branch agent/issue-210-x. Not pushed yet.",
                 draft: true,
                 sourceUrl: null,
                 preview: { kind: "page", url: FILE },
               },
-            ],
+            ].filter(Boolean),
           },
         },
       };
@@ -89,7 +113,7 @@ const server = await startServeServer({
     async documentFile(issue, id) {
       return issue === 210 && id === ID
         ? {
-            body: Buffer.from(MOCKUP),
+            body: Buffer.from(PROBE),
             contentType: "text/html; charset=utf-8",
           }
         : null;
@@ -241,7 +265,7 @@ try {
         page,
         `Boolean(document.querySelector('button[data-artifact-id="${ID}"]'))`,
       ),
-    "mockup chip",
+    "design chip",
   );
   await evaluate(
     page,
@@ -253,7 +277,7 @@ try {
         page,
         "document.querySelector('iframe.art-frame')?.getAttribute('sandbox')",
       ),
-    "mockup frame",
+    "design frame",
   );
   assert.equal(sandbox, "allow-scripts", "frame sandbox attribute");
   // The page itself can call the API under the cookie; the frame must not.
@@ -321,6 +345,93 @@ try {
     "closing the viewer returns focus to the chip",
   );
 
+  // The approval question opens the page too, and gets the focus back.
+  const ask = `.question-card button[data-artifact-id="${ID}"]`;
+  await evaluate(page, `document.querySelector('${ask}').focus(); true`);
+  await evaluate(page, `document.querySelector('${ask}').click(); true`);
+  await until(
+    () =>
+      evaluate(
+        page,
+        "Boolean(document.querySelector('#viewer iframe.art-frame'))",
+      ),
+    "the page from the question",
+  );
+  await evaluate(page, "new Promise((r) => setTimeout(r, 1000))");
+  await evaluate(
+    page,
+    "document.querySelector('#viewer .vw-close').click(); new Promise((r) => setTimeout(r, 100))",
+  );
+  assert.ok(
+    await evaluate(page, `document.activeElement.matches('${ask}')`),
+    "closing the viewer returns focus to the question's button",
+  );
+
+  // Only the design page gets the wide panel.
+  const resize = (width) =>
+    command(
+      "Emulation.setDeviceMetricsOverride",
+      { width, height: 900, deviceScaleFactor: 1, mobile: false },
+      page,
+    );
+  const panelWidth = async (artifact) => {
+    await evaluate(
+      page,
+      `document.querySelector('button[data-artifact-id="${artifact}"]').click(); true`,
+    );
+    const width = await evaluate(
+      page,
+      "document.querySelector('#viewer').offsetWidth",
+    );
+    await evaluate(
+      page,
+      "document.querySelector('#viewer .vw-close').click(); true",
+    );
+    return width;
+  };
+  await resize(1600);
+  assert.equal(await panelWidth(ID), 1440, "design page width");
+  assert.equal(await panelWidth("spec"), 860, "spec width");
+  await resize(390);
+  const fits = () =>
+    evaluate(
+      page,
+      "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
+    );
+  assert.ok(await fits(), "the issue fits a phone");
+  assert.equal(await panelWidth(ID), 390, "design page width on a phone");
+  assert.ok(await fits(), "the open page fits a phone");
+
+  // A question about another version, or no page, has no button for the page.
+  // The web app can also have the page under another name, or not at all.
+  for (const [other, path, warns] of [
+    [approval("89abcde"), PAGE, true],
+    [approval("1a2b3c4"), "docs/specs/renamed-design-page.html", true],
+    [approval("1a2b3c4", "docs/specs/other-design-page.html"), null, true],
+    ["Which option do you want?", PAGE, false],
+  ]) {
+    title = other;
+    pagePath = path;
+    await evaluate(page, "location.reload(); true");
+    await until(
+      () =>
+        evaluate(
+          page,
+          `document.querySelector(".question-text")?.textContent === ${JSON.stringify(other)}`,
+        ),
+      "the other question",
+    );
+    assert.ok(await evaluate(page, `!document.querySelector('${ask}')`), other);
+    assert.equal(
+      await evaluate(
+        page,
+        `document.querySelector(".question-card").innerText.includes("may have changed")`,
+      ),
+      warns,
+      other,
+    );
+  }
+
   // Opened as its own tab, the file still has an opaque origin.
   const tab = await open(server.origin + FILE);
   const top = await until(
@@ -331,7 +442,7 @@ try {
   assert.ok(top.cookie === "threw" || top.cookie === "", "top-level cookie");
   assert.equal(top.fetch, "threw", "top-level fetch");
   console.log(
-    "Document sandbox check passed: frame sandbox allow-scripts, opaque origin, no cookie, no API, no parent access, also as a top-level tab; chip focus survives live updates and returns after the viewer closes.",
+    "Document sandbox check passed: frame sandbox allow-scripts, opaque origin, no cookie, no API, no parent access, also as a top-level tab; chip focus survives live updates and returns after the viewer closes; the approval question opens the page.",
   );
 } finally {
   socket?.close();

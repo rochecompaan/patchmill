@@ -23,9 +23,9 @@ inline review comments too.
 
 Read `../brainstorming/SKILL.md` for specification work. Read
 `../writing-plans/SKILL.md` for implementation plans. Read
-`../simple-english/SKILL.md` for document prose. Read `../show-me/SKILL.md` for
-conceptual visual explanations and require its sibling `../show-me/LICENSE`.
-Read `../frontend-design/SKILL.md` when frontend design applies. Follow those
+`../simple-english/SKILL.md` for document prose. Read
+`../patchmill-design-page/SKILL.md` for the design page. Read
+`../frontend-design/SKILL.md` when frontend design applies. Follow those
 workflows within the envelope boundaries below. Use the installed siblings of
 this configured entry point, not global skills or runtime downloads. If a
 required skill, supporting resource, or reviewer capability is missing, stop
@@ -33,10 +33,6 @@ before successful completion. In unattended runs, return `needs-input` with the
 missing prerequisite. In interactive runs, ask the maintainer and wait for
 guidance. Do not install a substitute or replace fresh review with self-review.
 Do not recreate upstream workflows.
-
-`../patchmill-spec-explainer/SKILL.md` is an optional sibling. Read it only when
-the Spec explainer section below asks for a page or a refresh. A missing
-explainer skill is not a missing prerequisite.
 
 Do not dispatch the upstream brainstorming builder check. Planning review asks
 the builder's question instead. Its piles map to dispositions: the document
@@ -180,124 +176,28 @@ Add `--draft` (GitHub) or a `WIP: <title>` title (Forgejo) only for a draft. A
 human marks a draft ready. Do not mark it ready yourself. Put the artifact
 paths, pull request URL, and merge requirement in the final summary.
 
-## Conceptual visualizations
+## Design page
 
-After substantive drafting, explicitly apply the installed show-me skill to each
-new or materially revised specification and plan. Do this before self-review,
-Planning review, and publication. Upstream disables implicit model invocation.
-Do not rely on automatic suggestions, download a substitute, or start a nested
-agent to apply the skill.
+Every issue has one design page beside its spec. A developer approves the design
+from that page, without the spec, the plan, or the code. Read
+`../patchmill-design-page/SKILL.md` and follow it.
 
-Add one `## Visual explanation` section to each document. Choose the smallest
-useful explanation: Mermaid for relationships or flow, trees for responsibility
-or order, pseudocode or diffs for behavior, or focused HTML for dense concepts.
-Explain the key decisions, not every paragraph. Spec visuals emphasize concepts
-and behavior. Plan visuals emphasize task order, dependencies, and ownership.
-HTML is not mandatory. Conceptual explanations and UI mockups serve different
-purposes. Do not omit show-me output merely because a mockup exists.
-
-Follow the envelope's stage limits. At stage `spec`, explain only the spec. At
-stage `plan`, explain the new or revised plan and any missing spec written in
-that stage. At stage `implementation`, explain each missing or materially
-revised planning document. Do not backfill unchanged approved documents or edit
-an approved spec to link a plan visual. Refresh the affected explanation after
-substantive revisions. Material plan changes require renewed review.
-
-### HTML companions
-
-Store all show-me HTML in the actual specification's directory, including HTML
-that explains the plan. Use the owning document's basename without `.md`, then
-append `-show-me.html`. Derive paths from the exact envelope paths, not fixed
-`docs/` locations. Replace the same companion on revision.
-
-For a spec `docs/specs/YYYY-MM-DD-issue-N-topic-design.md`, its HTML is
-`docs/specs/YYYY-MM-DD-issue-N-topic-design-show-me.html`. A plan at
-`docs/plans/YYYY-MM-DD-issue-N-topic-plan.md` produces
-`docs/specs/YYYY-MM-DD-issue-N-topic-plan-show-me.html`.
-
-In `## Visual explanation`, give one sentence of context and a relative link.
-List the repository path and a resolving relative link in the owning document's
-single `## Companion artifacts` section. Reuse any section that lists mockups or
-domain documents. Resolve links from the owning document's directory. The
-example plan links `../specs/YYYY-MM-DD-issue-N-topic-plan-show-me.html`. Verify
-that every target exists and stays within the worktree.
-
-Include the title, issue number, and owning document name in HTML. Avoid
-generated timestamps and circular commit-hash updates. Embed styles and any
-scripts. The file must open directly from disk without network assets, CDNs,
-installation, a build, or a local server. Use readable semantic content and
-mobile/desktop layouts. If interaction helps, provide keyboard access and
-visible focus. Static diagrams are sufficient when interaction adds no value.
-
-Do not auto-open a browser or start a server during unattended planning, despite
-upstream's `open` example. Validate the file and links locally. Opening the file
-is optional in interactive planning. This document work does not itself require
-frontend design or an application mockup.
-
-### Fallback and publication
-
-If HTML generation or validation fails, use an inline Mermaid diagram or text
-sketch. Record the reason briefly and remove absent-file links. If no visual
-format succeeds, stop through the existing guidance channel. Prose alone does
-not satisfy the visual requirement. Missing show-me or its license remains a
-missing prerequisite, not permission to skip visualization.
-
-Review the explanation against its document. Supply the inline output and linked
-companions of each document in scope to Planning review. Commit and publish HTML
-with its owning document through the same authorized branch and PR. Keep
-existing gates, local-helper publication limits, and interactive approval rules.
-Committed, linked HTML is sufficient. GitHub shows its source, not a rendered
-page. Do not add hosting, image previews, uploads, issue comments, or PR-body
-mutations.
-
-If commit, push, or required PR publication fails, preserve the document and
-companion and report the existing execution failure. Never claim publication or
-fall back to an issue upload. Include HTML paths in the final summary when
-present, without changing its result schema.
-
-## Spec explainer
-
-A spec explainer is one optional HTML page next to a spec. The
-`patchmill-spec-explainer` skill makes it. It is not the show-me visual, and it
-does not replace it.
-
-- **When.** Act after you draft a new or materially revised spec and apply
-  show-me to it, and before self-review. Act only for a spec that this session
-  writes or materially revises. Never act for an approved spec that the session
-  does not change, and never for a plan.
-- **Decision.** Follow the envelope's `Spec explainer` fact:
-  - With the `label` text, make the page. Do not ask.
-  - With the `ask` text, call `patchmill_ask_spec_explainer` once for each spec.
-    Make the page only when the tool returns the Yes text. Record the answer in
-    the summary.
-  - Without the fact, do not make a new page.
-- **Refresh.** When you materially revise a spec whose `## Companion artifacts`
-  section links an explainer, refresh the page, also without the fact. The link
-  shows that someone opted in earlier. This is the only case where Planning
-  changes a page without a yes or the label in this session. Refresh the page
-  again if an accepted Planning review finding or maintainer feedback changes
-  something that the page shows.
-- **How.** Read `../patchmill-spec-explainer/SKILL.md` and follow it. These
-  Planning rules override it:
-  - Use its path for specs that are not built: the views `Today` and `Proposed`,
-    the chip "not built", and the tests that the spec asks for in Proof.
-  - Name the base commit that the page reflects, not the spec's own commit.
-  - Do not open a browser for the person, and do not start a server. In an
-    interactive run, opening the file stays optional. You must run
-    `check-explainer.mjs`. It uses headless Chromium.
-  - Link the page yourself. Do not offer to link it. Add its path and a relative
-    link to the spec's single `## Companion artifacts` section.
-  - Commit the page with its spec.
-- **Failure.** The page is optional. It must never stop Planning. If the skill
-  is missing, or its assemble or check script still fails after you try to fix
-  the page, delete the page and its link. Say so in the summary, and in the
-  planning pull request body if there is one. Then continue Planning. If
-  Chromium is missing, keep the page and say that the browser checks did not
+- **With the spec.** Build the page after you draft or materially revise the
+  spec, and before self-review. Link it once under `## Companion artifacts`.
+- **With the plan.** After you draft the plan, compare it with the page. If the
+  plan adds to or settles the design, update the page. If the spec was approved
+  before, give the approved page with `--approved` on the first build after that
+  approval. Later builds remember it. Do not edit an approved spec for this, not
+  even to add a link. If an approved spec has no page, build one, without
+  `--approved`.
+- **Conflicts.** A plan never departs from an approved spec on its own
+  authority. Ask the maintainer first, or return `needs-input` in an unattended
   run.
-- **Time.** If the Time limit warning comes before the page is ready, stop work
-  on the page. Treat this as a failure, and say why.
-- **Review.** Give the page to Planning review as a linked visualization.
-- **Report.** In the summary, name the page path, or say why there is no page.
+- **Failure.** If you cannot build the page, do not go on without it. Ask the
+  maintainer, or return `needs-input` in an unattended run.
+
+The page does not replace a UI mockup. Do not add a `## Visual explanation`
+section to a spec or plan.
 
 ## Frontend design
 
@@ -349,9 +249,9 @@ missing, unlinked, a fragment, or needs network access, fix it before you return
 ## Implementation plan
 
 Use writing-plans to write the plan at the exact Plan path. Base it on the
-specification, its linked mockups, conceptual explanations, and resolved review
-comments. List the spec, each mockup, and linked visualizations as plan inputs.
-For kernel runs, record inline execution through the sibling `executing-plans`
+specification, its linked mockups, the design page, and resolved review
+comments. List the spec, each mockup, and the design page as plan inputs. For
+kernel runs, record inline execution through the sibling `executing-plans`
 skill. Planning review is required even for inline execution. If an interactive
 operator authorizes per-task implementation review, use sibling
 `subagent-driven-development` with the canonical `reviewer` agent. Never require
@@ -410,11 +310,11 @@ submission. Review before you publish, submit, or return `done`.
 Dispatch one fresh-context canonical `reviewer`. Build the task from the full
 `planning-review.md` in this skill directory. Supply the exact
 repository/worktree, the scope, the issue requirements and acceptance criteria,
-each document in scope, the input documents, inline explanations and linked
-visualizations, project instructions, inspected base revision, and installed
-guidance paths. Include resolved domain decisions as claims for independent
-verification. Source locations are discovery hints, not an authoritative
-architecture summary. Do not pass the planner's conversation history.
+each document in scope, the input documents, the design page, project
+instructions, inspected base revision, and installed guidance paths. Include
+resolved domain decisions as claims for independent verification. Source
+locations are discovery hints, not an authoritative architecture summary. Do not
+pass the planner's conversation history.
 
 Choose the reviewer's model as `../pr-review-loop/references/agent-notes.md`
 (section "Pi") says. The configured reviewer model wins over model lists in
@@ -467,6 +367,8 @@ pass adds an entry with:
 - The reviewed body SHA-256 of each document in scope.
 - For a plan, the body SHA-256 of the specification that the review compared it
   with, whether that specification was in scope or only an input.
+- The Git object hash of the design page, from `git hash-object <page>`. Put it
+  in the plan's record, or in the spec's record when the issue has no plan yet.
 - A short survey, the findings with their dispositions, and inspection limits.
 - The confirmation result, the final body SHA-256, and the outcome: `ready`,
   `blocked`, or `escalated`.
@@ -488,6 +390,16 @@ boundary reviews both documents together. A record is **ready** when its latest
 entry has the outcome `ready` and every finding has a disposition. A document
 crosses a boundary only when its record is current and ready.
 
+The design page must exist at every review boundary, and one record must hold
+its current hash: the plan's record, or the spec's record when no plan exists.
+If the page is missing, or the hash is missing or different, that record is not
+current. A page that is added, edited, or deleted after a review therefore stops
+the boundary. Restore a deleted page from Git, or build it if Git does not have
+it. When a plan exists, the page hash in the spec's record does not count.
+
+There is one exception. Documents that were approved without a design page keep
+their records until you revise them or write a plan.
+
 ## Final result
 
 Never push the base branch or force-push. Never post issue comments, change
@@ -498,9 +410,9 @@ open assumption does not return `needs-input`. In interactive runs, follow the
 envelope's question, approval, and result protocol instead. Use `failed` for
 execution failures. Use `done` after the required artifact commits, push, and
 planning pull request publication succeed. At stage `implementation`, only the
-artifact commits and push are required. In the summary, name the spec explainer
-path, or say why there is none. End with a fenced `json` block containing
-exactly these fields, and no text after it:
+artifact commits and push are required. In the summary, name the design page
+path. End with a fenced `json` block containing exactly these fields, and no
+text after it:
 
 ```json
 {

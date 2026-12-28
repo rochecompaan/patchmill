@@ -30,11 +30,6 @@ export function labelCatalog(labels: LabelsConfig): LabelDefinition[] {
       description: "Not suitable for automated implementation",
     },
     {
-      name: labels.specExplainer,
-      color: "#1d76db",
-      description: "Planning makes a spec explainer page for this issue",
-    },
-    {
       name: labels.requireSpecApproval,
       color: "#d93f0b",
       description: "Spec approval is required for this issue",

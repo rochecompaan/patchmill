@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { PhaseLaunch } from "../kernel/launch.ts";
 import { worktreeArtifacts } from "../kernel/artifact-source.ts";
+import { designPagePath, designPageVersion } from "../kernel/design-page.ts";
 import { createKernelGit } from "../kernel/git.ts";
 import { CommandFailedError, runCommand } from "../process/command.ts";
 import type { PlanningDialogFacts } from "./planning-dialog.ts";
@@ -26,6 +27,9 @@ export async function collectPlanningDialogFacts(
   ]);
   if (head.code !== 0)
     throw new CommandFailedError("git", ["rev-parse", "--short", "HEAD"], head);
+  const design = specPath
+    ? await designPage(launch.worktree, specPath)
+    : undefined;
   const mockupPath = specPath
     ? await linkedMockup(launch.worktree, specPath)
     : undefined;
@@ -35,11 +39,25 @@ export async function collectPlanningDialogFacts(
     branch: review.branch,
     commit: head.stdout.trim(),
     ...(review.parentSpec ? { parentSpec: review.parentSpec } : {}),
+    design,
     specPath,
     planPath,
     mockupPath,
     ...(review.earlierStage ? { earlierStage: review.earlierStage } : {}),
   };
+}
+
+/** The committed page, because that is what the web app shows. */
+async function designPage(
+  worktree: string,
+  spec: string,
+): Promise<PlanningDialogFacts["design"]> {
+  const path = designPagePath(spec);
+  const args = ["rev-parse", "--verify", "--quiet", `HEAD:./${path}`];
+  const blob = await runCommand("git", args, { cwd: worktree });
+  return blob.code === 0
+    ? { path, version: designPageVersion(blob.stdout.trim()) }
+    : undefined;
 }
 
 async function linkedMockup(
@@ -51,8 +69,8 @@ async function linkedMockup(
   for (const match of content.matchAll(/\]\(([^\s)]+\.html?)\)/g)) {
     const target = match[1]!;
     if (isAbsolute(target) || /^[a-z]+:/i.test(target)) continue;
-    // Explainer and show-me pages explain the spec; they are not mockups.
-    if (/-(?:explainer|show-me)\.html$/.test(target)) continue;
+    // These pages explain the design; they are not mockups.
+    if (/-(?:design-page|explainer|show-me)\.html$/.test(target)) continue;
     try {
       const path = await fs.realpath(resolve(worktree, dirname(spec), target));
       const delta = relative(root, path);

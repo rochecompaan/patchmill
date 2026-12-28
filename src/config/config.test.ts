@@ -74,27 +74,9 @@ for (const mode of ["local", "labels"] as const) {
   }
 }
 
-test("labels.specExplainer defaults to spec-explainer and keeps a custom name", () => {
-  assert.equal(parseConfig({}).labels.specExplainer, "spec-explainer");
-  assert.equal(
-    parseConfig({ labels: { specExplainer: "explain-me" } }).labels
-      .specExplainer,
-    "explain-me",
-  );
-  assert.throws(
-    () => parseConfig({ labels: { specExplainer: 3 } }),
-    new ConfigError("Invalid type for labels.specExplainer"),
-  );
-});
-
-// A shared name would opt every issue of a status in, or strip the opt-in.
-test("labels.specExplainer must differ from the status labels", () => {
-  assert.throws(
-    () => parseConfig({ labels: { specExplainer: "Agent-Ready" } }),
-    new ConfigError(
-      'Workflow labels must be distinct: labels.ready and labels.specExplainer are both "agent-ready".',
-    ),
-  );
+test("a retired spec explainer label is accepted and never retained", () => {
+  const { labels } = parseConfig({ labels: { specExplainer: "agent-ready" } });
+  assert.equal("specExplainer" in labels, false);
 });
 
 test("the approval labels have defaults, keep a custom name, and refuse a non-string", () => {

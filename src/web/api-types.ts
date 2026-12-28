@@ -49,7 +49,14 @@ export interface PullRequest {
 
 export interface ArtifactLink {
   readonly id: string;
-  readonly kind: "spec" | "plan" | "mockup" | "diagram" | "explainer" | "shots";
+  readonly kind:
+    | "design"
+    | "spec"
+    | "plan"
+    | "mockup"
+    | "diagram"
+    | "explainer"
+    | "shots";
   readonly title: string;
 }
 
@@ -209,6 +216,12 @@ export type Artifact = ArtifactLink & {
           readonly kind: "document";
           readonly blocks: readonly TextBlock[];
         };
+      }
+    | {
+        readonly kind: "design";
+        /** The version that an approval question names. */
+        readonly version: string;
+        readonly preview: { readonly kind: "page"; readonly url: string };
       }
     | {
         readonly kind: "mockup" | "diagram" | "explainer";

@@ -44,34 +44,15 @@ and create the `retro` label.
 The fifteen bundled Patchmill skills are `patchmill-issue-triage`,
 `patchmill-issue-selection`, `patchmill-planning`, `patchmill-implementation`,
 `pr-review-loop`, `patchmill-retro`, `patchmill-visual-evidence`,
-`patchmill-spec-explainer`, `patchmill-frontend-review`, `frontend-design`,
+`patchmill-design-page`, `patchmill-frontend-review`, `frontend-design`,
 `show-me`, `module-size`, `patchmill-plan`, `patchmill-label`, and
 `patchmill-cleanup`. Patchmill adapts `patchmill-retro` from the Matt Pocock
 `retro` skill, and vendors `frontend-design` from Anthropic and the frontend
 review rules from Vercel at pinned commits. See `THIRD_PARTY_NOTICES.md` for
 their sources and licenses.
 
-`patchmill-spec-explainer` writes one HTML page next to a spec, for example
-`docs/specs/…-design-explainer.html`. The page shows the types and functions the
-spec changes in a Before / After / Changes diagram, and adds simulators,
-timelines, and a change map when the change needs them. You can also ask an
-agent to explain a spec at any time.
-
-Planning makes the page only on request:
-
-- In an interactive or Web run, after Planning drafts or materially revises a
-  spec, the `patchmill_ask_spec_explainer` tool shows a Yes/No dialog. Planning
-  makes the page only on Yes. Esc counts as No.
-- In an unattended run, Planning never asks. It makes the page only when the
-  issue has the `spec-explainer` label (`labels.specExplainer`). With the label,
-  an interactive run also makes the page without asking.
-- When Planning materially revises a spec that already links an explainer, it
-  refreshes the page.
-- Planning commits the page with the spec, links it from the spec's
-  `## Companion artifacts` section, and checks it with `check-explainer.mjs`.
-- The page is optional. If the skill or its check fails, Planning deletes the
-  page and its link, says so in its summary, and continues. Without a yes or the
-  label, Planning works as before.
+`patchmill-design-page` builds the design page of an issue from data that the
+agent writes. See [Design page](#design-page).
 
 The thirteen selected Superpowers skills are `brainstorming`, `writing-plans`,
 `executing-plans`, `subagent-driven-development`, `test-driven-development`,
@@ -93,8 +74,8 @@ HumanLayer supplies `show-me` at commit
 `4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329`. Patchmill vendors the complete
 `plugins/show-me/skills/show-me/` tree and root MIT license. The installer
 copies `SKILL.md`, `agents/openai.yaml`, and `LICENSE` to the installed sibling
-and records their hashes. The upstream files remain verbatim. Planning
-explicitly reads the skill because upstream disables implicit model invocation.
+and records their hashes. The upstream files remain verbatim. Planning does not
+use the skill. It is there for people who ask an agent for a visual explanation.
 No runtime download or additional dependency is necessary.
 
 ## Planning and implementation
@@ -191,41 +172,36 @@ review decision.
 kernel does not observe child agents. Triage passes no explicit extension paths.
 Pi can still load resources from its own environment and configuration.
 
-## Conceptual planning visualizations
+## Design page
 
-Both planning entry points apply the installed show-me skill to every new or
-materially revised spec and plan before review. Each document gets one
-`## Visual explanation` section. Show-me conveys concepts, relationships,
-behavior, or execution order. UI mockups separately depict the proposed
-interface. One does not replace the other.
+Every issue that Patchmill plans gets one design page. A developer can approve
+the design from this page, in a browser, without the spec, the plan, or the
+code. It has five tabs:
 
-Use the smallest useful format: inline Mermaid, a tree, pseudocode, a diff, or
-focused HTML. HTML is not mandatory. Store HTML beside the actual specification,
-including visuals that explain the plan. Name it after the owning Markdown file,
-replacing `.md` with `-show-me.html`.
+- **System design:** a class diagram with each new, changed, and removed method
+- **Domain model:** the terms and events that change
+- **Business rules:** what happens today, what would happen instead, and the
+  gaps you would accept
+- **Files:** the files that the issue is expected to change, and why
+- **Decisions:** the main choices, with the rejected options
 
-For a spec `docs/specs/topic-design.md`, use
-`docs/specs/topic-design-show-me.html`. For a plan `docs/plans/topic-plan.md`,
-use `docs/specs/topic-plan-show-me.html`. The plan links
-`../specs/topic-plan-show-me.html`. Custom directories use the actual spec
-location and links relative to the owning document.
+A tab with nothing to show gives the reason. When planning changes the design
+after its approval, a red dot marks each changed tab, and the tab lists the
+changes.
 
-Link HTML from `## Visual explanation` and the document's single
-`## Companion artifacts` section. Embed styles and scripts so the file opens
-from disk without network assets, an installation, a build, or a local server.
-GitHub shows HTML source, not a rendered page. Committed, linked HTML is
-sufficient. Hosting and image previews are not required.
+The page is one HTML file beside the spec. For a spec
+`docs/specs/topic-design.md`, it is `docs/specs/topic-design-page.html`. The
+planning agent writes the content as data, and a script checks the data and
+builds the page, so all pages look the same. In the web app, open it with the
+**Design** button on the issue. GitHub shows its source, not the page.
 
-If HTML generation or validation fails, use a meaningful inline diagram or text
-sketch. Record the reason and remove absent-file links. Missing show-me or its
-license still requires guidance. Prose-only output does not satisfy the visual
-requirement. Planning review includes the inline explanation and linked HTML.
+Planning builds the page with the spec, and updates it when the plan adds to the
+design. If the page cannot be built, an interactive session asks the maintainer,
+and an unattended session returns `needs-input`. Planning review compares the
+page with the spec, the plan, and the code. A wrong or missing entry blocks the
+review. The kernel does not check the page.
 
-Keep existing gates and publication rules. Do not backfill unchanged approved
-documents or edit an approved spec merely to link a plan visual. Refresh
-explanations after substantive revisions. Companions travel with the owning
-document's authorized commit and PR. The local helper never gains publication
-authority. No issue upload, extra kernel phase, or result field is necessary.
+The page does not replace a UI mockup, which shows the proposed interface.
 
 ## Frontend design and review
 

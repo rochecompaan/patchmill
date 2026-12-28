@@ -269,7 +269,6 @@ shell without opening Pi chat. See
     "needsInfo": "needs-info",
     "done": "agent-done",
     "unsuitable": "agent-unsuitable",
-    "specExplainer": "spec-explainer",
     "requireSpecApproval": "require-spec-approval",
     "skipSpecApproval": "skip-spec-approval",
     "requirePlanApproval": "require-plan-approval",

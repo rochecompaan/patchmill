@@ -9,14 +9,6 @@ import type { ConsoleController } from "./controller.ts";
 
 export const RUN_RETRO = "Run retro";
 export const SKIP_RETRO = "Skip";
-export const SPEC_EXPLAINER_MESSAGE =
-  "One HTML page next to the spec. It shows the types and functions the spec changes, before and after. It is committed with the spec and linked from Companion artifacts.";
-export const SPEC_EXPLAINER_YES =
-  "The maintainer wants a spec explainer. Make it as the planning skill's Spec explainer section says.";
-export const SPEC_EXPLAINER_NO =
-  "The maintainer does not want a spec explainer. Do not make one, and say so in the summary.";
-export const SPEC_EXPLAINER_NOT_PLANNING =
-  "Patchmill is not running Planning. Do not make a spec explainer.";
 
 /** The result of a console tool that answers with text. */
 export const text = (value: string) => ({
@@ -55,10 +47,19 @@ export function registerConsoleTools(
         typeof value === "number" && Number.isFinite(value) && value > 0
           ? value
           : fallback;
-      const dialog = renderPlanningDialog(facts, gate, params.highlights, {
-        columns: dimension(process.stdout.columns, 80),
-        rows: dimension(process.stdout.rows, 24),
-      });
+      // The web app scrolls, and finds the design page in the question.
+      const viewport = current.terminalOnly
+        ? {
+            columns: dimension(process.stdout.columns, 80),
+            rows: dimension(process.stdout.rows, 24),
+          }
+        : { columns: 80, rows: Infinity };
+      const dialog = renderPlanningDialog(
+        facts,
+        gate,
+        params.highlights,
+        viewport,
+      );
       if (dialog.notification) ctx.ui.notify(dialog.notification, "info");
       const choice = await current.withDialogWait("Approve planning", () =>
         ctx.ui.select(dialog.title, dialog.options),
@@ -134,27 +135,6 @@ export function registerConsoleTools(
       if (choice === RUN_RETRO) return text(await current.startRetro());
       if (choice === SKIP_RETRO) return text(await current.skipRetro());
       return text("No choice was made. No Retro was started.");
-    },
-  });
-  pi.registerTool({
-    name: "patchmill_ask_spec_explainer",
-    label: "Ask about a spec explainer",
-    description:
-      "Ask the maintainer whether Planning should make a spec explainer for the spec. Call it only when the envelope's Spec explainer fact says to ask.",
-    parameters: Type.Object({}),
-    async execute(_id, _params, _signal, _update, ctx) {
-      const current = controller();
-      const issue = current.planningIssue();
-      if (issue === undefined) return text(SPEC_EXPLAINER_NOT_PLANNING);
-      // No, Esc, and a closed dialog all return false.
-      const yes = await current.withDialogWait("Spec explainer?", () =>
-        ctx.ui.confirm(
-          `Make a spec explainer for issue #${issue}?`,
-          SPEC_EXPLAINER_MESSAGE,
-          { blockedKind: "question" },
-        ),
-      );
-      return text(yes ? SPEC_EXPLAINER_YES : SPEC_EXPLAINER_NO);
     },
   });
   pi.registerTool({

@@ -81,7 +81,7 @@ export class LabelWorkflowState implements WorkflowState {
         await this.host.setLabels(
           n,
           [label],
-          // Only status labels: the opt-in labels stay on the issue.
+          // Only status labels: the approval labels stay on the issue.
           WORKFLOW_STATUSES.map((status) => this.labels[status]).filter(
             (other) => other !== label,
           ),

@@ -17,7 +17,15 @@ import { createFileRunDataSource } from "./file-run-data.ts";
 const BRANCH = "agent/issue-9-docs";
 const SPEC = "docs/specs/2026-11-20-issue-9-docs-design.md";
 const MOCKUP = "docs/mockups/m.html";
-const MOCKUP_ID = `mockup-${createHash("sha256").update(MOCKUP).digest("hex").slice(0, 12)}`;
+const hash = (algorithm: string, text: string) =>
+  createHash(algorithm).update(text).digest("hex");
+const mockupName = (text: string) =>
+  `mockup-${hash("sha256", text).slice(0, 12)}`;
+const MOCKUP_ID = mockupName(MOCKUP);
+/** The address of a file has its content in it: here "<p>m</p>". */
+const MOCKUP_FILE = mockupName(
+  `${MOCKUP}\0${hash("sha1", "blob 8\0<p>m</p>")}`,
+);
 
 async function fixture(
   t: TestContext,
@@ -109,9 +117,9 @@ test("live detail lists Issue documents", async (t) => {
 
 test("documentFile serves a listed mockup", async (t) => {
   const f = await fixture(t);
-  const file = await f.source.documentFile!(9, MOCKUP_ID);
+  const file = await f.source.documentFile!(9, MOCKUP_FILE);
   assert.equal(file?.body.toString("utf8"), "<p>m</p>");
-  assert.equal(await f.source.documentFile!(10, MOCKUP_ID), null);
+  assert.equal(await f.source.documentFile!(10, MOCKUP_FILE), null);
   assert.equal(await f.source.documentFile!(9, "mockup-000000000000"), null);
 });
 
@@ -121,11 +129,11 @@ test("documentFile follows page eligibility", async (t) => {
       { ...boardIssue(9, [config.labels.unsuitable]), body: issue.body },
     ],
   });
-  assert.equal(await unsuitable.source.documentFile!(9, MOCKUP_ID), null);
+  assert.equal(await unsuitable.source.documentFile!(9, MOCKUP_FILE), null);
   const closed = await fixture(t, {
     issues: (issue) => [{ ...issue, state: "closed" }],
   });
-  assert.equal(await closed.source.documentFile!(9, MOCKUP_ID), null);
+  assert.equal(await closed.source.documentFile!(9, MOCKUP_FILE), null);
 });
 
 test("document failure keeps the issue page", async (t) => {

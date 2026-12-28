@@ -30,6 +30,7 @@ export function mountArtifactViewer(dialog) {
     releaseDiagrams();
     const a = active;
     if (!a) return;
+    dialog.classList.toggle("is-wide", a.kind === "design");
     const head = el(doc, "div", "vw-head");
     head.append(
       el(
@@ -37,6 +38,7 @@ export function mountArtifactViewer(dialog) {
         "div",
         "vw-kind",
         {
+          design: "Design page",
           spec: "Spec",
           plan: "Plan",
           mockup: "Mockup",
@@ -194,14 +196,14 @@ export function mountArtifactViewer(dialog) {
       trigger = null;
       return;
     }
-    // A live update can replace the chip while the viewer is open; return
-    // focus to the chip that now stands for the same artifact.
-    const id = trigger?.dataset.artifactId;
+    // A live update can replace the button while the viewer is open; return
+    // focus to the same button, or else to another one for the same artifact.
+    const { key, artifactId: id } = trigger?.dataset ?? {};
     const target = trigger?.isConnected
       ? trigger
-      : id
-        ? doc.querySelector(`button[data-artifact-id="${CSS.escape(id)}"]`)
-        : null;
+      : ((key && doc.querySelector(`button[data-key="${CSS.escape(key)}"]`)) ??
+        (id &&
+          doc.querySelector(`button[data-artifact-id="${CSS.escape(id)}"]`)));
     if (target instanceof HTMLElement) target.focus({ preventScroll: true });
     trigger = null;
   });

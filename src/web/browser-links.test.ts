@@ -51,6 +51,7 @@ test("preview URLs accept server-issued Issue document files only", () => {
     "/files/issues/384/mockup-0123456789ab",
     "/files/issues/1/diagram-abcdefabcdef",
     "/files/issues/1/explainer-abcdefabcdef",
+    "/files/issues/1/design-abcdefabcdef",
   ])
     assert.equal(safePreviewUrl(value), value);
   for (const value of [
