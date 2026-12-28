@@ -57,6 +57,7 @@ plan.
 ```mermaid
 flowchart TD
     classDef entry fill:#1f6feb,color:#fff,stroke:#1f6feb
+    classDef pm fill:#2da44e,color:#fff,stroke:#2da44e
     classDef file fill:#dafbe1,color:#24292f,stroke:#2da44e,stroke-dasharray:4 2
     classDef up fill:#eaeef2,color:#24292f,stroke:#8c959f
 
@@ -71,11 +72,11 @@ flowchart TD
     G -- yes --> H["anthropic:frontend-design<br/>docs/mockups/*.html"]:::up
     G -- no --> I
     H --> I["Write spec<br/>se:simple-english"]:::up
-    I --> J["humanlayer:show-me<br/>## Visual explanation"]:::up
+    I --> J["patchmill:patchmill-design-page<br/>Build the design page"]:::pm
     J --> K{"Stage"}
     K -- spec --> PUB["Commit, push,<br/>spec planning PR"]
     K -- "plan / implementation" --> L["sp:writing-plans<br/>se:simple-english"]:::up
-    L --> M["humanlayer:show-me<br/>plan visual"]:::up
+    L --> M["patchmill:patchmill-design-page<br/>Update the design page"]:::pm
     M --> N["Fresh reviewer<br/>patchmill:plan-review.md"]:::file
     N --> O["Record Plan review<br/>section in plan"]
     O --> PUB2["Commit, push;<br/>plan PR when the gate requires it"]

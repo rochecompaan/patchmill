@@ -24,30 +24,24 @@ system-wide or context-specific ADRs when present. Read relevant legacy
 `CONTEXT` documents and explicit deferred resolutions. Do not demand new domain
 artifacts for a non-architectural change.
 
-## Conceptual explanations
+## Design page
 
-Inspect the `## Visual explanation` of each new or materially revised document
-in scope, including its inline diagrams or sketches and every linked HTML
-companion. Read relevant explanations of input documents too. Verify agreement
-with the document's concepts, behavior, task order, dependencies, and ownership.
-A UI mockup does not replace a conceptual explanation.
+A developer may approve the design from the design page alone, so an error there
+is as serious as an error in the spec. Print its data with
+`node <skills-dir>/patchmill-design-page/scripts/design-page.mjs data <page>`.
 
-Exception: a linked spec explainer (`-explainer.html`) is optional. For it,
-check only that the page does not contradict the spec. Report a contradiction as
-a finding against the page. Do not review its layout, polish, or choice of
-parts, and do not apply the HTML companion checks below to it.
+- Check each entry against the spec and, when it exists, the plan. Check
+  "today", each `before` signature, and each removed method against the code at
+  the page's `base`.
+- Look for what is missing: a material module, method, term, rule, gap, file, or
+  decision that the spec or plan has and the page does not.
+- Check that each `none` reason is true.
+- When the spec was approved before this plan, check that the page contains the
+  approved version, so that it can list what changed.
 
-For HTML, verify the actual file exists in the specification's directory. Check
-that contextual and companion links resolve from the owning document and stay
-within the worktree. Check its title, issue number, owning document name,
-embedded assets, and direct-from-disk portability. Report any limits of visual
-inspection. Do not install tooling or start a browser/server to perform review.
-
-Confirm stage ownership: no early plan at a Spec gate, no backfill of unchanged
-approved documents, and no approved-spec edit merely to link a plan visual.
-Review a fallback as a useful inline explanation, not prose-only success or a
-link to an absent file. Committed, linked HTML is sufficient. Do not demand
-hosting, image previews, or a UI-design review for conceptual documents.
+A missing page, a wrong entry, or a missing material change is a blocker.
+Wording is a suggestion. Do not review layout or colours. Do not install tools
+or start a browser.
 
 ## Independent architecture survey
 
