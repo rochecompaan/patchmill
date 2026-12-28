@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import type { ControlPlaneStore } from "../control-plane/store.ts";
+import type { Issue } from "../host/types.ts";
+import type { ControlPlaneStore, StoredIssue } from "../control-plane/store.ts";
 import type { BoardState } from "./file-run-data.ts";
 
 /** Board state from the control-plane store: the Issue copy and the status log. */
@@ -10,6 +11,9 @@ export function createControlPlaneBoardState(input: {
   >;
 }): BoardState {
   const { store } = input;
+  /** An issue that came from the store is not read again. */
+  const stored = (issue: Issue | StoredIssue) =>
+    "revision" in issue ? issue : store.issue(issue.number);
   return {
     async read() {
       return {
@@ -22,8 +26,8 @@ export function createControlPlaneBoardState(input: {
       };
     },
     async roles(issue) {
-      const stored = store.issue(issue.number);
-      return stored && stored.status !== "untriaged" ? [stored.status] : [];
+      const status = stored(issue)?.status ?? "untriaged";
+      return status === "untriaged" ? [] : [status];
     },
     async fingerprint(issue) {
       return createHash("sha256")
@@ -33,8 +37,8 @@ export function createControlPlaneBoardState(input: {
         .digest("hex");
     },
     issue: async (number) => store.issue(number) ?? null,
-    async issueText(number) {
-      const issue = store.issue(number);
+    async issueText(shown) {
+      const issue = stored(shown);
       return issue ? { issue, readAt: store.syncedAt(), stale: false } : null;
     },
     readsRunFiles: false,

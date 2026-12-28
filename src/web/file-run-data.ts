@@ -57,7 +57,7 @@ export type BoardState = {
   /** One issue as the board has it, without the work for the others. */
   issue(number: number): Promise<Issue | null>;
   /** The issue with its comments. The board and the feed never need it. */
-  issueText(issue: number): Promise<IssueText | null>;
+  issueText(issue: Issue): Promise<IssueText | null>;
   /** False when there are no run files to read, as in control-plane mode. */
   readonly readsRunFiles: boolean;
   checkRepository(): Promise<void>;
@@ -85,7 +85,7 @@ export function createFileBoardState(input: {
     issue: async (number) =>
       (await cache.read()).issues.find((issue) => issue.number === number) ??
       null,
-    issueText: (issue) => texts.read(issue),
+    issueText: (issue) => texts.read(issue.number),
     readsRunFiles: true,
     async checkRepository() {
       if (config.workflow.stateTracking !== "local") return;
@@ -488,7 +488,7 @@ export function createFileRunDataSource(input: {
         ...(live(number) ? { hasLiveSession: true } : {}),
       });
       if (!issue || (await resolver.isUnsuitable(issue))) return null;
-      const text = await board.issueText(number);
+      const text = await board.issueText(issue);
       return text && issueTextResponse(text, config.host.provider);
     },
     async documentFile(number, id) {
