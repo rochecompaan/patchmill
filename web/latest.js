@@ -34,8 +34,9 @@ export function createEntryCounter() {
 /**
  * @param {HTMLElement} mount
  * @param {() => void} focusHeader takes the focus when the button goes away
+ * @param {() => number} edge where the thread comes into view, below the header
  */
-export function createLatest(mount, focusHeader) {
+export function createLatest(mount, focusHeader, edge) {
   const doc = mount.ownerDocument;
   const page = doc.documentElement;
   const button = doc.createElement("button");
@@ -128,7 +129,7 @@ export function createLatest(mount, focusHeader) {
 
   /**
    * Run a change of the page width. A reader at the end stays there, and for
-   * others the first entry in view stays where it is.
+   * others the first entry in view stays where it is below the header.
    * @param {() => void} change
    */
   function keep(change) {
@@ -136,17 +137,16 @@ export function createLatest(mount, focusHeader) {
     const fits = page.scrollHeight <= window.innerHeight;
     if (!visit?.total || (!window.scrollY && !fits)) return change();
     const end = jumping || atEnd();
-    const top =
-      doc.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+    const top = edge();
     const entry = [...mount.querySelectorAll(".thread [data-event-id]")].find(
       (node) => node.getBoundingClientRect().bottom > top,
     );
-    const before = entry?.getBoundingClientRect().top ?? 0;
+    const before = (entry?.getBoundingClientRect().top ?? 0) - top;
     change();
     if (end) toEnd();
     else if (entry)
       window.scrollBy({
-        top: entry.getBoundingClientRect().top - before,
+        top: entry.getBoundingClientRect().top - edge() - before,
         behavior: "instant",
       });
     updateButton();

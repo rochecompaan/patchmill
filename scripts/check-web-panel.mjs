@@ -27,14 +27,14 @@ const post = (author, ...blocks) => ({
   url: `https://github.com/example/repo/issues/1#comment-${++posted}`,
   blocks,
 });
-const message = (id) => ({
+const message = (id, length = 30) => ({
   id,
   at: "2026-11-19T10:06:00Z",
   kind: "message",
   role: "agent",
   author: null,
   note: null,
-  blocks: [text(`Message ${id}. `.repeat(30))],
+  blocks: [text(`Message ${id}. `.repeat(length))],
 });
 
 /** The board and the issues on the server. Tests change them. */
@@ -76,7 +76,11 @@ const detail = (number) => ({
   artifacts,
   thread,
   ...(number === EMPTY
-    ? { run: null, session: emptySession, thread: emptyThread }
+    ? {
+        run: null,
+        session: emptySession,
+        thread: emptyThread,
+      }
     : {}),
 });
 const comments = [
@@ -699,10 +703,43 @@ try {
     `Tab stays near the reader after closing: ${show({ at, next })}`,
   );
 
-  // A thread that fits until the panel makes the page narrower.
+  // Under a pinned header, messages of different lengths wrap to new heights.
   const long = thread;
   await board();
   await viewport(1101, 900);
+  thread = long.map((_, i) => message(`mixed${i}`, 4 + ((i * 17) % 40)));
+  await page(LIVE);
+  await click("[data-action=pin-header]");
+  const underHeader = () =>
+    evaluate(`(() => {
+      const edge = document.querySelector('.ihead.is-pinned').getBoundingClientRect().bottom;
+      const first = [...document.querySelectorAll('.thread [data-event-id]')]
+        .find((n) => n.getBoundingClientRect().bottom > edge + 1);
+      return {
+        id: first.dataset.eventId,
+        below: Math.round(first.getBoundingClientRect().top - edge),
+      };
+    })()`);
+  for (const part of [0.3, 0.5, 0.7]) {
+    await evaluate(
+      `window.scrollTo({ top: document.documentElement.scrollHeight * ${part}, behavior: 'instant' })`,
+    );
+    await settled();
+    for (const step of ["opening", "closing"]) {
+      const was = await underHeader();
+      await click(button(LIVE));
+      const is = await underHeader();
+      check(
+        was.id === is.id && Math.abs(was.below - is.below) <= 2,
+        `${step} keeps the message under the pinned header: ${show({ was, is })}`,
+      );
+    }
+  }
+  await evaluate("window.scrollTo({ top: 0, behavior: 'instant' })");
+  await click("[data-action=unpin-header]");
+
+  // A thread that fits until the panel makes the page narrower.
+  await board();
   thread = long.slice(0, 3);
   await page(LIVE);
   const height = () =>

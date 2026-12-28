@@ -96,7 +96,11 @@ const viewState = createViewState(mount, drafts);
 const { captureDraft } = viewState;
 const boardPosition = createBoardPosition(mount);
 const compactHeader = createCompactHeader(mount);
-const latest = createLatest(mount, () => compactHeader.giveFocus());
+const latest = createLatest(
+  mount,
+  () => compactHeader.giveFocus(),
+  compactHeader.edge,
+);
 let boardView = readBoardView(storage);
 /** Stages that the reader opened in Rows. @type {Set<import('../src/web/api-types.ts').ColumnId>} */
 const openedStages = new Set();
@@ -224,9 +228,7 @@ const texts = createIssueTexts({
     if (root)
       replaceIssueText(root, renderIssueText(document, texts.get(issue)), {
         scroller: document.documentElement,
-        top:
-          document.querySelector(".topbar")?.getBoundingClientRect().bottom ??
-          0,
+        top: compactHeader.edge(),
         giveFocus: () => compactHeader.giveFocus(),
       });
   },
