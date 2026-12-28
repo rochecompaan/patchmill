@@ -10,6 +10,7 @@ import { SubagentsClient, type EventBus } from "./subagents-client.ts";
 import { createWorkerLauncher } from "./worker-launcher.ts";
 import { stopWorkers } from "./stray-workers.ts";
 import { registerConsoleTools } from "./tools.ts";
+import { registerStartIssueTool } from "./start-issue-tool.ts";
 import { createRunStatus, type RunStatus } from "./run-status.ts";
 
 export function createPatchmillExtension(options: {
@@ -44,7 +45,9 @@ export function createPatchmillExtension(options: {
     };
     const startIssueRun = async (issue?: number) =>
       startBlocked ?? getController().startIssueRun(issue);
+    const startRefusal = () => getController().startRefusal() ?? startBlocked;
     registerConsoleTools(pi, getController);
+    if (options.switchIssue) registerStartIssueTool(pi, startRefusal);
     pi.registerCommand("patchmill-issue", {
       description: "Switch to an issue's console session and start its run.",
       async handler(args, ctx) {
@@ -58,7 +61,7 @@ export function createPatchmillExtension(options: {
           });
           return;
         }
-        const refusal = getController().startRefusal() ?? startBlocked;
+        const refusal = startRefusal();
         if (refusal) {
           getController().notify(refusal);
           return;

@@ -18,14 +18,16 @@ export const SPEC_EXPLAINER_NO =
 export const SPEC_EXPLAINER_NOT_PLANNING =
   "Patchmill is not running Planning. Do not make a spec explainer.";
 
+/** The result of a console tool that answers with text. */
+export const text = (value: string) => ({
+  content: [{ type: "text" as const, text: value }],
+  details: {},
+});
+
 export function registerConsoleTools(
   pi: ExtensionAPI,
   controller: () => ConsoleController,
 ) {
-  const text = (value: string) => ({
-    content: [{ type: "text" as const, text: value }],
-    details: {},
-  });
   pi.registerTool({
     name: "patchmill_submit_planning_result",
     label: "Submit planning result",
