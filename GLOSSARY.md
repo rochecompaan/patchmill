@@ -388,6 +388,11 @@ them, each with a reason. A Selection hook or a Selection skill makes it, and
 the kernel puts In Progress issues first. A failed Issue ranking falls back to
 oldest first. _Avoid_: Work queue
 
+**Queue view**: The view of the web board that shows the Issue ranking: started
+issues, then the eligible issues in their order, each with its reason, and the
+issues that cannot start yet with what they wait for. _Avoid_: Work queue,
+backlog
+
 **Operator control**: A maintainer instruction that changes runner intent, such
 as pause, resume, drain, or shutdown. _Avoid_: Workflow action
 
