@@ -217,13 +217,14 @@ export async function sendEvents(
     } catch (error) {
       warnings.push(errorMessage(error));
     }
+  // Later events wait, so that the ledger keeps their order.
+  if (warnings.length > 0) return warnings;
   runs.sort((a, b) => a.state.startedAt.localeCompare(b.state.startedAt));
   for (const run of runs)
     try {
       await ledger.append(run.state.unsentEvents);
       await writeRunState(run.dir, { ...run.state, unsentEvents: [] });
     } catch (error) {
-      // Later events wait, so that the ledger keeps their order.
       warnings.push(`Workflow events not recorded: ${errorMessage(error)}`);
       break;
     }

@@ -209,6 +209,13 @@ test("events of archived runs go first, in order", async (t) => {
   const warnings = await sendEvents(dir, failing);
   assert.equal(warnings.length, 1);
   assert.match(warnings[0]!, /disk full/);
+  // Events of an unreadable run hold back the later ones.
+  const oldest = join(dir, "run-8", "state.json");
+  const text = await fs.readFile(oldest, "utf8");
+  await fs.writeFile(oldest, "{");
+  assert.match((await sendEvents(dir, ledger))[0]!, /run-8/);
+  assert.deepEqual(await keys(ledger), []);
+  await fs.writeFile(oldest, text);
   assert.deepEqual(await sendEvents(dir, ledger), []);
   const all = ["run-8", "run-7", "run-6", "run-0"].map(
     (id) => `workflow:${id}:1`,
