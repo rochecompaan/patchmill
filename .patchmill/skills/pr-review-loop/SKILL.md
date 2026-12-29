@@ -748,13 +748,15 @@ what happened, what to do next, and which decisions are open.
 
 Use this section when another skill calls the loop, for example in a Patchmill
 Issue run. The loop then asks nobody, also when a maintainer is present. It
-never waits for an answer, never posts questions or discussion on the PR or the
-issue, and never creates issues. The only comments are the round reports. The
-rules for sorting, fixing, and stopping do not change. The loop returns the open
-decisions, and the caller decides who answers them.
+never waits for an answer, and never posts questions or discussion on the PR or
+the issue. The only comments are the round reports. It creates an issue only
+when the caller brings an answer that picks one. The rules for sorting, fixing,
+and stopping do not change. The loop returns the open decisions, and the caller
+decides who answers them.
 
-When the caller brings the answers, follow "After the answers" in section 10.
-The caller can then ask for the issues that the author picked.
+When the caller brings the answers, follow every step of "After the answers" in
+section 10, with the issues that the author picked. The loop then returns to the
+caller again, with the decisions that are still open.
 
 | Step in the normal loop                                               | With a caller                                                                                                          |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
