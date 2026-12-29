@@ -41,9 +41,8 @@ export async function runScript(input: {
     },
   );
   if (input.signal?.aborted) return { kind: "aborted" };
-  // The runner reports a kill as -1; a real exit code is never a timeout.
-  if (code === -1 && timeout?.aborted)
-    return { kind: "timed-out", minutes, stdout, stderr };
+  // Also with exit code 0: the kill can have hit a background child of Bash.
+  if (timeout?.aborted) return { kind: "timed-out", minutes, stdout, stderr };
   return { kind: "exited", code, stdout, stderr };
 }
 

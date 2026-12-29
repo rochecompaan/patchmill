@@ -59,6 +59,11 @@ test("a limit stops the script and its background child", async () => {
   assert.ok(state === "" || / Z /.test(state), state);
 });
 
+test("a limit counts when only a background child still runs", async () => {
+  const result = await run("sleep 600 &", { timeoutMinutes: 0.005 });
+  assert.equal(result.kind, "timed-out");
+});
+
 test("an abort stops the script", async () => {
   const stop = new AbortController();
   const result = run("sleep 600", { signal: stop.signal });
