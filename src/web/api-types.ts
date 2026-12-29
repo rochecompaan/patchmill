@@ -108,7 +108,6 @@ export interface IssueResponse {
 }
 
 export interface IssueDetail {
-  readonly body: string | null;
   readonly run: {
     readonly startedAt: string;
     readonly activeSince: string | null;

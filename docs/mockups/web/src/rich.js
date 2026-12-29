@@ -1,6 +1,5 @@
-// Issue text, comments and messages with images.
-import { el, externalLink, person, renderBlocks } from "web/dom.js";
-import { data } from "mock/mode.js";
+// Text with images: messages, issue text and comments.
+import { el, renderBlocks } from "web/dom.js";
 
 let lightbox;
 function zoom(src, alt) {
@@ -43,45 +42,3 @@ export function rich(doc, blocks) {
   flush();
   return out;
 }
-
-const day = (iso) =>
-  new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  }).format(new Date(iso));
-
-/** The issue's own text, then its comments, oldest first. */
-export function issueText(doc, number) {
-  const extra = data.extra[number];
-  const out = el(doc, "div", "issue-text");
-  const post = (author, at, blocks, verb) => {
-    const node = el(doc, "article", "post");
-    const head = el(doc, "header", "post-head");
-    head.append(
-      person(doc, author, true),
-      el(doc, "b", "", author),
-      el(doc, "span", "", `${verb} ${day(at)}`),
-    );
-    const body = el(doc, "div", "prose");
-    body.append(rich(doc, blocks));
-    node.append(head, body);
-    return node;
-  };
-  out.append(post(extra.author, extra.createdAt, extra.blocks, "opened"));
-  if (extra.comments.length)
-    out.append(
-      el(
-        doc,
-        "h3",
-        "post-count",
-        extra.comments.length === 1
-          ? "1 comment"
-          : `${extra.comments.length} comments`,
-      ),
-    );
-  for (const c of extra.comments)
-    out.append(post(c.author, c.at, c.blocks, "commented"));
-  return out;
-}
-export const hostLink = (doc, issue) =>
-  externalLink(doc, "View on GitHub", issue.url, "text-link");

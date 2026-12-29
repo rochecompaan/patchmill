@@ -130,6 +130,12 @@ export function createCompactHeader(mount) {
   const barBottom = () =>
     doc.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
 
+  /** Where the thread comes into view, below the bar and the header over it. */
+  function edge() {
+    const over = find(".ihead.is-pinned") ?? find(".compact.is-shown");
+    return Math.max(barBottom(), over?.getBoundingClientRect().bottom ?? 0);
+  }
+
   /**
    * Focus the first of these controls that is in view, without a scroll. The
    * next Tab continues from there. Without one, any control in view will do.
@@ -147,9 +153,14 @@ export function createCompactHeader(mount) {
     (target ?? mount).focus({ preventScroll: true });
   }
 
-  /** Focus the button of the header on screen, or else a control in view. */
-  function focus() {
+  /**
+   * Focus this control, the button of the header on screen, or else a control
+   * in view.
+   * @param {HTMLElement | null} [preferred]
+   */
+  function giveFocus(preferred = null) {
     focusInView(
+      preferred,
       find(".is-shown [data-action=pin-header]"),
       find(".is-pinned [data-action=unpin-header]"),
     );
@@ -192,7 +203,7 @@ export function createCompactHeader(mount) {
     const moved = (thread?.getBoundingClientRect().top ?? 0) - top;
     if (moved) window.scrollBy({ top: moved, behavior: "instant" });
     sync();
-    focus();
+    giveFocus();
   }
 
   window.addEventListener("scroll", sync, { passive: true });
@@ -206,7 +217,8 @@ export function createCompactHeader(mount) {
     fit,
     sync,
     pin,
-    focus,
+    giveFocus,
+    edge,
     /** The next page is a new visit. */
     reset() {
       shown = false;

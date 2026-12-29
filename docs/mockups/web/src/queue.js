@@ -5,7 +5,7 @@ import { el } from "web/dom.js";
 import { runMarkers, stateClass } from "web/board-parts.js";
 import { renderLabel } from "web/labels.js";
 import { data } from "mock/mode.js";
-import { peekButton, peeked } from "mock/peek.js";
+import { issueButton } from "web/issue-text.js";
 
 const RUNNING = new Set(["planning", "review", "implementing", "code"]);
 
@@ -21,7 +21,6 @@ function line(doc, issue, { lead, note }) {
   const mark = stateClass(issue);
   const row = el(doc, "li", "line" + (mark ? " " + mark : ""));
   row.dataset.issueCard = String(issue.number);
-  row.classList.toggle("is-peeked", issue.number === peeked);
   const main = el(doc, "div", "line-main");
   const link = el(doc, "a", "line-title", issue.title);
   link.href = `#/issue/${issue.number}`;
@@ -45,7 +44,7 @@ function line(doc, issue, { lead, note }) {
     main,
     labels,
     state,
-    peekButton(doc, issue.number),
+    issueButton(doc, issue, "icon"),
   );
   return row;
 }

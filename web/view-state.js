@@ -36,6 +36,9 @@ export function createViewState(mount, drafts) {
             node,
           ]),
         );
+    mount
+      .querySelectorAll(".issue-text pre, .issue-text table")
+      .forEach((node, index) => boxes.push([`text:${index}`, node]));
     const input = mount.querySelector("textarea");
     if (input) boxes.push(["composer", input]);
     // A pinned header scrolls inside itself.

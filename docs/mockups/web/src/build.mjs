@@ -2,8 +2,8 @@
 // Run from anywhere: node docs/mockups/web/src/build.mjs
 //
 // The page keeps web/*.js and web/styles/*.css as they are. It replaces only
-// the server (server.js) and wraps the board and issue renderers (board.js,
-// issue.js) to add the proposed changes. So "Current" always shows the client
+// the server (server.js) and wraps the renderers of the board, the issue page
+// and the issue text (board.js, issue.js, issue-text.js) to add the proposed changes. So "Current" always shows the client
 // in this checkout.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -54,13 +54,18 @@ for (const page of ["board", "design-review", "planning-flow"]) {
 // relative ones, because a data URL has no folder.
 const modules = {};
 const skip = new Set(["theme-init.js", "mermaid-frame.js"]);
-const wrapped = new Set(["board.js", "issue.js"]);
+/** The mock module, and the client modules that get it. */
+const wrapped = {
+  "board.js": ["page.js"],
+  "issue.js": ["page.js"],
+  "issue-text.js": ["app.js", "issue.js", "issue-panel.js"],
+};
 for (const name of readdirSync(web("")).filter((f) => f.endsWith(".js"))) {
   if (skip.has(name)) continue;
   let source = text(web(name)).replace(
     /(from\s+)"\.\/([\w-]+\.js)"/g,
     (_, from, target) =>
-      `${from}"${name === "page.js" && wrapped.has(target) ? "mock" : "web"}/${target}"`,
+      `${from}"${wrapped[target]?.includes(name) ? "mock" : "web"}/${target}"`,
   );
   if (name === "artifacts.js") {
     source = swap(
@@ -104,10 +109,10 @@ const imports = Object.fromEntries(
   ]),
 );
 
-const css = ["base", "board", "issue", "thread", "artifacts"]
+const css = ["base", "board", "issue", "thread", "artifacts", "issue-panel"]
   .map((name) => text(web(`styles/${name}.css`)))
   .concat(
-    ["mockbar", "board", "issue", "peek"].map((name) =>
+    ["mockbar", "board", "issue", "rich"].map((name) =>
       text(join(here, name + ".css")),
     ),
   )

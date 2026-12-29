@@ -69,7 +69,6 @@ const details = {
     thread: [],
     session: null,
     run: null,
-    body: "A long issue text. ".repeat(900),
   }),
 };
 /** Fills the waiting menu. */
@@ -116,6 +115,29 @@ const server = await startServeServer({
       }
       return { ...sample, source: "live", sessions: true, details };
     },
+    issueText: async (number) => ({
+      schemaVersion: 1,
+      number,
+      title: base.summary.title,
+      url: base.summary.url,
+      hostName: "GitHub",
+      description: {
+        author: "ada",
+        at: "2026-11-19T10:00:00Z",
+        url: null,
+        blocks: [
+          {
+            kind: "paragraph",
+            content: [
+              { kind: "text", text: "A long issue text. ".repeat(900) },
+            ],
+          },
+        ],
+      },
+      comments: [],
+      readAt: null,
+      stale: false,
+    }),
     subscribe({ issue }, listener) {
       const entry = { issue, listener };
       listeners.add(entry);
@@ -310,6 +332,8 @@ try {
 
   // 7. An issue without entries opens at the top.
   await go(`#/issue/${EMPTY}`, onIssue(EMPTY));
+  await until("document.querySelector('.thread .post')");
+  await settled();
   at = await place();
   check(
     at.y === 0 && at.away > 120 && at.jump === null,
@@ -828,7 +852,7 @@ try {
 
   // On a short issue, the title can be out of view while the end of the full
   // header is not. The next Tab must not go back to the top. It can leave
-  // room for the compact header.
+  // room for the compact header, and show a pill that was half hidden.
   await viewport(390, 664);
   await push({ thread: [message("only")], session: session("idle") });
   const forward = async (name) => {
@@ -843,7 +867,7 @@ try {
     check(
       !from.shown &&
         from.y > 0 &&
-        Math.abs(to.y - from.y) <= 54 &&
+        Math.abs(to.y - from.y) <= 54 + 13 &&
         to.top >= 56 &&
         to.bottom <= 664,
       `Tab keeps the place on a short issue after ${name}: ${show({ from, to })}`,

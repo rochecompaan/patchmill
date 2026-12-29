@@ -120,7 +120,6 @@ test("snapshot reads no run files", async (t) => {
   const detail = snapshot.details["1"]!;
   assert.deepEqual(detail.thread, []);
   assert.equal(detail.run, null);
-  assert.equal(detail.body, "Body 1");
   assert.equal(snapshot.issues[0]!.live, false);
 });
 

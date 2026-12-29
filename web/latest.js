@@ -34,8 +34,9 @@ export function createEntryCounter() {
 /**
  * @param {HTMLElement} mount
  * @param {() => void} focusHeader takes the focus when the button goes away
+ * @param {() => number} edge where the thread comes into view, below the header
  */
-export function createLatest(mount, focusHeader) {
+export function createLatest(mount, focusHeader, edge) {
   const doc = mount.ownerDocument;
   const page = doc.documentElement;
   const button = doc.createElement("button");
@@ -109,11 +110,14 @@ export function createLatest(mount, focusHeader) {
     if (route.view !== "issue" || visit?.issue !== route.number) visit = null;
     if (route.view !== "issue" || status !== "ready" || !response) return;
     const total = entryCount(response.issue);
-    const opens = !visit;
+    // The first message replaces the issue text: the page opens again.
+    const opens = !visit || (!visit.total && total > 0);
+    const follows = total > 0 && place.atEnd;
     if (visit) visit.total = total;
     else visit = { issue: route.number, counter: createEntryCounter(), total };
     mount.querySelector(".composer")?.prepend(button);
-    if (opens ? total : place.atEnd) toEnd();
+    // An issue text that arrives or grows does not move the page.
+    if (opens ? total : follows) toEnd();
     else window.scrollTo({ top: opens ? 0 : place.y, behavior: "instant" });
     updateButton();
     if (opens && total) void settle();
@@ -121,6 +125,31 @@ export function createLatest(mount, focusHeader) {
       if (button.hidden) focusHeader();
       else button.focus({ preventScroll: true });
     }
+  }
+
+  /**
+   * Run a change of the page width. A reader at the end stays there, and for
+   * others the first entry in view stays where it is below the header.
+   * @param {() => void} change
+   */
+  function keep(change) {
+    // A reader at the top stays there, but a page that fits keeps its end.
+    const fits = page.scrollHeight <= window.innerHeight;
+    if (!visit?.total || (!window.scrollY && !fits)) return change();
+    const end = jumping || atEnd();
+    const top = edge();
+    const entry = [...mount.querySelectorAll(".thread [data-event-id]")].find(
+      (node) => node.getBoundingClientRect().bottom > top,
+    );
+    const before = (entry?.getBoundingClientRect().top ?? 0) - top;
+    change();
+    if (end) toEnd();
+    else if (entry)
+      window.scrollBy({
+        top: entry.getBoundingClientRect().top - edge() - before,
+        behavior: "instant",
+      });
+    updateButton();
   }
 
   /** Go to the end, for the button. */
@@ -133,5 +162,5 @@ export function createLatest(mount, focusHeader) {
     toEnd(smooth ? "smooth" : "instant");
   }
 
-  return { capture, restore, jump };
+  return { capture, restore, keep, jump };
 }

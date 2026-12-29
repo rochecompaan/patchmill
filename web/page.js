@@ -28,8 +28,8 @@ function renderStatus(doc, state) {
   return view;
 }
 
-/** @param {Document} doc @param {PageState} state @param {string} name @param {DraftStore} drafts @param {import('./board.js').BoardOptions} [options] */
-export function renderPage(doc, state, name, drafts, options) {
+/** @param {Document} doc @param {PageState} state @param {string} name @param {DraftStore} drafts @param {import('./board.js').BoardOptions} [options] @param {import('./issue-texts.js').TextState | null} [text] */
+export function renderPage(doc, state, name, drafts, options, text) {
   if (state.status === "ready" && state.board)
     return renderBoard(doc, state.board, options);
   if (state.status === "ready" && state.issue)
@@ -41,6 +41,7 @@ export function renderPage(doc, state, name, drafts, options) {
       state.issue.source,
       state.connection,
       state.issue.sessions === true,
+      text,
     );
   return renderStatus(doc, state);
 }

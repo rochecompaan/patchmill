@@ -1,6 +1,7 @@
 import { el } from "./dom.js";
 import { renderLabel } from "./labels.js";
 import { STAGES, runMarkers, stateClass } from "./board-parts.js";
+import { issueButton } from "./issue-text.js";
 import { presentationFor } from "./state.js";
 /** @typedef {import('../src/web/api-types.ts').ColumnId} ColumnId */
 /** @typedef {import('../src/web/api-types.ts').IssueSummary} IssueSummary */
@@ -11,6 +12,7 @@ const ROW_LIMIT = 6;
 function line(doc, issue) {
   const mark = stateClass(issue);
   const row = el(doc, "li", "line" + (mark ? " " + mark : ""));
+  row.dataset.issueCard = String(issue.number);
   const main = el(doc, "div", "line-main");
   const title = el(doc, "a", "line-title", issue.title);
   title.href = `#/issue/${issue.number}`;
@@ -35,6 +37,7 @@ function line(doc, issue) {
     main,
     labels,
     state,
+    issueButton(doc, issue, "icon"),
   );
   return row;
 }

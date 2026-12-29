@@ -258,11 +258,13 @@
 .line {
   display: grid;
   /* Labels and markers wrap, so they cannot push the title away. */
-  grid-template-columns: 46px minmax(0, 1fr) fit-content(35%) fit-content(25%);
+  grid-template-columns:
+    46px minmax(0, 1fr) fit-content(35%) fit-content(25%)
+    52px;
   align-items: center;
   gap: 4px 14px;
   min-height: 42px;
-  padding: 5px 14px;
+  padding: 5px 6px 5px 14px;
   border-bottom: 1px solid var(--line-soft);
 }
 .line:last-child {
@@ -390,12 +392,12 @@
     display: none;
   }
   .line-labels:has(+ .line-state:empty) {
-    grid-column: 3 / -1;
+    grid-column: 3 / -2;
   }
 }
 @media (max-width: 1100px) {
   .line {
-    grid-template-columns: 46px minmax(0, 1fr);
+    grid-template-columns: 46px minmax(0, 1fr) auto;
     align-items: start;
     padding-block: 9px;
   }
@@ -434,5 +436,16 @@
   }
   .rows {
     padding: 8px 12px 40px;
+  }
+}
+@media (max-width: 380px) {
+  /* The title needs the room. */
+  .line {
+    grid-template-columns: minmax(38px, auto) minmax(0, 1fr) auto;
+    column-gap: 7px;
+    padding-inline: 8px 2px;
+  }
+  .line .issue-icon {
+    padding: 0 2px;
   }
 }

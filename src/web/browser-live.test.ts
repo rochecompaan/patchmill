@@ -50,7 +50,7 @@ test("live updates replace headers and suffixes while retaining other page state
     applyIssueUpdate(appended, {
       id: "feed-4",
       kind: "header",
-      header: { ...header, body: "new" },
+      header: { ...header, run: null },
       syncedAt: null,
     }).issue.thread,
     appended.issue.thread,

@@ -13,7 +13,10 @@ import {
   preferredTheme,
 } from "./preferences.js";
 import { createCompactHeader } from "./compact-header.js";
-import { createLatest } from "./latest.js";
+import { createLatest, entryCount } from "./latest.js";
+import { createIssuePanel } from "./issue-panel.js";
+import { renderIssueText, replaceIssueText } from "./issue-text.js";
+import { createIssueTexts } from "./issue-texts.js";
 import { mountViewSwitch } from "./view-switch.js";
 import { mountArtifactViewer } from "./artifacts.js";
 import { mountSyncStatus } from "./sync-status.js";
@@ -93,7 +96,11 @@ const viewState = createViewState(mount, drafts);
 const { captureDraft } = viewState;
 const boardPosition = createBoardPosition(mount);
 const compactHeader = createCompactHeader(mount);
-const latest = createLatest(mount, compactHeader.focus);
+const latest = createLatest(
+  mount,
+  () => compactHeader.giveFocus(),
+  compactHeader.edge,
+);
 let boardView = readBoardView(storage);
 /** Stages that the reader opened in Rows. @type {Set<import('../src/web/api-types.ts').ColumnId>} */
 const openedStages = new Set();
@@ -133,7 +140,7 @@ function openLinkedArtifact(state) {
   if (artifact && linkedArtifact !== key) {
     linkedArtifact = key;
     // The reader did not use the chip, and it can be far out of view.
-    viewer.open(artifact, compactHeader.focus);
+    viewer.open(artifact, () => compactHeader.giveFocus());
   }
 }
 function render() {
@@ -157,14 +164,22 @@ function render() {
   const holdsFocus =
     document.activeElement !== mount && mount.contains(document.activeElement);
   if (holdsFocus) mount.focus({ preventScroll: true });
+  showTexts();
+  const textIssue = pageTextIssue();
   mount.replaceChildren(
-    renderPage(document, current, name, drafts, {
-      view: boardView,
-      opened: openedStages,
-    }),
+    renderPage(
+      document,
+      current,
+      name,
+      drafts,
+      { view: boardView, opened: openedStages },
+      textIssue === null ? null : texts.get(textIssue),
+    ),
   );
   if (holdsFocus) mount.blur();
   compactHeader.carry();
+  panel.carry();
+  panel.update(shownSummary(panel.issue()));
   viewSwitch.update(boardView, current.route.view === "board");
   const meta = current.board ?? current.issue;
   if (meta) syncStatus.update(meta);
@@ -190,7 +205,7 @@ function render() {
   if (opensFromMenu) pendingFocusIssue = null;
   if (opensFromMenu && mount.querySelector(".ihead")) {
     // The page opens at its end, where the heading can be out of view.
-    compactHeader.focus();
+    compactHeader.giveFocus();
   } else if (opensFromMenu || (sameIssue && headingWasFocused)) {
     const heading = mount.querySelector("h1, h2");
     if (heading instanceof HTMLElement) {
@@ -202,6 +217,61 @@ function render() {
   }
 }
 const api = createApi();
+const texts = createIssueTexts({
+  load: api.issueText,
+  changed: (issue) => {
+    panel.update();
+    if (issue !== pageTextIssue()) return;
+    // Only the text: a new message box would lose the undo history.
+    /** @type {HTMLElement | null} */
+    const root = mount.querySelector(".thread .issue-text");
+    if (root)
+      replaceIssueText(root, renderIssueText(document, texts.get(issue)), {
+        scroller: document.documentElement,
+        top: compactHeader.edge(),
+        giveFocus: () => compactHeader.giveFocus(),
+      });
+  },
+  visible: () => !document.hidden,
+  clock: {
+    now: () => Date.now(),
+    after: (ms, fn) => {
+      const id = window.setTimeout(fn, ms);
+      return () => window.clearTimeout(id);
+    },
+  },
+});
+const panel = createIssuePanel(mount, {
+  texts: texts.get,
+  onChange: showTexts,
+  resize: (change) => {
+    if (current?.route.view !== "issue") return change();
+    latest.keep(() => {
+      change();
+      compactHeader.fit();
+    });
+    compactHeader.sync();
+  },
+  giveFocus: compactHeader.giveFocus,
+});
+/** The issue whose page shows its text: it has no messages yet. */
+function pageTextIssue() {
+  const detail = current?.status === "ready" ? current.issue?.issue : null;
+  return detail && !entryCount(detail) ? detail.summary.number : null;
+}
+/** Load the texts on screen, and forget the others. */
+function showTexts() {
+  texts.show(
+    [panel.issue(), pageTextIssue()].filter((issue) => issue !== null),
+  );
+}
+/** The issue on the board or the page. @param {number|null} number */
+function shownSummary(number) {
+  const page = current?.issue?.issue.summary;
+  return page?.number === number
+    ? page
+    : current?.board?.issues.find((issue) => issue.number === number);
+}
 const clientId = newRequestId();
 const notifier = createNotifier();
 /** @type {number|null} */ let pendingFocusIssue = null;
@@ -425,13 +495,16 @@ function route() {
     next.view !== "issue" ||
     shown?.view !== "issue" ||
     next.number !== shown.number
-  )
+  ) {
+    panel.close(false);
     compactHeader.reset();
+  }
   void controller.navigate(next);
 }
 window.addEventListener("hashchange", route);
 document.addEventListener("visibilitychange", () => {
   controller.visibilityChanged();
+  texts.visibilityChanged();
   if (activeStream) sendAttendance(isAttendingNow());
 });
 window.addEventListener("focus", () => {
@@ -443,6 +516,7 @@ window.addEventListener("blur", () => {
 window.addEventListener("pagehide", () => {
   if (activeStream) sendAttendance(false, true);
   controller.dispose();
+  texts.dispose();
   waitingIndicator?.dispose();
   typing?.signal.dispose();
   window.clearInterval(elapsedTimer);
@@ -550,7 +624,18 @@ document.addEventListener("click", (event) => {
     applyTheme(next, true);
   } else if (action === "board-left") boardPosition.move(-1);
   else if (action === "board-right") boardPosition.move(1);
-  else if (action === "latest") latest.jump();
+  else if (action === "issue-text") {
+    const issue = shownSummary(
+      Number(
+        target.closest("[data-issue-text]")?.getAttribute("data-issue-text"),
+      ),
+    );
+    if (issue) panel.toggle(issue, current?.route.view === "board");
+  } else if (action === "close-issue-text") panel.close();
+  else if (action === "retry-issue-text") {
+    const issue = mount.contains(target) ? pageTextIssue() : panel.issue();
+    if (issue !== null) texts.retry(issue);
+  } else if (action === "latest") latest.jump();
   else if (action === "pin-header") compactHeader.pin(true);
   else if (action === "unpin-header") compactHeader.pin(false);
   else if (action === "toggle-stage") {

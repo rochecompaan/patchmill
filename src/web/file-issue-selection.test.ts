@@ -33,7 +33,7 @@ async function fixture(t: TestContext) {
         if (!open) return [];
         return [
           f.issue,
-          { ...boardIssue(10), body: "other-body" },
+          boardIssue(10),
           boardIssue(11, [f.config.labels.unsuitable]),
         ];
       },
@@ -133,7 +133,7 @@ test("different selections never share private pending results and identical sel
   assert.equal(f.source.snapshot({ issue: 9 }), nine);
   const ten = f.source.snapshot({ issue: 10 });
   await opened.promise;
-  assert.equal((await ten).details["10"]?.body, "other-body");
+  assert.deepEqual(Object.keys((await ten).details), ["10"]);
   gate.resolve();
   const detail = await nine;
   assert.match(JSON.stringify(detail), /private-nine/);

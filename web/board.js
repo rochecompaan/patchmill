@@ -1,6 +1,7 @@
 import { el, icon, externalLink } from "./dom.js";
 import { renderLabel } from "./labels.js";
 import { STAGES, runMarkers, stateClass } from "./board-parts.js";
+import { issueButton } from "./issue-text.js";
 import { renderRows } from "./board-rows.js";
 import { presentationFor } from "./state.js";
 /** @typedef {import('../src/web/api-types.ts').BoardResponse} BoardResponse */
@@ -9,6 +10,7 @@ import { presentationFor } from "./state.js";
 function card(doc, issue) {
   const cardClass = stateClass(issue);
   const node = el(doc, "article", "card" + (cardClass ? " " + cardClass : ""));
+  node.dataset.issueCard = String(issue.number);
   const main = el(doc, "a", "card-main");
   main.href = "#/issue/" + issue.number;
   main.append(
@@ -27,6 +29,7 @@ function card(doc, issue) {
   for (const label of issue.labels) labels.append(renderLabel(doc, label));
   if (labels.childElementCount) node.append(labels);
   const links = el(doc, "div", "card-row card-links");
+  links.append(issueButton(doc, issue, "link"));
   for (const link of issue.documentLinks)
     links.append(
       externalLink(doc, link.kind === "spec" ? "Spec" : "Plan", link.url),
@@ -40,7 +43,7 @@ function card(doc, issue) {
   }
   for (const pr of issue.pullRequests)
     links.append(externalLink(doc, pr.label, pr.url));
-  if (links.childElementCount) node.append(links);
+  node.append(links);
   return node;
 }
 /** @param {Document} doc @param {-1 | 1} direction */

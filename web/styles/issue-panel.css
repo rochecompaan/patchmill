@@ -1,0 +1,194 @@
+/* ---------- the side panel with the text of an issue ---------- */
+.issue-panel {
+  position: fixed;
+  top: var(--topbar-h);
+  right: 0;
+  bottom: 0;
+  /* Above the compact header, below the top bar. */
+  z-index: 8;
+  width: min(480px, 100%);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-raise);
+  border-left: 1px solid var(--line-hover);
+  box-shadow: -12px 0 40px var(--scrim);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .issue-panel:not(.is-change) {
+    animation: issue-panel-in 0.16s ease-out;
+  }
+  @keyframes issue-panel-in {
+    from {
+      transform: translateX(40px);
+      opacity: 0;
+    }
+  }
+}
+.panel-head {
+  flex: none;
+  max-height: 45%;
+  overflow-y: auto;
+  padding: 12px 20px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.panel-num {
+  margin-right: auto;
+  font: 500 14px var(--font-mono);
+  color: var(--brass);
+}
+.panel-link {
+  font-size: 13px;
+  color: var(--dim);
+}
+.panel-title {
+  margin: 4px 0 10px;
+  font-size: 19px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.panel-title:focus {
+  outline: none;
+}
+.panel-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.panel-head > .btn {
+  margin-top: 12px;
+}
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 20px 32px;
+}
+/* The page makes room. The script turns the page off up to 760px. */
+@media (min-width: 1100px) {
+  .has-issue-panel #app {
+    padding-right: 480px;
+  }
+}
+@media (max-width: 760px) {
+  .issue-panel {
+    width: 100%;
+    border-left: 0;
+  }
+}
+
+/* ---------- issue text and comments ---------- */
+.issue-text-note {
+  margin: 12px 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+.post {
+  padding: 14px 0;
+}
+.post + .post {
+  border-top: 1px solid var(--line-soft);
+}
+.post-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.post-head b {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.post-count {
+  margin: 4px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.post-none {
+  color: var(--dim);
+}
+/* The panel has the color of the raised background. */
+.issue-text .prose pre {
+  background: var(--bg);
+}
+
+/* ---------- the buttons that open the panel ---------- */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-s);
+  cursor: pointer;
+}
+.icon-btn.panel-close {
+  font-size: 20px;
+}
+.icon-btn:hover {
+  color: var(--text);
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+.icon-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.issue-link {
+  display: inline-flex;
+  gap: 4px;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.issue-link .issue-word {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.issue-link:hover {
+  color: var(--text);
+}
+.issue-count {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--faint);
+}
+[data-issue-text][aria-expanded="true"] {
+  color: var(--text);
+  border-color: var(--brass);
+}
+.is-reading {
+  outline: 2px solid var(--brass);
+  outline-offset: -1px;
+}
+.line .issue-icon {
+  grid-column: -2;
+  justify-self: end;
+}
+@media (max-width: 1100px) {
+  .line .issue-icon {
+    grid-row: 1;
+  }
+}
