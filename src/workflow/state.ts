@@ -114,13 +114,11 @@ export async function writeRunState(
   }
 }
 
-/** Moves the state of the ended run into its run folder. */
+/** Copies the ended run into its folder. The state of a new run replaces it here. */
 export async function archiveRunState(dir: string): Promise<void> {
   const state = await readRunState(dir);
   if (!state) return;
-  const target = runDir(dir, state.runId);
-  await fs.mkdir(target, { recursive: true });
-  await fs.rename(join(dir, FILE), join(target, FILE));
+  await writeRunState(runDir(dir, state.runId), state);
 }
 
 /** The state of one run, also when the run has ended and moved. */

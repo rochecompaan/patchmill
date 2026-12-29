@@ -576,3 +576,28 @@ test("a guard of the maintainer's exit runs after the script has stopped", async
   assert.deepEqual(await advancing, { kind: "ended", status: "done" });
   assert.deepEqual((await log()).slice(2), ["started", "stopped"]);
 });
+
+test("a new run that cannot be stored leaves the old run in place", async (t) => {
+  const { f, engine } = await go(t, "  - { id: one, run: 'true' }\n");
+  const old = await f.state();
+  const probe = await fs.open(join(f.dir, "probe"), "w");
+  const prototype = Object.getPrototypeOf(probe) as fs.FileHandle;
+  await probe.close();
+  const write = prototype.writeFile;
+  t.mock.method(
+    prototype,
+    "writeFile",
+    async function (this: fs.FileHandle, data: string) {
+      if (!data.includes(old.runId)) throw new Error("ENOSPC: disk full");
+      return write.call(this, data);
+    },
+  );
+  await assert.rejects(engine.start("flow"), /ENOSPC/);
+  t.mock.restoreAll();
+  assert.deepEqual(await f.state(), old);
+  assert.ok((await engine.setStep({ visit: 1, step: "one" })).ok);
+  assert.deepEqual(await engine.advance(), { kind: "ended", status: "done" });
+  await engine.start("flow");
+  const archived = await readRunState(join(f.workflowDir, old.runId));
+  assert.equal(archived!.history.length, 3);
+});

@@ -200,7 +200,6 @@ test("events of archived runs go first, in order", async (t) => {
       ),
     );
     await archiveRunState(dir);
-    assert.equal(await readRunState(dir), undefined);
   }
   await writeRunState(dir, runStarted(state({ runId: "run-0" }), RUNNER));
   const ledger = await openLedger(t, dir);
