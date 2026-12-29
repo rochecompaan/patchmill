@@ -670,7 +670,12 @@ A human reviewer opens it from the rounds table when they want the detail.
 
 ## 10. Ask for decisions
 
-Write the evidence before you ask, so that an interrupted session loses nothing.
+Before you write the last evidence of a run, check each open decision against
+the evidence head, also those of earlier runs. When a later change removed the
+problem, do not ask about it: move its row to the Fixed table, and name the
+commit that removed it. Then write the evidence before you ask, so that an
+interrupted session loses nothing.
+
 With no open decisions, tell the author that the run is done and what the
 handover says. Otherwise send one message with every open decision, and end it
 with this line: `Answer each item, or reply "go with your recommendations".`
