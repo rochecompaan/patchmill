@@ -1,6 +1,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { QUESTION_CLOSED_STATUS } from "../kernel/pi-rpc-protocol.ts";
-import type { StepAnswer, WorkflowEngine } from "../workflow/engine.ts";
+import type {
+  Advance,
+  StepAnswer,
+  WorkflowEngine,
+} from "../workflow/engine.ts";
 import { shown } from "../workflow/engine-text.ts";
 import type {
   AskAnswer,
@@ -109,6 +113,12 @@ export function consoleWorkflow(input: {
 }) {
   const { pi, turn, closing } = input;
   let engine: Pick<WorkflowEngine, "current" | "endStep"> | undefined;
+  /** `advance` waits for these, so that none changes the run after it. */
+  const ending = new Set<Promise<StepAnswer>>();
+  const admit = (answer: Promise<StepAnswer>) => {
+    ending.add(answer);
+    return answer.finally(() => ending.delete(answer));
+  };
   /** The visit that the tool can end. */
   let running: { visit: number; finish: () => void } | undefined;
 
@@ -203,20 +213,34 @@ export function consoleWorkflow(input: {
   const participant: Participant = { runPrompt, ask, checkAgain };
   return {
     participant,
-    /** Call it before `advance`. */
-    attach(next: Pick<WorkflowEngine, "current" | "endStep">): void {
+    /**
+     * Advances the run. Only during this call can this session end a step,
+     * because the caller holds the Issue lock no longer than that.
+     */
+    async advance(
+      next: Pick<WorkflowEngine, "advance" | "current" | "endStep">,
+      signal?: AbortSignal,
+    ): Promise<Advance> {
       engine = next;
+      try {
+        return await next.advance(signal);
+      } finally {
+        engine = undefined;
+        await Promise.allSettled(ending);
+      }
     },
     /** For the step tool: only the visit of the running prompt step. */
     async agentDone(exit: string, summary: string): Promise<StepAnswer> {
       const step = running;
       if (!engine || !step) return refuse("No workflow prompt step runs now.");
-      const answer = await engine.endStep({
-        visit: step.visit,
-        exit,
-        by: "agent",
-        note: summary,
-      });
+      const answer = await admit(
+        engine.endStep({
+          visit: step.visit,
+          exit,
+          by: "agent",
+          note: summary,
+        }),
+      );
       if (answer.ok) {
         // A second call in the same turn must not reach the next step.
         if (running === step) running = undefined;
@@ -226,14 +250,19 @@ export function consoleWorkflow(input: {
     },
     /** For `/patchmill-step`: any current step. */
     async maintainerDone(exit: string, note?: string): Promise<StepAnswer> {
-      const step = await engine?.current();
-      if (!engine || !step) return refuse("No workflow step is active.");
-      return engine.endStep({
-        visit: step.visit,
-        exit,
-        by: "maintainer",
-        ...(note !== undefined ? { note } : {}),
-      });
+      const now = engine;
+      if (!now) return refuse("No workflow step is active.");
+      const end = async () => {
+        const step = await now.current();
+        if (!step) return refuse("No workflow step is active.");
+        return now.endStep({
+          visit: step.visit,
+          exit,
+          by: "maintainer",
+          ...(note !== undefined ? { note } : {}),
+        });
+      };
+      return admit(end());
     },
   };
 }

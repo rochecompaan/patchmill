@@ -77,9 +77,8 @@ async function setup(t: TestContext, yaml: string) {
     startRun: async (_issue, human) => {
       const { workflow } = human as ConsoleController;
       engine = f.engine(workflow!.participant, { interactive: true });
-      workflow!.attach(engine);
       await engine.start("flow");
-      await engine.advance().then(end.resolve, end.reject);
+      await workflow!.advance(engine).then(end.resolve, end.reject);
       return { status: "no-work" };
     },
   })(api);
@@ -374,4 +373,20 @@ test("a prompt that Pi does not start in time lets no other prompt start", async
   again.abort();
   await third;
   clearTimeout(alive);
+});
+
+test("/patchmill-step changes nothing after the run stopped", async (t) => {
+  const s = await setup(
+    t,
+    `name: flow
+description: A broken script.
+steps:
+  - { id: one, run: exit 7 }
+`,
+  );
+  await s.open();
+  assert.equal((await s.end).kind, "stopped");
+  await s.api.runCommand("patchmill-step", "done");
+  assert.match(s.api.notifications.at(-1)!, /No workflow step is active/);
+  assert.deepEqual((await s.f.state()).history, []);
 });
