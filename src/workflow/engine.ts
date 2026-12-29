@@ -8,7 +8,7 @@ import type { EndStatus, Step, StepExit, Target } from "./definition.ts";
 import { described, outputOf, scriptFailure, shown } from "./engine-text.ts";
 import type { Participant } from "./participant.ts";
 import { promptText } from "./prompt-text.ts";
-import { serveRequests, type StepRequest } from "./requests.ts";
+import { requestsFolder, serveRequests, type StepRequest } from "./requests.ts";
 import {
   readSets,
   resolveCwd,
@@ -75,13 +75,22 @@ export type WorkflowEngine = {
   settle(request: StepRequest): Promise<StepAnswer>;
 };
 
+/** A function runs only when a script or a start needs the fact. */
+type Fact = string | (() => Promise<string>);
+const factText = async (fact: Fact) =>
+  typeof fact === "string" ? fact : fact();
+
 export type WorkflowEngineInput = {
   /** The workflow folder of the issue: `state.json` and one folder per run. */
   dir: string;
   /** The main checkout. */
   repoRoot: string;
   issue?: number;
-  facts: { host: string; repo: string; base: string };
+  facts: {
+    host: string;
+    repo: Fact;
+    base: Fact;
+  };
   /** Changes only the text that an agent gets. */
   interactive: boolean;
   participant: Participant;
@@ -118,7 +127,7 @@ export function createWorkflowEngine(
   input: WorkflowEngineInput,
 ): WorkflowEngine {
   const { dir, repoRoot, participant, report } = input;
-  const requestsDir = join(dir, "requests");
+  const requestsDir = requestsFolder(dir);
   /** The visit that `advance` works on now. */
   let active: { visit: number; stop: AbortController } | undefined;
   let advancing = false;
@@ -170,6 +179,7 @@ export function createWorkflowEngine(
     values: Values,
     signal: AbortSignal | undefined,
   ): Promise<ScriptResult> {
+    const { host, repo, base } = input.facts;
     const env = prefixed({
       ...values,
       WORKFLOW: snapshot.workflowDir,
@@ -177,9 +187,9 @@ export function createWorkflowEngine(
       ...(state.issue !== undefined ? { ISSUE: String(state.issue) } : {}),
       RUN_ID: state.runId,
       RUN_DIR: runDir(dir, state.runId),
-      HOST: input.facts.host,
-      REPO: input.facts.repo,
-      BASE: input.facts.base,
+      HOST: host,
+      REPO: await factText(repo),
+      BASE: await factText(base),
     });
     return runScript({
       runner: input.runner,
@@ -259,9 +269,7 @@ export function createWorkflowEngine(
       if (entry.by !== "agent") stop.abort();
     }
     await send();
-    const now = described(entry.target);
-    report(now);
-    return { ok: true, now };
+    return { ok: true, now: described(entry.target) };
   }
 
   /** The state for a request, or why the request changes nothing. */
@@ -549,7 +557,7 @@ export function createWorkflowEngine(
         const snapshot = await takeSnapshot({
           runner: input.runner,
           repoRoot,
-          base: input.facts.base,
+          base: await factText(input.facts.base),
           workflow,
           host: input.facts.host,
           dir: filesDir(runId),

@@ -15,6 +15,9 @@ const TAKE_MS = 30_000;
 const PENDING = /^([0-9a-f-]{36})\.json$/;
 const TAKEN = /^([0-9a-f-]{36})\.taken\.json$/;
 
+/** Where the engine of the workflow folder `dir` takes requests. */
+export const requestsFolder = (dir: string) => join(dir, "requests");
+
 type Suffix = "" | ".taken" | ".answer" | ".withdrawn";
 const file = (dir: string, id: string, suffix: Suffix = "") =>
   join(dir, `${id}${suffix}.json`);
