@@ -1,6 +1,6 @@
 // The Queue view: the order in which Patchmill will start issues. The order and
 // the reasons come from scripts/roadmap-selection.mjs, this repository's
-// Selection skill. Groups follow the same rules.
+// Selection hook. Groups follow the same rules.
 import { el } from "web/dom.js";
 import { runMarkers, stateClass } from "web/board-parts.js";
 import { renderLabel } from "web/labels.js";

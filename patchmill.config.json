@@ -23,8 +23,7 @@
   "skills": {
     "triage": ".patchmill/skills/patchmill-issue-triage",
     "planning": ".patchmill/skills/patchmill-planning",
-    "implementation": ".patchmill/skills/patchmill-implementation",
-    "selection": ".agents/skills/patchmill-roadmap-selection"
+    "implementation": ".patchmill/skills/patchmill-implementation"
   },
   "pi": {
     "agentDir": ".patchmill/pi-agent",
@@ -42,5 +41,6 @@
       "required": false
     }
   },
-  "setupHook": "scripts/setup-worktree.sh"
+  "setupHook": "scripts/setup-worktree.sh",
+  "selectionHook": "scripts/roadmap-selection.mjs"
 }
