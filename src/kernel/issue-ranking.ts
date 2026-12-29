@@ -20,6 +20,7 @@ import type { EligibilityProgress } from "./issue-selection.ts";
 import { parseJsonBlock } from "./result.ts";
 import type { RunOnceDeps } from "./run-once.ts";
 import { durationText } from "./stall-text.ts";
+import { rankWithHook } from "./selection-hook.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
 
 /** A ranking blocks the Runner, so its Session cap never exceeds this. */
@@ -152,13 +153,19 @@ export async function rankEligibleIssues(
   });
 }
 
+/** Whether a Selection hook or a Selection skill ranks the issues. */
+export function hasIssueRanking(config: PatchmillConfig): boolean {
+  return config.selectionHook !== undefined || config.skills.selection !== null;
+}
+
 /**
- * The `rank` and `lockHeld` inputs of `selectRunIssue` for a run. Empty when
- * no Selection skill is configured, so selection stays oldest first.
+ * The ranking inputs of `selectRunIssue` for a run. The Selection hook wins
+ * over the Selection skill. Empty when neither is configured, so selection
+ * stays oldest first.
  */
 export function rankingInputs(input: {
   config: PatchmillConfig;
-  deps: RankingDeps;
+  deps: RankingDeps & Pick<RunOnceDeps, "runner">;
   signal?: AbortSignal;
   report: (line: string) => void;
 }): {
@@ -167,8 +174,8 @@ export function rankingInputs(input: {
   progress?: EligibilityProgress;
 } {
   const { config, deps, signal, report } = input;
-  if (config.skills.selection === null) return {};
-  const skillPath = resolve(deps.repoRoot, config.skills.selection);
+  if (!hasIssueRanking(config)) return {};
+  const warn = (message: string) => report(`Warning: ${message}`);
   let started = 0;
   return {
     progress: {
@@ -181,16 +188,26 @@ export function rankingInputs(input: {
           `Selection: ${eligible} of ${candidates} eligible after ${durationText(deps.now().getTime() - started)}.`,
         ),
     },
-    rank: (eligible) =>
-      rankEligibleIssues({
-        eligible,
-        skillPath,
-        config,
-        deps,
-        ...(signal ? { signal } : {}),
-        warn: (message) => report(`Warning: ${message}`),
-        progress: report,
-      }),
+    rank: (eligible) => {
+      const shared = { eligible, warn, ...(signal ? { signal } : {}) };
+      const hook = config.selectionHook;
+      if (hook === undefined)
+        return rankEligibleIssues({
+          ...shared,
+          skillPath: resolve(deps.repoRoot, config.skills.selection!),
+          config,
+          deps,
+          progress: report,
+        });
+      report(`Selection: ranking ${eligible.length} issues with ${hook}.`);
+      return rankWithHook({
+        ...shared,
+        hook,
+        repoRoot: deps.repoRoot,
+        runner: deps.runner,
+        host: deps.host,
+      });
+    },
     lockHeld: (issue) =>
       probeIssueLock(
         join(

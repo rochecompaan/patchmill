@@ -1,6 +1,6 @@
 import type { PatchmillConfig } from "../config/config.ts";
 import { passFactsReader } from "./facts.ts";
-import { rankingInputs } from "./issue-ranking.ts";
+import { hasIssueRanking, rankingInputs } from "./issue-ranking.ts";
 import { selectRunIssue } from "./issue-selection.ts";
 import { sweepMergedIssues } from "./merged-cleanup-sweep.ts";
 import type { RunOnceDeps } from "./run-once.ts";
@@ -46,7 +46,7 @@ export async function prepareInteractiveRun(input: {
   if (selection.kind === "refused")
     return { kind: "refused", reason: selection.reason };
   if (selection.kind === "none") return { kind: "none" };
-  if (config.skills.selection !== null && input.issue === undefined)
+  if (hasIssueRanking(config) && input.issue === undefined)
     report(`Selected issue #${selection.issue.number}: ${selection.reason}`);
   return { kind: "ready", issue: selection.issue.number };
 }

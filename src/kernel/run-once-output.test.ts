@@ -165,6 +165,12 @@ async function withSecondIssue(c: Scenario, skill = true) {
   );
 }
 
+async function writeHook(c: Scenario, script: string) {
+  const path = join(c.deps.repoRoot, c.config.selectionHook!);
+  await fs.mkdir(dirname(path), { recursive: true });
+  await fs.writeFile(path, script);
+}
+
 const ranking = (issue: number, reason: string) =>
   "```json\n" + JSON.stringify({ order: [{ issue, reason }] }) + "\n```";
 
@@ -190,6 +196,59 @@ test("dry run with a selection skill shows the skill's reason", async (t) => {
   const text = c.output.join("\n");
   assert.match(text, /Selection:\s+milestone v1/);
   assert.doesNotMatch(text, /Selected issue/);
+});
+
+test("dry run with a selection hook shows the hook's reason", async (t) => {
+  const c = await setupRun(t);
+  // The skill is also set: the hook must win.
+  await withSecondIssue(c);
+  c.config.selectionHook = "scripts/rank";
+  await writeHook(
+    c,
+    `echo '{"order":[{"issue":10,"reason":"milestone v1"}]}'\n`,
+  );
+  const piCommand = await createTriagePi(c.dir, [ranking(9, "skill")]);
+  const outcome = await c.run({ dryRun: true }, { piCommand });
+  assert.deepEqual(
+    { status: outcome.status, issue: "issue" in outcome && outcome.issue },
+    { status: "dry-run", issue: 10 },
+  );
+  const text = c.output.join("\n");
+  assert.match(text, /Selection:\s+milestone v1/);
+  assert.match(text, /^Selection: ranking 2 issues with scripts\/rank\.$/m);
+  assert.doesNotMatch(text, /Warning:/);
+  await assert.rejects(fs.stat(join(c.dir, "launches")), { code: "ENOENT" });
+});
+
+test("a failed selection hook starts the oldest issue", async (t) => {
+  const c = await setupRun(t);
+  await withSecondIssue(c);
+  c.config.selectionHook = "scripts/missing";
+  const piCommand = await createTriagePi(c.dir, [ranking(10, "skill")]);
+  const outcome = await c.run({ dryRun: true }, { piCommand });
+  assert.equal("issue" in outcome && outcome.issue, 9);
+  assert.equal(
+    c.output.filter((line) =>
+      line.startsWith("Warning: Selection hook failed: script not found:"),
+    ).length,
+    1,
+  );
+  await assert.rejects(fs.stat(join(c.dir, "launches")), { code: "ENOENT" });
+});
+
+test("a run with a selection hook prints the selected line", async (t) => {
+  const c = await setupRun(t, [
+    { result: { status: "needs-input", summary: "Q" } },
+  ]);
+  await withSecondIssue(c, false);
+  c.config.selectionHook = "scripts/rank";
+  await writeHook(
+    c,
+    `echo '{"order":[{"issue":10,"reason":"milestone v1"}]}'\n`,
+  );
+  const outcome = await c.run();
+  assert.equal("issue" in outcome && outcome.issue, 10);
+  assert.ok(c.output.includes("Selected issue #10: milestone v1"));
 });
 
 test("a selection skill run reports eligibility and ranking progress", async (t) => {
