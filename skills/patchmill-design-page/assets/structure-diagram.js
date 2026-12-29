@@ -143,6 +143,25 @@ svg.sd-canvas{display:block;margin:0 auto}
   const headingWidth = (lane) =>
     Math.ceil(textWidth(lane.toUpperCase(), "600 10px") + lane.length * 0.8);
 
+  const labelText = (link, state) =>
+    [SIGNS[state].trim(), link.label].filter(Boolean).join(" ");
+  /** The fonts of the labels, as in the CSS above. */
+  const LABEL_FONTS = {
+    same: "10px",
+    new: "700 10px",
+    changed: "700 10px",
+    removed: "italic 700 10px",
+  };
+  /** The widest that a link's label gets in any view, and a little space. */
+  const labelWidth = (link) =>
+    Math.ceil(
+      Math.max(
+        ...["same", link.state ?? "same"].map((state) =>
+          textWidth(labelText(link, state), LABEL_FONTS[state]),
+        ),
+      ),
+    ) + 8;
+
   const heightOf = (rows) => HEAD + (rows.length ? rows.length * ROW + PAD : 0);
 
   /** The height of a row, for the end of a link. */
@@ -272,6 +291,7 @@ svg.sd-canvas{display:block;margin:0 auto}
           h: heightOf(rowsFor(node, "changes")),
         })),
         data.links,
+        Math.max(0, ...data.links.map(labelWidth)),
       );
       for (const node of nodes) {
         node.ghost = mode === "before" && node.state === "new";
@@ -293,7 +313,7 @@ svg.sd-canvas{display:block;margin:0 auto}
       const marker = `${id}-${kind === "impl" ? "t" : "a"}-${shown}`;
       const words = [`${from.name} to ${to.name}`, link.label, shown];
       const name = words.filter((w) => w && w !== "same").join(", ");
-      const text = [SIGNS[shown].trim(), link.label].filter(Boolean).join(" ");
+      const text = labelText(link, shown);
       const near = selected === link.from || selected === link.to;
       const classes = `sd-e k-${kind} s-${state}${near ? " hl" : ""}`;
       return {

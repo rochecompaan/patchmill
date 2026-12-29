@@ -220,6 +220,28 @@ test("the plan's branch decides the version of the design page", async (t) => {
   assert.deepEqual(await bodies(), ["<p>v1</p>", "<p>v1</p>"]);
 });
 
+test("the page of an older spec is not the design of a revised spec", async (t) => {
+  const r = await repo(t);
+  const specBranch = `${BRANCH}--spec`;
+  const planBranch = `${BRANCH}--plan`;
+  r.git("checkout", "-q", "-b", specBranch);
+  await r.commit({ [SPEC]: "# Local cache\n", [PAGE]: "<p>local</p>" });
+  r.git("checkout", "-q", "-b", planBranch);
+  r.git("rm", "-q", PAGE);
+  await r.commit({ [SPEC]: "# Remote cache\n", [PLAN]: "# Plan\n" });
+  const docs = await createIssueDocumentReader(r.input)(9, [
+    planBranch,
+    specBranch,
+  ]);
+  assert.deepEqual(
+    docs.artifacts.map((a) => [a.kind, a.title]),
+    [
+      ["spec", "Remote cache"],
+      ["plan", "Plan"],
+    ],
+  );
+});
+
 test("a linked design page is not a mockup", async (t) => {
   const r = await repo(t);
   r.git("checkout", "-q", "-b", BRANCH);
