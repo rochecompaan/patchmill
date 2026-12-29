@@ -349,7 +349,7 @@ Session timeout, Command timeout
 
 **Session cap**: The optional wall-clock limit of one phase session or triage
 session, set by `pi.timeoutMinutes`. There is none by default. A triage session
-without one gets a built-in backstop. An Issue ranking session has a 15-minute
+without one gets a built-in backstop. A Selection skill session has a 15-minute
 limit, or the Session cap when that is smaller. Subagents of a capped session
 get the same limit as their default deadline. _Avoid_: Session timeout, time
 limit
@@ -372,13 +372,21 @@ limit. _Avoid_: Pause, Drain
 host-retry state allow one Run-once workflow to start. _Avoid_: Budget check,
 throttle
 
-**Selection skill**: The optional, project-written skill that sets the order of
-the eligible issues in automatic selection. It only orders issues that the
-kernel already found eligible. _Avoid_: Selection gate, priority gate
+**Selection hook**: The optional script in the repository, set by
+`selectionHook`, that sets the order of the eligible issues in automatic
+selection. It gets the issues as JSON and returns the order, with a reason and
+an optional group for each issue. It only orders issues that the kernel already
+found eligible. _Avoid_: Selection gate, priority gate, Shared script
 
-**Issue ranking**: One read-only Selection skill session and its result: the
-eligible issues in order, each with a reason. A failed Issue ranking falls back
-to oldest first. _Avoid_: Work queue
+**Selection skill**: The deprecated predecessor of the Selection hook, set by
+`skills.selection`: a project-written skill that ranks the eligible issues in an
+agent session. Patchmill ignores it when a Selection hook is set. _Avoid_:
+Selection gate, priority gate
+
+**Issue ranking**: The eligible issues in the order in which Patchmill starts
+them, each with a reason. A Selection hook or a Selection skill makes it, and
+the kernel puts In Progress issues first. A failed Issue ranking falls back to
+oldest first. _Avoid_: Work queue
 
 **Operator control**: A maintainer instruction that changes runner intent, such
 as pause, resume, drain, or shutdown. _Avoid_: Workflow action
