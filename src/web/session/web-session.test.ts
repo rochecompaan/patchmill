@@ -308,6 +308,62 @@ test("the first answer wins and later answers are rejected", async () => {
   );
 });
 
+test("a step command reaches Pi without the author's name, also during a reply", async () => {
+  const s = setup();
+  s.fake.emit({ type: "agent_start" });
+  for (const text of [
+    "/patchmill-step merged",
+    "/patchmill-step",
+    "/patchmill-steps",
+    "see /patchmill-step merged",
+  ])
+    s.session.send({ ...ann, text });
+  await tick(12);
+  assert.deepEqual(
+    s.fake.commands.map((c) => (c.type === "prompt" ? c.text : c.type)),
+    [
+      "/patchmill-step merged",
+      "/patchmill-step",
+      "Ann: /patchmill-steps",
+      "Ann: see /patchmill-step merged",
+    ],
+  );
+});
+
+test("a closed-question record closes only the question with its title", async () => {
+  const s = setup();
+  const close = (statusText?: string) =>
+    s.fake.emit({
+      type: "extension_ui_request",
+      id: "q",
+      method: "setStatus",
+      statusKey: "patchmill-question-closed",
+      ...(statusText !== undefined ? { statusText } : {}),
+    });
+  s.fake.dialog(select);
+  close("Another question?");
+  close();
+  assert.equal(s.session.snapshot().question?.id, "d1");
+  close(select.title);
+  close();
+  assert.equal(s.session.snapshot().question, null);
+  const late = s.session.answer({
+    ...ann,
+    questionId: "d1",
+    choice: "Approve",
+  });
+  assert.equal(late.ok === false && late.code, "no_question");
+  s.fake.dialog({ ...select, id: "d2", title: "Next question?" });
+  assert.deepEqual(
+    s.session.answer({ ...ann, questionId: "d2", choice: "Approve" }),
+    { ok: true, duplicate: false },
+  );
+  assert.deepEqual(
+    s.fake.commands.filter((c) => c.type === "answer"),
+    [{ type: "answer", id: "d2", answer: { value: "Approve" } }],
+  );
+});
+
 test("confirm questions offer Yes and No and send confirmed", async () => {
   const s = setup();
   s.fake.dialog({ id: "c1", method: "confirm", title: "Go?", message: "Sure" });

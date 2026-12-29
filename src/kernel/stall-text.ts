@@ -3,6 +3,12 @@ import type { Stall, StallCall } from "./stall-watch.ts";
 
 const MAX_COMMAND = 200;
 
+/** What a supervised top-level session does: an Issue run phase, or a prompt
+ * step of a workflow. */
+export type SessionWork = Phase | "step";
+const CANNOT_CONTINUE =
+  "If you cannot continue, end with `needs-input` and say why.";
+
 /**
  * Agent-written command text as a short code span. The text goes into the
  * envelope Facts and a public issue comment, so its length and quoting are
@@ -34,14 +40,18 @@ export function callTool(call: Pick<StallCall, "tool" | "command">): string {
     : call.tool;
 }
 
-/** The `session` label of a call in the top-level session of a phase. */
-export function topSession(phase: Phase): string {
-  return `${phase} session`;
+/** The `session` label of a call in a top-level session. */
+export function topSession(work: SessionWork): string {
+  return `${work} session`;
 }
 
 /** Also true for the label of a record from before the planning phase got one. */
 export function isTopSession(session: string): boolean {
-  return session === "planning session" || session === "implementation session";
+  return (
+    session === "planning session" ||
+    session === "implementation session" ||
+    session === "step session"
+  );
 }
 
 export function callWhere(call: Pick<StallCall, "session" | "run">): string {
@@ -62,6 +72,8 @@ export function recoveryPrompt(input: {
   maxStalls: number;
   openEarlier: boolean;
   restart: boolean;
+  /** How an agent that cannot continue ends. */
+  cannotContinue?: string;
 }): string {
   const { stall } = input;
   const of = input.maxStalls > 0 ? ` of ${input.maxStalls}` : "";
@@ -83,7 +95,7 @@ export function recoveryPrompt(input: {
   return [
     `Patchmill stopped your turn: the session and its subagent sessions showed no activity for ${minutesText(input.stopAfterMs)}. This is stall ${stall.number}${of}.`,
     `Stalled tool calls:\n${calls}`,
-    `${stopped} Find out why the call made no progress. Then continue another way: for example, run a narrower command or give the command a shorter timeout. Do not run the same command again unchanged: a second stall of it stops the run. If you cannot continue, end with \`needs-input\` and say why.`,
+    `${stopped} Find out why the call made no progress. Then continue another way: for example, run a narrower command or give the command a shorter timeout. Do not run the same command again unchanged: a second stall of it stops the run. ${input.cannotContinue ?? CANNOT_CONTINUE}`,
   ].join("\n\n");
 }
 

@@ -26,6 +26,11 @@ import { collectPlanningDialogFacts } from "./planning-dialog-facts.ts";
 import { PlanningConversation } from "./planning-conversation.ts";
 import { progressLabel, type RunStatus } from "./run-status.ts";
 import {
+  consoleWorkflow,
+  type ConsoleWorkflow,
+  type ParentTurn,
+} from "./workflow-participant.ts";
+import {
   describeRunEnd,
   summaryOf,
   type EndedRun,
@@ -43,11 +48,13 @@ export type GuidanceWait = {
   question: string;
   message: string;
 };
-export type ConsoleWait = Wait | GuidanceWait;
+/** A workflow step waits until the maintainer says to continue. */
+export type StepWait = { kind: "step"; message: string };
+export type ConsoleWait = Wait | StepWait | GuidanceWait;
 type PendingWait =
   | {
       kind: "continue";
-      wait: Wait;
+      wait: Wait | StepWait;
       resolve: (answer: "continue" | "quit") => void;
     }
   | {
@@ -80,6 +87,12 @@ type Dependencies = {
     options: string[],
     opts?: { signal?: AbortSignal },
   ) => Promise<string | undefined>;
+  /** Without it, the console runs no workflow steps. */
+  workflow?: {
+    pi: Pick<ExtensionAPI, "getActiveTools" | "setActiveTools">;
+    turn: ParentTurn;
+    setStatus(key: string, text: string | undefined): void;
+  };
   /** Whether chat replies and dialogs require the terminal console. Default true. */
   terminalOnly?: boolean;
   /** Clock for wait timestamps. */
@@ -99,6 +112,8 @@ const aborted: PhaseRun = {
 /** Owns the chat-side rendezvous points for one Issue run. */
 export class ConsoleController implements HumanChannel {
   readonly terminalOnly: boolean;
+  /** Runs the prompt and ask steps of a workflow in this session. */
+  readonly workflow: ConsoleWorkflow | undefined;
   private deps: Dependencies;
   private now: () => Date;
   private listPendingSupervisorRequests: SupervisorRequestReader;
@@ -136,6 +151,28 @@ export class ConsoleController implements HumanChannel {
       deps.listPendingSupervisorRequests ?? createSupervisorRequestReader();
     this.supervisorPollMs = deps.supervisorPollMs ?? 1000;
     this.planning = new PlanningConversation(deps.pi, deps.session);
+    this.workflow = deps.workflow && this.createWorkflow(deps.workflow);
+  }
+  private createWorkflow(
+    input: NonNullable<Dependencies["workflow"]>,
+  ): ConsoleWorkflow {
+    const { pi, select } = this.deps;
+    return consoleWorkflow({
+      pi: {
+        sendUserMessage: (...args) => pi.sendUserMessage(...args),
+        getActiveTools: () => input.pi.getActiveTools(),
+        setActiveTools: (names) => input.pi.setActiveTools(names),
+      },
+      turn: input.turn,
+      select: (title, options, opts) =>
+        this.withDialogWait("Workflow question", async () =>
+          select?.(title, options, opts),
+        ),
+      awaitContinue: (message, signal) => this.awaitStep(message, signal),
+      setStatus: (key, text) => input.setStatus(key, text),
+      notify: (line) => this.notify(line),
+      closing: this.dialogs.signal,
+    });
   }
   setWaitTracker(tracker: WaitTracker | undefined): void {
     this.stopSupervisorPolling();
@@ -569,6 +606,29 @@ export class ConsoleController implements HumanChannel {
     });
   }
 
+  private awaitStep(
+    message: string,
+    signal: AbortSignal,
+  ): Promise<"continue" | "quit"> {
+    if (this.closing || signal.aborted) return Promise.resolve("quit");
+    return new Promise((resolve) => {
+      const wait: PendingWait = {
+        kind: "continue",
+        wait: { kind: "step", message },
+        resolve,
+      };
+      signal.addEventListener(
+        "abort",
+        () => {
+          if (this.pending === wait) this.pending = undefined;
+          resolve("quit");
+        },
+        { once: true },
+      );
+      this.openWait(wait);
+    });
+  }
+
   /** Saves the wait and posts its message; a failed post leaves no wait. */
   private openWait(pending: PendingWait): void {
     this.pending = pending;
@@ -595,6 +655,11 @@ export class ConsoleController implements HumanChannel {
         ? "The Issue run waits for an answer to the worker's question, not for a merge. Discuss the question with the maintainer, then send the answer with `patchmill_confirm_block_guidance`."
         : "No Issue run is waiting for a merge.";
     this.pending = undefined;
+    if (pending.wait.kind === "step") {
+      // The next step can need this turn to end, so the tool cannot wait.
+      pending.resolve("continue");
+      return "The workflow step continues. Patchmill reports what comes next. End your turn.";
+    }
     const next = new Promise<string>((resolveNext) => {
       this.next = resolveNext;
     });

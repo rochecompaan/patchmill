@@ -57,6 +57,8 @@ export type PiRpcOptions = Omit<PiSessionOptions, "onOutput"> & {
   appendLogs?: boolean;
   /** The lead of the Cap warning before `timeoutMs`. */
   warnBeforeMs?: number;
+  /** Default {@link CAP_WARNING_MESSAGE}. */
+  capWarning?: string;
   /** Send the Cap warning right after the prompt, for a late restart. */
   warnNow?: boolean;
 };
@@ -220,7 +222,7 @@ export function startPiRpc(options: PiRpcOptions): PiRpcSession {
     if (warned || finished || interruption || closed) return;
     warned = true;
     send("prompt", {
-      message: CAP_WARNING_MESSAGE,
+      message: options.capWarning ?? CAP_WARNING_MESSAGE,
       streamingBehavior: "steer",
     }).then(
       () => undefined,

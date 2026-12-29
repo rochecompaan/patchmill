@@ -6,8 +6,8 @@ import {
   type PiRpcOptions,
   type PiRpcSession,
 } from "./pi-rpc.ts";
-import type { Phase } from "./phase.ts";
 import type { PiSession } from "./pi-supervisor.ts";
+import type { SessionWork } from "./stall-text.ts";
 import {
   createStallWatch,
   type Liveness,
@@ -59,7 +59,9 @@ export function defaultPollMs(stopAfterMs: number): number {
 export async function superviseStalls(options: {
   rpc: Omit<PiRpcOptions, "onRecord">;
   limits: StallLimits;
-  phase: Phase;
+  phase: SessionWork;
+  /** For the recovery prompt: how an agent that cannot continue ends. */
+  cannotContinue?: string;
   pollMs?: number;
   recoveryGraceMs?: number;
   clock?: StallClock;
@@ -80,8 +82,12 @@ export async function superviseStalls(options: {
     sessionDir: rpc.sessionDir,
     limits,
     phase: options.phase,
+    ...(options.cannotContinue !== undefined
+      ? { cannotContinue: options.cannotContinue }
+      : {}),
     now: () => clock.now(),
   });
+  if (rpc.sessionFile !== undefined) await watch.skipWritten();
   const deadline =
     rpc.timeoutMs !== undefined ? clock.now() + rpc.timeoutMs : undefined;
   const lead = rpc.warnBeforeMs ?? CAP_WARNING_MS;

@@ -4,6 +4,7 @@
 // background-work report) run before Pi writes `agent_settled`.
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { join } from "node:path";
 
@@ -11,6 +12,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function runRpc({ step, script, sideEffects, sessionDir }) {
   await fs.writeFile(`${script}.pid`, String(process.pid));
+  appendFileSync(
+    `${script}.args.log`,
+    `${JSON.stringify(process.argv.slice(2))}\n`,
+  );
   const out = (record) => process.stdout.write(`${JSON.stringify(record)}\n`);
   const dialogs = new Map();
   const prompted = Promise.withResolvers();
@@ -201,6 +206,23 @@ export async function runRpc({ step, script, sideEffects, sessionDir }) {
     await fs.writeFile(`${script}.command.pid`, String(child.pid));
     child.unref();
   };
+  // Calls of `patchmill_step_done`, with the request that the extension sends.
+  const endStep = async (calls = []) => {
+    if (!calls.length) return;
+    const { sendRequest } = await import("../src/workflow/requests.ts");
+    for (const { exit, summary } of calls) {
+      const answer = await sendRequest(process.env.PATCHMILL_STEP_REQUESTS, {
+        kind: "end",
+        runId: process.env.PATCHMILL_RUN_ID,
+        visit: Number(process.env.PATCHMILL_STEP_VISIT),
+        exit,
+        note: summary,
+        by: "agent",
+        request: randomUUID(),
+      });
+      appendFileSync(`${script}.answers.log`, `${JSON.stringify(answer)}\n`);
+    }
+  };
   // The turn after the recovery prompt. Its answer comes from `step.recovery`.
   const recoveryTurn = async (recovery) => {
     if (recovery.delayStartMs) {
@@ -211,6 +233,7 @@ export async function runRpc({ step, script, sideEffects, sessionDir }) {
     out({ type: "agent_start" });
     update();
     await sideEffects(recovery);
+    await endStep(recovery.stepDone);
     await appendEntries(recovery.sessionEntries);
     update();
     if (recovery.commandChild) await startCommandChild();
@@ -233,6 +256,7 @@ export async function runRpc({ step, script, sideEffects, sessionDir }) {
       await sleep(50);
     }
     out({ type: "agent_start" });
+    await endStep(reminder.stepDone);
     const lines = [];
     if (reminder.stdout !== undefined) lines.push(reminder.stdout);
     if (reminder.result !== undefined && reminder.result !== null)
@@ -272,6 +296,7 @@ export async function runRpc({ step, script, sideEffects, sessionDir }) {
   out({ type: "agent_start" });
   update();
   await sideEffects();
+  await endStep(step.stepDone);
   update();
   if (step.commandChild) await startCommandChild();
   if (step.hang) return hang();
