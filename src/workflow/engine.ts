@@ -314,10 +314,12 @@ export function createWorkflowEngine(
       if (typeof found === "string") return refuse(found);
       const { state } = found;
       if (
-        isFinal(state) ||
+        state.status.kind === "ended" ||
         (request.by === "agent" && state.status.kind !== "active")
       )
-        return refuse(`Step "${state.step}" is over. Nothing changed.`);
+        return refuse(
+          `Step "${state.step}" is over. Nothing changed. Start the run again, or use patchmill step set.`,
+        );
       const exits = stepOf(found).exits;
       const exit = exits.find((other) => other.name === request.exit);
       if (!exit || exit.target === "keep-waiting")

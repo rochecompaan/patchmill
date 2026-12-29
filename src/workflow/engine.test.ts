@@ -195,6 +195,15 @@ test("needs-info keeps the step, and done starts a new run", async (t) => {
   });
   assert.deepEqual(result, { kind: "ended", status: "needsInfo" });
   assert.equal((await f.state()).step, "one");
+  // A second answer to the same visit must not end it again.
+  const late = await engine.endStep({
+    visit: 1,
+    exit: "yes",
+    by: "maintainer",
+  });
+  assert.ok(!late.ok);
+  assert.match(late.reason, /is over/);
+  assert.equal((await f.state()).history.length, 1);
   const { runId } = await f.state();
   await engine.start("flow");
   assert.equal((await f.state()).runId, runId);
