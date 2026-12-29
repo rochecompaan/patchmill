@@ -449,3 +449,48 @@ array of the hook input and returns `{ issue, reason, group? }[]`.
       `npm run test:web`, and `node scripts/smoke-packed-artifact.mjs`.
 - [ ] No dependency changes, so the Nix build is not necessary.
 - [ ] If the implementation differs from the design page, update the page.
+
+## Planning review
+
+### 2026-12-29: specification and plan
+
+- **Scope:**
+  `docs/specs/2026-12-29-issue-572-rank-issues-with-a-selection-hook-and-deprecate-design.md`
+  and
+  `docs/plans/2026-12-29-issue-572-rank-issues-with-a-selection-hook-and-deprecate-plan.md`,
+  together.
+- **Reviewer:** `reviewer`, model `openai-codex/gpt-6.3-astra` (configured),
+  thinking `medium`, fresh context. Base revision
+  `974b986b6cf95d50476cfb2c54a3d9f0cda39a49`.
+- **Reviewed body SHA-256:** specification
+  `8859c76a4180b120ab8d4c1a803f65696a94b3aefca8964c26ec0d7f3dc425a2`, plan
+  `36bcbc229ac6fc7ecc304681dc12e8a5fa55384d37cb32add0d946e166ca1c71`.
+- **Compared specification:**
+  `9001d83ffd2cc46e708690188c8cb3afc04a63f1518c1b6198ca5c2a1bec7188`, in scope.
+- **Design page Git object:** `9166293b0254754170b214b569c18bfabbd2b0a9`
+- **Survey:** `selectRunIssue` owns eligibility and `rankingInputs` supplies the
+  ranking. The split into `issue-order.ts` and `selection-hook.ts` has useful
+  depth and needs no new adapter. Control-plane selection is separate. There is
+  no ADR conflict.
+- **Findings, all accepted:**
+  - B1, old local copies can hold a raw milestone: `LocalWorkflowState` drops
+    it, with an upgrade test (Task 1).
+  - B2, a required `runner` changes the skill interface: only the `deps` of
+    `rankingInputs` need it (Task 4).
+  - B3, `doctor`: the check list test changes, and an ignored skill no longer
+    fails the `skills` check (Task 5).
+  - B4, the design page left out the script contract, the ready-made order, and
+    the limit of two issues: added.
+  - S1, clean the text before the check for an empty reason: specified and
+    tested. S2, the dry run depends on live issues: expected results for each
+    case. S3, a wrong test count on the page: removed.
+- **Open assumption:** control-plane assignments stay oldest first. See the
+  specification.
+- **Limits:** the reviewer ran no implementation tests and no live dry run. No
+  implementation exists yet.
+- **Confirmation:** a fresh reviewer, with the same model, found all findings
+  resolved and no new blocker.
+- **Final body SHA-256:** specification
+  `9001d83ffd2cc46e708690188c8cb3afc04a63f1518c1b6198ca5c2a1bec7188`, plan
+  `e370724e7b9453463cd0b78d59e3fea1247bd889d0f7bbcce5643249c78c61e7`.
+- **Outcome:** `ready`
