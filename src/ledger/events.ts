@@ -17,6 +17,11 @@ import {
   parseUsageRecorded,
 } from "./usage-events.ts";
 
+import {
+  parseWorkflowRunStarted,
+  parseWorkflowStepChanged,
+} from "./workflow-events.ts";
+
 const OUTCOME_LABELS: readonly OutcomeLabel[] = [
   "done",
   "needsInfo",
@@ -124,6 +129,23 @@ export const EVENT_CATALOG: EventCatalog = eventCatalog([
     oldestVersion: 1,
     envelope: NO_ENVELOPE,
     parse: parseUsageFaultCleared,
+    upcast: {},
+  },
+  // A workflow can run without an issue.
+  {
+    type: "workflow-run.started",
+    version: 1,
+    oldestVersion: 1,
+    envelope: NO_ENVELOPE,
+    parse: parseWorkflowRunStarted,
+    upcast: {},
+  },
+  {
+    type: "workflow-step.changed",
+    version: 1,
+    oldestVersion: 1,
+    envelope: NO_ENVELOPE,
+    parse: parseWorkflowStepChanged,
     upcast: {},
   },
 ]);

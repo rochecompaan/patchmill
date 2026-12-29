@@ -1,6 +1,12 @@
 /** Status key that the background-work extension reports through `setStatus`. */
 export const BACKGROUND_WORK_STATUS = "patchmill-background-work";
 
+/**
+ * Status key that closes the open question with the status text as its title.
+ * Pi sends no event when a signal closes a dialog.
+ */
+export const QUESTION_CLOSED_STATUS = "patchmill-question-closed";
+
 export const DIALOG_METHODS = new Set(["select", "confirm", "input", "editor"]);
 
 export type RpcContent = { type: string; text?: string };

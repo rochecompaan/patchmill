@@ -148,6 +148,29 @@ history. _Avoid_: State snapshot, Log line
 one Event ledger. It defines local event order; timestamps do not. _Avoid_:
 Timestamp, Event identity
 
+**Workflow definition**: A YAML file in the repository that lists the Workflow
+steps of one workflow. A run uses a copy from one commit of the base branch.
+_Avoid_: Pipeline, workflow script
+
+**Workflow step**: One unit of a Workflow definition: a `run`, `prompt`, `ask`,
+or `wait`. Text about workflows can say "step". _Avoid_: Phase, stage, node
+
+**Workflow step exit**: A named way for a Workflow step to end. It leads to
+another Workflow step or ends the run with a status. An exit code, the agent, or
+the maintainer chooses it. _Avoid_: Transition, outcome
+
+**Workflow guard**: An optional Bash check of a Workflow step exit. The workflow
+engine refuses the exit when the check fails. _Avoid_: Gate, condition
+
+**Workflow step visit**: One start of a Workflow step in a run, with a number. A
+repeated check, a repeated question, and a resume stay in the same visit. A
+request to end a step names the visit that it answers. _Avoid_: Run attempt,
+retry
+
+**Workflow run state**: The file that holds the current Workflow step, history,
+and values of one run on the workflow engine. It decides where the run resumes;
+the Event ledger holds only its history. _Avoid_: Event ledger, checkpoint
+
 **Issue run**: One logical issue-processing lifecycle, from initial selection
 through any resumptions to a terminal outcome. A Needs Info stop is an Issue run
 end, but the Issue run can resume after it, so one Issue run can have more than

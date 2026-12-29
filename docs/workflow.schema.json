@@ -1,0 +1,323 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/rochecompaan/patchmill/main/docs/workflow.schema.json",
+  "title": "Patchmill workflow",
+  "description": "A workflow in .patchmill/workflows/<name>/workflow.yaml. The loader also checks names, targets, and duplicates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "description", "steps"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "description": "The name of the folder that holds this file."
+    },
+    "description": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "One line about the workflow."
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The run starts at the first step.",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "oneOf": [
+          {
+            "$ref": "#/$defs/run"
+          },
+          {
+            "$ref": "#/$defs/prompt"
+          },
+          {
+            "$ref": "#/$defs/ask"
+          },
+          {
+            "$ref": "#/$defs/wait"
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "description": "The unique name of the step."
+    },
+    "cwd": {
+      "type": "string",
+      "pattern": "^(\\$PATCHMILL_[A-Z][A-Z0-9_]*(?=/|$))?[^$]*$",
+      "description": "The working directory. It can start with one $PATCHMILL_<NAME>."
+    },
+    "sets": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "The names of KEY=value lines on stdout that later steps get as $PATCHMILL_<NAME>.",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9_]*$",
+        "not": {
+          "enum": [
+            "WORKFLOW",
+            "SCRIPTS",
+            "ISSUE",
+            "RUN_ID",
+            "RUN_DIR",
+            "HOST",
+            "REPO",
+            "BASE"
+          ]
+        }
+      }
+    },
+    "exit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$",
+          "description": "The name of the exit."
+        },
+        "goto": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$",
+          "description": "The id of the next step."
+        },
+        "end": {
+          "enum": ["done", "needs-info", "unsuitable"],
+          "description": "Ends the run with this status."
+        },
+        "guard": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Bash that must exit 0 before Patchmill accepts the exit."
+        }
+      },
+      "oneOf": [
+        {
+          "required": ["goto"]
+        },
+        {
+          "required": ["end"]
+        }
+      ]
+    },
+    "waiting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "keep_waiting"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$",
+          "description": "The name of the exit."
+        },
+        "keep_waiting": {
+          "const": true,
+          "description": "The check runs again later."
+        }
+      }
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "run"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "run": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Bash. Its exit code picks the exit."
+        },
+        "cwd": {
+          "$ref": "#/$defs/cwd"
+        },
+        "sets": {
+          "$ref": "#/$defs/sets"
+        },
+        "exit_codes": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "patternProperties": {
+            "^(\\d|[1-9]\\d|1\\d\\d|2[0-4]\\d|25[0-5])$": {
+              "$ref": "#/$defs/exit"
+            }
+          }
+        }
+      }
+    },
+    "wait": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "wait", "exit_codes"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "wait": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Bash that checks something. Its exit code picks the exit."
+        },
+        "cwd": {
+          "$ref": "#/$defs/cwd"
+        },
+        "sets": {
+          "$ref": "#/$defs/sets"
+        },
+        "exit_codes": {
+          "type": "object",
+          "minProperties": 2,
+          "additionalProperties": false,
+          "patternProperties": {
+            "^(\\d|[1-9]\\d|1\\d\\d|2[0-4]\\d|25[0-5])$": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/exit"
+                },
+                {
+                  "$ref": "#/$defs/waiting"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "prompt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "prompt"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "prompt": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Text for the agent."
+        },
+        "skill": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "The path of a skill folder in the main checkout."
+        },
+        "cwd": {
+          "$ref": "#/$defs/cwd"
+        },
+        "agent_chooses": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["when"],
+            "properties": {
+              "when": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "Tells the agent when to choose this exit."
+              },
+              "goto": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$",
+                "description": "The id of the next step."
+              },
+              "end": {
+                "enum": ["done", "needs-info", "unsuitable"],
+                "description": "Ends the run with this status."
+              },
+              "guard": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "Bash that must exit 0 before Patchmill accepts the exit."
+              }
+            },
+            "oneOf": [
+              {
+                "required": ["goto"]
+              },
+              {
+                "required": ["end"]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "ask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "ask", "maintainer_chooses"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "ask": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "The question for the maintainer."
+        },
+        "unattended": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$",
+          "description": "The exit that an unattended run takes."
+        },
+        "maintainer_chooses": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label"],
+            "properties": {
+              "label": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "The option that the maintainer sees."
+              },
+              "goto": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$",
+                "description": "The id of the next step."
+              },
+              "end": {
+                "enum": ["done", "needs-info", "unsuitable"],
+                "description": "Ends the run with this status."
+              },
+              "guard": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "Bash that must exit 0 before Patchmill accepts the exit."
+              }
+            },
+            "oneOf": [
+              {
+                "required": ["goto"]
+              },
+              {
+                "required": ["end"]
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

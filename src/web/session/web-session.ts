@@ -4,7 +4,10 @@ import type {
   InteractivePi,
   InteractivePiExit,
 } from "../../kernel/pi-rpc-interactive.ts";
-import type { RpcRecord } from "../../kernel/pi-rpc-protocol.ts";
+import {
+  QUESTION_CLOSED_STATUS,
+  type RpcRecord,
+} from "../../kernel/pi-rpc-protocol.ts";
 import type {
   LiveQuestion,
   LiveSession,
@@ -51,6 +54,8 @@ const TEXT_DIALOG_NOTE =
   "Patchmill cancelled a text dialog that the web page cannot show.";
 const EARLIER_TEXT =
   "Earlier Web session messages appear after the Web session ends.";
+/** Pi runs this message as a command, so it goes out without the author. */
+const STEP_COMMAND = /^\/patchmill-step( |$)/;
 type Entry = ThreadEvent;
 type Ended = NonNullable<LiveSessionHeader["ended"]>;
 type NewEntry = Entry extends infer E
@@ -329,6 +334,15 @@ export function createWebSession(input: {
           changeHeader({
             status: typeof r.statusText === "string" ? r.statusText : null,
           });
+        else if (
+          r.method === "setStatus" &&
+          r.statusKey === QUESTION_CLOSED_STATUS &&
+          header.question &&
+          r.statusText === header.question.title
+        ) {
+          answered.set(header.question.id, "");
+          settleQuestion();
+        }
         return;
     }
   };
@@ -415,9 +429,11 @@ export function createWebSession(input: {
         blocks: paragraph(text),
         note: null,
       });
-      const message = `${author}: ${text}`;
+      const command = STEP_COMMAND.test(text);
+      const message = command ? text : `${author}: ${text}`;
       enqueue(async (current) => {
-        sent.push(message);
+        // Pi reports a handled command without a user message.
+        if (!command) sent.push(message);
         try {
           await current.prompt(message);
         } catch (failure) {

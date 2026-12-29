@@ -86,7 +86,8 @@ function stopReason(failure: ProviderFailure, issue: number): string {
     : "The model request failed. The CLI output and the log have the provider's message.";
 }
 
-async function newestSessionFile(
+/** The newest session file at the top of `sessionDir`. */
+export async function newestSessionFile(
   sessionDir: string,
 ): Promise<string | undefined> {
   const entries = await fs.readdir(sessionDir, { withFileTypes: true });

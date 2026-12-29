@@ -84,6 +84,20 @@ async function setup(
   };
 }
 
+test("a continued session starts without its old stalls and calls", async (t) => {
+  const s = await setup(t);
+  await s.call(TOP, "1", "bash", { command: "npm test" });
+  await s.result(TOP, "1", "bash", "Command timed out after 5 seconds", true);
+  await s.call(TOP, "2", "read");
+  await s.watch.skipWritten();
+  assert.deepEqual(await s.poll(), []);
+  assert.deepEqual(s.watch.liveness().calls, []);
+  assert.equal(s.watch.sessionFile(), join(s.dir, TOP));
+  await s.call(TOP, "3", "read");
+  await s.poll();
+  assert.equal(s.watch.liveness().calls.length, 1);
+});
+
 const kinds = (decisions: StallDecision[]) => decisions.map((d) => d.kind);
 function only<K extends StallDecision["kind"]>(
   decisions: StallDecision[],

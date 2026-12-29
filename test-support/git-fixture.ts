@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CommandFailedError, runCommand } from "../src/process/command.ts";
 
-export async function createGitFixture(): Promise<{
+export async function createGitFixture(parent = tmpdir()): Promise<{
   dir: string;
   originPath: string;
   repoRoot: string;
@@ -14,7 +14,7 @@ export async function createGitFixture(): Promise<{
   // Resolve symlinked temp roots (macOS /var -> /private/var) so paths match
   // what spawned processes report as their cwd.
   const dir = await fs.realpath(
-    await fs.mkdtemp(join(tmpdir(), "patchmill-git-")),
+    await fs.mkdtemp(join(parent, "patchmill-git-")),
   );
   const originPath = join(dir, "origin.git");
   const repoRoot = join(dir, "repo");

@@ -12,6 +12,7 @@ import { main as skillsMain } from "./commands/skills/main.ts";
 import { main as versionMain } from "./commands/version/main.ts";
 import { main as serveMain } from "./commands/serve/main.ts";
 import { main as controlPlaneMain } from "./commands/control-plane/main.ts";
+import { main as stepMain } from "./commands/step/main.ts";
 import { main as costMain } from "./commands/cost/main.ts";
 import { main as retroMain } from "./commands/retro/main.ts";
 import { DEFAULT_OUTPUT, type CliOutput } from "./output.ts";
@@ -31,6 +32,7 @@ Commands:
   run         Triage and run issues until stopped.
   release     Reset an issue from in-progress to ready.
   status      Show or set the workflow status of issues.
+  step        End or move the current workflow step of an issue.
   cost        Print the run cost report of an issue.
   retro       Print the Retro source map of an issue.
   skills      Update the managed project-local skill pack.
@@ -112,6 +114,7 @@ const COMMANDS = new Map<string, CommandHandler>([
   ["run", runMain],
   ["release", releaseMain],
   ["status", statusMain],
+  ["step", stepMain],
   ["cost", costMain],
   ["retro", retroMain],
   ["labels", labelsMain],

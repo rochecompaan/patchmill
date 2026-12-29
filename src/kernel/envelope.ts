@@ -79,7 +79,7 @@ export function renderIssue(
 }
 
 /** Wraps `content` in the untrusted boundary, escaping markers inside it. */
-function untrustedBlock(content: string): string {
+export function untrustedBlock(content: string): string {
   const escaped = content
     .replaceAll(UNTRUSTED_BEGIN, `\\${UNTRUSTED_BEGIN}`)
     .replaceAll(UNTRUSTED_END, `\\${UNTRUSTED_END}`);

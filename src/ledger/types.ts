@@ -65,6 +65,37 @@ export type UsageFaultedPayload = {
 
 export type UsageFaultClearedPayload = { source: string; faultKey: string };
 
+export const STEP_ENDED_BY = [
+  "agent",
+  "maintainer",
+  "script",
+  "unattended",
+] as const;
+export const STEP_GUARD_RESULTS = ["passed", "none", "skipped"] as const;
+export const STEP_END_STATUSES = ["done", "needsInfo", "unsuitable"] as const;
+/** The longest note of a `workflow-step.changed` event, in characters. */
+export const MAX_STEP_NOTE = 2000;
+
+export type WorkflowRunStartedPayload = {
+  runId: string;
+  workflow: string;
+  /** The base commit that the workflow files come from. */
+  commit: string;
+  digest: string;
+};
+
+/** One Workflow step visit ended, or a maintainer moved the run. */
+export type WorkflowStepChangedPayload = {
+  runId: string;
+  step: string;
+  visit: number;
+  /** Absent for `patchmill step set`. */
+  exit?: string;
+  by: (typeof STEP_ENDED_BY)[number];
+  note?: string;
+  guard: (typeof STEP_GUARD_RESULTS)[number];
+} & ({ goto: string } | { end: (typeof STEP_END_STATUSES)[number] });
+
 /** The payload of each event type, at its current version. */
 export type LedgerPayloads = {
   "runner.started": RunnerStartedPayload;
@@ -74,6 +105,8 @@ export type LedgerPayloads = {
   "usage.recorded": UsageRecordedPayload;
   "usage.faulted": UsageFaultedPayload;
   "usage.fault-cleared": UsageFaultClearedPayload;
+  "workflow-run.started": WorkflowRunStartedPayload;
+  "workflow-step.changed": WorkflowStepChangedPayload;
 };
 
 export type LedgerEventType = keyof LedgerPayloads;

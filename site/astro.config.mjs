@@ -109,6 +109,7 @@ export default defineConfig({
               label: "Skills workflow",
               slug: "reference/skills-workflow",
             },
+            { label: "Workflow files", slug: "reference/workflow-files" },
             { label: "Git safety", slug: "reference/git-safety" },
             {
               label: "Environment and configuration",
