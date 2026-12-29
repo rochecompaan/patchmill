@@ -140,7 +140,16 @@ export function createWorkflowEngine(
   const { dir, repoRoot, participant, report } = input;
   const requestsDir = requestsFolder(dir);
   /** The visit that `advance` works on now. */
-  let active: { visit: number; stop: AbortController } | undefined;
+  let active:
+    | {
+        visit: number;
+        stop: AbortController;
+        /** Resolves when the work is over. */
+        work: PromiseWithResolvers<void>;
+      }
+    | undefined;
+  /** The loop goes on only after these exits of the maintainer are decided. */
+  let holding: Promise<unknown> = Promise.resolve();
   let advancing = false;
   let pause: AbortSignal | undefined;
 
@@ -302,6 +311,20 @@ export function createWorkflowEngine(
     return { ok: true, now: described(entry.target) };
   }
 
+  /** Stops the work on `visit`, so that a guard checks a final result. */
+  function afterWork<T>(visit: number, next: () => Promise<T>): Promise<T> {
+    const result = holding.then(async () => {
+      if (active?.visit === visit) {
+        active.stop.abort();
+        // Outside the queue, because the agent's last call can wait in it.
+        await active.work.promise;
+      }
+      return next();
+    });
+    holding = result.catch(() => {});
+    return result;
+  }
+
   /** The state for a request, or why the request changes nothing. */
   async function requested(
     visit: number,
@@ -319,7 +342,25 @@ export function createWorkflowEngine(
 
   const refuse = (reason: string): StepAnswer => ({ ok: false, reason });
 
-  const endStep = (request: EndStep) =>
+  /** True when the maintainer's exit has a guard, and a step can be at work. */
+  async function mustStopWork({ visit, exit, by }: EndStep): Promise<boolean> {
+    if (by !== "maintainer" || active?.visit !== visit) return false;
+    const found = await requested(visit);
+    if (typeof found === "string") return false;
+    const step = stepOf(found);
+    // An open question changes nothing that a guard could check.
+    return (
+      step.kind !== "ask" &&
+      step.exits.some((other) => other.name === exit && other.guard)
+    );
+  }
+
+  const endStep = async (request: EndStep): Promise<StepAnswer> =>
+    (await mustStopWork(request))
+      ? afterWork(request.visit, () => endNow(request))
+      : endNow(request);
+
+  const endNow = (request: EndStep) =>
     inOrder(async (): Promise<StepAnswer> => {
       const found = await requested(request.visit);
       if (typeof found === "string") return refuse(found);
@@ -518,9 +559,10 @@ export function createWorkflowEngine(
     let reported: number | undefined;
     for (;;) {
       const stop = new AbortController();
+      const work = Promise.withResolvers<void>();
       const state = await inOrder(async () => {
         const now = await mustRead();
-        active = { visit: now.visit, stop };
+        active = { visit: now.visit, stop, work };
         return now;
       });
       const { status, step, visit } = state;
@@ -547,6 +589,8 @@ export function createWorkflowEngine(
       } catch (error) {
         outcome = { kind: "stop", ...thrown(error) };
       }
+      work.resolve();
+      await holding;
       const result = await inOrder(async (): Promise<Advance | undefined> => {
         const now = await mustRead();
         if (outcome.kind === "unsettled" && now.status.kind === "active")
@@ -554,6 +598,8 @@ export function createWorkflowEngine(
         // A request ended or moved the step during the work.
         if (now.visit !== visit || now.status.kind !== "active") return;
         if (pause?.aborted) return { kind: "paused", step };
+        // The guard of the maintainer's exit refused it. The step goes on.
+        if (stop.signal.aborted && outcome.kind !== "exit") return;
         if (outcome.kind === "waiting" || outcome.kind === "paused")
           return { kind: outcome.kind, step };
         if (outcome.kind === "stop") {
@@ -665,6 +711,7 @@ export function createWorkflowEngine(
           });
           return await loop();
         } finally {
+          active?.work.resolve();
           active = undefined;
           await stopServer();
           await inOrder(async () => {});

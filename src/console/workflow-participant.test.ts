@@ -255,6 +255,10 @@ test("/patchmill-step ends a prompt step, and shows a refused guard", async (t) 
   await s.api.fire("agent_start");
   await s.api.runCommand("patchmill-step", "ready");
   assert.match(s.api.notifications.at(-1)!, /No ok file/);
+  // The guard ran after the turn stopped, so the step starts again.
+  await s.prompt(3);
+  assert.equal(s.api.aborts, 2);
+  await s.api.fire("agent_start");
   await s.api.runCommand("patchmill-step", "");
   assert.match(s.api.notifications.at(-1)!, /^Use \/patchmill-step/);
   await s.allow();

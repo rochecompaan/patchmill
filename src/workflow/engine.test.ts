@@ -538,3 +538,41 @@ test("the issue comment of a missing cwd has no stored value", async (t) => {
   assert.match(issue, /Step \\"two\\" stopped/);
   assert.doesNotMatch(issue, /token-123/);
 });
+
+test("a guard of the maintainer's exit runs after the script has stopped", async (t) => {
+  const f = await setupWorkflow(t, {
+    yaml: flow(
+      `  - id: one
+    run: |
+      cd $PATCHMILL_RUN_DIR
+      echo $$ >pid; echo started >>log
+      test -e allow || while :; do sleep 0.05; done
+    exit_codes:
+      0: { name: ok, guard: 'cd $PATCHMILL_RUN_DIR; kill -0 $(<pid) && echo alive >>log || echo stopped >>log; test -e allow', end: done }
+`,
+    ),
+  });
+  const engine = f.engine();
+  await engine.start("flow");
+  const folder = await f.runFolder();
+  const log = async () =>
+    (await fs.readFile(join(folder, "log"), "utf8").catch(() => ""))
+      .trim()
+      .split("\n");
+  const advancing = engine.advance();
+  await until(
+    async () => (await log()).length === 1 && (await log())[0] !== "",
+  );
+  const end = { visit: 1, exit: "ok", by: "maintainer" } as const;
+  const answer = await engine.endStep(end);
+  assert.ok(!answer.ok);
+  assert.match(answer.reason, /guard refused/);
+  assert.deepEqual(await log(), ["started", "stopped"]);
+  // The same visit starts again.
+  await until(async () => (await log()).length === 3);
+  assert.equal((await f.state()).visit, 1);
+  await fs.writeFile(join(folder, "allow"), "");
+  assert.ok((await engine.endStep(end)).ok);
+  assert.deepEqual(await advancing, { kind: "ended", status: "done" });
+  assert.deepEqual((await log()).slice(2), ["started", "stopped"]);
+});
