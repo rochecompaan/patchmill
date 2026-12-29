@@ -799,6 +799,9 @@ review. Same scope, reviewer, model, and base as above.
 ### Confirmation of the second review
 
 - B12, B13, B14, S06, S07, and S08 are resolved. There are no new blockers.
+- S09, one more path in the file list of the page: rejected. Plan Task 6 names
+  `src/kernel/pi-rpc-protocol.ts` and its use, and the page already describes
+  the change of the Web session.
 - Limits: static review. No build, test, or Pi session ran.
 - Final spec body:
   `a11762e909a514d7b7bec58f3a7b15ddfcfbd2133f9b47df158dc43673544bb0`
