@@ -529,7 +529,7 @@ Skip it when those fixes change only documentation or comments.
 - If the reviewer fails twice, the result is `not completed`. The run keeps its
   outcome, and the handover names the fixes that nobody reviewed again.
 
-Then write the evidence (section 9), and ask for decisions (section 10).
+Then ask for decisions (section 10), which also writes the evidence.
 
 ## 8. Validate
 
@@ -673,10 +673,9 @@ A human reviewer opens it from the rounds table when they want the detail.
 
 ## 10. Ask for decisions
 
-Before you write the last evidence of a run, check each open decision against
-the evidence head, also those of earlier runs. When a later change removed the
-problem, do not ask about it: move its row to the Fixed table, and name the
-commit that removed it. Then write the evidence before you ask, so that an
+First check each open decision against the evidence head, also those of earlier
+runs. When a later change removed the problem, move its row to the Fixed table,
+and name the commit that removed it. Then write the evidence, so that an
 interrupted session loses nothing.
 
 With no open decisions, tell the author that the run is done and what the
@@ -706,24 +705,21 @@ a separate question.
 
 ### After the answers
 
-1. Record each answer and its reason in the row of its item, and keep the ID.
-   Move an item that the author wants to leave or defer to the Declined or
-   Deferred table now. An item that the author wants fixed stays in the Open
-   table, with `Answered: fix it.`, until step 2 has pushed its fix. Then move
-   it to the Fixed table. When the fix fails, the row stays open and says why.
-   An item with no answer stays open.
-2. Make the fixes that the author chose, as section 6 says. Validate the new
+1. **Save the answers first.** Record each answer and its reason in the row of
+   its item, and keep the ID. Move an item to leave or defer to the Declined or
+   Deferred table. An item to fix stays in the Open table with
+   `Answered: fix it.` An item with no answer stays open. Write the evidence
+   before you change any code.
+2. **Make the fixes** that the author chose, as section 6 says. Validate the new
    head, and push with the check of section 4 step 8 against the evidence head.
-3. Run one fix check on these fixes (section 7), also when the run has reached
-   its limit. Its review scope starts at the head from before the answers, not
-   at the last reviewed commit:
-   `git diff <evidence head before the answers>..HEAD`. When the answers made no
-   fixes, skip the check.
-4. Create only the issues that the author picked, following the project's GitHub
-   rules, with `gh issue create`, or on Forgejo with the command in
+   Only then move each item to the Fixed table. When a fix fails, its row stays
+   open and says why.
+3. **Run one fix check** (section 7), also when the run has reached its limit.
+4. **Create only the issues that the author picked,** following the project's
+   GitHub rules, with `gh issue create`, or on Forgejo with the command in
    `references/hosts.md`. Put the issue numbers in the Deferred table.
-5. Write the evidence again. If the fix check left a new open decision, ask
-   about it.
+5. **Do section 10 again from the start,** for the items that are still open and
+   for new ones from the fix check.
 
 ## 11. Stop early
 
@@ -743,9 +739,11 @@ the run stops before the current round has a usable report, add a rounds table
 row for that round with findings `-` and verdict `Reviewer failed` or
 `Not reviewed: <reason>`. That keeps the run and round numbers in the evidence,
 so the next run does not reuse them. List a fix that was committed but not
-pushed in the Fixed table with `not pushed: <reason>` in place of a commit link,
-so the evidence never links to a commit the PR does not have. Tell the author
-what happened, what to do next, and which decisions are open.
+pushed in the Fixed table, or in its Open row when it came from an answer, with
+`not pushed: <reason>` in place of a commit link. The evidence then never links
+to a commit the PR does not have. Tell the author what happened, what to do
+next, and which decisions are open. When a local commit is not pushed, say that
+the next run can start only after the author pushes or removes it (section 1).
 
 ## 12. Run for a caller
 
