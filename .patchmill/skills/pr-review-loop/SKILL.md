@@ -422,7 +422,8 @@ that choice. An item is in the **Ask** group when at least one of them is true:
 - Do not skip a Minor finding only because it is Minor. When its fix is larger
   than the finding is worth, use **Ask** or **Routine**, by the rules above.
 - An instruction of the author, such as "leave out Windows support", decides the
-  items that it covers. Do not ask about them.
+  items that it covers. Do not ask about them. Rule 3 is the exception: ask
+  about such a risk, unless the author has already decided on that same risk.
 
 ### Fix-caused findings
 
