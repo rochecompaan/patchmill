@@ -118,9 +118,9 @@ is `same`, with a note.
 
 The agent names a column for each box and orders the boxes. The script does the
 rest. Boxes fill their column. Lines run only in the space between columns and
-between boxes, so a line never passes behind a box. A new, changed, or removed
-line has the sign `+`, `~`, or `−`, so that its meaning does not depend on
-colour.
+between boxes, so a line never passes behind a box. The space is as wide as the
+widest label. A new, changed, or removed line has the sign `+`, `~`, or `−`, so
+that its meaning does not depend on colour.
 
 ### Changes since approval
 
@@ -138,7 +138,8 @@ that tab, beside the number of changes and a list of them that opens on a click.
   removed entry has the names from the approved page.
 - A link counts as changed when its label changes. Several links between the
   same two rows are compared one by one.
-- The script refuses an approved page that belongs to another issue.
+- The script refuses an approved page that belongs to another issue, also when
+  an earlier build stored it.
 - The page stores the approved data. Later builds keep it until a new approval
   replaces it.
 - The tab itself shows only the dot. Its accessible name adds "changed since
@@ -158,8 +159,9 @@ that tab, beside the number of changes and a list of them that opens on a click.
   when it is inside the viewer.
 - **Which version:** when the issue has a plan, the web app takes the page from
   the plan's branch. If it is not there, it takes the page from the spec's
-  branch. A local branch that is behind its pushed branch does not count, for
-  the page or any other document.
+  branch, or from another branch with the same version of the spec. A local
+  branch that is behind its pushed branch does not count, for the page or any
+  other document.
 - **Version in the question:** the question names the version of the page, from
   the page's content. The "Open design" button is there only when the web app
   has that version. Another computer can push a newer page while the question is

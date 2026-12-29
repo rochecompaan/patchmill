@@ -342,16 +342,20 @@ export function createIssueDocumentReader(
     };
     // The name gives the page, not a link: an approved spec may have none.
     // Planning can update the page with the plan, so the plan's ref is first. It
-    // can have the spec without the page, so the spec's other refs come last.
+    // can have the spec without the page, so other refs with this version of the
+    // spec come last. A ref with another version can have the page of an old design.
     const spec = sources.find((source) => source.kind === "spec");
     if (spec) {
       const plan = sources.find((source) => source.kind === "plan");
       const path = designPagePath(spec.path);
-      const holders = plan ? [plan.ref, spec.ref] : [spec.ref];
-      for (const ref of refs)
-        if (await entry(ref.commit, spec.path)) holders.push(ref);
-      for (const ref of new Set(holders))
+      const own = plan ? [plan.ref, spec.ref] : [spec.ref];
+      const version = async (ref: Ref) =>
+        (await entry(ref.commit, spec.path))?.blob;
+      const wanted = await version(spec.ref);
+      for (const ref of new Set([...own, ...refs])) {
+        if (!own.includes(ref) && (await version(ref)) !== wanted) continue;
         if (await addPage(ref, path, "design", spec.title)) break;
+      }
     }
     const seen = new Set<string>();
     for (const source of sources)

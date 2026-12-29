@@ -470,6 +470,44 @@ test("the approved page of another issue is refused", (t) => {
   assert.ok(!w.names().includes("page.html"));
 });
 
+test("a page that was copied from another issue keeps no approved version", (t) => {
+  const w = workspace(t, {
+    "own.json": exampleText,
+    "other.json": JSON.stringify({ ...example(), issue: 9 }),
+  });
+  assert.equal(w.run("build", "other.json", "approved.html").status, 0);
+  const other = ["build", "other.json", "page.html"];
+  assert.equal(w.run(...other, "--approved", "approved.html").status, 0);
+  const before = w.read("page.html");
+  const result = w.run("build", "own.json", "page.html");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^page\.html: .*#9/);
+  assert.equal(w.read("page.html"), before);
+});
+
+test("a design keeps its approved version when it gets an issue number", (t) => {
+  const w = workspace(t, {
+    "draft.json": JSON.stringify({ ...example(), issue: null }),
+    "issue.json": exampleText,
+  });
+  assert.equal(w.run("build", "draft.json", "approved.html").status, 0);
+  const draft = ["build", "draft.json", "page.html"];
+  assert.equal(w.run(...draft, "--approved", "approved.html").status, 0);
+  const result = w.run("build", "issue.json", "page.html");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readPageData(w.read("page.html")).approved.issue, null);
+
+  // From here the page belongs to that issue, also under another spec name.
+  w.write("other.json", JSON.stringify({ ...example(), issue: 9 }));
+  const other = w.run("build", "other.json", "page.html");
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /^page\.html: .*#9/);
+  const spec = "docs/specs/2026-12-20-renamed-design.md";
+  w.write("renamed.json", JSON.stringify({ ...example(), spec }));
+  const renamed = w.run("build", "renamed.json", "page.html");
+  assert.equal(renamed.status, 0, renamed.stderr);
+});
+
 test("data prints what build accepts", (t) => {
   const w = workspace(t, { "one.json": exampleText });
   assert.equal(w.run("build", "one.json", "page.html").status, 0);
