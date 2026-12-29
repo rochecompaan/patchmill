@@ -161,12 +161,17 @@ export function createWorkflowEngine(
     await send();
   }
 
+  /** Never throws: the state is stored, and the next entry sends the rest. */
   async function send(): Promise<void> {
-    const warnings = [
-      ...(input.ledger ? await sendEvents(dir, input.ledger) : []),
-      ...(await sendStatus(dir, input.workflowState)),
-    ];
-    for (const warning of warnings) report(`Warning: ${warning}`);
+    const { ledger, workflowState } = input;
+    for (const work of [
+      async () => (ledger ? sendEvents(dir, ledger) : []),
+      () => sendStatus(dir, workflowState),
+    ])
+      for (const warning of await work().catch((error: unknown) => [
+        errorMessage(error),
+      ]))
+        report(`Warning: ${warning}`);
   }
 
   const open = (state: WorkflowRunState) =>

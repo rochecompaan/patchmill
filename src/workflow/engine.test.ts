@@ -476,3 +476,31 @@ test("the issue comment of a stop has no script output", async (t) => {
     assert.doesNotMatch(issue, /token-123/);
   }
 });
+
+test("a failed status record does not turn a stored change into a refusal", async (t) => {
+  const { f } = await go(t, WAIT);
+  const probe = await fs.open(join(f.dir, "probe"), "w");
+  const prototype = Object.getPrototypeOf(probe) as fs.FileHandle;
+  await probe.close();
+  const engine = f.engine(undefined, {
+    workflowState: {
+      issue: (n: number) => f.workflowState.issue(n),
+      setStatus: async (...args: Parameters<WorkflowState["setStatus"]>) => {
+        const warnings = await f.workflowState.setStatus(...args);
+        t.mock.method(prototype, "writeFile", async () => {
+          throw new Error("ENOSPC: no space left on device");
+        });
+        return warnings;
+      },
+    } as unknown as WorkflowState,
+  });
+  const answer = await engine.endStep({
+    visit: 1,
+    exit: "ok",
+    by: "maintainer",
+  });
+  t.mock.restoreAll();
+  assert.deepEqual(answer, { ok: true, now: "The run ended: Done." });
+  assert.ok(f.lines.some((line) => /Warning: .*ENOSPC/.test(line)));
+  assert.deepEqual((await f.state()).status, { kind: "ended", status: "done" });
+});
