@@ -143,13 +143,23 @@ tables in this section. `yaml` becomes a direct dependency.
 
 At the start of a run, the engine fetches and resolves the base branch to one
 commit. It copies the workflow folder and `.patchmill/workflow-scripts/` from
-that commit into the run folder, with their file modes. It uses that copy to the
-end of the run. A later commit, an uncommitted edit, or an agent's worktree does
-not change a run. The digest is the SHA-256 of all copied paths, modes, and
-contents. The engine checks it on each resume and stops on a difference.
+that commit into the run folder, byte for byte and with their file modes. It
+uses that copy to the end of the run. A later commit, an uncommitted edit, or an
+agent's worktree does not change a run. The digest is the SHA-256 of all copied
+paths, modes, and contents. The engine checks it before each script and on each
+resume, and stops on a difference.
 
-A `skill` is a path in the main checkout, as phase skills are today. It is not
-in the copy, because skills read their siblings.
+- The engine works on the main checkout, also when a command starts in a linked
+  worktree.
+- **Only the two variables name trusted files.** `$PATCHMILL_WORKFLOW` and
+  `$PATCHMILL_SCRIPTS` point into the copy. A script text can also run project
+  code, such as `npm test` or `./check` in the worktree. An agent can change
+  that code. The reference page says so, and tells authors to keep the checks
+  that they must trust in the workflow folder.
+- A `skill` is a path to a skill folder in the main checkout, as phase skills
+  are today. It is not in the copy, because skills read their siblings. A path
+  that is missing, or that leaves the checkout, is a validation error. Without a
+  `skill`, the agent gets only the prompt.
 
 ## What a script gets
 
@@ -168,8 +178,13 @@ one `$PATCHMILL_<NAME>`. It is not shell code.
 | `PATCHMILL_<NAME>`                      | Each value that an earlier `sets` stored            |
 
 - `sets: [BRANCH]` stores the value of a `BRANCH=...` line on stdout. The last
-  line wins. Other output is only shown. When the step takes an exit from code
-  0, each name in `sets` must have a value, or the step fails.
+  line wins. Other output is only shown. The file must name each value that a
+  step sets, so that a reader can see where a value comes from.
+- The engine stores the values together with the exit that it accepts. The guard
+  of that exit already gets them. A `keep_waiting` check, a refused exit, a
+  failed script, and an exit chosen by hand store nothing.
+- When the step takes an exit from code 0, each name in `sets` must have a
+  value, or the step fails.
 - A name in `sets` uses capitals, digits, and underscores. It cannot be one of
   the fixed names in the table.
 - Scripts have the time limit of the Setup hook. A script that reaches it fails.
@@ -202,62 +217,108 @@ A run stops at Needs Info, stays on its step, and shows the error output when:
 - a `cwd` has no value or does not exist, or a `sets` name has no value;
 - a guard refuses an exit that no agent or maintainer chose;
 - an unattended session fails, or reaches the Session cap or Stall limit; or
-- one step starts for the 21st time since a maintainer last ended or set a step.
-  This stops an endless loop.
+- exits lead to one step for the 21st time since its loop count was 0. This
+  stops an endless loop.
 
 Starting the run again retries the step. An exit with `end: needs-info` also
 keeps the run on its step, so the run can resume there. `done` and `unsuitable`
 are final. A later start of that issue is a new run.
 
-A step that was interrupted starts again. Scripts must therefore be safe to run
-twice. An unattended prompt step continues its earlier session when the session
-file exists. An interactive one continues in the parent session.
+### Step visits
+
+Each visit has a number. A request names the visit that it answers, so a late
+answer cannot end a newer step.
+
+| Event                                                          | Visit | Loop count                  |
+| -------------------------------------------------------------- | ----- | --------------------------- |
+| An exit leads to a step, also to the same step                 | New   | One more for that step      |
+| `step set`                                                     | New   | All counts start again at 0 |
+| A maintainer ends a step                                       | New   | All counts start again at 0 |
+| A stopped run starts again                                     | New   | All counts start again at 0 |
+| A `wait` checks again, in the same pass or a later one         | Same  | No change                   |
+| A question appears again after a closed dialog or refused exit | Same  | No change                   |
+| A run resumes after a pause or a crash                         | Same  | No change                   |
+
+A `run` or `wait` that was interrupted runs again, so scripts must be safe to
+run twice. An unattended prompt step has one session folder for each visit. A
+resumed visit continues the session in it, and a new visit starts a new session.
+An interactive one continues in the parent session.
 
 ## Ending and moving steps
 
 | Who        | How                                                                                                                         |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Agent      | `patchmill_step_done(exit, summary)`. In an interactive run, the skill tells the agent to confirm with the maintainer first |
-| Maintainer | The dialog of an `ask` step, or `/patchmill-step <exit>` in the terminal console                                            |
-| Maintainer | On the web page, the same dialog, or a message that asks the agent to end the step                                          |
+| Maintainer | The dialog of an `ask` step, in the terminal or on the web page                                                             |
+| Maintainer | `/patchmill-step <exit> [note]` for any step, typed in the terminal or as a message on the web page                         |
 | Maintainer | `patchmill step done <issue> <exit> [--note TEXT]`                                                                          |
 | Maintainer | `patchmill step set <issue> <step> [--note TEXT]`                                                                           |
+
+Today a Web session puts the author's name before each message, so Pi does not
+see a command. It will send `/patchmill-step` messages without the name.
 
 - Every exit goes through the same check. The engine runs the guard. If the
   guard fails, the step does not change, and whoever chose the exit gets the
   guard's error output.
 - `step done` accepts any exit of the current step except a `keep_waiting` one.
-- `step set` skips guards. It first stops a script or an agent turn that works
-  on the current step. It also reopens an ended run.
-- Each start of a step has a number, its Step visit. A request names the visit
-  that it answers, so a late answer cannot end a newer step.
-- Both commands must run in the clone that has the run. If another process holds
-  the Issue lock, the command gives that process the request and prints its
-  answer. Otherwise the command takes the lock and changes the state itself. It
-  does not run the next step.
-- An issue without an engine run gives an error. An Issue run on today's code is
-  such an issue.
+- `step set` skips guards. It also reopens an ended run.
+- When someone other than the agent ends or moves a step, the engine first stops
+  the script or agent turn that works on it. It starts the next step only after
+  that turn has settled. So an old turn cannot end the next step.
+- `step done` and `step set` must run in the clone that has the run. They do not
+  run the next step.
+
+### Requests to a live run
+
+`patchmill step` first tries to take the Issue lock. With the lock, it changes
+the state itself. Without it, it writes a request file with a new ID, the run,
+and the visit, and it waits.
+
+- The process with the lock takes the request by a rename, applies it, and
+  writes the answer. The history entry holds the request ID.
+- While it waits, the command also tries the lock. If the other process died,
+  the command gets the lock and reads the history. An entry with its request ID
+  means that the change happened. Otherwise the command applies the change
+  itself, with the usual visit check.
+- If no process takes the request in 30 seconds, the command withdraws it by a
+  rename and says that the live process does not serve step commands. Only one
+  of the two renames can win.
+- After a request is taken, the command waits for its answer, because a guard
+  can be slow. A request left by a dead command gets the same visit check.
+
+An issue without an engine run gives an error. An Issue run on today's code is
+such an issue.
 
 ## Run state
 
-The state is `<runsDir>/issue-<N>/workflow/state.json`. The copied files are in
-`<run-id>/` beside it. The engine itself takes a run folder and an optional
-issue, so that #353 can start a run without an issue.
+The current run is `<runsDir>/issue-<N>/workflow/state.json`. The copied files
+are in `<run-id>/` beside it. When a new run starts, the state file of the ended
+run moves into its own `<run-id>/` folder. The engine itself takes a run folder
+and an optional issue, so that #353 can start a run without an issue.
 
 The state holds a format version, the run ID, the workflow name, commit, and
-digest, the current step and visit, the run values, the history, and the events
-and issue status that are not sent yet. A history entry holds the step, visit,
-exit, next step or end, who ended it (`agent`, `maintainer`, `script`, or
-`unattended`), the time, the note, and the guard result (`passed`, `none`, or
-`skipped`).
+digest, the current step and visit, the loop counts, the run values, the
+history, the events that are not sent yet, and whether the issue status is sent.
+A history entry holds the step, visit, exit, next step or end, who ended it
+(`agent`, `maintainer`, `script`, or `unattended`), the time, the note, the
+guard result (`passed`, `none`, or `skipped`), and the request ID, if any.
 
 - Only the holder of the Issue lock writes the file. Each write replaces it
   atomically. A step change and its event are one write.
-- The engine then appends the event and sets the issue status. If either fails,
-  the entry stays in the file, the engine warns, and it tries again on the next
-  entry. The idempotency key of an event is its run ID and number, so a resend
-  adds no duplicate.
+- **Events are complete.** After the write, the engine appends the event. If
+  that fails, the event stays in the file and the engine warns. On each entry,
+  the engine sends the unsent events of every run of the issue, oldest run
+  first. The idempotency key is the run ID and event number, so a resend adds no
+  duplicate.
 - In control-plane mode, events stay in the file until #491 adds a ledger.
+- **The issue status shows only the latest state.** The engine computes it from
+  the run state, and does not queue old ones. Before it writes, it reads the
+  issue and skips a status that is already set. So a crash between the write and
+  its record adds no second status.
+- `advance` retries an unsent status. Its caller already owns the issue, and in
+  control-plane mode gives a `WorkflowState` with its runner name, so the
+  control plane refuses a runner that lost the Assignment. `patchmill step`
+  writes only the status of its own change, as `patchmill status set` does.
 - A damaged file or an unknown format version stops the run and names the file.
   The engine never guesses a step.
 
@@ -288,6 +349,8 @@ type WorkflowEngine = {
   start(workflow: string): Promise<void>;
   /** Runs steps until the run waits, stops, ends, or pauses. */
   advance(signal?: AbortSignal): Promise<Advance>;
+  /** The current step, its visit, and its exits. */
+  current(): Promise<CurrentStep | undefined>;
   endStep(request: EndStep): Promise<StepAnswer>;
   setStep(request: SetStep): Promise<StepAnswer>;
 };
@@ -308,9 +371,16 @@ type Participant = {
   session, and unattended Pi sessions. Tests use a scripted one.
 - The parent session adapter uses `sendUserMessage` and `ctx.ui.select`, as
   planning does today. Web sessions run the same extension, so they get the same
-  dialogs. `patchmill_step_done` is active only while a prompt step runs.
+  dialogs. `patchmill_step_done` is active only while a prompt step runs. The
+  adapter stops a turn with the `abort()` of Pi's extension context, and uses
+  Pi's `agent_settled` event to know that the turn is over.
+- The signal of a participant aborts when someone other than its agent ends or
+  moves the step. An agent that ends its own step finishes its turn.
 - In an unattended session, a small extension supplies `patchmill_step_done`. It
-  uses the same requests as `patchmill step`.
+  uses the same requests as `patchmill step`. The session has the background
+  work and command timeout extensions of today's phase sessions. Its reminders,
+  stall recovery, and Session cap warning tell the agent to end the step, not to
+  return today's JSON result.
 - `CommandRunner`, `EventLedger`, `WorkflowState`, and the clock are passed in.
 - `src/workflow` does not know specs, plans, or pull requests.
 
@@ -319,6 +389,9 @@ type Participant = {
 - An agent has the maintainer's shell account. It can run `patchmill step`, and
   the history then says `maintainer`. Guards and history prevent mistakes, not a
   hostile agent.
+- The copied files are in a folder that an agent can write. The digest finds an
+  accidental change, not a hostile one that also edits the state file.
+- An older Patchmill cannot read an Event ledger that has the new event types.
 - The control plane does not show the current step. A run stays with its clone.
 - An unattended prompt step starts without the chat of earlier prompt steps.
   Files, run values, and summaries must carry what it needs.
@@ -328,7 +401,7 @@ type Participant = {
 ## Decisions on scope
 
 - **Frontend design does not apply.** The web page and the terminal use dialogs
-  that exist today.
+  and the message box that exist today.
 - **No ADR.** The state file follows the ledger rules that already exist.
 - `GLOSSARY.md` gets six terms: Workflow definition, Step, Step exit, Guard,
   Step visit, and Workflow run state.
@@ -351,14 +424,18 @@ Automated tests check each criterion, except where it says otherwise.
 7. A prompt step ends through `patchmill_step_done` in both adapters. A refused
    guard returns its error output to the agent. An unattended agent that chooses
    nothing gets one reminder.
-8. `patchmill step done` and `step set` work with and without a live process. A
-   request for an old visit changes nothing.
-9. A crash after the state write, before the event or the status, loses nothing
-   and adds no duplicate.
-10. State works in all three state tracking modes. In control-plane mode, events
+8. `patchmill step done` and `step set` work with a free lock, with a live
+   process, and when that process dies before or after the change. The change
+   happens once. A request for an old visit changes nothing.
+9. `/patchmill-step` ends a `prompt` and a `wait` step from the terminal and
+   from a Web session, and shows a refused guard's error output.
+10. A `wait` that checks more than 20 times keeps its visit and does not stop.
+11. A crash after the state write loses no event and no status, and adds no
+    duplicate. Events of an ended run are sent after a new run starts.
+12. State works in all three state tracking modes. In control-plane mode, events
     stay in the file.
-11. The existing Issue run tests pass without changes to their expectations.
-12. By inspection: the JSON Schema and the reference match the loader.
+13. The existing Issue run tests pass without changes to their expectations.
+14. By inspection: the JSON Schema and the reference match the loader.
 
 ## Companion artifacts
 

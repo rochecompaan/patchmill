@@ -26,24 +26,25 @@ extensions.
 
 - The current Issue run keeps today's code. Do not change the expectations of
   its tests.
-- `src/workflow` does not import from `src/console` or `src/cli`, and does not
-  name specs, plans, or pull requests.
+- `src/workflow` does not import from `src/console`. From `src/cli` it imports
+  only the type `PiCommandSpec`, as `src/kernel` does. It does not name specs,
+  plans, or pull requests.
 - Statuses in YAML: `done`, `needs-info`, `unsuitable`. In code: the matching
   `WorkflowStatus` values.
 - Fixed variables: `WORKFLOW`, `SCRIPTS`, `ISSUE`, `RUN_ID`, `RUN_DIR`, `HOST`,
   `REPO`, `BASE`, each with the prefix `PATCHMILL_`. `sets` cannot use them.
 - Notes in Ledger events: at most 2,000 characters. No run values and no script
   output in events.
-- Loop limit: the 21st start of one step since a maintainer last ended or set a
-  step stops the run.
+- Loop limit: 20 entries of one step by an exit. The 21st stops the run. The
+  table in the spec's section Step visits is the rule for visits and counts.
 - Commit after each task. Do not use a closing keyword for #498 in a commit.
 
 ## Review Focus
 
 - A script prints `KEY=value` with CRLF, spaces, or `=` in the value: only the
   line ending is removed (Task 2).
-- `patchmill step done` runs just as the live process exits: the command sees
-  the free lock and applies the request itself, once (Task 5).
+- A pull request waits for days, with hundreds of checks: the run stays In
+  Progress and never reaches the loop limit (Task 4).
 - The maintainer ends a prompt step while the agent works: the agent's later
   `patchmill_step_done` changes nothing (Tasks 4 and 6).
 - The disk is full during a state write: the old state file stays whole (Task
@@ -60,7 +61,7 @@ extensions.
 | `src/workflow/script.ts`                            | Bash, environment, `cwd`, and `sets`      |
 | `src/workflow/state.ts`                             | State file and unsent entries             |
 | `src/workflow/engine.ts`                            | Step loop, exits, guards, and stops       |
-| `src/workflow/participant.ts`                       | The `Participant` types                   |
+| `src/workflow/participant.ts`                       | The `Participant` types, no code          |
 | `src/workflow/requests.ts`                          | Requests and answers                      |
 | `src/workflow/prompt-text.ts`                       | The text that an agent gets               |
 | `src/workflow/unattended.ts`                        | Unattended `Participant`                  |
@@ -70,7 +71,7 @@ extensions.
 | `docs/workflow.schema.json`                         | JSON Schema for editors                   |
 | `site/src/content/docs/reference/workflow-files.md` | One-page reference                        |
 
-Each module has a `.test.ts` beside it.
+Each module with code has a `.test.ts` beside it.
 
 ### Task 1: Workflow definition
 
@@ -123,8 +124,7 @@ export function parseWorkflow(input: {
 ```
 
 - [ ] **Step 1:** Add `yaml` 2.9.0 to `dependencies` with npm. Update both lock
-      files, then `npmDepsHash` with the script that
-      `test-support/update-npm-deps-hash.test.ts` tests.
+      files, then run `bash scripts/update-npm-deps-hash.sh`.
 - [ ] **Step 2:** Write failing tests:
   - `loads the example of the spec`: use the spec's YAML word for word. Assert
     five steps, the exit `merged` with code 0, and `open` as `keep-waiting`.
@@ -179,7 +179,7 @@ export function takeSnapshot(input: {
   host: string;
   dir: string;
 }): Promise<Snapshot>;
-/** Rejects when the files do not match `digest`. */
+/** Rejects when the files do not match `digest`, or a skill is missing. */
 export function openSnapshot(input: {
   dir: string;
   workflow: string;
@@ -221,6 +221,10 @@ export function resolveCwd(
   - A missing workflow gives an error with its path and the commit.
   - A base without Shared scripts still gives a snapshot.
   - A symbolic link in the workflow folder is an error.
+  - A file with the bytes 0 to 255, and a file with `export-ignore` in
+    `.gitattributes`, arrive unchanged.
+  - A `skill` that is missing in the main checkout, or that leaves it with `..`,
+    is an error with the field.
   - A `dir` with a space, `*`, `?`, or `[` is an error that names the path.
 - [ ] **Step 2:** Write failing script tests with real Bash:
   - Exit code, stdout, and stderr come back.
@@ -230,15 +234,15 @@ export function resolveCwd(
     missing `["B"]`.
   - `resolveCwd("$PATCHMILL_WORKTREE/web", …)` resolves; an unset variable
     throws with its name.
-- [ ] **Step 3:** Run both tests. Expected: FAIL.
-- [ ] **Step 4:** Implement. Fetch the base first. Read files with
-      `git ls-tree -r -z` and `git cat-file`, and write them to a temporary
-      folder that a rename puts in place. Hash sorted path, mode, and content,
-      each with its length. Run Bash with `processGroup: true`.
+- [ ] **Step 3:** Run
+      `node --test src/workflow/snapshot.test.ts src/workflow/script.test.ts`.
+      Expected: FAIL.
+- [ ] **Step 4:** Implement. Fetch the base first. List files with
+      `git ls-tree -r -z`. `CommandRunner` returns text, so copy each blob with
+      `bash -c 'git cat-file blob "$1" >"$2"' _ <object> <path>`. Write to a
+      temporary folder that a rename puts in place. Hash sorted path, mode, and
+      content, each with its length. Run Bash with `processGroup: true`.
 - [ ] **Step 5:** Run both tests. Expected: PASS. Commit.
-
-`CommandRunner` returns text, so a binary file could change on the way. Copy
-with `git archive` to a file and `tar -x` if a test with a binary file fails.
 
 ### Task 3: Run state and Ledger events
 
@@ -264,6 +268,8 @@ export type HistoryEntry = {
   at: string;
   note?: string;
   guard: "passed" | "none" | "skipped";
+  /** The ID of the request that made this change. */
+  request?: string;
 };
 export type RunStatus =
   | { kind: "active" }
@@ -278,15 +284,15 @@ export type WorkflowRunState = {
   digest: string;
   step: string;
   visit: number;
-  /** Starts of each step since a maintainer last ended or set a step. */
-  starts: Record<string, number>;
+  /** The loop count of each step. */
+  entries: Record<string, number>;
   values: Record<string, string>;
-  /** The Pi session file of the current unattended prompt visit. */
-  sessionFile?: string;
   status: RunStatus;
   history: HistoryEntry[];
   nextEvent: number;
-  unsent: { events: NewLedgerEvent[]; status?: StatusUpdate };
+  startedAt: string;
+  unsentEvents: NewLedgerEvent[];
+  statusSent: boolean;
 };
 export function readRunState(
   dir: string,
@@ -295,12 +301,17 @@ export function writeRunState(
   dir: string,
   state: WorkflowRunState,
 ): Promise<void>;
-/** Sends what is unsent. Returns warnings; it never throws for a send failure. */
-export function sendUnsent(
+/** Moves the state of the ended run into its run folder. */
+export function archiveRunState(dir: string): Promise<void>;
+/** Sends events of every run in `dir`, oldest first. Returns warnings. */
+export function sendEvents(dir: string, ledger: EventLedger): Promise<string[]>;
+/** The issue status that a run state stands for. */
+export function statusOf(state: WorkflowRunState): StatusUpdate;
+/** Skips a status that the issue already has. Returns warnings. */
+export function sendStatus(
   dir: string,
-  state: WorkflowRunState,
-  to: { ledger?: EventLedger; workflowState: WorkflowState },
-): Promise<{ state: WorkflowRunState; warnings: string[] }>;
+  workflowState: WorkflowState,
+): Promise<string[]>;
 ```
 
 - Ledger payloads: `workflow-run.started` is
@@ -312,10 +323,17 @@ export function sendUnsent(
   - A state round-trips, and a missing file gives `undefined`.
   - Damaged JSON, a wrong field type, and version 2 each reject with the path.
   - A failed write leaves the old file whole.
-  - `sendUnsent` with a real clone-local ledger appends once. A crash after the
+  - `sendEvents` with a real clone-local ledger appends once. A crash after the
     append and before the state write, then a second send, adds no event.
-  - A failed `setStatus` keeps the status and gives a warning.
-  - Without a ledger, events stay in order and the status is still set.
+  - The last event of a run fails, the run is archived, and a new run starts:
+    the next `sendEvents` sends the old event first.
+  - Three archived runs without a ledger, then a ledger: all events arrive, in
+    order.
+  - `sendStatus` after a crash that follows `setStatus` writes no second status,
+    in labels and in local mode. After a failure and two more transitions, only
+    the latest status is written.
+  - In control-plane mode with a runner name, a retry after the Assignment moved
+    to another runner gives a warning and does not change the status.
 - [ ] **Step 2:** Add both event types to the ledger contract test, with a valid
       payload, an unknown key, and a note of 2,001 characters that fails.
 - [ ] **Step 3:** Run
@@ -331,8 +349,10 @@ export function sendUnsent(
 **Files:**
 
 - Create: `src/workflow/engine.ts`, `src/workflow/participant.ts`,
+  `src/workflow/prompt-text.ts`, `src/workflow/prompt-text.test.ts`,
   `src/workflow/engine.test.ts`, `src/workflow/engine-flow.test.ts`,
   `test-support/workflow-fixture.ts`
+- Modify: `src/kernel/envelope.ts`
 
 **Interfaces:**
 
@@ -348,22 +368,39 @@ export type EndStep = {
   exit: string;
   by: "agent" | "maintainer";
   note?: string;
+  request?: string;
 };
-export type SetStep = { step: string; note?: string };
+export type SetStep = {
+  visit: number;
+  step: string;
+  note?: string;
+  request?: string;
+};
+export type CurrentStep = {
+  runId: string;
+  step: string;
+  visit: number;
+  kind: Step["kind"];
+  /** Without `keep_waiting` exits. */
+  exits: string[];
+};
 export type Advance =
   | { kind: "waiting"; step: string }
   | { kind: "stopped"; step: string; reason: string }
   | { kind: "ended"; status: EndStatus }
   | { kind: "paused"; step: string };
 
-type Visit = { step: string; visit: number };
+type Visit = { runId: string; step: string; visit: number };
 export type PromptVisit = Visit & {
   text: string;
   cwd: string;
   skill?: string;
-  sessionFile?: string;
-  onSessionFile(path: string): Promise<void>;
-  end(exit: string, summary: string): Promise<StepAnswer>;
+  /** One folder for each visit. A resumed visit finds its session here. */
+  sessionDir: string;
+  /** Where `sendRequest` reaches this engine. */
+  requestsDir: string;
+  /** True after an accepted exit of this visit. */
+  ended(): boolean;
 };
 /** `ended`: the step is over, or another request ended it. */
 export type PromptEnd =
@@ -387,6 +424,8 @@ export function createWorkflowEngine(input: {
   repoRoot: string;
   issue?: number;
   facts: { host: string; repo: string; base: string };
+  /** Changes only the text that an agent gets. */
+  interactive: boolean;
   participant: Participant;
   runner: CommandRunner;
   ledger?: EventLedger;
@@ -398,8 +437,23 @@ export function createWorkflowEngine(input: {
 }): WorkflowEngine;
 ```
 
-- `Participant` and `WorkflowEngine` are as in the spec. A participant's signal
-  aborts when another request ends or moves its step.
+```ts
+export function promptText(input: {
+  step: Extract<Step, { kind: "prompt" }>;
+  cwd: string;
+  values: Record<string, string>;
+  history: HistoryEntry[];
+  issue?: TrackedIssue;
+  interactive: boolean;
+}): string;
+```
+
+- `Participant` and `WorkflowEngine` are as in the spec. The signal of a
+  participant aborts when someone other than its agent ends or moves the step.
+- The engine reads the issue through `WorkflowState.issue` just before it builds
+  the text, so a new visit has the newest comments.
+- `promptText` uses `renderIssue` and `untrustedBlock` of
+  `src/kernel/envelope.ts`. Export the second one.
 
 - [ ] **Step 1:** Write the flow test on a real repository with real Bash, a
       real ledger, and a scripted `Participant`. The workflow has the steps
@@ -410,23 +464,33 @@ export function createWorkflowEngine(input: {
   - make the check pass, then choose an exit whose guard fails, and see the
     question again with the guard's error output;
   - make the guard pass, and reach `ended` with `done`;
-  - call `setStep({ step: "approve" })`, and run to the end again; and
+  - call `setStep` for `approve`, and run to the end again; and
   - compare the history, the ledger events, and the statuses.
 - [ ] **Step 2:** Write failing tests for each other rule, one test each:
   - each stop in the Failures section of the spec, with step and reason;
+  - each row of the Step visits table, with the visit and the count;
+  - 25 checks with `keep_waiting`, across several engines, stay `waiting`;
+  - a step that leads to itself runs 20 times and stops at the 21st entry, and a
+    new start of that stopped run goes on;
   - `end: needs-info` keeps the step, and the next `advance` starts it again;
   - `start` after `done` archives the old state in its `<run-id>` folder;
   - an old visit, an unknown exit, and a `keep_waiting` exit change nothing;
   - `endStep` during a script or a prompt stops it, and a late end is refused;
-  - `setStep` skips guards, resets the loop count, and records `skipped`;
-  - the 20th start runs, and the 21st stops;
+  - `setStep` skips guards and records `skipped`;
+  - the guard gets the new values of its step. A `keep_waiting` check, a refused
+    exit, a failed script, and an exit chosen by hand store no values. An exit
+    from code 1 stores its values;
+  - a changed file in the copy stops the run before the next script;
   - an aborted signal gives `paused`, and the step runs again later;
-  - a run without an issue sets no status and no `PATCHMILL_ISSUE`.
-- [ ] **Step 3:** Run both tests. Expected: FAIL.
+  - a run without an issue sets no status and no `PATCHMILL_ISSUE`;
+  - `promptText` has the directory, the values, each exit with its `when` text,
+    and earlier summaries, and an issue body cannot close the boundary.
+- [ ] **Step 3:** Run `node --test "src/workflow/*.test.ts"`. Expected: the new
+      tests FAIL.
 - [ ] **Step 4:** Implement. One queue orders `endStep`, `setStep`, and the
       results of the loop. A change is: check the visit, run the guard, check
-      the visit again, write the state with its event and status, then
-      `sendUnsent`.
+      the visit again, write the state with its event, then `sendEvents` and
+      `sendStatus`.
 - [ ] **Step 5:** Run both tests. Expected: PASS.
 - [ ] **Step 6:** Run the flow test in all three state tracking modes, with the
       backends of `test-support`. In control-plane mode, assert that the events
@@ -445,64 +509,78 @@ export function createWorkflowEngine(input: {
 - Produces:
 
 ```ts
-export type StepRequest =
-  | ({ kind: "end"; runId: string } & EndStep)
-  | ({ kind: "set"; runId: string } & SetStep);
-/** Writes a request and waits for its answer. "no-owner": `gone()` was true. */
+export type StepRequest = { runId: string } & (
+  | ({ kind: "end" } & EndStep)
+  | ({ kind: "set" } & SetStep)
+);
+/**
+ * Writes `<id>.json`, and waits for `<id>.answer.json`.
+ * `own` runs about once a second. It returns an answer when the caller could
+ * take the lock and settle the request itself.
+ */
 export function sendRequest(
   dir: string,
   request: StepRequest,
-  gone: () => Promise<boolean>,
-  signal?: AbortSignal,
-): Promise<StepAnswer | "no-owner">;
-/** Answers requests until the returned function is called. */
+  options: {
+    own?: () => Promise<StepAnswer | undefined>;
+    /** Default 30 seconds. After it, an untaken request is withdrawn. */
+    takeMs?: number;
+    signal?: AbortSignal;
+  },
+): Promise<StepAnswer>;
+/** Takes requests by a rename to `<id>.taken.json`, until it is called off. */
 export function serveRequests(
   dir: string,
   answer: (request: StepRequest) => Promise<StepAnswer>,
 ): () => Promise<void>;
 ```
 
+- `request` in `EndStep` and `SetStep` is the ID. It goes into the history
+  entry. The engine answers a known ID with its earlier result.
+
 - [ ] **Step 1:** Write failing tests:
   - A request gets one answer. A damaged request file gets a refusal and does
     not stop the server.
-  - When the owner exits without an answer, the request is withdrawn with an
-    atomic rename. Exactly one side can take it.
+  - The owner is a child process that is killed at one of four points: before it
+    takes the request, after it takes it, after the state write, and before the
+    answer. Each time, the command prints success, and the history has one
+    entry.
+  - An owner that never serves requests: the command withdraws after `takeMs`,
+    says so, and exits 1. A withdrawn request is never applied.
+  - A `set` that arrives after the step changed is refused.
   - `step done` and `step set` work with a free lock, and with a child process
     that holds the lock and waits in `advance`.
+  - The command works from a linked worktree on the state of the main checkout.
   - A refused guard prints its error output and exits 1.
   - An issue without `workflow/state.json` prints that it has no workflow run.
   - Bad arguments print the usage and exit 1. `--note` reaches the history.
   - An unknown step or exit lists the valid names.
-- [ ] **Step 2:** Run both tests. Expected: FAIL.
+- [ ] **Step 2:** Run
+      `node --test src/workflow/requests.test.ts src/cli/commands/step/main.test.ts`.
+      Expected: FAIL.
 - [ ] **Step 3:** Implement. `advance` calls `serveRequests` when it starts and
       stops it before it returns. Poll once a second, in
-      `<dir>/requests/<uuid>.json`. The command tries the lock first.
+      `<dir>/requests/<uuid>.json`. The command finds the main checkout with
+      `git worktree list --porcelain` and tries the lock first.
 - [ ] **Step 4:** Run the tests. Expected: PASS. Commit.
 
 ### Task 6: Prompt and ask adapters
 
 **Files:**
 
-- Create: `src/workflow/prompt-text.ts`, `src/workflow/unattended.ts`,
-  `src/pi/step-done-extension.ts`, `src/console/workflow-participant.ts`, and
-  their tests
+- Create: `src/workflow/unattended.ts`, `src/pi/step-done-extension.ts`,
+  `src/console/workflow-participant.ts`, and their tests
 - Modify: `src/kernel/stall-text.ts`, `src/kernel/stall-watch.ts`,
-  `src/kernel/stall-supervisor.ts`, `src/console/extension.ts`,
-  `src/console/controller.ts`
+  `src/kernel/stall-supervisor.ts`, `src/kernel/pi-rpc.ts`,
+  `src/console/extension.ts`, `src/console/controller.ts`,
+  `src/web/session/web-session.ts`, `test-support/fake-pi-rpc.mjs`,
+  `test-support/fake-extension-api.ts`
 
 **Interfaces:**
 
 - Produces:
 
 ```ts
-export function promptText(input: {
-  step: Extract<Step, { kind: "prompt" }>;
-  cwd: string;
-  values: Record<string, string>;
-  history: HistoryEntry[];
-  issue?: { number: number; title: string; body: string };
-  interactive: boolean;
-}): string;
 export function unattendedParticipant(input: {
   command: PiCommandSpec;
   agentDir: string;
@@ -510,13 +588,14 @@ export function unattendedParticipant(input: {
   env: Record<string, string>;
   limits: StallLimits;
   timeoutMs?: number;
-  dir: string;
 }): Participant;
-export function consoleParticipant(input: {
+export function consoleWorkflow(input: {
   pi: Pick<
     ExtensionAPI,
     "sendUserMessage" | "sendMessage" | "getActiveTools" | "setActiveTools"
   >;
+  /** The parent session's turn. The controller supplies it from Pi's events. */
+  turn: { abort(): void; settled(): Promise<void> };
   select: (
     title: string,
     options: string[],
@@ -526,41 +605,70 @@ export function consoleParticipant(input: {
     message: string,
     signal: AbortSignal,
   ): Promise<"continue" | "quit">;
-}): Participant & {
-  /** For the tool and the terminal command. */
-  endStep(
-    exit: string,
-    by: "agent" | "maintainer",
-    note?: string,
-  ): Promise<StepAnswer>;
+}): {
+  participant: Participant;
+  /** Call it before `advance`. */
+  attach(engine: Pick<WorkflowEngine, "current" | "endStep">): void;
+  /** For `patchmill_step_done`: only the visit of the running prompt step. */
+  agentDone(exit: string, summary: string): Promise<StepAnswer>;
+  /** For `/patchmill-step`: any current step. */
+  maintainerDone(exit: string, note?: string): Promise<StepAnswer>;
 };
 ```
 
 - The session label of the stall modules becomes `Phase | "step"`.
-- The issue body in `promptText` stands in the same untrusted-content boundary
-  as in `src/kernel/envelope.ts`.
+  `isTopSession` accepts it. `recoveryPrompt` and the Session cap warning get
+  the text that tells the agent how to end, from the caller. Their text for
+  today's phases does not change.
+- `runPrompt` in the console does this in order: wait until the turn is settled,
+  bind the visit, activate the tool, and send the prompt as a follow-up. On an
+  abort, or after an accepted exit, it deactivates the tool, unbinds the visit,
+  aborts the turn unless the agent ended it, waits until it is settled, and
+  returns. `agentDone` resolves when the state is written, so it does not wait
+  for its own turn.
+- `runPrompt` in the unattended adapter calls `superviseStalls` with the
+  `sessionDir` of the visit, the newest session file in it, if any, and the
+  extensions `BACKGROUND_WORK_EXTENSION_PATH`, `COMMAND_TIMEOUT_EXTENSION_PATH`,
+  and the step tool. Its `remind` returns the reminder unless `ended()` is true.
+  It reads a Provider failure with `lastProviderFailure(sessionDir)`.
 
 - [ ] **Step 1:** Write failing tests:
-  - `promptText` has the directory, the values, each exit with its `when` text,
-    and earlier summaries. An issue body cannot close the boundary.
-  - Unattended, with `test-support/fake-pi-rpc.mjs`: the tool ends the step. A
-    refused guard comes back as the tool result, and the same session goes on.
-    No choice gives one reminder and then `failed`. The Session cap, a Stall
-    block, and a Provider failure each give `failed` with their reason. An
-    existing `sessionFile` continues that session.
-  - Console, with `test-support/fake-extension-api.ts`: the prompt goes to the
-    parent session, and the tool is active only during a prompt step. An `ask`
-    shows its labels in order. A closed dialog waits for continue and asks
-    again. A refused guard is in the next question. Shutdown gives `left`.
-  - `/patchmill-step fixed` ends a prompt step as `maintainer`. Without an
-    active step, it says so.
-- [ ] **Step 2:** Run the tests. Expected: FAIL.
+  - The step extension, loaded in `fake-extension-api.ts` against a real
+    `serveRequests`: an accepted exit, a refused guard with its error output,
+    and an old visit.
+  - Unattended, with `fake-pi-rpc.mjs`. Add a script action that writes a step
+    request and waits for the answer, as the extension does. The tool ends the
+    step. After a refused guard, the same session goes on. No choice gives one
+    reminder and then `failed`. The Session cap, a Stall block, and a Provider
+    failure each give `failed` with their reason. A second run of the same visit
+    passes `--session` with the first file. A new visit does not.
+  - A recovery prompt and a cap warning of a step do not name `needs-input` or a
+    result. The texts of planning and implementation are unchanged.
+  - Console. Add the active-tool methods, `abort`, and `agent_settled` to
+    `fake-extension-api.ts`. The prompt goes to the parent session, and the tool
+    is active only during a prompt step.
+  - Two prompt steps in a row have the same exit name. A second tool call from
+    the first turn is refused, and the second prompt is sent only after
+    `agent_settled`.
+  - `setStep` during a turn aborts it, and the next step starts after it is
+    settled. Shutdown gives `left`.
+  - An `ask` shows its labels in order. A closed dialog waits for continue and
+    asks again. A refused guard is in the next question.
+  - `/patchmill-step` ends a prompt step and a `wait` step as `maintainer`, and
+    shows a refused guard's error output. Without an active step, it says so.
+  - `web-session.test.ts`: `/patchmill-step merged` reaches Pi without the
+    author's name, also during a reply. Any other message keeps the name.
+- [ ] **Step 2:** Run
+      `node --test src/workflow/unattended.test.ts src/pi/step-done-extension.test.ts src/console/workflow-participant.test.ts src/web/session/web-session.test.ts`.
+      Expected: the new tests FAIL.
 - [ ] **Step 3:** Implement. The extension reads the request folder, run ID, and
       visit from `PATCHMILL_STEP_REQUESTS`, `PATCHMILL_RUN_ID`, and
-      `PATCHMILL_STEP_VISIT`, and calls `sendRequest`. The unattended adapter
-      uses `superviseStalls` with a `remind` callback for the exit.
+      `PATCHMILL_STEP_VISIT`, and calls `sendRequest`. Pi reports a handled
+      command without a user message, so `web-session.ts` does not put
+      `/patchmill-step` in its list of sent messages.
 - [ ] **Step 4:** Run the new tests, `node --test "src/console/*.test.ts"`, and
-      `node --test "src/kernel/stall*.test.ts"`. Expected: PASS. Commit.
+      `node --test "src/kernel/stall*.test.ts" "src/kernel/pi-rpc*.test.ts"`.
+      Expected: PASS. Commit.
 
 ### Task 7: Final checks
 
@@ -570,5 +678,9 @@ export function consoleParticipant(input: {
       `npm run site:build`, and `npm run test:web`. Expected: all pass.
 - [ ] **Step 3:** Confirm that no existing Issue run test changed its
       expectations: `git diff origin/main -- "src/kernel/*.test.ts"`.
-- [ ] **Step 4:** Run `patchmill step done` and `step set` by hand in a
-      disposable repository against a paused test run. Commit any fix.
+- [ ] **Step 4:** In a disposable repository, start the flow test's workflow
+      with a short script that calls the engine, and let it stop at `check`.
+      Then run `node <worktree>/bin/patchmill.ts step done 1 ready` and
+      `node <worktree>/bin/patchmill.ts step set 1 approve --note test`.
+      Expected: each prints the new step, and the history has both entries.
+      Commit any fix.

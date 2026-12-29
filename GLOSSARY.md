@@ -162,8 +162,9 @@ _Avoid_: Transition, outcome
 **Guard**: An optional Bash check of a Step exit. The workflow engine refuses
 the exit when the check fails. _Avoid_: Gate, condition
 
-**Step visit**: One start of a Step in a run, with a number. A request to end a
-Step names the visit that it answers. _Avoid_: Run attempt, retry
+**Step visit**: One start of a Step in a run, with a number. A repeated check, a
+repeated question, and a resume stay in the same visit. A request to end a Step
+names the visit that it answers. _Avoid_: Run attempt, retry
 
 **Workflow run state**: The file that holds the current Step, history, and
 values of one run on the workflow engine. It decides where the run resumes; the
