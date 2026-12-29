@@ -294,9 +294,10 @@ step writes it again.
 Patchmill sends the maintainer's answers to this same session. Then follow
 "After the answers" in section 10 of `../pr-review-loop/SKILL.md`. This counts
 as a loop run for "Frontend after a loop run". Wait for the checks on the new
-head, as in "Pull request checks". If a new decision is open, ask again.
-Otherwise continue with the body. When the envelope has a Time limit, the
-deadline counts from the time when the answers arrive.
+head, as in "Pull request checks". Then do this section again from the start,
+with every decision that is still open: the ones that the maintainer did not
+answer, and new ones. When the envelope has a Time limit, the deadline counts
+from the time when the answers arrive.
 
 A session can end before the answers arrive. When you start, and the review
 evidence of the pull request has "Decisions for you", look for the answers in
