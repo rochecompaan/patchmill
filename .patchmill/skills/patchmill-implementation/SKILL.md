@@ -273,10 +273,12 @@ happens:
 
 - **No open decisions:** continue with the body.
 - **`interactive`:** ask the maintainer now, in one message. Do not write
-  `Closes #N`, and do not mark the pull request ready. Stop with `needs-input`.
-  In `summary`, put the pull request URL and one sentence on the state of the
-  work, then every open decision under a `**Question**` line. Copy the full text
-  of each decision from the loop. End with
+  `Closes #N`, and do not mark the pull request ready. When the body already has
+  `Closes #N`, put `Refs #N` in its place: with a closing reference, the next
+  start opens the Review wait and never reaches the questions. Stop with
+  `needs-input`. In `summary`, put the pull request URL and one sentence on the
+  state of the work, then every open decision under a `**Question**` line. Copy
+  the full text of each decision from the loop. End with
   `Answer each item, or reply "go with your recommendations".`
 - **`unattended`:** continue with the body. The decisions stay at the top of the
   review evidence. In the final `summary`, name each open decision in one line,
@@ -285,8 +287,9 @@ happens:
   request ready. Stop with `needs-input`, and give the full text of that
   decision.
 
-A pull request that is already ready keeps its state and its closing reference
-in every case.
+A pull request that is already ready stays ready in every case. Only the
+`interactive` case with open decisions changes its closing reference. The body
+step writes it again.
 
 Patchmill sends the maintainer's answers to this same session. Then follow
 "After the answers" in section 10 of `../pr-review-loop/SKILL.md`. This counts
