@@ -6,6 +6,11 @@ export type IssueComment = {
   url?: string;
 };
 export type SyncedComment = IssueComment & { issue: number; url: string };
+export type Milestone = {
+  title: string;
+  state: "open" | "closed";
+  dueOn: string | null;
+};
 export type Issue = {
   number: number;
   title: string;
@@ -32,6 +37,11 @@ export type Issue = {
    * empty in a listing. Absent when the host does not report it.
    */
   commentCount?: number;
+  /**
+   * From the open issue listing only. Null means that the issue has no
+   * milestone. Absent means that the source does not report it.
+   */
+  milestone?: Milestone | null;
 };
 export type IssueDependency = {
   repository: string;

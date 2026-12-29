@@ -57,8 +57,10 @@ export class LocalWorkflowState implements WorkflowState {
         change.questionUrl !== undefined ? [change.questionUrl] : [],
       ),
     );
+    // A stored milestone can be old; only the live listing has the current one.
+    const { milestone: _, ...copy } = issue;
     return {
-      ...issue,
+      ...copy,
       status: last?.status ?? "untriaged",
       ...(last !== undefined ? { statusSince: last.at } : {}),
       comments: issue.comments.map((comment) => ({
