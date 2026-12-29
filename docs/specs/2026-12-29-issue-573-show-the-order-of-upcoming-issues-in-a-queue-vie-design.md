@@ -78,10 +78,11 @@ Issue button. Before them is the place:
   issue waits for.
 - **Started issue without a place:** a colored dot, which screen readers skip.
 
-A started issue shows the first of these texts that exists: the stop reason, the
-step, what it waits for, "in progress". The step shows only in the states in
-which Rows shows it, so an old step does not hide a wait. When it is the next
-issue, the "Resumes next" text shows below it.
+A started issue shows its stop reason, or else its step. The step shows only in
+the states in which Rows shows it. When the issue also waits for something, that
+text shows too, so a general stop reason such as "The run needs attention."
+never hides it. With none of these texts, the line says "in progress". When it
+is the next issue, the "Resumes next" text shows below them.
 
 | State of the issue              | Text                                              |
 | ------------------------------- | ------------------------------------------------- |
@@ -92,9 +93,9 @@ issue, the "Resumes next" text shows below it.
 | The dependencies cannot be read | waits: its dependencies cannot be read            |
 | Open planning pull request      | waits for planning pull request #N                |
 
-The first row that applies counts. A Live issue does not wait. An issue that
-cannot start for any other cause says "cannot start now". An example is a Ready
-issue whose Assignment is completed.
+The first row that applies counts. A Live issue does not wait. A waiting issue
+that cannot start for any other cause says "cannot start now". An example is a
+Ready issue whose Assignment is completed.
 
 ### Milestone progress
 
@@ -112,6 +113,7 @@ and retro". Other sections show only the number of issues.
 | The hook failed         | The selection hook failed, so the oldest issue is first. The server log has the cause.                                                                       |
 | Control-plane mode      | The control plane starts the oldest ready issue first.                                                                                                       |
 | The hook still runs     | Patchmill is ranking the issues. The order can change.                                                                                                       |
+| Only the groups failed  | The selection hook could not name the groups. The server log has the cause.                                                                                  |
 
 Hook output on stderr can contain private text. The board never shows it.
 
@@ -121,6 +123,11 @@ Two situations have no mark "next", because nobody knows the next issue yet:
 - The hook still runs, and there is no earlier order.
 
 In all other situations the first issue has the mark.
+
+"Next" means the next issue of automatic selection. An unattended run first
+looks for a Conflict resolution: a Done issue whose pull request conflicts with
+the base branch. That search needs a Git fetch and a trial merge, so the board
+does not do it. The documentation says so.
 
 ### Frontend design
 
@@ -139,7 +146,9 @@ places through all groups, from the mockup. There is no new motion.
 
 The runner decides eligibility in `selectRunIssue`
 (`src/kernel/issue-selection.ts`). The board applies the same rules to its own
-data, oldest first by creation time:
+data, oldest first by creation time. Issues with the same creation time keep the
+order that the runner sees: the order of the host list, or the issue number with
+local state tracking.
 
 1. The issue is open, and its status is Ready or In Progress. When an issue has
    more than one status label, the board uses the precedence of
@@ -150,20 +159,20 @@ data, oldest first by creation time:
 
 Dependencies: GitHub lists the number of open blockers, and the runner trusts a
 0 there too. When the host does not list it, as with Forgejo, the server reads
-the dependencies of each Ready or In Progress issue. It keeps the answer until
-the next host refresh, at most once each minute. Four reads run at the same
-time.
+the dependencies of each Ready or In Progress issue. It keeps each answer for
+one minute. Four reads run at the same time.
 
 Planning pull requests: the runner fetches the Git remote and reads the run
 facts. That is too slow for a board, so the board uses the open spec or plan
-pull request that it already shows on the issue. The two rules can differ in one
-rare case: the planning pull request has a closing reference, or a later
-implementation branch exists beside it. Then the runner starts the issue, and
-the board shows it as waiting.
+pull request that it already shows on the issue. The two rules can differ in
+rare cases: the planning pull request has a closing reference, a later
+implementation branch exists beside it, or the runner cannot read the run facts.
+Then the runner starts the issue, and the board shows it as waiting.
 
 The runner also reads the dependencies of its winner once more. The board does
-not, so it can be up to one minute behind. The board never shows an issue with
-the Unsuitable label. If such an issue also has the Ready label, the runner can
+not. It normally reads the host once each minute, and it keeps older data when a
+read fails, so it can be behind. The board never shows an issue with the
+Unsuitable label. If such an issue also has the Ready label, the runner can
 start it, but the queue does not show it. Without a hook, the runner checks the
 lock only when it claims the issue.
 
@@ -174,7 +183,8 @@ The ranking uses the kernel functions of #572. No second set of rules exists.
 - **Hook, two or more eligible issues:** the server runs the hook with exactly
   the input of the runner, and `settleRanking` makes the final order. In
   Progress issues therefore come before Ready issues.
-- **Hook, one eligible issue:** no ranking. The reason is "only eligible issue".
+- **Hook, one eligible issue:** no ranking run. The reason is "only eligible
+  issue". The groups run below gives its group.
 - **Hook failed:** `settleRanking` gives oldest first, with In Progress issues
   first, as the runner does.
 - **No hook:** oldest first. The first reason is "oldest eligible issue". The
@@ -189,22 +199,28 @@ place. When it is first, it has the mark "Resumes next", and the queue below
 starts at place 2. The other choice, numbers for Ready issues only, would mark
 the wrong issue as next.
 
-### The group of a waiting issue
+### The groups run
 
-The hook ranks only eligible issues, so it returns no group for the others. The
-server therefore runs the hook a second time, with all issues that are not
-started. It sends the status `ready` for each of them. It uses only the groups
-and their order from this answer, never the order of the issues.
+The ranking run covers only eligible issues, and it does not happen for one
+eligible issue. The groups of the other issues therefore need a second use of
+the hook, the **groups run**. Its input is every issue that is not started,
+oldest first, each with the status `ready`. A started issue is never in it, also
+when it is eligible. The server uses only the groups and their order from the
+answer, never the order of the issues.
 
-- An eligible issue has the group from the first run.
+- It runs when a waiting issue exists, or when the only eligible issue is not
+  started. Otherwise the server skips it.
+- After a ranking run, an eligible issue keeps the group of that run. Without a
+  ranking run, it gets its group from the groups run. Its place and its reason
+  do not change.
 - A group that has only waiting issues gets its place among the headings from
-  the second answer.
-- If the two answers put the shared groups in a different order, the first
-  answer decides. The other groups follow.
-- If the second run fails, the waiting issues have no group. The server log has
-  the cause. The order does not change, so there is no note.
-- The server skips the second run when no issue waits and the first run gave the
-  groups.
+  the groups run.
+- If the two answers put the shared groups in a different order, the ranking run
+  decides. The other groups follow.
+- If the ranking run fails, there is no groups run and no group. The view has
+  one section, **Queue**.
+- If only the groups run fails, the order and the groups of the ranking run
+  stay. The other issues have no group, and a note says so.
 
 Rejected: the milestone title as the group. A waiting bug would then be under
 its milestone, but an eligible bug is in "Bugs and retro".
@@ -222,19 +238,28 @@ the hook does not change, and a closed issue does not cause a new ranking.
 ### When the hook runs
 
 - Only a request for the Queue view runs it. Columns and Rows never do.
-- The server ranks again only when the hook input or the modification time of
-  the script file changes. A change in a file that the script imports counts
-  only after the next change of the input, or a restart.
-- One ranking runs at a time. Many browsers share one result.
-- A request waits at most 2 seconds for the hook. Then it gets the previous
-  order, with new issues at the end, and `pending: true`. Without a previous
-  order it gets oldest first. The page asks again after 2 seconds.
-- After a failure, the server tries again when the input changes, or after 5
-  minutes. It logs a cause again only when the cause changes.
+- The ranking run and the groups run have separate stored results. Each one runs
+  again only when its own input or the modification time of the script file
+  changes. A new label on a waiting issue therefore repeats only the groups run.
+  A change from one waiting status to another repeats nothing.
+- A change in a file that the script imports counts only after the next change
+  of the input, or a restart.
+- One hook process runs at a time. Many browsers share one result.
+- A request waits at most 2 seconds for the hook. The time to read the host
+  comes on top, as for `/api/board`. Then it gets the previous order, with new
+  issues at the end, and `pending: true`. Without a previous order it gets
+  oldest first. The page asks again after 2 seconds.
+- After a failure of a run, the server repeats that run when its input changes,
+  or after 5 minutes. It logs a cause again only when the cause changes.
 - When the server stops, it stops a running hook.
 
 The board never calls `rankEligibleIssues`, the one function that starts an
 agent session.
+
+A board request can now start a script of the repository, with the environment
+of the server. The server checks the login of the browser first, as for every
+route. The script must be trusted, must not change anything, and must be safe to
+repeat. The documentation says so.
 
 ## Modules and interfaces
 
@@ -288,10 +313,12 @@ export interface QueueLine {
   readonly place: number | null;
   /** The reason for the place, or null. */
   readonly reason: string | null;
-  /** What the issue waits for, or null. */
+  /** What the issue waits for, or null. A started issue can have it too. */
   readonly waitsFor: string | null;
 }
 export interface QueueSection {
+  /** Stable and unique, also when a group shows twice. */
+  readonly id: string;
   readonly name: string;
   readonly ready: readonly QueueLine[];
   readonly waiting: readonly QueueLine[];
@@ -319,30 +346,32 @@ new route. `patchmill serve --sample` returns a fixed queue.
   visible. Every update draws the view again. `createBoardPosition` keeps the
   scroll position and the focus, as in Rows. When the focused line is gone, the
   focus goes to the line that is now in its place in the same section, or to the
-  heading. Opened reasons and opened waiting lists stay open.
+  heading. Opened reasons and opened waiting lists stay open. When a focused
+  place button becomes plain text, or its line moves into a closed list, the
+  focus goes to the title of the issue, or to the button of that list.
 - Hook text is plain text in the page. It is never HTML.
 
 ## Acceptance criteria and verification
 
-| Criterion                | Verification                                                                                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| AC1 third view           | Preference unit test. Browser check: select Queue, reload, one line for each issue.                                                            |
-| AC2 same order           | A test gives the same issues to `selectRunIssue` and to the board, and compares the first issue and the reason. Browser check of button names. |
-| AC3 groups               | Unit tests of sections, and a test with the hook of this repository.                                                                           |
-| AC4 started issues       | Unit test, and browser check of step and stop reason.                                                                                          |
-| AC5 cannot start         | Unit test of each row in the table of texts.                                                                                                   |
-| AC6 no hook, failed hook | Unit tests of each note. A test shows that only the hook command runs.                                                                         |
-| AC7 live updates         | Browser check: change the order, compare scroll position and focus.                                                                            |
-| AC8 rest of the board    | Browser check: the Issue button opens the panel, no sideways scroll from 320 px.                                                               |
+| Criterion                | Verification                                                                                                                                  |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC1 third view           | Preference unit test. Browser check: select Queue, reload, one line for each issue.                                                           |
+| AC2 same order           | A test compares the first issue with `selectRunIssue`, and the complete order and reasons with `rankWithHook`. Browser check of button names. |
+| AC3 groups               | Unit tests of sections, and a test with the hook of this repository.                                                                          |
+| AC4 started issues       | Unit test, and browser check of step and stop reason.                                                                                         |
+| AC5 cannot start         | Unit test of each row in the table of texts.                                                                                                  |
+| AC6 no hook, failed hook | Unit tests of each note. A test shows that only the hook command runs.                                                                        |
+| AC7 live updates         | Browser check: change the order, compare scroll position and focus.                                                                           |
+| AC8 rest of the board    | Browser check: the Issue button opens the panel, no sideways scroll from 320 px.                                                              |
 
 ## Open assumptions
 
 - **Can the board run the hook with issues that are not eligible?** The
-  documentation of #572 says that the hook gets the eligible issues. The second
-  run changes that for the board only. The choice: yes, and the documentation
-  says so. The reason: only the hook knows its groups, and the mockup shows a
-  waiting bug in "Bugs and retro". A hook that only sorts and names needs no
-  change.
+  documentation of #572 says that the hook gets the eligible issues. The groups
+  run changes that for the board only, and it sends `ready` for issues that are
+  not ready. The choice: yes, and the documentation says so. The reason: only
+  the hook knows its groups, and the mockup shows a waiting bug in "Bugs and
+  retro". A hook that only sorts and names needs no change.
 
 ## Decisions on architecture
 

@@ -31,15 +31,16 @@ Its source is `docs/mockups/web/src/queue.js` and `board.css` beside it.
 - `GET /api/board`, Columns and Rows do not change, and they never run the hook.
 - The web server never calls `rankEligibleIssues` or `supervisePi`.
 - A hook cause goes only to the server log, never to the browser.
-- Limits: 2 seconds for a request, 5 minutes until a retry after a failure, 4
-  dependency reads at the same time, a repeat after 2 seconds while `pending`.
+- Limits: 2 seconds for the hook in a request, 5 minutes until a retry after a
+  failure, 4 dependency reads at the same time, a repeat after 2 seconds while
+  `pending`.
 - Hook text enters the page only as text nodes and attributes, through `el`.
 - Write documents with the `simple-english` skill.
 
 ## Review Focus
 
-- The hook hangs: every request answers in about 2 seconds, and one process runs
-  (Task 3).
+- The hook hangs: every request waits for it at most 2 seconds, and one process
+  runs (Task 3).
 - An issue closes or starts while the hook runs: the answer has no line for an
   issue that is not on the board, and no issue twice (Tasks 2 and 3).
 - Two browsers ask at the same time: one hook run (Task 3).
@@ -109,15 +110,15 @@ export type QueueIssue = {
   /** Null when the dependencies cannot be read. */
   openBlockers: number | null;
 };
-/** Eligible by the runner's rules, oldest first. */
+/** Eligible by the runner's rules, oldest first. Equal times keep their order. */
 export function eligibleIssues(issues: readonly QueueIssue[]): TrackedIssue[];
 export function isStarted(summary: IssueSummary): boolean;
 export type QueueRanking = {
   /** Every eligible issue once, in final order. */
   ranked: readonly RankedIssue[];
-  /** The groups of the issues that are not started and not eligible. */
-  waitingGroups: ReadonlyMap<number, string>;
-  /** The groups of the second hook run, in order, without repeats. */
+  /** Groups of the groups run, for issues that the ranking run did not cover. */
+  groups: ReadonlyMap<number, string>;
+  /** The groups of the groups run, in order, without repeats. */
   groupOrder: readonly string[];
   note: string | null;
   pending: boolean;
@@ -133,11 +134,16 @@ export function buildBoardQueue(
 
 - [ ] **Step 1: Write the failing tests**, with issues from `boardIssue` and
       summaries from a small local helper:
-  - `eligibleIssues` keeps Ready and In Progress issues, by creation time and
-    then number. It leaves out: Live, one open blocker, `openBlockers: null`, an
-    open planning pull request, Needs Info, Done and untriaged.
+  - `eligibleIssues` keeps Ready and In Progress issues, by creation time. Two
+    issues with the same time keep the input order. It leaves out: Live, one
+    open blocker, `openBlockers: null`, an open planning pull request, Needs
+    Info, Done and untriaged.
   - Every row of the spec's table of waiting texts, "waits for another issue"
     for 1 and "waits for 3 other issues" for 3, and "cannot start now".
+  - Combined cases: a started Needs Info issue with the stop reason "The run
+    needs attention." has `waitsFor` "waits for an answer". A paused issue with
+    an open planning pull request, and a started issue with an open dependency,
+    have their `waitsFor` too. A started issue that waits for nothing has null.
   - An eligible In Progress issue that is first: it is in `started` with place
     1, `next` is its number, and the first line of the sections has place 2.
   - Groups A, B, A in the ranked order give the sections A, B, A. A waiting
@@ -150,6 +156,11 @@ export function buildBoardQueue(
   - Progress of milestone M with `closedIssues: 5`: a bug of M in "Bugs and
     retro" counts in M. Without `closedIssues`, `closed` is null. A section
     whose name is no open milestone has `progress: null`.
+  - A single eligible issue with the reason "only eligible issue" gets its
+    section from `groups`. With no eligible issue, the waiting issues have the
+    sections of `groupOrder`.
+  - A group that shows twice gives two different section `id` values, and the
+    same input gives the same values.
   - `nextKnown: false` gives `next: null`, and the places stay.
   - A ranked issue that is not in `issues` gets no line.
 - [ ] **Step 2:** Run `node --test src/web/board-queue.test.ts`. Expected:
@@ -187,9 +198,10 @@ export function createQueueRanker(input: {
   waitMs?: number;
 }): {
   rank(input: {
-    /** Oldest first. */
+    /** Oldest first. Started issues can be in it. */
     eligible: readonly TrackedIssue[];
-    waiting: readonly TrackedIssue[];
+    /** Oldest first: every issue that is not started, eligible or not. */
+    notStarted: readonly TrackedIssue[];
     /** True when the control plane selects the issues. */
     controlPlane: boolean;
   }): Promise<QueueRanking>;
@@ -207,18 +219,29 @@ export function createQueueRanker(input: {
     false, and the injected runner gets no call. One eligible issue: reason
     "only eligible issue" and `nextKnown` true.
   - `controlPlane: true` with a hook: the control-plane note and no command.
-  - Two eligible and one waiting issue: two runs. The second input has all three
-    issues with the status `ready`. The groups of the waiting issue come back.
-  - The same input again, and a changed `closedIssues`: no new run. A changed
-    label, a changed milestone, or a new modification time of the script: a new
-    run.
-  - Two calls at the same time: one ranking.
+  - An eligible In Progress issue that is started, an eligible Ready issue, a
+    started Ready issue that is not eligible, and a waiting issue: two runs. The
+    first input has the two eligible issues with their true status. The second
+    has the Ready one and the waiting one, both with the status `ready`.
+  - One eligible issue that is not started: one run, for the groups. Its reason
+    stays "only eligible issue", and `groups` has its group. No eligible issue
+    and one waiting issue: one run. Two eligible issues and no waiting issue:
+    one run, for the ranking.
+  - The same input again, a changed `closedIssues`, or a waiting issue that
+    changes from Needs Info to untriaged with the same labels: no new run. A
+    changed label of a waiting issue: only the groups run. A changed label of an
+    eligible issue, or a new modification time of the script: both.
+  - Two calls at the same time: one process for each run, and never two
+    together.
   - A hook that exits with 1 and prints `secret` on stderr: oldest first, the
     note does not contain `secret`, and one warning does. The same input after 4
     minutes: no run. After 5 minutes: a run, and no second warning for the same
     cause.
-  - Only the second run fails: the order and the groups of the eligible issues
-    stay, `note` is null, `waitingGroups` is empty, and there is one warning.
+  - Only the groups run fails: the order and the groups of the eligible issues
+    stay, `groups` is empty, `note` is the text for failed groups, and there is
+    one warning. After 5 minutes, only the groups run repeats.
+  - The ranking run fails: there is no groups run.
+  - An issue leaves `eligible` while the hook runs: it is not in the answer.
   - `waitMs: 50` and a slow script: the first answer is oldest first with
     `pending` true and `nextKnown` false. A later call has the hook order.
   - The same with an earlier order and one new issue: the earlier order, then
@@ -226,12 +249,13 @@ export function createQueueRanker(input: {
   - `close()` ends a script that sleeps, and `rank` then starts no script.
 - [ ] **Step 2:** Run `node --test src/web/queue-ranker.test.ts`. Expected:
       fails, the module does not exist.
-- [ ] **Step 3: Implement.** The cache key is the JSON of `hookIssue` for both
-      lists and the `mtimeMs` of the script. Give `runSelectionHook` a `host`
-      whose `listOpenIssues` returns the given issues, so that a missing
-      milestone causes no host request. Use `settleRanking` for the first run
-      only. When the input changes during a run, let the run finish, and rank
-      the newest input next.
+- [ ] **Step 3: Implement.** Keep one stored result for each of the two runs.
+      The key of each is the JSON of its own input, made with `hookIssue`, and
+      the `mtimeMs` of the script. One queue runs the processes one after the
+      other. Give `runSelectionHook` a `host` whose `listOpenIssues` returns the
+      given issues, so that a missing milestone causes no host request. Use
+      `settleRanking` for the ranking run only. When the input changes during a
+      run, let the run finish, and rank the newest input next.
 - [ ] **Step 4:** Run the test again. Expected: pass.
 - [ ] **Step 5: Commit** `feat(web): rank the queue with the selection hook`.
 
@@ -273,12 +297,18 @@ The `host` of `createFileBoardState` and `createFileRunDataSource` also needs
     to `selectRunIssue` with `rankingInputs`, and to `source.queue()`. The first
     issue and its reason are equal. Do this for a hook, a failed hook and no
     hook. Include an issue with an open blocker, one with an open planning pull
-    request, and an In Progress issue.
+    request, and an In Progress issue. Add a case with equal creation times, a
+    host list that is not in number order, and a hook that keeps its input
+    order.
+  - `file-queue.test.ts`, complete order: with four eligible issues and a hook
+    that leaves one out, all places and reasons are equal to the result of
+    `rankWithHook`.
   - `file-queue.test.ts`, this repository: with `scripts/roadmap-selection.mjs`,
     a bug, an M1 issue, an M2 issue and an issue without a milestone give the
     headings "Bugs and retro", the two milestone titles and "No milestone". A
     waiting bug is under "Bugs and retro".
-  - `file-queue.test.ts`: `snapshot()` starts no hook.
+  - `file-queue.test.ts`: `snapshot()` starts no hook. A request to `/api/queue`
+    without a login answers 401 and starts no hook.
   - `control-plane-board.test.ts`: the places follow `store.selectable()`, with
     the control-plane note. A dependency in another repository gives "waits for
     another issue".
@@ -290,10 +320,13 @@ The `host` of `createFileBoardState` and `createFileRunDataSource` also needs
       Expected: the new tests fail.
 - [ ] **Step 3: Implement.** Split the board read out of `snapshot`, so that
       `queue()` gets the host issues, the roles and the summaries of one read.
-      Read blockers only for Ready and In Progress issues. In control-plane
-      mode, `selectable()` replaces `eligibleIssues`. The `revision` of the
-      queue answer covers the queue. `startServeServer` calls `source.close?.()`
-      when it closes. Keep `file-run-data.ts` small: put the queue assembly in
+      Keep the order of the host list for `eligibleIssues`, because the board
+      sorts by number today. With local state tracking, use the number. Pass
+      `notStarted` from `isStarted`. Read blockers only for Ready and In
+      Progress issues. In control-plane mode, `selectable()` replaces
+      `eligibleIssues`. The `revision` of the queue answer covers the queue.
+      `startServeServer` calls `source.close?.()` when it closes. Keep
+      `file-run-data.ts` small: put the queue assembly in
       `src/web/board-queue.ts` or `queue-ranker.ts`, not there. The sample queue
       uses `buildBoardQueue` with a fixed order.
 - [ ] **Step 4:** Run the same command, then `npm run check:types`. Expected:
@@ -340,15 +373,16 @@ The `host` of `createFileBoardState` and `createFileRunDataSource` also needs
 - Modify: `web/board.js`, `web/board-rows.js`, `web/board-parts.js`,
   `web/board-position.js`, `web/app.js`, `web/index.html`,
   `web/styles/base.css`, `src/web/assets.ts`
-- Test: `scripts/check-web-queue.mjs`, added to `test:web` in `package.json`
+- Test: `scripts/check-web-queue.mjs`, added to `test:web` in `package.json`,
+  and `scripts/check-web-board.mjs`
 
 **Interfaces:**
 
 - Consumes: `QueueResponse`, `issueButton`, `renderLabel`, `runMarkers`,
   `stateClass`, `presentationFor`.
 - Produces: `renderQueue(doc, data, { reasons, waiting })`, with the issue
-  numbers and the section names that the reader opened. `BoardOptions` gets the
-  same two sets. The actions are `toggle-place` and `toggle-waiting`.
+  numbers and the section `id` values that the reader opened. `BoardOptions`
+  gets the same two sets. The actions are `toggle-place` and `toggle-waiting`.
 - Produces: `issueLine(doc, issue, { lead, notes })` in `board-parts.js`, which
   Rows and Queue share.
 
@@ -368,13 +402,18 @@ The `host` of `createFileBoardState` and `createFileRunDataSource` also needs
     "Loading the queue…" meanwhile.
   - Scroll down and focus the title of an issue, then change the order: the
     scroll position and the focused issue are the same. Remove the focused
-    issue: the focus is on the line in its place.
+    issue: the focus is on the line in its place. Focus a place button, then
+    make that issue the next one: the focus is on its title. Move the focused
+    issue into a closed waiting list: the focus is on the button of the list.
+  - A stopped Needs Info issue shows its stop reason and "waits for an answer".
   - The Issue button opens the panel, and closing it gives the focus back.
   - At 320, 390, 760 and 1280 px, `scrollWidth` is not more than `clientWidth`,
     also with a long word as the group, the reason and the title. A group
     `<b>x</b>` shows as that text.
-- [ ] **Step 2:** Run `node scripts/check-web-queue.mjs`. Expected: fails, there
-      is no queue on the page.
+- [ ] **Step 2:** In `scripts/check-web-board.mjs`, the two checks of
+      `aria-pressed` expect `"false,true"`. Change both to `"false,true,false"`.
+      Run `node scripts/check-web-queue.mjs`. Expected: fails, there is no queue
+      on the page.
 - [ ] **Step 3: Implement**, from `docs/mockups/web/src/queue.js` and the queue
       part of `docs/mockups/web/src/board.css`. Use class `place` buttons of at
       least 24 by 24 px. In `board-position.js`, add `data-place` and
@@ -395,25 +434,37 @@ The `host` of `createFileBoardState` and `createFileRunDataSource` also needs
 - Modify: `site/src/content/docs/getting-started/configuration.md` (Selection
   hook), `site/src/content/docs/using-patchmill/run.md`, `README.md` (web
   board), `docs/mockups/web/run-once-workflow.md`,
-  `docs/mockups/web/src/build.mjs`, `docs/mockups/web/run-once-workflow.html`
+  `docs/mockups/web/src/build.mjs`, `docs/mockups/web/src/data.mjs`,
+  `docs/mockups/web/src/server.js`, `docs/mockups/web/src/board.css`,
+  `docs/mockups/web/run-once-workflow.html`
+- Delete: `docs/mockups/web/src/board.js`, `docs/mockups/web/src/queue.js`
 
 - [ ] **Step 1: Selection hook documentation.** Say that the web board also runs
-      the script. It sends the eligible issues first. Then it sends all issues
-      that are not started, each with the status `ready`, and uses only the
-      groups. The script must therefore have no side effects.
+      the script. The ranking run gets the eligible issues, as in a run. The
+      groups run gets all issues that are not started, each with the status
+      `ready`, and the board uses only its groups. The script must be trusted,
+      must change nothing, and must be safe to repeat.
 - [ ] **Step 2: Board documentation.** Describe Queue, its places, its notes and
-      the limits that the spec names: up to one minute behind, and the rare
-      planning pull request case.
+      the limits that the spec names: data that can be behind the host, the rare
+      planning pull request cases, and a Conflict resolution, which an
+      unattended run does before the first issue of the queue.
 - [ ] **Step 3: Mockup.** The client now has the third view, so the `swap` calls
       for `MOCK_VIEWS` and `icon-queue` in `build.mjs` fail or add it twice.
-      Remove what the client has, give the mock server `/api/queue`, move Queue
-      to "Now in the client" in the Markdown file, and run
-      `node docs/mockups/web/src/build.mjs`. Open the page in **Current** and
-      **Proposed**.
+      Remove what the client has. Delete `board.js` and `queue.js` of the
+      mockup, the `board.js` entry in the wrapper list of `build.mjs`, and the
+      queue rules in the `board.css` of the mockup, so that both modes use the
+      real renderer. Add `queue` to the style list in `build.mjs`. In
+      `data.mjs`, make the queue with `buildBoardQueue` from the present
+      ranking, and give it to the page. In `server.js`, answer `/api/queue` with
+      the board and that queue. Move Queue to "Now in the client" in the
+      Markdown file, and run `node docs/mockups/web/src/build.mjs`. Open the
+      page in **Current** and **Proposed**: both show Queue, and a place button
+      opens its reason.
 - [ ] **Step 4: Real data.** Run `node bin/patchmill.ts serve --port 4299` in
       this checkout and `node bin/patchmill.ts run-once --dry-run`. Expected:
       the dry run names the issue that the board marks as next, with the same
-      reason.
+      reason. If the dry run names a Conflict resolution or one of the rare
+      planning cases of the spec, that is correct. Say so in the result.
 - [ ] **Step 5:** Run `npm run lint`, `npm test`, `npm run test:web`,
       `npm run build` and `npm run site:build`. Expected: all pass. Report a
       failure with its output.
