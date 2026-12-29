@@ -189,19 +189,138 @@ remove Patchmill worktrees, branches, PRs, run state, or lock files from the
 hook. See [Run-once](/using-patchmill/run-once/#supervision-and-cleanup) for
 triggers and retry behavior.
 
+## Selection hook
+
+The optional top-level `selectionHook` names a script that sets the order in
+which Patchmill starts eligible issues. Omit it to start the oldest issue first.
+A non-string value fails with `Invalid type for selectionHook`. An empty string
+fails with `Invalid value for selectionHook: use a script path, or omit it`.
+
+Patchmill ships a script for the usual order, and `patchmill init` installs it.
+This line turns it on:
+
+```json
+{
+  "selectionHook": ".patchmill/workflow-scripts/selection/by-milestone.mjs"
+}
+```
+
+It ranks the issues with these keys. Each key counts only when the keys before
+it are equal:
+
+1. Open milestones with a due date, earliest first. Then open milestones without
+   a due date. Then issues without an open milestone.
+2. The milestone title, so that the issues of one milestone stay together.
+3. The highest priority label: `priority:critical`, `priority:high`,
+   `priority:medium`, `priority:low`, then none.
+4. Creation time, oldest first. Then issue number.
+
+Patchmill still decides which issues can start. It checks status, dependencies,
+issue locks, and planning pull requests, and it keeps In Progress issues before
+Ready issues. The hook can only order the eligible issues. It runs only when two
+or more issues are eligible, and not for `--issue N`. In control-plane mode, the
+control plane assigns the oldest eligible issue and does not use the hook.
+
+### Write a selection hook
+
+A relative path resolves from the repository root, and the script runs there.
+Patchmill starts a `.js`, `.mjs`, or `.cjs` file with its own Node.js, and any
+other file with `bash`. The script needs no executable bit. To use another
+language, start your program from a short Bash script.
+
+The script gets the eligible issues on stdin, oldest first:
+
+```json
+{
+  "issues": [
+    {
+      "number": 41,
+      "title": "Add login",
+      "status": "ready",
+      "labels": ["agent-ready", "priority:high"],
+      "createdAt": "2026-11-02T08:00:00Z",
+      "milestone": {
+        "title": "v1.2",
+        "state": "open",
+        "dueOn": "2026-12-15T00:00:00Z"
+      }
+    }
+  ]
+}
+```
+
+`status` is `ready` or `inProgress`. `milestone` is `null` when the issue has
+none. Its `state` is `open` or `closed`, and `dueOn` is `null` without a due
+date. A later release can add fields, so ignore fields that you do not know.
+Issue titles, labels, and milestone titles are untrusted text.
+
+The script exits with status 0 and prints only one JSON object to stdout. It can
+print messages to stderr:
+
+```json
+{
+  "order": [
+    { "issue": 41, "reason": "milestone v1.2, priority:high", "group": "v1.2" }
+  ]
+}
+```
+
+Each entry needs the issue number and a short `reason`. `group` is an optional
+heading, for example a milestone. Patchmill shows each text on one line and cuts
+it at 200 characters. An eligible issue that is not in `order` comes last.
+
+This complete hook puts issues with the label `urgent` first. The other issues
+stay oldest first:
+
+```js
+import { text } from "node:stream/consumers";
+
+const { issues } = JSON.parse(await text(process.stdin));
+const urgent = (issue) => issue.labels.includes("urgent");
+const order = [
+  ...issues.filter(urgent),
+  ...issues.filter((issue) => !urgent(issue)),
+].map((issue) => ({
+  issue: issue.number,
+  reason: urgent(issue) ? "urgent" : "oldest first",
+}));
+console.log(JSON.stringify({ order }));
+```
+
+Run `patchmill run-once --dry-run` to test the hook. The `Selection` row shows
+the reason for the selected issue.
+
+### When the hook fails
+
+A failed hook does not stop the run. Patchmill prints one warning,
+`Selection hook failed: <cause>; using oldest first.`, when:
+
+- the script does not exist, or exits with a status other than 0;
+- the script takes more than 60 seconds. Patchmill then stops it and its child
+  processes;
+- stdout is not valid JSON, has the wrong shape, or names no eligible issue;
+- Patchmill cannot read the milestones from the host.
+
+`patchmill doctor` warns when the script does not exist.
+
 ## Skills and Pi
 
 `skills` contains `triage`, `planning`, `implementation`, and `retro`, and the
 optional `selection`. Each value names a directory with a `SKILL.md` file. Put
 repository procedures in skills and `AGENTS.md`, not extra configuration keys.
 
-`skills.selection` (default `null`) names a Selection skill. When at least two
-issues can start, automatic selection asks the skill to rank them, then starts
-the first one. Patchmill still checks dependencies, planning gates, and active
-runs, and it keeps In Progress issues before Ready work. The skill runs
-read-only, for at most 15 minutes, or `pi.timeoutMinutes` if that is shorter. If
-the skill fails or returns no usable order, selection uses oldest first and
-prints a warning. With `null`, selection is oldest first.
+`skills.selection` (default `null`) is deprecated, and a later release will
+remove it. Use a [Selection hook](#selection-hook) instead: it gives the same
+order each time and costs no tokens. `run-once` and `run` print a warning when
+the key is set. When `selectionHook` is also set, Patchmill ignores the skill.
+
+`skills.selection` names a Selection skill. When at least two issues can start,
+automatic selection asks the skill to rank them, then starts the first one.
+Patchmill still checks dependencies, planning gates, and active runs, and it
+keeps In Progress issues before Ready work. The skill runs read-only, for at
+most 15 minutes, or `pi.timeoutMinutes` if that is shorter. If the skill fails
+or returns no usable order, selection uses oldest first and prints a warning.
+With `null`, selection is oldest first.
 
 The example skill `.patchmill/skills/patchmill-issue-selection` ranks by
 milestone due date, then by `priority:critical`, `priority:high`,
