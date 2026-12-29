@@ -302,7 +302,8 @@ gave a reason when they started the skill. Otherwise use `initial` for run 1 and
 ### Items from earlier runs
 
 - **Open decisions** stay open during the rounds. Ask about them with the new
-  ones at the end of this run (section 10).
+  ones at the end of this run (section 10). A row with `Answered: fix it.` needs
+  no new question: make its fix before round 1, as below.
 - When the author starts the skill only to answer open decisions, do the checks
   of section 1. Then go directly to "After the answers" in section 10. This is
   not a new run.
