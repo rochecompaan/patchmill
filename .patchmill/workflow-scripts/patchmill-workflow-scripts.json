@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-28T15:29:27.421Z",
+  "installedAt": "2026-12-29T07:18:08.879Z",
   "sources": {
     "patchmill": "1.4.0"
   },
@@ -106,7 +106,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "d422375c419573756cb8b27f3113d4eb7a6d521c12e3eb006998bf93bb9ae433"
+      "sha256": "e6461d80606c6797ffaafd8002ef4174474f857545772158c4e4038629ab9eaa"
+    },
+    {
+      "path": "selection/by-milestone.mjs",
+      "sha256": "7fbec52c7ba9976f79e903b43d1862b32e364726065d944a102fdf03054a42c1"
     }
   ]
 }

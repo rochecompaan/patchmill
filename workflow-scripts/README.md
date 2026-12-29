@@ -98,3 +98,18 @@ writes the reason to stderr when the forge call fails.
 | `forge_set_pr_body <number> <body-file>`                    | Write the file as the body.                                                                                                                                                      |
 | `forge_mark_ready <number>`                                 | Make the draft ready, with the forge rule.                                                                                                                                       |
 | `forge_create_pr <head> <base> <title> <draft> <body-file>` | Create the pull request. `<draft>` is `true` or `false`.                                                                                                                         |
+
+## Selection hooks
+
+`selection/` does not hold Shared scripts, and the rules above do not apply to
+it. It holds a Selection hook: a script that ranks the issues that can start.
+`selection/by-milestone.mjs` ranks by milestone, then priority label, then age.
+It runs with Node.js, reads JSON from stdin, and does not call the forge. To use
+it, add this line to `patchmill.config.json`:
+
+```json
+"selectionHook": ".patchmill/workflow-scripts/selection/by-milestone.mjs"
+```
+
+To use other rules, copy the file into your repository, edit the copy, and set
+`selectionHook` to its path.
