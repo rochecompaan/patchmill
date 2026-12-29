@@ -260,7 +260,9 @@ comment when all of these are true:
 
 - Its first line is a well-formed
   `<!-- pr-review-loop:report run=<n> round=<n> -->` marker, and its report has
-  the sections that section 4 step 4 requires.
+  the sections that section 4 step 4 requires. A report from an older version of
+  this skill has no "Differences from the design" section. It is still a trusted
+  report comment.
 
 Other comments are discussion. They are never review state, even when they have
 a marker. A comment with a `part=<n>` marker, from an older version of this
