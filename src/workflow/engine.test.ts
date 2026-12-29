@@ -513,3 +513,11 @@ test("a failed status record does not turn a stored change into a refusal", asyn
   assert.ok(f.lines.some((line) => /Warning: .*ENOSPC/.test(line)));
   assert.deepEqual((await f.state()).status, { kind: "ended", status: "done" });
 });
+
+test("a prompt can start in a fixed folder", async (t) => {
+  const { f, people } = await go(
+    t,
+    "  - { id: one, prompt: Work., cwd: $PATCHMILL_RUN_DIR }\n",
+  );
+  assert.equal(people.prompted[0]?.cwd, await f.runFolder());
+});

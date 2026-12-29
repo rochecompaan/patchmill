@@ -82,7 +82,7 @@ export type WorkflowEngine = {
   settle(request: StepRequest): Promise<StepAnswer>;
 };
 
-/** A function runs only when a script or a start needs the fact. */
+/** A function runs only when a step or a start needs the fact. */
 type Fact = string | (() => Promise<string>);
 const factText = async (fact: Fact) =>
   typeof fact === "string" ? fact : fact();
@@ -185,17 +185,14 @@ export function createWorkflowEngine(
     });
   const filesDir = (runId: string) => join(runDir(dir, runId), "files");
 
-  async function runText(
+  /** What a script and a `cwd` can use. */
+  async function environment(
     state: WorkflowRunState,
-    text: string,
-    cwd: string | undefined,
+    snapshot: Snapshot,
     values: Values,
-    signal: AbortSignal | undefined,
-  ): Promise<ScriptResult> {
+  ): Promise<Values> {
     const { host, repo, base } = input.facts;
-    // Before each script, because an earlier one can have changed the copy.
-    const snapshot = await open(state);
-    const env = prefixed({
+    return prefixed({
       ...values,
       WORKFLOW: snapshot.workflowDir,
       SCRIPTS: snapshot.scriptsDir,
@@ -206,6 +203,17 @@ export function createWorkflowEngine(
       REPO: await factText(repo),
       BASE: await factText(base),
     });
+  }
+
+  async function runText(
+    state: WorkflowRunState,
+    text: string,
+    cwd: string | undefined,
+    values: Values,
+    signal: AbortSignal | undefined,
+  ): Promise<ScriptResult> {
+    // Before each script, because an earlier one can have changed the copy.
+    const env = await environment(state, await open(state), values);
     return runScript({
       runner: input.runner,
       text,
@@ -415,10 +423,14 @@ export function createWorkflowEngine(
 
   async function runPrompt(
     step: StepOf<"prompt">,
-    { state, signal }: Work,
+    { state, snapshot, signal }: Work,
   ): Promise<Outcome> {
     const { runId, visit } = state;
-    const cwd = await resolveCwd(step.cwd, repoRoot, prefixed(state.values));
+    const cwd = await resolveCwd(
+      step.cwd,
+      repoRoot,
+      await environment(state, snapshot, state.values),
+    );
     const skill =
       step.skill === undefined ? {} : { skill: resolve(repoRoot, step.skill) };
     const text = promptText({
