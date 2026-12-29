@@ -580,8 +580,10 @@ Then ask for decisions (section 10), which also writes the evidence.
         the screenshots that the PR has. When the change is visible and there
         are none, take them if the project has a way to do that.
      3. **Design:** the baseline, then each difference from it that the last
-        full report lists, then the reviewers' callouts that still apply. When
-        the design approval is `none`, start with
+        report on the whole branch lists. A report with a narrow scope does not
+        check the design, so remove a difference only when a later commit
+        removed it. Then add the reviewers' callouts that still apply. When the
+        design approval is `none`, start with
         `Nobody has approved this design yet.` and link the design page, or the
         spec when there is no page. When a design page or a spec was approved,
         say that instead.
