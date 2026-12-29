@@ -181,6 +181,8 @@ export function takeSnapshot(input: {
 }): Promise<Snapshot>;
 /** Rejects when the files do not match `digest`, or a skill is missing. */
 export function openSnapshot(input: {
+  /** The main checkout, for the skills. */
+  repoRoot: string;
   dir: string;
   workflow: string;
   host: string;
@@ -224,7 +226,9 @@ export function resolveCwd(
   - A file with the bytes 0 to 255, and a file with `export-ignore` in
     `.gitattributes`, arrive unchanged.
   - A `skill` that is missing in the main checkout, or that leaves it with `..`,
-    is an error with the field.
+    is an error with the field. `openSnapshot` gives the same error, also with a
+    run folder outside the checkout and a linked worktree as the current
+    directory.
   - A `dir` with a space, `*`, `?`, or `[` is an error that names the path.
 - [ ] **Step 2:** Write failing script tests with real Bash:
   - Exit code, stdout, and stderr come back.
@@ -452,13 +456,18 @@ export function promptText(input: {
   participant aborts when someone other than its agent ends or moves the step.
 - The engine reads the issue through `WorkflowState.issue` just before it builds
   the text, so a new visit has the newest comments.
+- `test-support/workflow-fixture.ts` exports
+  `startFlowRun(dir: string): Promise<void>`. It makes the repository, sets
+  local state tracking and issue 1, and advances the flow test's workflow to
+  `check`.
 - `promptText` uses `renderIssue` and `untrustedBlock` of
   `src/kernel/envelope.ts`. Export the second one.
 
 - [ ] **Step 1:** Write the flow test on a real repository with real Bash, a
       real ledger, and a scripted `Participant`. The workflow has the steps
-      `prepare` (run, sets `TICKET`), `check` (wait), `approve` (ask, with a
-      guard), and `finish` (run). The test must:
+      `prepare` (run, sets `TICKET`), `check` (wait, with the exits `ready` and
+      `not-yet`), `approve` (ask, with a guard), and `finish` (run). The test
+      must:
   - advance to `check` and get `waiting`, with the status In Progress;
   - drop the engine, change the workflow on the base, and create a new engine;
   - make the check pass, then choose an exit whose guard fails, and see the
@@ -479,7 +488,8 @@ export function promptText(input: {
   - `setStep` skips guards and records `skipped`;
   - the guard gets the new values of its step. A `keep_waiting` check, a refused
     exit, a failed script, and an exit chosen by hand store no values. An exit
-    from code 1 stores its values;
+    from code 1 stores its values, and goes on when one of two `sets` names is
+    missing. The same output with code 0 stops the run;
   - a changed file in the copy stops the run before the next script;
   - an aborted signal gives `paused`, and the step runs again later;
   - a run without an issue sets no status and no `PATCHMILL_ISSUE`;
@@ -545,6 +555,10 @@ export function serveRequests(
     takes the request, after it takes it, after the state write, and before the
     answer. Each time, the command prints success, and the history has one
     entry.
+  - An owner dies after it takes a request, and a second owner gets the lock
+    before the command does. The second owner answers, and the history has one
+    entry. Do this with and without the change in the history, and with a run
+    that has ended and been replaced.
   - An owner that never serves requests: the command withdraws after `takeMs`,
     says so, and exits 1. A withdrawn request is never applied.
   - A `set` that arrives after the step changed is refused.
@@ -559,7 +573,8 @@ export function serveRequests(
       `node --test src/workflow/requests.test.ts src/cli/commands/step/main.test.ts`.
       Expected: FAIL.
 - [ ] **Step 3:** Implement. `advance` calls `serveRequests` when it starts and
-      stops it before it returns. Poll once a second, in
+      stops it before it returns. `serveRequests` handles each existing
+      `<id>.taken.json` without an answer first. Poll once a second, in
       `<dir>/requests/<uuid>.json`. The command finds the main checkout with
       `git worktree list --porcelain` and tries the lock first.
 - [ ] **Step 4:** Run the tests. Expected: PASS. Commit.
@@ -678,9 +693,57 @@ export function consoleWorkflow(input: {
       `npm run site:build`, and `npm run test:web`. Expected: all pass.
 - [ ] **Step 3:** Confirm that no existing Issue run test changed its
       expectations: `git diff origin/main -- "src/kernel/*.test.ts"`.
-- [ ] **Step 4:** In a disposable repository, start the flow test's workflow
-      with a short script that calls the engine, and let it stop at `check`.
-      Then run `node <worktree>/bin/patchmill.ts step done 1 ready` and
+- [ ] **Step 4:** In a disposable repository, make a run with
+      `startFlowRun(dir)` of `test-support/workflow-fixture.ts`, which stops at
+      `check`. Then run `node <worktree>/bin/patchmill.ts step done 1 ready` and
       `node <worktree>/bin/patchmill.ts step set 1 approve --note test`.
       Expected: each prints the new step, and the history has both entries.
       Commit any fix.
+
+## Planning review
+
+Scope of both passes: the spec and the plan together. Reviewer: canonical
+`reviewer`, `openai-codex/gpt-6.3-astra`, medium thinking, configured model.
+Base: `630e8a833bd16fee3ae5d4e171050814a64ea3fe`.
+
+### Initial pass
+
+- Spec body: `9bbdc585d6963b754ef680f5bc0897f8eee1ade1daf6f7b86d2e5f1307cbaeec`
+- Plan body: `3766e3e3b66830385814a1ab8311a386ec81386d8ac214a1e8953f18656b7084`
+- Survey: the engine is a deep module, and `Participant` is a real seam. The
+  weak parts were recovery, requests, and session wiring.
+
+| Finding                                     | Disposition                                                                                                                                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B01 Status delivery after a crash           | Accepted: the status shows the latest state, and an equal status is skipped                                                                                 |
+| B02 Lost events of ended runs               | Accepted: each entry sends the events of every run                                                                                                          |
+| B03 Visits and loop count                   | Accepted: the Step visits table                                                                                                                             |
+| B04 Requests to a live run                  | Accepted: request IDs, a claim by rename, and recovery                                                                                                      |
+| B05 Ending any step by hand                 | Accepted: `/patchmill-step`, also as a web message                                                                                                          |
+| B06 Old turns of the parent session         | Accepted: abort, settle, and one bound visit                                                                                                                |
+| B07 Unattended wiring                       | Accepted: plan Tasks 4 and 6                                                                                                                                |
+| B08 Trust in scripts                        | Accepted: exact copy, digest check, and a stated trust rule                                                                                                 |
+| B09 Rules for `sets`                        | Accepted, but the `sets` list stays. The maintainer saw it in the format that they approved                                                                 |
+| B10 Design page                             | Accepted: page rebuilt                                                                                                                                      |
+| S01 Exact commands, S03 Generic stall texts | Accepted                                                                                                                                                    |
+| S02 Paths with spaces                       | Rejected: the maintainer approved the unquoted form, and quotes inside YAML make the file harder to read. The engine refuses such a path with a clear error |
+
+### Confirmation
+
+- Spec body: `89e7d18c4cec4acd29a0dbcebf9b67f74c3f4543aa435d2ab42fcf488a4b698a`
+- Plan body: `2cba86d248e20be7c50fbbb7d1f446c14f70017ee7389533295093e1ed105bdb`
+- Design page object: `1f52795a44b70d345c1919621187c42e5a9b53ad`
+- Resolved: B02, B03, B05, B06, B07, B08, S01, S02, and S03.
+- Still blocked: B01, B04, B09, and B10. New: B11, `openSnapshot` had no main
+  checkout for skills. S04 asked for test counts, and S05 for a repeatable
+  manual check.
+- All are accepted and corrected after this pass. No reviewer has confirmed
+  these last corrections.
+- Limits: static review. No build, test, or Pi session ran.
+- Spec body after the last corrections:
+  `c87090ae17b99187653a83146547c7c5f1d074642517c6770020e97a7fe690ad`
+- Plan body after the last corrections:
+  `23be95efe0a679ecf4954e785d6476488d0eb928043a06214b88860b4e779506`
+- Design page object after the last corrections:
+  `e47e3e650de2cb495bcd892ea7d65f243d3daf3e`
+- Outcome: `blocked`. The maintainer decides about one more review.

@@ -184,7 +184,8 @@ one `$PATCHMILL_<NAME>`. It is not shell code.
   of that exit already gets them. A `keep_waiting` check, a refused exit, a
   failed script, and an exit chosen by hand store nothing.
 - When the step takes an exit from code 0, each name in `sets` must have a
-  value, or the step fails.
+  value, or the step fails. An exit from another code stores the values that the
+  script printed, and a missing one is not an error.
 - A name in `sets` uses capitals, digits, and underscores. It cannot be one of
   the fixed names in the table.
 - Scripts have the time limit of the Setup hook. A script that reaches it fails.
@@ -214,7 +215,8 @@ one `$PATCHMILL_<NAME>`. It is not shell code.
 A run stops at Needs Info, stays on its step, and shows the error output when:
 
 - a script has an exit code that the step does not list, or reaches its limit;
-- a `cwd` has no value or does not exist, or a `sets` name has no value;
+- a `cwd` has no value or does not exist;
+- a step takes an exit from code 0 and a `sets` name has no value;
 - a guard refuses an exit that no agent or maintainer chose;
 - an unattended session fails, or reaches the Session cap or Stall limit; or
 - exits lead to one step for the 21st time since its loop count was 0. This
@@ -285,6 +287,11 @@ and the visit, and it waits.
   of the two renames can win.
 - After a request is taken, the command waits for its answer, because a guard
   can be slow. A request left by a dead command gets the same visit check.
+- A process that starts to serve requests first settles the ones that a dead
+  process had taken. It looks for the request ID in the history of the named
+  run, also when that run has ended and moved. If it finds the ID, it answers
+  that the change happened. If not, it applies the request with the usual run
+  and visit check.
 
 An issue without an engine run gives an error. An Issue run on today's code is
 such an issue.
@@ -430,8 +437,10 @@ Automated tests check each criterion, except where it says otherwise.
 9. `/patchmill-step` ends a `prompt` and a `wait` step from the terminal and
    from a Web session, and shows a refused guard's error output.
 10. A `wait` that checks more than 20 times keeps its visit and does not stop.
-11. A crash after the state write loses no event and no status, and adds no
-    duplicate. Events of an ended run are sent after a new run starts.
+11. A crash after the state write loses no event and adds no duplicate event.
+    Events of an ended run are sent after a new run starts. The issue gets the
+    status of the latest state once. A status that a later state replaced can be
+    skipped.
 12. State works in all three state tracking modes. In control-plane mode, events
     stay in the file.
 13. The existing Issue run tests pass without changes to their expectations.
@@ -441,3 +450,49 @@ Automated tests check each criterion, except where it says otherwise.
 
 - [Design page](2026-12-29-issue-498-add-the-generic-workflow-engine-design-page.html)
 - [`GLOSSARY.md`](../../GLOSSARY.md)
+
+## Planning review
+
+Scope of both passes: the spec and the plan together. Reviewer: canonical
+`reviewer`, `openai-codex/gpt-6.3-astra`, medium thinking, configured model.
+Base: `630e8a833bd16fee3ae5d4e171050814a64ea3fe`.
+
+### Initial pass
+
+- Spec body: `9bbdc585d6963b754ef680f5bc0897f8eee1ade1daf6f7b86d2e5f1307cbaeec`
+- Plan body: `3766e3e3b66830385814a1ab8311a386ec81386d8ac214a1e8953f18656b7084`
+- Survey: the engine is a deep module, and `Participant` is a real seam. The
+  weak parts were recovery, requests, and session wiring.
+
+| Finding                                     | Disposition                                                                                                                                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B01 Status delivery after a crash           | Accepted: the status shows the latest state, and an equal status is skipped                                                                                 |
+| B02 Lost events of ended runs               | Accepted: each entry sends the events of every run                                                                                                          |
+| B03 Visits and loop count                   | Accepted: the Step visits table                                                                                                                             |
+| B04 Requests to a live run                  | Accepted: request IDs, a claim by rename, and recovery                                                                                                      |
+| B05 Ending any step by hand                 | Accepted: `/patchmill-step`, also as a web message                                                                                                          |
+| B06 Old turns of the parent session         | Accepted: abort, settle, and one bound visit                                                                                                                |
+| B07 Unattended wiring                       | Accepted: plan Tasks 4 and 6                                                                                                                                |
+| B08 Trust in scripts                        | Accepted: exact copy, digest check, and a stated trust rule                                                                                                 |
+| B09 Rules for `sets`                        | Accepted, but the `sets` list stays. The maintainer saw it in the format that they approved                                                                 |
+| B10 Design page                             | Accepted: page rebuilt                                                                                                                                      |
+| S01 Exact commands, S03 Generic stall texts | Accepted                                                                                                                                                    |
+| S02 Paths with spaces                       | Rejected: the maintainer approved the unquoted form, and quotes inside YAML make the file harder to read. The engine refuses such a path with a clear error |
+
+### Confirmation
+
+- Spec body: `89e7d18c4cec4acd29a0dbcebf9b67f74c3f4543aa435d2ab42fcf488a4b698a`
+- Plan body: `2cba86d248e20be7c50fbbb7d1f446c14f70017ee7389533295093e1ed105bdb`
+- Design page object: `1f52795a44b70d345c1919621187c42e5a9b53ad`
+- Resolved: B02, B03, B05, B06, B07, B08, S01, S02, and S03.
+- Still blocked: B01, B04, B09, and B10. New: B11, `openSnapshot` had no main
+  checkout for skills. S04 asked for test counts, and S05 for a repeatable
+  manual check.
+- All are accepted and corrected after this pass. No reviewer has confirmed
+  these last corrections.
+- Limits: static review. No build, test, or Pi session ran.
+- Spec body after the last corrections:
+  `c87090ae17b99187653a83146547c7c5f1d074642517c6770020e97a7fe690ad`
+- Plan body after the last corrections:
+  `23be95efe0a679ecf4954e785d6476488d0eb928043a06214b88860b4e779506`
+- Outcome: `blocked`. The maintainer decides about one more review.
