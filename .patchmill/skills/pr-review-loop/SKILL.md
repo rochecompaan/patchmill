@@ -216,9 +216,10 @@ Find the **design baseline**. Use the first of these that exists:
 3. the issue, or the PR description when there is no issue.
 
 A page can change after its approval. When the page lists changes "since this
-design was approved", nobody approved those changes: compare with the page as it
-is, and name them in the "Design" part of the handover. When the page was first
-made after the approval, or you cannot tell, use the spec.
+design was approved", nobody approved those changes. Compare with the page as it
+was approved, without the changes that it lists, and name those changes in the
+"Design" part of the handover. When the page was first made after the approval,
+or you cannot tell what was approved, use the spec.
 
 A missing design page or spec is normal. It is never a finding, and it never
 stops the loop.
