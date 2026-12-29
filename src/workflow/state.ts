@@ -3,7 +3,8 @@ import fs from "node:fs/promises";
 import { join } from "node:path";
 import { errorMessage } from "../kernel/errors.ts";
 import type { StatusUpdate, WorkflowState } from "../kernel/workflow-state.ts";
-import { isRecord } from "../ledger/catalog.ts";
+import { isRecord, validateNewEvent } from "../ledger/catalog.ts";
+import { EVENT_CATALOG } from "../ledger/events.ts";
 import {
   MAX_STEP_NOTE,
   STEP_END_STATUSES,
@@ -333,7 +334,7 @@ const STATE: Record<keyof WorkflowRunState, Check> = {
   ),
   nextEvent: isCount,
   startedAt: isText,
-  unsentEvents: listOf(isRecord),
+  unsentEvents: Array.isArray,
   statusSent: (value) => typeof value === "boolean",
 };
 
@@ -344,4 +345,12 @@ function checkState(value: unknown): asserts value is WorkflowRunState {
     throw new Error(`unknown format version ${String(value.version)}`);
   for (const [key, check] of Object.entries(STATE))
     if (!check(value[key])) throw new Error(`${key} is not valid`);
+  for (const [index, event] of (value.unsentEvents as unknown[]).entries())
+    try {
+      validateNewEvent(EVENT_CATALOG, event);
+    } catch (error) {
+      throw new Error(`unsentEvents[${index}]: ${errorMessage(error)}`, {
+        cause: error,
+      });
+    }
 }

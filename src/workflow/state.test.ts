@@ -102,6 +102,9 @@ test("a state round-trips, and a missing file gives undefined", async (t) => {
 test("a damaged state rejects with its path", async (t) => {
   const dir = await tempDir(t);
   const path = join(dir, "state.json");
+  const event = stepChanged(state(), entry, RUNNER).unsentEvents[0]!;
+  const { goto: _goto, ...payload } = event.payload as { goto?: string };
+  const withoutTarget = { ...event, payload };
   const bad: unknown[] = [
     "{",
     "[]",
@@ -112,6 +115,8 @@ test("a damaged state rejects with its path", async (t) => {
     { ...state(), history: [{ ...entry, by: "nobody" }] },
     { ...state(), history: [{ ...entry, target: {} }] },
     { ...state(), step: undefined },
+    { ...state(), unsentEvents: [{}] },
+    { ...state(), unsentEvents: [withoutTarget] },
   ];
   for (const value of bad) {
     await fs.writeFile(
