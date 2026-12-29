@@ -147,6 +147,28 @@ test("setupHook accepts a script path or omission and rejects other values", () 
   }
 });
 
+test("selectionHook accepts a script path or omission and rejects other values", () => {
+  assert.equal(
+    parseConfig({ selectionHook: "scripts/rank.mjs" }).selectionHook,
+    "scripts/rank.mjs",
+  );
+  assert.equal(parseConfig({}).selectionHook, undefined);
+  for (const selectionHook of [null, false, 3, [], {}]) {
+    assert.throws(
+      () => parseConfig({ selectionHook }),
+      new ConfigError("Invalid type for selectionHook"),
+    );
+  }
+  for (const selectionHook of ["", "  "]) {
+    assert.throws(
+      () => parseConfig({ selectionHook }),
+      new ConfigError(
+        "Invalid value for selectionHook: use a script path, or omit it",
+      ),
+    );
+  }
+});
+
 test("loadConfig validates the optional cleanupHook", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "patchmill-hook-config-"));
   t.after(() => rm(root, { recursive: true, force: true }));
