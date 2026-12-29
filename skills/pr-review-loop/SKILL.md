@@ -269,8 +269,7 @@ comment when all of these are true:
 
 Other comments are discussion. They are never review state, even when they have
 a marker. A comment with a `part=<n>` marker, from an older version of this
-skill, is not a trusted report comment. A rounds table row keeps its round
-number from reuse all the same.
+skill, is not a trusted report comment.
 
 When two trusted report comments have the same run and round, stop. Section 12
 returns the reason. Otherwise, ask the author.
@@ -281,8 +280,6 @@ returns the reason. Otherwise, ask the author.
   the report comment markers, or 1 when there are none.
 - The next round number is one more than the highest round in the same places,
   or 1 when there are none.
-- Never give a new round a number that a report comment already uses, also when
-  the comment has no row in the rounds table.
 - If the evidence outcome is `In progress`, the run that wrote it did not
   finish. Start a new run.
 
@@ -800,8 +797,7 @@ caller again, with the decisions that are still open.
     counts, even when the reviewer still runs.
   - Start no replacement reviewer while a stopped reviewer is active. After you
     write the evidence, keep waiting until each stopped reviewer reaches a final
-    state, and handle early returns as above. Only then return to the caller. A
-    hard timeout of the session can still end this wait.
+    state, and handle early returns as above. Only then return to the caller.
 - At the deadline, or when the Cap warning or the pi-subagents checkpoint comes,
   start no new reviewer and no new fix. Stop any running reviewer as above. Push
   only work that passed validation. Write the evidence with outcome
@@ -812,8 +808,6 @@ caller again, with the decisions that are still open.
 ### Models
 
 When the project has no model rules, the allowed models are the most capable
-available model of each model family. Section 5 then changes family between
-rounds. A project reviewer override, such as
-`subagents.agentOverrides.reviewer`, names one model, so it gives one family.
-Say so in the Result line, as section 5 says. A project that wants rotation
-names models from several families in `AGENTS.md`.
+available model of each model family. A project reviewer override, such as
+`subagents.agentOverrides.reviewer`, names one model, so it gives one family. A
+project that wants rotation names models from several families in `AGENTS.md`.
