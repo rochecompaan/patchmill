@@ -287,9 +287,10 @@ happens:
   review evidence. In the final `summary`, name each open decision in one line,
   with its recommendation. Exception: when a Critical finding is still open and
   the loop recommends a fix, do not write `Closes #N`, and do not mark the pull
-  request ready. When the pull request is already ready, make it a draft again,
-  so that nobody merges it by mistake, and put `Refs #N` in place of
-  `Closes #N`. Stop with `needs-input`, and give the full text of that decision.
+  request ready. First, when the body has `Closes #N`, put `Refs #N` in its
+  place, also in a draft. Then, when the pull request is ready, make it a draft
+  again, so that nobody merges it by mistake. Stop with `needs-input`, and give
+  the full text of that decision.
 
 In every other case, a pull request that is already ready stays ready. When this
 section replaced the closing reference, the body step writes it again, and
