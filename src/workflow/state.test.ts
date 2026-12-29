@@ -22,6 +22,7 @@ import {
   runStarted,
   sendEvents,
   sendStatus,
+  statusOf,
   stepChanged,
   writeRunState,
   type HistoryEntry,
@@ -330,4 +331,30 @@ test("a run without an issue sends no status", async (t) => {
   const { issue: _issue, ...withoutIssue } = state();
   await writeRunState(dir, withoutIssue);
   assert.deepEqual(await sendStatus(dir, {} as WorkflowState), []);
+});
+
+test("the issue shows the last note of the maintainer, but no summary of an agent", () => {
+  const ended = (by: HistoryEntry["by"]) =>
+    statusOf(
+      state({
+        status: { kind: "ended", status: "needsInfo" },
+        history: [
+          {
+            step: "fix",
+            visit: 1,
+            exit: "unclear",
+            target: { end: "needsInfo" },
+            by,
+            at: AT,
+            note: "token-123",
+            guard: "none",
+          },
+        ],
+      }),
+    ).summary;
+  assert.equal(ended("maintainer"), "token-123");
+  assert.equal(
+    ended("agent"),
+    'Step "fix" ended the run with the exit "unclear". The run state on the runner has the summary of the agent.',
+  );
 });

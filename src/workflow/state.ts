@@ -231,6 +231,14 @@ export async function sendEvents(
   return warnings;
 }
 
+/** An agent's summary can hold private values, so the issue never shows it. */
+function endText({ history, workflow }: WorkflowRunState): string {
+  const last = history.at(-1);
+  if (last?.note === undefined) return `Workflow ${workflow} ended.`;
+  if (last.by === "maintainer") return last.note;
+  return `Step "${last.step}" ended the run with the exit "${last.exit}". The run state on the runner has the summary of the agent.`;
+}
+
 /** The issue status that a run state stands for. */
 export function statusOf(state: WorkflowRunState): StatusUpdate {
   const { status, runId } = state;
@@ -238,7 +246,7 @@ export function statusOf(state: WorkflowRunState): StatusUpdate {
   const summary =
     status.kind === "stopped"
       ? `${status.reason}${status.output ? " The run state on the runner has the details." : ""}`
-      : (state.history.at(-1)?.note ?? `Workflow ${state.workflow} ended.`);
+      : endText(state);
   return {
     status: status.kind === "stopped" ? "needsInfo" : status.status,
     runId,

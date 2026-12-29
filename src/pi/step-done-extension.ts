@@ -57,7 +57,7 @@ export function registerStepDoneTool(
       exit: Type.String({ description: "The name of the exit." }),
       summary: Type.String({
         description:
-          "What you did and what the next step must know, in a few sentences. The issue can show this text, so write no passwords or other private values.",
+          "What you did and what the next step must know, in a few sentences. Patchmill stores this text, so write no passwords or other private values.",
       }),
     }),
     async execute(_id, { exit, summary }, signal) {

@@ -41,7 +41,7 @@ export function promptText(input: {
     `Working directory: ${input.cwd}`,
     ...(values.length ? [`## Run values\n\n${values.join("\n")}`] : []),
     ...(earlier.length ? [`## Earlier steps\n\n${earlier.join("\n")}`] : []),
-    `## End this step\n\nCall \`${STEP_DONE_TOOL}\` with one exit and a short summary. The issue can show the summary, so write no passwords or other private values in it. Only this call ends the step. If Patchmill refuses the exit, read the reason, fix the cause, and call the tool again.\n\n${exits.join("\n")}`,
+    `## End this step\n\nCall \`${STEP_DONE_TOOL}\` with one exit and a short summary. Patchmill stores the summary, so write no passwords or other private values in it. Only this call ends the step. If Patchmill refuses the exit, read the reason, fix the cause, and call the tool again.\n\n${exits.join("\n")}`,
     input.interactive
       ? "A maintainer is present in this chat. Confirm the exit with the maintainer before you call the tool."
       : "Nobody answers questions in this session. Put open questions in the summary.",
