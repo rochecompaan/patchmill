@@ -298,7 +298,8 @@ A failed hook does not stop the run. Patchmill prints one warning,
 - the script does not exist, or exits with a status other than 0;
 - the script takes more than 60 seconds. Patchmill then stops it and its child
   processes;
-- stdout is not valid JSON, has the wrong shape, or names no eligible issue;
+- stdout is not valid JSON, has the wrong shape, is longer than 10 million
+  characters, or names no eligible issue;
 - Patchmill cannot read the milestones from the host.
 
 `patchmill doctor` warns when the script does not exist.

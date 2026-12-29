@@ -169,12 +169,16 @@ Each failure below prints one warning,
 | The script is not a file         | `script not found: <path from the configuration>`   |
 | Exit status is not 0             | `exit code <n>: <stderr, one line, 300 characters>` |
 | No result in 60 seconds          | `timed out after 60 seconds`                        |
-| stdout is not JSON               | `the output is not valid JSON`                      |
+| stdout is not JSON, or too long  | `the output is not valid JSON`                      |
 | Wrong shape                      | the field that is wrong, such as `order[0].issue …` |
 | No entry names an eligible issue | `the result ranks no eligible issue`                |
 | The milestones cannot be read    | `could not read milestones: <error>`                |
 
 The reason of each issue is then `oldest first (selection hook failed)`.
+
+Patchmill keeps the first 10 million characters of stdout and of stderr, and
+drops the rest. A script that prints without end can then not use all memory. An
+order that is longer is cut, so it is not valid JSON.
 
 ## The ready-made script
 

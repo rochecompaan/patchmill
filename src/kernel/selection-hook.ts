@@ -14,6 +14,8 @@ import {
 import type { TrackedIssue } from "./workflow-state.ts";
 
 export const SELECTION_HOOK_TIMEOUT_MS = 60_000;
+/** The most characters that Patchmill keeps of each output stream. */
+export const SELECTION_HOOK_OUTPUT_LIMIT = 10_000_000;
 const NODE_EXTENSIONS = [".js", ".mjs", ".cjs"];
 /** The most characters of an error text in a warning. */
 const CAUSE_LIMIT = 300;
@@ -89,6 +91,7 @@ async function runHook(input: HookInput): Promise<RankingOutcome> {
       })),
     }),
     processGroup: true,
+    outputLimit: SELECTION_HOOK_OUTPUT_LIMIT,
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   // The runner reports a kill as -1; a script that exited keeps its result.

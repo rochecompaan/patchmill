@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import type { Issue } from "../host/types.ts";
 import { runCommand } from "../process/command.ts";
 import type { RankedIssue } from "./issue-order.ts";
-import { rankWithHook } from "./selection-hook.ts";
+import { rankWithHook, SELECTION_HOOK_OUTPUT_LIMIT } from "./selection-hook.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
 
 const FALLBACK = "oldest first (selection hook failed)";
@@ -206,6 +206,11 @@ for (const [name, script, cause, timeoutMs] of [
   ["an exit status without a message", "exit 4\n", "exit code 4"],
   ["a timeout", "sleep 30\n", "timed out after 0.3 seconds", 300],
   ["no JSON", "echo ranked\n", "the output is not valid JSON"],
+  [
+    "too much output",
+    `printf '%${SELECTION_HOOK_OUTPUT_LIMIT}s'\n${prints({ issue: 11, reason: "x" })}`,
+    "the output is not valid JSON",
+  ],
   ["an array", output([]), "result is not a JSON object"],
   ["no order", output({}), "order is not an array"],
   [
