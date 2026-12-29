@@ -547,9 +547,10 @@ Then write the evidence (section 9), and ask for decisions (section 10).
    at most per item, and leave out empty parts. Write every item as "Writing for
    people" describes.
    - **Evidence head:** the last commit the run reviewed or produced that is on
-     the remote branch. This is the last pushed fix commit when the final round
-     made fixes, and otherwise the commit the final round reviewed. Never name a
-     commit that was not pushed.
+     the remote branch. This is the last pushed fix commit, also when the fix
+     came after the final round, for example from the answers. Without such a
+     fix, it is the commit the final round reviewed. Never name a commit that
+     was not pushed.
    - Compare it with `headRefOid` from a fresh `gh pr view` and name the PR head
      in the note when it differs.
    - **Last reviewed commit:** the commit the final round's fresh reviewer saw.
