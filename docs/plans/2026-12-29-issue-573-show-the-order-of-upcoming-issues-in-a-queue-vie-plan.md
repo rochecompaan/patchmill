@@ -217,7 +217,7 @@ export function createQueueRanker(input: {
     spec, and no command.
   - Only `skills.selection` and two eligible issues: its note, `nextKnown`
     false, and the injected runner gets no call. One eligible issue: reason
-    "only eligible issue" and `nextKnown` true.
+    "only eligible issue", `nextKnown` true, and the short note of the spec.
   - `controlPlane: true` with a hook: the control-plane note and no command.
   - An eligible In Progress issue that is started, an eligible Ready issue, a
     started Ready issue that is not eligible, and a waiting issue: two runs. The
@@ -476,3 +476,59 @@ The `host` of `createFileBoardState` and `createFileRunDataSource` also needs
   reader can see.
 - No npm dependency changes, so no Nix build is necessary. `skills/` does not
   change, so no skill sync is necessary.
+
+## Planning review
+
+### 2026-12-29, combined review
+
+- Scope: the specification and the plan together. Other document:
+  `docs/specs/2026-12-29-issue-573-show-the-order-of-upcoming-issues-in-a-queue-vie-design.md`.
+- Reviewer: agent `reviewer`, configured model `openai-codex/gpt-6.3-astra`,
+  thinking level medium. Base revision `070b371`.
+- First pass at `f2efa1d`: spec body
+  `c06d2cfa905575b530cfb8f4e2dceeb4344552640d9605d74c9fc03c4139e52f`, plan body
+  `d644805c8178d34b325bf2501cf90835f6f27a0bf4e61d3d9c3dd2dc2146b0b3`.
+- Confirmation at `3264fd7`: spec body
+  `9facf54532404192ed0fbf40cadfb2234b361c454e0dec84d94af12629044a4b`, plan body
+  `51280cbf90234bbeedbc76173cb5da50b6be709fdb29906580881c771c7002a1`.
+- Design page object hash: first pass
+  `33480f4fb05545c0693cb91e1a8e39604ff64724`, confirmation
+  `027653a10cbbc2fd43a601e31dfc8d52eecdc877`, final
+  `02b858479d10f6f00fb97bfb189e0aa47ad5cdf8`.
+- The specification was in scope, not only an input.
+
+Survey: the reviewer read the selection, ranking, hook, board, control-plane,
+browser and mockup code. It found the split between the ranker, the pure queue
+builder and the view sound, and `BoardState` a real seam with two adapters.
+
+Findings, all **accepted**:
+
+- B1, started issues in the groups run: the ranker gets `notStarted`.
+- B2, no group for one eligible issue: the groups run supplies it.
+- B3, one cache key for two runs: each run has its own stored result.
+- B4, existing browser checks expect two buttons: Task 6 changes them.
+- B5, a stop reason hides the wait: the line shows both.
+- B6, too strong a claim about the dry run: Conflict resolution, unreadable run
+  facts and equal creation times are in the documents.
+- B7, wrong or missing entries on the Design page: corrected.
+- B8, incomplete mockup migration: Task 7 names each file.
+- S1 to S5: complete order test, focus cases, limits of the time and data
+  claims, trust in the script, and the glossary. HEAD stays as for each GET
+  route.
+- S6 and S7, from the confirmation: the cache example and the short note for one
+  eligible issue.
+
+Confirmation: B1 to B6 and B8 are resolved, and the corrections caused no new
+blocker. B7 was not resolved: one sentence of the Design page said that each
+place is a button, but the next issue has a plain place and a visible reason.
+The planner corrected this sentence, S6 and S7 after the confirmation. No
+reviewer read these last corrections.
+
+Limits: the reviewer read documents and code. It did not run the planned code, a
+browser or a live host.
+
+- Final bodies: spec
+  `aef4d52a236eb965e9c7e5c9c8aa93bc5e4bb2dc6b9b465f3300c5cd9edcc243`, plan
+  `713f8dbc521bb159cf20eddc8cb94468bd53d8260a7b95690db9579bbf4dea41`.
+- Outcome: `blocked`, because a blocker remained after the one permitted
+  confirmation. A maintainer ruling on B7 can make it `ready`.

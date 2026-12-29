@@ -115,6 +115,9 @@ and retro". Other sections show only the number of issues.
 | The hook still runs     | Patchmill is ranking the issues. The order can change.                                                                                                       |
 | Only the groups failed  | The selection hook could not name the groups. The server log has the cause.                                                                                  |
 
+With only `skills.selection` and at most one eligible issue, the note ends after
+"the oldest issue first", because the board then knows the next issue.
+
 Hook output on stderr can contain private text. The board never shows it.
 
 Two situations have no mark "next", because nobody knows the next issue yet:
@@ -241,7 +244,8 @@ the hook does not change, and a closed issue does not cause a new ranking.
 - The ranking run and the groups run have separate stored results. Each one runs
   again only when its own input or the modification time of the script file
   changes. A new label on a waiting issue therefore repeats only the groups run.
-  A change from one waiting status to another repeats nothing.
+  A change from one waiting status to another repeats nothing when the labels
+  and the other fields of the input stay the same.
 - A change in a file that the script imports counts only after the next change
   of the input, or a restart.
 - One hook process runs at a time. Many browsers share one result.
@@ -387,3 +391,54 @@ to reverse, so there is no new ADR.
   [Full-page mockup](../mockups/web/run-once-workflow.html), approved before
   this spec. Choose **Proposed**, then **Queue**.
 - `GLOSSARY.md`: [Glossary](../../GLOSSARY.md)
+
+## Planning review
+
+### 2026-12-29, combined review
+
+- Scope: the specification and the plan together. Other document:
+  `docs/plans/2026-12-29-issue-573-show-the-order-of-upcoming-issues-in-a-queue-vie-plan.md`.
+- Reviewer: agent `reviewer`, configured model `openai-codex/gpt-6.3-astra`,
+  thinking level medium. Base revision `070b371`.
+- First pass at `f2efa1d`: spec body
+  `c06d2cfa905575b530cfb8f4e2dceeb4344552640d9605d74c9fc03c4139e52f`, plan body
+  `d644805c8178d34b325bf2501cf90835f6f27a0bf4e61d3d9c3dd2dc2146b0b3`.
+- Confirmation at `3264fd7`: spec body
+  `9facf54532404192ed0fbf40cadfb2234b361c454e0dec84d94af12629044a4b`, plan body
+  `51280cbf90234bbeedbc76173cb5da50b6be709fdb29906580881c771c7002a1`.
+
+Survey: the reviewer read the selection, ranking, hook, board, control-plane,
+browser and mockup code. It found the split between the ranker, the pure queue
+builder and the view sound, and `BoardState` a real seam with two adapters.
+
+Findings, all **accepted**:
+
+- B1, started issues in the groups run: the ranker gets `notStarted`.
+- B2, no group for one eligible issue: the groups run supplies it.
+- B3, one cache key for two runs: each run has its own stored result.
+- B4, existing browser checks expect two buttons: Task 6 changes them.
+- B5, a stop reason hides the wait: the line shows both.
+- B6, too strong a claim about the dry run: Conflict resolution, unreadable run
+  facts and equal creation times are in the documents.
+- B7, wrong or missing entries on the Design page: corrected.
+- B8, incomplete mockup migration: Task 7 names each file.
+- S1 to S5: complete order test, focus cases, limits of the time and data
+  claims, trust in the script, and the glossary. HEAD stays as for each GET
+  route.
+- S6 and S7, from the confirmation: the cache example and the short note for one
+  eligible issue.
+
+Confirmation: B1 to B6 and B8 are resolved, and the corrections caused no new
+blocker. B7 was not resolved: one sentence of the Design page said that each
+place is a button, but the next issue has a plain place and a visible reason.
+The planner corrected this sentence, S6 and S7 after the confirmation. No
+reviewer read these last corrections.
+
+Limits: the reviewer read documents and code. It did not run the planned code, a
+browser or a live host.
+
+- Final bodies: spec
+  `aef4d52a236eb965e9c7e5c9c8aa93bc5e4bb2dc6b9b465f3300c5cd9edcc243`, plan
+  `713f8dbc521bb159cf20eddc8cb94468bd53d8260a7b95690db9579bbf4dea41`.
+- Outcome: `blocked`, because a blocker remained after the one permitted
+  confirmation. A maintainer ruling on B7 can make it `ready`.
