@@ -18,44 +18,48 @@ export type ParentTurn = {
   sending(): void;
   /** Stops the turn that runs, or that the last sent prompt starts. */
   abort(): void;
-  /** Resolves when no turn runs and no sent prompt is about to start one. */
-  settled(): Promise<void>;
+  /**
+   * True when no turn runs and no sent prompt is about to start one. False when
+   * Pi did not start a sent prompt in time: its turn can still come.
+   */
+  settled(): Promise<boolean>;
 };
 export type ConsoleWorkflow = ReturnType<typeof consoleWorkflow>;
 
-/** Pi starts no turn for a prompt that it refuses, for example without a login. */
+/** Pi gives no event for a prompt that it refuses, for example without a login. */
 const START_MS = 10_000;
 
 /** Follows the turns by Pi's events. `stop` is the abort of Pi's context. */
 export function followParentTurn(stop: () => void, startMs = START_MS) {
-  let state: "idle" | "starting" | "running" = "idle";
+  let state: "idle" | "starting" | "unknown" | "running" = "idle";
   let stopAtStart = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let waiting: (() => void)[] = [];
-  const idle = () => {
-    clearTimeout(timer);
-    state = "idle";
-    stopAtStart = false;
+  let waiting: ((settled: boolean) => void)[] = [];
+  const answer = (settled: boolean) => {
     const done = waiting;
     waiting = [];
-    for (const resolve of done) resolve();
+    for (const resolve of done) resolve(settled);
+  };
+  const tooLate = () => {
+    state = "unknown";
+    answer(false);
   };
   return {
     sending() {
       if (state === "running") return;
       clearTimeout(timer);
       state = "starting";
-      timer = setTimeout(idle, startMs);
+      timer = setTimeout(tooLate, startMs);
       timer.unref?.();
     },
     abort() {
-      if (state === "starting") stopAtStart = true;
+      if (state === "starting" || state === "unknown") stopAtStart = true;
       else if (state === "running") stop();
     },
     settled: () =>
-      state === "idle"
-        ? Promise.resolve()
-        : new Promise<void>((resolve) => waiting.push(resolve)),
+      state === "idle" || state === "unknown"
+        ? Promise.resolve(state === "idle")
+        : new Promise<boolean>((resolve) => waiting.push(resolve)),
     /** For `agent_start`. */
     started() {
       clearTimeout(timer);
@@ -64,7 +68,12 @@ export function followParentTurn(stop: () => void, startMs = START_MS) {
       stopAtStart = false;
     },
     /** For `agent_settled`. */
-    ended: idle,
+    ended() {
+      clearTimeout(timer);
+      state = "idle";
+      stopAtStart = false;
+      answer(true);
+    },
   };
 }
 
@@ -111,13 +120,19 @@ export function consoleWorkflow(input: {
   }
 
   async function runPrompt(
-    { visit, text }: PromptVisit,
+    { step, visit, text }: PromptVisit,
     signal: AbortSignal,
   ): Promise<PromptEnd> {
     const stopped = aborted(AbortSignal.any([signal, closing]));
     // An older turn must be over, so that it cannot end this step.
-    await Promise.race([turn.settled(), stopped]);
+    const settled = await Promise.race([turn.settled(), stopped]);
     if (signal.aborted || closing.aborted) return { kind: "left" };
+    if (!settled) {
+      input.notify(
+        `Step "${step}" did not start: Pi has not started the prompt of an earlier step, and could still do so. Restart the console, and then start the run again.`,
+      );
+      return { kind: "left" };
+    }
     const finished = Promise.withResolvers<"agent">();
     const mine = { visit, finish: () => finished.resolve("agent") };
     running = mine;

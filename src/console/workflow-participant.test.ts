@@ -9,9 +9,10 @@ import {
 } from "../../test-support/workflow-fixture.ts";
 import { QUESTION_CLOSED_STATUS } from "../kernel/pi-rpc-protocol.ts";
 import type { Advance, WorkflowEngine } from "../workflow/engine.ts";
+import type { PromptVisit } from "../workflow/participant.ts";
 import type { ConsoleController } from "./controller.ts";
 import { createPatchmillExtension } from "./extension.ts";
-import { followParentTurn } from "./workflow-participant.ts";
+import { consoleWorkflow, followParentTurn } from "./workflow-participant.ts";
 
 const TOOL = "patchmill_step_done";
 const PROMPTS = `name: flow
@@ -318,10 +319,59 @@ test("an abort waits for the turn of a prompt that is just sent", async () => {
   turn.ended();
   await over;
 
-  // Pi refused the prompt, so no turn starts.
-  const refused = followParentTurn(() => {}, 20);
-  refused.sending();
-  const alive = setTimeout(() => {}, 5000);
-  await refused.settled();
+  assert.equal(await turn.settled(), true);
+});
+
+test("a prompt that Pi does not start in time lets no other prompt start", async () => {
+  let stops = 0;
+  const turn = followParentTurn(() => stops++, 20);
+  const sent: unknown[] = [];
+  const notes: string[] = [];
+  const { participant } = consoleWorkflow({
+    pi: {
+      sendUserMessage: (text) => void sent.push(text),
+      getActiveTools: () => [],
+      setActiveTools: () => {},
+    },
+    turn,
+    select: async () => undefined,
+    awaitContinue: async () => "quit",
+    setStatus: () => {},
+    notify: (line) => notes.push(line),
+    closing: new AbortController().signal,
+  });
+  const visit = (n: number): PromptVisit => ({
+    runId: "run-1",
+    step: `step-${n}`,
+    visit: n,
+    text: `Do ${n}.`,
+    cwd: ".",
+    sessionDir: ".",
+    requestsDir: ".",
+    ended: () => false,
+  });
+  const alive = setTimeout(() => {}, 30_000);
+  const move = new AbortController();
+  const first = participant.runPrompt(visit(1), move.signal);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  move.abort();
+  assert.deepEqual(await first, { kind: "left" });
+  const never = new AbortController().signal;
+  assert.deepEqual(await participant.runPrompt(visit(2), never), {
+    kind: "left",
+  });
+  assert.deepEqual(sent, ["Do 1."]);
+  assert.match(notes[0]!, /step-2/);
+
+  // The late turn stops, and then a prompt can start again.
+  turn.started();
+  assert.equal(stops, 1);
+  turn.ended();
+  const again = new AbortController();
+  const third = participant.runPrompt(visit(3), again.signal);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(sent, ["Do 1.", "Do 3."]);
+  again.abort();
+  await third;
   clearTimeout(alive);
 });
