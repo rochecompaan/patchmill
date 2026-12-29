@@ -277,8 +277,9 @@ decisions. _Avoid_: Final review, independent review
 
 **Open decision**: A review item that the loop does not settle without a person,
 such as a serious finding that it wants to skip or a fix that goes against the
-design. It has a recommendation, and it stays in the Review evidence until the
-maintainer answers. _Avoid_: Agent ruling, approval request
+design. It has a recommendation, and it stays open in the Review evidence until
+the maintainer answers or a later change removes the problem. _Avoid_: Agent
+ruling, approval request
 
 **Fix check**: One fresh review of only the fixes that no reviewer has seen, at
 the end of a review run or after the maintainer's answers. It is not a round.
