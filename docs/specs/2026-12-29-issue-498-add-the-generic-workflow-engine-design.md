@@ -226,7 +226,7 @@ Starting the run again retries the step. An exit with `end: needs-info` also
 keeps the run on its step, so the run can resume there. `done` and `unsuitable`
 are final. A later start of that issue is a new run.
 
-### Step visits
+### Workflow step visits
 
 Each visit has a number. A request names the visit that it answers, so a late
 answer cannot end a newer step.
@@ -474,7 +474,7 @@ Base: `630e8a833bd16fee3ae5d4e171050814a64ea3fe`.
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B01 Status delivery after a crash           | Accepted: the status shows the latest state, and an equal status is skipped                                                                                 |
 | B02 Lost events of ended runs               | Accepted: each entry sends the events of every run                                                                                                          |
-| B03 Visits and loop count                   | Accepted: the Step visits table                                                                                                                             |
+| B03 Visits and loop count                   | Accepted: the Workflow step visits table                                                                                                                    |
 | B04 Requests to a live run                  | Accepted: request IDs, a claim by rename, and recovery                                                                                                      |
 | B05 Ending any step by hand                 | Accepted: `/patchmill-step`, also as a web message                                                                                                          |
 | B06 Old turns of the parent session         | Accepted: abort, settle, and one bound visit                                                                                                                |
@@ -536,3 +536,17 @@ review. Same scope, reviewer, model, and base as above.
   `3806c508eed000369262fa051c404de45d5b7f4e8933cbf807315de00cc3400b`
 - Final design page object: `c5dd49970b5e8a59a01c0fbafb061270e1ff5685`
 - Outcome: `ready`.
+
+### Glossary names after the second review
+
+The maintainer asked for workflow-specific glossary terms: Workflow step,
+Workflow step exit, Workflow guard, and Workflow step visit. The edit renames
+terms, headings, and references, and says that the spec uses short forms. It
+changes no behavior. The maintainer ruled that these renames need no new review.
+
+- Final spec body:
+  `45fdca622daf17cc2ea12c4ba87c8421e0240edcea2182dfe5867974f6fcc4dc`
+- Final plan body:
+  `1212613034dee632b33675e11c384011bf0a0e3d150a9a4fb5611eb560e0ab80`
+- Final design page object: `406f323b9a84abff9e50934699781dcebb5af09e`
+- Outcome: `ready`, by that ruling.

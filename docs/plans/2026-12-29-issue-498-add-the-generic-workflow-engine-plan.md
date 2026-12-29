@@ -36,7 +36,8 @@ extensions.
 - Notes in Ledger events: at most 2,000 characters. No run values and no script
   output in events.
 - Loop limit: 20 entries of one step by an exit. The 21st stops the run. The
-  table in the spec's section Step visits is the rule for visits and counts.
+  table in the spec's section Workflow step visits is the rule for visits and
+  counts.
 - Commit after each task. Do not use a closing keyword for #498 in a commit.
 
 ## Review Focus
@@ -480,7 +481,7 @@ export function promptText(input: {
   - compare the history, the ledger events, and the statuses.
 - [ ] **Step 2:** Write failing tests for each other rule, one test each:
   - each stop in the Failures section of the spec, with step and reason;
-  - each row of the Step visits table, with the visit and the count;
+  - each row of the Workflow step visits table, with the visit and the count;
   - 25 checks with `keep_waiting`, across several engines, stay `waiting`;
   - a step that leads to itself runs 20 times and stops at the 21st entry, and a
     new start of that stopped run goes on;
@@ -745,7 +746,7 @@ Base: `630e8a833bd16fee3ae5d4e171050814a64ea3fe`.
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B01 Status delivery after a crash           | Accepted: the status shows the latest state, and an equal status is skipped                                                                                 |
 | B02 Lost events of ended runs               | Accepted: each entry sends the events of every run                                                                                                          |
-| B03 Visits and loop count                   | Accepted: the Step visits table                                                                                                                             |
+| B03 Visits and loop count                   | Accepted: the Workflow step visits table                                                                                                                    |
 | B04 Requests to a live run                  | Accepted: request IDs, a claim by rename, and recovery                                                                                                      |
 | B05 Ending any step by hand                 | Accepted: `/patchmill-step`, also as a web message                                                                                                          |
 | B06 Old turns of the parent session         | Accepted: abort, settle, and one bound visit                                                                                                                |
@@ -809,3 +810,17 @@ review. Same scope, reviewer, model, and base as above.
   `3806c508eed000369262fa051c404de45d5b7f4e8933cbf807315de00cc3400b`
 - Final design page object: `c5dd49970b5e8a59a01c0fbafb061270e1ff5685`
 - Outcome: `ready`.
+
+### Glossary names after the second review
+
+The maintainer asked for workflow-specific glossary terms: Workflow step,
+Workflow step exit, Workflow guard, and Workflow step visit. The edit renames
+terms, headings, and references, and says that the spec uses short forms. It
+changes no behavior. The maintainer ruled that these renames need no new review.
+
+- Final spec body:
+  `45fdca622daf17cc2ea12c4ba87c8421e0240edcea2182dfe5867974f6fcc4dc`
+- Final plan body:
+  `1212613034dee632b33675e11c384011bf0a0e3d150a9a4fb5611eb560e0ab80`
+- Final design page object: `406f323b9a84abff9e50934699781dcebb5af09e`
+- Outcome: `ready`, by that ruling.
