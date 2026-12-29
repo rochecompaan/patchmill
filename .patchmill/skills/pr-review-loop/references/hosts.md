@@ -29,6 +29,7 @@ pull request or issue number.
 | Post a report comment                           | `gh api -X POST repos/{owner}/{repo}/issues/<n>/comments -F body=@<file>`                                               | `tea api -X POST /repos/{owner}/{repo}/issues/<n>/comments -d @<json>`                                          |
 | Add the marker to a posted comment              | `gh api -X PATCH repos/{owner}/{repo}/issues/comments/<id> -F body=@<file>`                                             | `tea api -X PATCH /repos/{owner}/{repo}/issues/comments/<id> -d @<json>`                                        |
 | Write the PR body                               | `gh pr edit <n> --body-file <file>`                                                                                     | `tea api -X PATCH /repos/{owner}/{repo}/pulls/<n> -d @<json>`                                                   |
+| Find a follow-up issue that exists already      | `gh issue list --state all --limit 100 --json number,author,body`                                                       | `tea api '/repos/{owner}/{repo}/issues?type=issues&state=all&limit=50'`                                         |
 | Create a follow-up issue that the author picked | `gh issue create --title <title> --body-file <file>`                                                                    | `tea api -X POST /repos/{owner}/{repo}/issues -d @<json>`, with `jq -Rs --arg t <title> '{title: $t, body: .}'` |
 
 Notes:

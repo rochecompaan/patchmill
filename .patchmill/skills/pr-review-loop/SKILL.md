@@ -713,11 +713,11 @@ a separate question.
    open and says why.
 3. **Run one fix check** (section 7), also when the run has reached its limit.
 4. **Create only the issues that the author picked,** following the project's
-   GitHub rules, with `gh issue create`, or on Forgejo with the command in
-   `references/hosts.md`. Then move each item to the Deferred table with its
-   issue number.
-5. **Do section 10 again from the start,** for the items that are still open and
-   for new ones from the fix check.
+   GitHub rules, with the commands in `references/hosts.md`. End the issue text
+   with the line `From <PR URL>, finding <ID>.` When a trusted author already
+   has an issue with that line, use it. After each issue, move its item to the
+   Deferred table with the number, and write the evidence at once.
+5. **Do section 10 again from the start,** with every item that is still open.
 
 ## 11. Stop early
 
