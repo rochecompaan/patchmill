@@ -1,7 +1,7 @@
 /**
- * The Patchmill roadmap order of eligible issues, for the
- * patchmill-roadmap-selection skill. Sort keys, each used only on a tie of
- * the previous one:
+ * The Patchmill roadmap order of eligible issues, for the Selection hook
+ * `roadmap-selection.mjs`. Sort keys, each used only on a tie of the previous
+ * one:
  *
  * 1. Group: `bug` or `retro` label, then a roadmap milestone (`M<n>: ...`),
  *    then another open milestone, then no milestone. A closed milestone
@@ -15,32 +15,26 @@ const PRIORITIES = ["critical", "high", "medium", "low"];
 const ROADMAP = /^M(\d+):/;
 
 /**
- * @param {Array<{number: number, labels: Array<{name: string}>, milestone: {title: string, state: string} | null, created_at: string}>} issues
- *   The open issues, as the GitHub REST issue list returns them.
- * @param {number[]} eligible The issue numbers to rank.
- * @returns {Array<{issue: number, reason: string}>}
+ * @param {Array<{number: number, labels: string[], milestone: {title: string, state: string} | null, createdAt: string}>} issues
+ *   The `issues` of the Selection hook input.
+ * @returns {Array<{issue: number, reason: string, group?: string}>}
  */
-export function rankRoadmapIssues(issues, eligible) {
-  const byNumber = new Map(issues.map((issue) => [issue.number, issue]));
-  const ranked = [];
-  const unlisted = [];
-  for (const number of new Set(eligible)) {
-    const issue = byNumber.get(number);
-    if (issue) ranked.push(sortKey(issue));
-    else unlisted.push(number);
-  }
-  ranked.sort(compare);
-  return [
-    ...ranked.map((key) => ({ issue: key.number, reason: reason(key) })),
-    ...unlisted.map((issue) => ({
-      issue,
-      reason: "not in the open issue list; ranked last",
-    })),
-  ];
+export function rankRoadmapIssues(issues) {
+  return issues
+    .map(sortKey)
+    .sort(compare)
+    .map((key) => {
+      const group = key.flaw ? "Bugs and retro" : key.milestone;
+      return {
+        issue: key.number,
+        reason: reason(key),
+        ...(group ? { group } : {}),
+      };
+    });
 }
 
 function sortKey(issue) {
-  const labels = issue.labels.map((label) => label.name);
+  const { labels } = issue;
   const milestone =
     issue.milestone?.state === "open" ? issue.milestone.title : undefined;
   const roadmap = milestone?.match(ROADMAP);
@@ -56,7 +50,7 @@ function sortKey(issue) {
     milestone,
     roadmapNumber: group === 2 ? Number(roadmap[1]) : 0,
     priority: priority === -1 ? PRIORITIES.length : priority,
-    created: issue.created_at,
+    created: issue.createdAt,
   };
 }
 

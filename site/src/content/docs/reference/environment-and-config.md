@@ -5,8 +5,8 @@ description: Repository files, Pi environment, and local run output.
 
 `patchmill.config.json` controls the host, labels, paths, base branch, three
 skill entry points, Pi agent directory and timeout, planning gates, and the
-optional `setupHook` and `cleanupHook`. Unknown keys fail by name. See the
-[complete defaults](/reference/configuration-example/).
+optional `setupHook`, `cleanupHook`, and `selectionHook`. Unknown keys fail by
+name. See the [complete defaults](/reference/configuration-example/).
 
 ## Files and directories
 
@@ -37,6 +37,16 @@ Patchmill runs the hook from the issue worktree root before the first phase
 session there. A success writes `patchmill-setup.json` in the Git admin
 directory of the worktree, so later Run attempts skip the hook. A failure does
 not stop the run. See [Setup hook](/getting-started/configuration/#setup-hook).
+
+## Selection configuration
+
+The optional `selectionHook` is a string path to a script that orders the
+eligible issues. Omission means oldest first. It has the same errors as
+`setupHook`, with its own name. Patchmill runs the script from the repository
+root, with Node.js for `.js`, `.mjs`, and `.cjs` files and with Bash for all
+others. A failure prints a warning, and selection uses oldest first.
+`skills.selection` is deprecated and ignored when the hook is set. See
+[Selection hook](/getting-started/configuration/#selection-hook).
 
 ## Cleanup configuration and records
 
@@ -80,20 +90,20 @@ explicit extension paths. This does not guarantee global extension isolation.
 
 ## Operator commands
 
-| Command                                                    | Behaviour                                                                                                                                                                                                                                                                                                      |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `patchmill init`                                           | Write config when missing, install skills, provision the agent directory. Idempotent.                                                                                                                                                                                                                          |
-| `patchmill auth`                                           | Choose a subscription or API key, provider, and default model. Save them in the configured Pi agent directory, verify the provider, then return to the shell.                                                                                                                                                  |
-| `patchmill doctor [--fix]`                                 | Readiness checks: host CLI logged in, labels exist, worktree directory ignored, skills present, the managed `reviewer` resolves with `bash`, the worker definition is current, the pi-subagents `config.json` has no removed key, Pi answers a smoke prompt. `--fix` restores the managed reviewer and worker. |
-| `patchmill labels setup`                                   | Create missing labels.                                                                                                                                                                                                                                                                                         |
-| `patchmill triage [--dry-run]`                             | Run the triage skill per candidate issue. Dry run runs Pi and prints the labels and comment instead of applying them.                                                                                                                                                                                          |
-| `patchmill run-once [--issue N] [--dry-run] [--plan-only]` | Advance one issue. Dry run prints the selected issue and derived phase without claiming or running Pi.                                                                                                                                                                                                         |
-| `patchmill release --issue N`                              | Clear a stale claim after a hard crash.                                                                                                                                                                                                                                                                        |
-| `patchmill step done <issue> <exit> [--note TEXT]`         | End the current workflow step of an issue with one of its exits. Its guard must pass.                                                                                                                                                                                                                          |
-| `patchmill step set <issue> <step> [--note TEXT]`          | Move the workflow run of an issue to any step, without guards.                                                                                                                                                                                                                                                 |
-| `patchmill skills update`                                  | Update the managed skill pack to the installed Patchmill version. Refuses edited managed files and removes files dropped from the pack.                                                                                                                                                                        |
-| `patchmill version`                                        | Print the version.                                                                                                                                                                                                                                                                                             |
-| `patchmill setup-test-repo`                                | Development tool for the end-to-end CI (#320). Outside the kernel.                                                                                                                                                                                                                                             |
+| Command                                                    | Behaviour                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `patchmill init`                                           | Write config when missing, install skills, provision the agent directory. Idempotent.                                                                                                                                                                                                                                                     |
+| `patchmill auth`                                           | Choose a subscription or API key, provider, and default model. Save them in the configured Pi agent directory, verify the provider, then return to the shell.                                                                                                                                                                             |
+| `patchmill doctor [--fix]`                                 | Readiness checks: host CLI logged in, labels exist, worktree directory ignored, skills present, the selection hook exists, the managed `reviewer` resolves with `bash`, the worker definition is current, the pi-subagents `config.json` has no removed key, Pi answers a smoke prompt. `--fix` restores the managed reviewer and worker. |
+| `patchmill labels setup`                                   | Create missing labels.                                                                                                                                                                                                                                                                                                                    |
+| `patchmill triage [--dry-run]`                             | Run the triage skill per candidate issue. Dry run runs Pi and prints the labels and comment instead of applying them.                                                                                                                                                                                                                     |
+| `patchmill run-once [--issue N] [--dry-run] [--plan-only]` | Advance one issue. Dry run prints the selected issue and derived phase without claiming or running Pi.                                                                                                                                                                                                                                    |
+| `patchmill release --issue N`                              | Clear a stale claim after a hard crash.                                                                                                                                                                                                                                                                                                   |
+| `patchmill step done <issue> <exit> [--note TEXT]`         | End the current workflow step of an issue with one of its exits. Its guard must pass.                                                                                                                                                                                                                                                     |
+| `patchmill step set <issue> <step> [--note TEXT]`          | Move the workflow run of an issue to any step, without guards.                                                                                                                                                                                                                                                                            |
+| `patchmill skills update`                                  | Update the managed skill pack to the installed Patchmill version. Refuses edited managed files and removes files dropped from the pack.                                                                                                                                                                                                   |
+| `patchmill version`                                        | Print the version.                                                                                                                                                                                                                                                                                                                        |
+| `patchmill setup-test-repo`                                | Development tool for the end-to-end CI (#320). Outside the kernel.                                                                                                                                                                                                                                                                        |
 
 `doctor` is read-only with respect to repository and host configuration, but it
 writes local smoke logs and makes a model call. `doctor --fix` writes only the

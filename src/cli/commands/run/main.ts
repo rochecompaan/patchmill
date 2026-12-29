@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { loadConfig } from "../../../config/config.ts";
 import { errorMessage } from "../../../kernel/errors.ts";
+import { selectionSkillWarning } from "../../../kernel/issue-ranking.ts";
 import { runOneIssue } from "../../../kernel/run-once.ts";
 import {
   acquireLifetimeLock,
@@ -136,6 +137,8 @@ export async function main(
       output.stderr("PATCHMILL_RUNNER works only in control-plane mode.");
       return 1;
     }
+    const deprecated = selectionSkillWarning(config);
+    if (deprecated !== undefined) output.stderr(`Warning: ${deprecated}`);
     const runner = options.runner ?? runCommand;
     const now = options.now ?? (() => new Date());
     // One set of dependencies, so that triage and runs share one state.

@@ -90,6 +90,17 @@ test("CommandFailedError exposes command context and trimmed diagnostics", () =>
   assert.equal(error.result.code, 1);
 });
 
+test("outputLimit keeps the start of each stream and the exit code", async () => {
+  assert.deepEqual(
+    await runCommand(
+      "bash",
+      ["-c", "head -c 300000 /dev/zero; head -c 300000 /dev/zero >&2; exit 4"],
+      { outputLimit: 5 },
+    ),
+    { code: 4, stdout: "\0".repeat(5), stderr: "\0".repeat(5) },
+  );
+});
+
 test("processGroup abort kills a grandchild", async () => {
   const started = Date.now();
   const result = await runCommand("bash", ["-c", "sleep 30 & wait"], {

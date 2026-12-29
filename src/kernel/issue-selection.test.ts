@@ -10,7 +10,7 @@ import type { Issue, IssueDependency, PullRequest } from "../host/types.ts";
 import type { FactsResult } from "./facts.ts";
 import { LabelWorkflowState } from "./label-workflow.ts";
 import { selectRunIssue } from "./issue-selection.ts";
-import type { RankedIssue } from "./issue-ranking.ts";
+import type { RankedIssue } from "./issue-order.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
 
 function issue(number: number, labels = ["agent-ready"]): Issue {

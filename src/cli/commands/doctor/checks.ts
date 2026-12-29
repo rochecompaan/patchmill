@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { PatchmillConfig } from "../../../config/config.ts";
 import type { Host } from "../../../host/types.ts";
+import { selectionSkillWarning } from "../../../kernel/issue-ranking.ts";
 import { missingLabels } from "../../../kernel/labels.ts";
 import { supervisePi } from "../../../kernel/pi-supervisor.ts";
 import { resolvePiSubagentsPackageRoot } from "../../../pi/pi-subagents-package.ts";
@@ -204,13 +205,30 @@ export async function runDoctorChecks(deps: {
       : { ok: true };
   });
   await check("skills", "fail", async () => {
+    // A Selection hook replaces the Selection skill, so nothing reads it.
+    const { selection, ...skills } = config.skills;
+    const paths = config.selectionHook === undefined ? [selection] : [];
     const missing = await missingFiles(
-      Object.values(config.skills)
+      [...Object.values(skills), ...paths]
         .filter((path) => path !== null)
         .map((path) => resolve(repoRoot, path, "SKILL.md")),
     );
     return missing.length
       ? { ok: false, message: `Missing skill files: ${missing.join(", ")}` }
+      : { ok: true };
+  });
+  await check("selection", "warn", async () => {
+    const problems: string[] = [];
+    const deprecated = selectionSkillWarning(config);
+    if (deprecated !== undefined) problems.push(deprecated);
+    const hook = config.selectionHook;
+    if (
+      hook !== undefined &&
+      (await missingFiles([resolve(repoRoot, hook)])).length
+    )
+      problems.push(`Missing selection hook: ${hook}`);
+    return problems.length
+      ? { ok: false, message: problems.join("; ") }
       : { ok: true };
   });
   await check("reviewer", "fail", async () => {

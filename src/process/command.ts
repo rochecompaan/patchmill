@@ -12,6 +12,11 @@ export type CommandRunOptions = {
    * the whole group, so a grandchild cannot keep the call open.
    */
   processGroup?: boolean;
+  /**
+   * Keep only this many characters from the start of stdout, and of stderr, and
+   * drop the rest. The command still runs to its end.
+   */
+  outputLimit?: number;
 };
 export type CommandRunner = (
   command: string,
@@ -64,14 +69,17 @@ export const runCommand: CommandRunner = (command, args, options = {}) =>
     let stdout = "";
     let stderr = "";
     let errorMessage = "";
+    const limit = options.outputLimit ?? Infinity;
+    const append = (text: string, chunk: string) =>
+      text.length < limit ? text + chunk.slice(0, limit - text.length) : text;
     const stopGroup = options.processGroup
       ? groupKiller(child, options.signal)
       : () => {};
     child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
-      stdout += chunk;
+      stdout = append(stdout, chunk);
     });
     child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
-      stderr += chunk;
+      stderr = append(stderr, chunk);
     });
     child.on("error", (error) => {
       errorMessage = error.message;

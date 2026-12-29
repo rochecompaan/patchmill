@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { FakeHost, writeFakeHostState } from "../../test-support/fake-host.ts";
+import type { Issue } from "../host/types.ts";
 import { StateStore } from "../state/store.ts";
 import { LocalWorkflowState } from "./local-workflow.ts";
 
@@ -91,6 +92,25 @@ for (const operation of ["issue", "setStatus", "openIssues"] as const) {
     );
   });
 }
+
+// An earlier Patchmill stored the raw GitHub milestone, which can be old.
+test("openIssues drops the milestone of a copy from an earlier Patchmill", async (t) => {
+  const { host, store, workflow } = await setup(t);
+  const copy = host.state().issues[0]!;
+  const stored = [
+    { title: "v1", state: "open", due_on: "2026-01-01T00:00:00Z" },
+    null,
+  ];
+  for (const [index, milestone] of stored.entries())
+    await store.writeIssue({
+      ...copy,
+      number: 9 + index,
+      milestone,
+    } as unknown as Issue);
+  const issues = await workflow.openIssues();
+  assert.equal(issues.length, 2);
+  for (const issue of issues) assert.equal("milestone" in issue, false);
+});
 
 // Reading the first record, or deriving status from labels, selects wrong work.
 test("status and statusSince come from the last line", async (t) => {

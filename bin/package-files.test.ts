@@ -101,6 +101,7 @@ test("npm pack dry-run includes bundled runtime resources and notices", () => {
     files.has("skills/patchmill-implementation/review-appendix.md"),
     false,
   );
+  assert.equal(files.has("workflow-scripts/selection/by-milestone.mjs"), true);
   assert.equal(files.has("skills/brainstorming/SKILL.md"), false);
   assert.equal(files.has("skills/writing-plans/SKILL.md"), false);
   assert.equal(files.has("skills/test-driven-development/SKILL.md"), false);

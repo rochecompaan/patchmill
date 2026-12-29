@@ -58,7 +58,7 @@ import { projectRunProgress, writeRunProgress } from "./run-progress.ts";
 import { createRunHistory } from "./run-history.ts";
 import { gateWaitPublished } from "./gate-wait.ts";
 import { CONFLICT_REASON, selectRunIssue } from "./issue-selection.ts";
-import { rankingInputs } from "./issue-ranking.ts";
+import { hasIssueRanking, rankingInputs } from "./issue-ranking.ts";
 import { newRunId } from "./names.ts";
 import { logReference } from "./log-reference.ts";
 import { cleanupMergedIssue, type CleanupResult } from "./merged-cleanup.ts";
@@ -251,11 +251,7 @@ export async function runOneIssue(
     return { status: "no-work" };
   }
   const selected = selection.issue;
-  if (
-    config.skills.selection !== null &&
-    options.issue === undefined &&
-    !options.dryRun
-  )
+  if (hasIssueRanking(config) && options.issue === undefined && !options.dryRun)
     output.stderr(`Selected issue #${selected.number}: ${selection.reason}`);
   const issueNumber = selected.number;
   const collect = (issue: Issue, workspace?: SelectedWorkspace) =>

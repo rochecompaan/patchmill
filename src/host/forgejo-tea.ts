@@ -15,6 +15,7 @@ import type {
 import { homedir } from "node:os";
 import { listedCommentCount } from "./comment-count.ts";
 import { labelColors } from "./label-colors.ts";
+import { listedMilestone } from "./milestone.ts";
 import { originRepository } from "./origin.ts";
 import { redactLocalPaths } from "./public-text.ts";
 
@@ -30,6 +31,7 @@ type RawIssue = {
   labels: { name: string; color?: unknown }[];
   /** The number of comments. */
   comments?: unknown;
+  milestone?: unknown;
   pull_request?: unknown;
 };
 type RawComment = {
@@ -194,6 +196,7 @@ export class ForgejoHost implements Host, RepositorySetupHost {
         ...mapIssue(raw),
         ...labelColors(raw.labels),
         ...listedCommentCount(raw.comments),
+        ...listedMilestone(raw.milestone),
       }));
   }
   async listIssuesSince(since?: string): Promise<Issue[]> {

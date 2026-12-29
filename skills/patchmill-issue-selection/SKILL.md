@@ -10,6 +10,11 @@ This is an example Selection skill. It ranks the eligible issues by milestone,
 then by priority label, then by age. Patchmill uses it only when
 `skills.selection` names it.
 
+`skills.selection` is deprecated. Use `selectionHook` instead: a script ranks
+the issues without an agent session. The script
+`.patchmill/workflow-scripts/selection/by-milestone.mjs` uses the same rules as
+this skill.
+
 To use a different order, copy this skill into your repository and edit the
 rules. Then set `skills.selection` to the path of the copy. A Selection skill
 can read other sources, for example a CSV file or a project board.

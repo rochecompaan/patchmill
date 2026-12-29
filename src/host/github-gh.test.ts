@@ -1035,6 +1035,48 @@ test("github counts comments in the live listing only", async () => {
   assert.equal("commentCount" in (await host.listIssuesSince())[0]!, false);
 });
 
+test("github reads the milestone in the live listing only", async () => {
+  const raw = (number: number, milestone: unknown) => ({
+    number,
+    title: "Fix",
+    body: "Details",
+    labels: [],
+    state: "open",
+    html_url: `https://host/${number}`,
+    user: { login: "author" },
+    created_at: "today",
+    milestone,
+  });
+  const runner = recordingRunner([
+    {
+      match: /gh api/,
+      result: {
+        stdout: JSON.stringify([
+          [
+            raw(1, {
+              title: "v1",
+              state: "open",
+              due_on: "2026-12-15T00:00:00Z",
+            }),
+            raw(2, { title: "v0", state: "closed", due_on: null }),
+            raw(3, null),
+          ],
+        ]),
+      },
+    },
+  ]);
+  const host = new GitHubHost({ runner, repoRoot: "/repo" });
+  assert.deepEqual(
+    (await host.listOpenIssues()).map((issue) => issue.milestone),
+    [
+      { title: "v1", state: "open", dueOn: "2026-12-15T00:00:00Z" },
+      { title: "v0", state: "closed", dueOn: null },
+      null,
+    ],
+  );
+  assert.equal("milestone" in (await host.listIssuesSince())[0]!, false);
+});
+
 test("github viewIssue keeps a comment whose account is gone", async () => {
   const comment = { body: "yes", createdAt: "later", url: "https://host/3#c" };
   const runner = recordingRunner([

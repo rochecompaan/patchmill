@@ -19,15 +19,20 @@ import type {
 import { homedir } from "node:os";
 import { listedCommentCount } from "./comment-count.ts";
 import { labelColors } from "./label-colors.ts";
+import { listedMilestone } from "./milestone.ts";
 import { originRepository } from "./origin.ts";
 import { redactLocalPaths } from "./public-text.ts";
 import { parseGitHubOpenPullRequests } from "./github-open-pulls.ts";
 
-type RawIssue = Omit<Issue, "labels" | "author" | "comments" | "state"> & {
+type RawIssue = Omit<
+  Issue,
+  "labels" | "author" | "comments" | "state" | "milestone"
+> & {
   labels: { name: string; color?: unknown }[];
   // Null once the account is deleted.
   author: { login: string } | null;
   state: string;
+  milestone?: unknown;
   comments?: {
     author: { login: string } | null;
     body: string;
@@ -56,7 +61,7 @@ function parseJson(stdout: string, label: string): unknown {
     throw new Error(`${label} returned invalid JSON`);
   }
 }
-const mapIssue = (raw: RawIssue): Issue => ({
+const mapIssue = ({ milestone: _, ...raw }: RawIssue): Issue => ({
   ...raw,
   labels: raw.labels.map((label) => label.name),
   author: raw.author?.login ?? "",
@@ -197,13 +202,15 @@ export class GitHubHost implements Host, RepositorySetupHost {
     ]);
     // Only this live listing adds the listed blocker count. Stored copies,
     // such as issue sync rows, must not: a blocker can reopen without the
-    // blocked issue appearing in a later incremental listing. Label colours
-    // and comment counts, too, serve only the live board.
+    // blocked issue appearing in a later incremental listing. Nor must they
+    // add the milestone, which can change without its issues. Label colours
+    // and comment counts serve only the live board.
     return apiIssues(result.stdout).map((raw) => ({
       ...mapApiIssue(raw),
       ...listedBlockerCount(raw),
       ...labelColors(raw.labels),
       ...listedCommentCount(raw.comments),
+      ...listedMilestone(raw.milestone),
     }));
   }
 

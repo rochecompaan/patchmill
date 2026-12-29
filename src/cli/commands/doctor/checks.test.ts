@@ -108,6 +108,7 @@ test("checks are ordered, read-only, and smoke uses configured paths and supervi
       "git",
       "excludes",
       "skills",
+      "selection",
       "reviewer",
       "worker",
       "subagent config",
@@ -118,7 +119,7 @@ test("checks are ordered, read-only, and smoke uses configured paths and supervi
   );
   assert.deepEqual(
     checks.map((c) => c.status),
-    [...Array<string>(10).fill("pass"), "warn"],
+    [...Array<string>(11).fill("pass"), "warn"],
   );
   assert.deepEqual(f.probes, [".worktrees", "custom/runs", "custom/agent"]);
   assert.deepEqual(f.host.state().calls, ["checkCli", "listLabels"]);
@@ -467,6 +468,47 @@ test("skills check reports a missing selection skill", async (t) => {
   const skills = checks.find((c) => c.name === "skills")!;
   assert.equal(skills.status, "fail");
   assert.ok(skills.message.includes(join("missing/skill", "SKILL.md")));
+});
+
+test("the selection check warns about a deprecated skill and a missing hook", async (t) => {
+  const f = await fixture(t);
+  const results = async () => {
+    const checks = await runDoctorChecks(f.deps);
+    return ["skills", "selection"].map((name) => {
+      const found = checks.find((check) => check.name === name)!;
+      return [found.status, found.message];
+    });
+  };
+  await writeFile(join(f.repoRoot, "rank.mjs"), "");
+  f.config.selectionHook = "rank.mjs";
+  assert.deepEqual(await results(), [
+    ["pass", "Ready"],
+    ["pass", "Ready"],
+  ]);
+
+  // The hook wins, so the missing skill does not matter.
+  f.config.skills.selection = "missing/skill";
+  f.config.selectionHook = "scripts/absent.mjs";
+  const ignored =
+    "skills.selection is deprecated and ignored, because selectionHook is set. Remove skills.selection.";
+  const missing = "Missing selection hook: scripts/absent.mjs";
+  assert.deepEqual(await results(), [
+    ["pass", "Ready"],
+    ["warn", `${ignored}; ${missing}`],
+  ]);
+
+  f.config.skills.selection = null;
+  assert.deepEqual((await results())[1], ["warn", missing]);
+
+  delete f.config.selectionHook;
+  f.config.skills.selection = f.config.skills.triage;
+  assert.deepEqual(await results(), [
+    ["pass", "Ready"],
+    [
+      "warn",
+      "skills.selection is deprecated and will be removed in a later release. Use selectionHook instead.",
+    ],
+  ]);
 });
 
 function fakeControlPlane(failure?: ControlPlaneError) {

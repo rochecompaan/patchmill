@@ -26,7 +26,9 @@ Each cycle has two steps:
    triage, as `patchmill triage` does. Triage runs at the first cycle too.
 2. Run one pass of work. A pass is one `patchmill run-once` without `--issue`.
    It cleans up merged issues, resolves a merge conflict, resumes in-progress
-   work, and selects the next eligible issue.
+   work, and selects the next eligible issue. A
+   [Selection hook](/getting-started/configuration/#selection-hook) can set the
+   order. Control-plane mode does not use the hook.
 
 The result of the pass decides what happens next:
 

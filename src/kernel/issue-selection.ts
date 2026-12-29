@@ -5,7 +5,7 @@ import {
 } from "./workflow-state.ts";
 import type { Host, PullRequest } from "../host/types.ts";
 import type { FactsResult } from "./facts.ts";
-import type { RankedIssue } from "./issue-ranking.ts";
+import type { RankedIssue } from "./issue-order.ts";
 import { errorMessage } from "./errors.ts";
 import { derivedStop } from "./interactive-loop.ts";
 import { derivePhase } from "./phase.ts";
@@ -30,8 +30,9 @@ type SelectionInput = {
   /** Warns about the whole selection pass, not one issue. */
   warnPass?: (message: string) => void;
   /**
-   * Orders two or more eligible issues, oldest first in, for a Selection
-   * skill. Without it, selection takes the oldest eligible issue.
+   * Orders two or more eligible issues, oldest first in, for a Selection hook
+   * or a Selection skill. Without it, selection takes the oldest eligible
+   * issue.
    */
   rank?: (eligible: TrackedIssue[]) => Promise<RankedIssue[] | "aborted">;
   /** Whether another Run attempt holds the issue lock. Used only with `rank`. */

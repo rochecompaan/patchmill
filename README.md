@@ -132,10 +132,10 @@ post the same waiting comment again. They post a new comment only when the gate
 changes.
 
 Automatic selection takes the oldest eligible issue. To use a different order,
-set `skills.selection` to a Selection skill (see
-[Configuration](#configuration)). Patchmill still decides which issues can
-start. The skill only ranks them, and In Progress issues stay before Ready work.
-A dry run shows why the issue was selected in its `Selection` row.
+set `selectionHook` to a script (see [Configuration](#configuration)). Patchmill
+still decides which issues can start. The script only ranks them, and In
+Progress issues stay before Ready work. A dry run shows why the issue was
+selected in its `Selection` row.
 
 Ctrl-C or `SIGTERM` pauses the run. Patchmill publishes nothing, the issue stays
 `in-progress`, and the next `run-once` resumes it.
@@ -569,12 +569,15 @@ These keys change the most:
 - `retro.unattended` (default `"off"`) runs a [Retro](#retros) at the end of
   each unattended Issue run. `"findings-only"` writes findings only.
   `"file-issues"` also lets the agent file or comment on `retro` issues.
-- `skills.selection` (default `null`) names an optional Selection skill. It
-  ranks the eligible issues, so that automatic selection starts the first one.
-  The example skill `.patchmill/skills/patchmill-issue-selection` ranks by
-  milestone due date, then by priority label, then by age. If the skill fails,
-  selection uses oldest first and prints a warning. With `null`, selection is
-  oldest first.
+- `selectionHook` (not set by default) names an optional script that ranks the
+  eligible issues, so that automatic selection starts the first one. The script
+  `.patchmill/workflow-scripts/selection/by-milestone.mjs` ranks by milestone
+  due date, then by priority label, then by age. If the script fails, selection
+  uses oldest first and prints a warning. See
+  [Selection hook](https://patchmill.dev/getting-started/configuration/#selection-hook).
+- `skills.selection` (default `null`) is deprecated. It names a Selection skill,
+  which ranks the issues in an agent session. Patchmill ignores it when
+  `selectionHook` is set.
 - `git.baseBranch: null` uses the default branch of the remote.
 - `run` sets the triage interval and the wait limits of `patchmill run`.
 
@@ -722,9 +725,8 @@ The [Run-once guide](https://patchmill.dev/using-patchmill/run-once/) and
 with pinned [Superpowers](https://github.com/obra/superpowers) and SimpleEnglish
 skills. Four keys in `patchmill.config.json` select the skill for each step:
 `skills.triage`, `skills.planning`, `skills.implementation`, and `skills.retro`.
-An optional fifth key, `skills.selection`, names a Selection skill that ranks
-the eligible issues. Its default is `null`. Each key names a directory that
-contains a `SKILL.md` file.
+A fifth key, `skills.selection`, is deprecated. Use `selectionHook` instead.
+Each key names a directory that contains a `SKILL.md` file.
 
 To change the workflow, copy a skill to a new directory, edit the copy, and set
 the matching key to that directory. Your skill must keep the result format that
