@@ -409,9 +409,9 @@ array of the hook input and returns `{ issue, reason, group? }[]`.
       warning and no warning about the hook. With two or more eligible issues,
       the output has `Selection: ranking … with scripts/roadmap-selection.mjs.`
       and the reason of the script. With one, the reason is
-      `oldest eligible issue`. With none, the result is `No eligible issue`.
-      When fewer than two are eligible, also pipe the input example of the spec
-      into `node scripts/roadmap-selection.mjs` and check its order. Run
+      `only eligible issue`. With none, the result is `No eligible issue`. When
+      fewer than two are eligible, also pipe the input example of the spec into
+      `node scripts/roadmap-selection.mjs` and check its order. Run
       `git grep patchmill-roadmap-selection`. Expected: only old specs, plans,
       and mockups, and the documents of this issue.
 - [ ] **Step 7: Commit**
@@ -488,9 +488,13 @@ array of the hook input and returns `{ issue, reason, group? }[]`.
   specification.
 - **Limits:** the reviewer ran no implementation tests and no live dry run. No
   implementation exists yet.
-- **Confirmation:** a fresh reviewer, with the same model, found all findings
-  resolved and no new blocker.
+- **Confirmation:** a fresh reviewer, with the same model, checked plan body
+  `e370724e7b9453463cd0b78d59e3fea1247bd889d0f7bbcce5643249c78c61e7`. It found
+  B1 to B4, S1 and S3 resolved, and no new blocker. It found one error left in
+  S2: with one eligible issue, the reason is `only eligible issue`. Accepted:
+  Task 7, Step 6 now says this. This one text changed after the confirmation,
+  and no reviewer has read it again.
 - **Final body SHA-256:** specification
   `9001d83ffd2cc46e708690188c8cb3afc04a63f1518c1b6198ca5c2a1bec7188`, plan
-  `e370724e7b9453463cd0b78d59e3fea1247bd889d0f7bbcce5643249c78c61e7`.
+  `551741ac40e6896e3227bfd65b273b3ef97e2b204e2de85b223c65220fd5fd0f`.
 - **Outcome:** `ready`
