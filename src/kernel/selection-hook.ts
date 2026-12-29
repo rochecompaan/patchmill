@@ -4,10 +4,9 @@ import type { Host, Milestone } from "../host/types.ts";
 import type { CommandRunner } from "../process/command.ts";
 import { errorMessage } from "./errors.ts";
 import {
-  ORDER_TEXT_LIMIT,
+  oneLine,
   parseOrder,
   settleRanking,
-  type OrderEntry,
   type RankedIssue,
   type RankingOutcome,
 } from "./issue-order.ts";
@@ -107,7 +106,7 @@ async function runHook(input: HookInput): Promise<RankingOutcome> {
   } catch {
     return failed("the output is not valid JSON");
   }
-  const entries = parseHookOrder(value);
+  const entries = parseOrder(value, "hook");
   return typeof entries === "string"
     ? failed(entries)
     : { kind: "ranked", entries };
@@ -131,34 +130,5 @@ async function readMilestones(
   );
 }
 
-/** `parseOrder` for the output of a hook: with groups, and with clean text. */
-function parseHookOrder(value: unknown): OrderEntry[] | string {
-  const order = (value as { order?: unknown } | null)?.order;
-  // A reason that has only control characters must count as empty.
-  const entries = parseOrder(
-    Array.isArray(order) ? { order: order.map(cleanReason) } : value,
-  );
-  if (typeof entries === "string") return entries;
-  const result: OrderEntry[] = [];
-  for (const [index, entry] of entries.entries()) {
-    const group: unknown = (order as { group?: unknown }[])[index]!.group;
-    if (group !== undefined && group !== null && typeof group !== "string")
-      return `order[${index}].group is not a string or null`;
-    const text = oneLine(group ?? "").slice(0, ORDER_TEXT_LIMIT);
-    result.push(text ? { ...entry, group: text } : entry);
-  }
-  return result;
-}
-
-function cleanReason(item: unknown): unknown {
-  const reason = (item as { reason?: unknown } | null)?.reason;
-  return typeof reason === "string"
-    ? { ...(item as object), reason: oneLine(reason) }
-    : item;
-}
-
 const causeText = (error: unknown) =>
   oneLine(errorMessage(error)).slice(0, CAUSE_LIMIT);
-
-/** Text for one terminal line: no line breaks and no control characters. */
-const oneLine = (text: string) => text.replace(/[\s\p{Cc}]+/gu, " ").trim();

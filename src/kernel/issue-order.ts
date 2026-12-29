@@ -18,24 +18,43 @@ export type RankingOutcome =
 const NOT_RANKED_REASON = "not ranked; oldest first";
 const IN_PROGRESS_PREFIX = "In Progress before Ready work; ";
 /** The most characters of a reason or a group. */
-export const ORDER_TEXT_LIMIT = 200;
+const ORDER_TEXT_LIMIT = 200;
 
-/** The entries, or the cause of an invalid order. */
-export function parseOrder(value: unknown): OrderEntry[] | string {
+/** Text for one terminal line: no line breaks and no control characters. */
+export const oneLine = (text: string) =>
+  text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+
+/**
+ * The entries, or the cause of an invalid order. Only a hook has groups, and
+ * only its text is cleaned: a deprecated skill keeps its old rules.
+ */
+export function parseOrder(
+  value: unknown,
+  source: "hook" | "skill",
+): OrderEntry[] | string {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     return "result is not a JSON object";
   const order = (value as Record<string, unknown>).order;
   if (!Array.isArray(order)) return "order is not an array";
+  const tidy = source === "hook" ? oneLine : (text: string) => text.trim();
+  const clean = (text: string) => tidy(text).slice(0, ORDER_TEXT_LIMIT);
   const entries: OrderEntry[] = [];
   for (const [index, item] of order.entries()) {
     if (item === null || typeof item !== "object" || Array.isArray(item))
       return `order[${index}] is not an object`;
-    const { issue, reason } = item as Record<string, unknown>;
+    const { issue, reason, group } = item as Record<string, unknown>;
     if (typeof issue !== "number" || !Number.isInteger(issue))
       return `order[${index}].issue is not an integer`;
-    if (typeof reason !== "string" || reason.trim() === "")
-      return `order[${index}].reason is not a non-empty string`;
-    entries.push({ issue, reason: reason.trim().slice(0, ORDER_TEXT_LIMIT) });
+    const text = typeof reason === "string" ? clean(reason) : "";
+    if (!text) return `order[${index}].reason is not a non-empty string`;
+    const entry: OrderEntry = { issue, reason: text };
+    if (source === "hook" && group !== undefined && group !== null) {
+      if (typeof group !== "string")
+        return `order[${index}].group is not a string or null`;
+      const heading = clean(group);
+      if (heading) entry.group = heading;
+    }
+    entries.push(entry);
   }
   return entries;
 }

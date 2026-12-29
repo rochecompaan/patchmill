@@ -129,7 +129,9 @@ async function runSession(input: RankingInput): Promise<SessionOutcome> {
         : `the session exited with code ${session.exitCode}`,
     };
   }
-  const parsed = parseJsonBlock(session.stdout, parseOrder);
+  const parsed = parseJsonBlock(session.stdout, (value) =>
+    parseOrder(value, "skill"),
+  );
   return parsed.ok
     ? { kind: "ranked", entries: parsed.value }
     : { kind: "failed", reason: parsed.reason };
