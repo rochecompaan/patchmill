@@ -434,6 +434,8 @@ export function createWorkflowEngine(input: {
   runner: CommandRunner;
   ledger?: EventLedger;
   workflowState: WorkflowState;
+  /** From `trustedAuthors` of the config, to mark comments in prompts. */
+  trusted: string[];
   runnerIdentity: RunnerIdentity;
   timeoutMinutes: number;
   now: () => Date;
@@ -448,6 +450,7 @@ export function promptText(input: {
   values: Record<string, string>;
   history: HistoryEntry[];
   issue?: TrackedIssue;
+  trusted: string[];
   interactive: boolean;
 }): string;
 ```
@@ -492,6 +495,8 @@ export function promptText(input: {
     missing. The same output with code 0 stops the run;
   - a changed file in the copy stops the run before the next script;
   - an aborted signal gives `paused`, and the step runs again later;
+  - a crash after the write of `done` and before its status: `advance` in a new
+    engine sets Done once, and runs no step;
   - a run without an issue sets no status and no `PATCHMILL_ISSUE`;
   - `promptText` has the directory, the values, each exit with its `when` text,
     and earlier summaries, and an issue body cannot close the boundary.
@@ -538,11 +543,14 @@ export function sendRequest(
     signal?: AbortSignal;
   },
 ): Promise<StepAnswer>;
-/** Takes requests by a rename to `<id>.taken.json`, until it is called off. */
+/**
+ * Takes requests by a rename to `<id>.taken.json`. Resolves after it has settled
+ * the requests that a dead process had taken. The result stops the server.
+ */
 export function serveRequests(
   dir: string,
   answer: (request: StepRequest) => Promise<StepAnswer>,
-): () => Promise<void>;
+): Promise<() => Promise<void>>;
 ```
 
 - `request` in `EndStep` and `SetStep` is the ID. It goes into the history
@@ -559,6 +567,9 @@ export function serveRequests(
     before the command does. The second owner answers, and the history has one
     entry. Do this with and without the change in the history, and with a run
     that has ended and been replaced.
+  - An owner dies after it takes a `set` and before the state write, during a
+    `run` step whose script exits at once. A new engine advances: the `set`
+    wins, and the script does not start again.
   - An owner that never serves requests: the command withdraws after `takeMs`,
     says so, and exits 1. A withdrawn request is never applied.
   - A `set` that arrives after the step changed is refused.
@@ -572,11 +583,11 @@ export function serveRequests(
 - [ ] **Step 2:** Run
       `node --test src/workflow/requests.test.ts src/cli/commands/step/main.test.ts`.
       Expected: FAIL.
-- [ ] **Step 3:** Implement. `advance` calls `serveRequests` when it starts and
-      stops it before it returns. `serveRequests` handles each existing
-      `<id>.taken.json` without an answer first. Poll once a second, in
-      `<dir>/requests/<uuid>.json`. The command finds the main checkout with
-      `git worktree list --porcelain` and tries the lock first.
+- [ ] **Step 3:** Implement. `advance` awaits `serveRequests` before it starts
+      or resumes a step, and stops it before it returns. `serveRequests` handles
+      each existing `<id>.taken.json` without an answer first. Poll once a
+      second, in `<dir>/requests/<uuid>.json`. The command finds the main
+      checkout with `git worktree list --porcelain` and tries the lock first.
 - [ ] **Step 4:** Run the tests. Expected: PASS. Commit.
 
 ### Task 6: Prompt and ask adapters
@@ -587,9 +598,9 @@ export function serveRequests(
   `src/console/workflow-participant.ts`, and their tests
 - Modify: `src/kernel/stall-text.ts`, `src/kernel/stall-watch.ts`,
   `src/kernel/stall-supervisor.ts`, `src/kernel/pi-rpc.ts`,
-  `src/console/extension.ts`, `src/console/controller.ts`,
-  `src/web/session/web-session.ts`, `test-support/fake-pi-rpc.mjs`,
-  `test-support/fake-extension-api.ts`
+  `src/kernel/pi-rpc-protocol.ts`, `src/console/extension.ts`,
+  `src/console/controller.ts`, `src/web/session/web-session.ts`,
+  `test-support/fake-pi-rpc.mjs`, `test-support/fake-extension-api.ts`
 
 **Interfaces:**
 
@@ -620,6 +631,8 @@ export function consoleWorkflow(input: {
     message: string,
     signal: AbortSignal,
   ): Promise<"continue" | "quit">;
+  setStatus(key: string, text: string | undefined): void;
+  notify(line: string): void;
 }): {
   participant: Participant;
   /** Call it before `advance`. */
@@ -641,6 +654,15 @@ export function consoleWorkflow(input: {
   aborts the turn unless the agent ended it, waits until it is settled, and
   returns. `agentDone` resolves when the state is written, so it does not wait
   for its own turn.
+- Pi sends no event when a signal closes a dialog. So when the signal of an
+  `ask` aborts, the console adapter calls
+  `setStatus(QUESTION_CLOSED_STATUS, title)`, then clears that key, and only
+  then returns. `QUESTION_CLOSED_STATUS` is `patchmill-question-closed`, in
+  `src/kernel/pi-rpc-protocol.ts`. Pi keeps the order of these records, so the
+  next question comes later. `web-session.ts` closes its open question only when
+  the title is equal, with `settleQuestion` and an entry in `answered`. The
+  adapter also calls `notify` with the new step, so a person whose answer
+  crossed the change sees what happened.
 - `runPrompt` in the unattended adapter calls `superviseStalls` with the
   `sessionDir` of the visit, the newest session file in it, if any, and the
   extensions `BACKGROUND_WORK_EXTENSION_PATH`, `COMMAND_TIMEOUT_EXTENSION_PATH`,
@@ -673,6 +695,12 @@ export function consoleWorkflow(input: {
     shows a refused guard's error output. Without an active step, it says so.
   - `web-session.test.ts`: `/patchmill-step merged` reaches Pi without the
     author's name, also during a reply. Any other message keeps the name.
+  - `web-session.test.ts`: a `patchmill-question-closed` record closes the open
+    question with that title, and a late answer gets `no_question`. The next
+    question stays open and takes an answer. A record with another title closes
+    nothing.
+  - Console: `setStep` and `/patchmill-step` during an open `ask` send that
+    record once, before the next step starts. A normal answer sends none.
 - [ ] **Step 2:** Run
       `node --test src/workflow/unattended.test.ts src/pi/step-done-extension.test.ts src/console/workflow-participant.test.ts src/web/session/web-session.test.ts`.
       Expected: the new tests FAIL.

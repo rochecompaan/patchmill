@@ -257,7 +257,10 @@ An interactive one continues in the parent session.
 | Maintainer | `patchmill step set <issue> <step> [--note TEXT]`                                                                           |
 
 Today a Web session puts the author's name before each message, so Pi does not
-see a command. It will send `/patchmill-step` messages without the name.
+see a command. It will send `/patchmill-step` messages without the name. A Web
+session also keeps showing a question after Pi has dropped it. The parent
+session will tell it to close the question when someone ends or moves an `ask`
+step in another way.
 
 - Every exit goes through the same check. The engine runs the guard. If the
   guard fails, the step does not change, and whoever chose the exit gets the
@@ -288,10 +291,10 @@ and the visit, and it waits.
 - After a request is taken, the command waits for its answer, because a guard
   can be slow. A request left by a dead command gets the same visit check.
 - A process that starts to serve requests first settles the ones that a dead
-  process had taken. It looks for the request ID in the history of the named
-  run, also when that run has ended and moved. If it finds the ID, it answers
-  that the change happened. If not, it applies the request with the usual run
-  and visit check.
+  process had taken. No step starts or resumes before that is done. It looks for
+  the request ID in the history of the named run, also when that run has ended
+  and moved. If it finds the ID, it answers that the change happened. If not, it
+  applies the request with the usual run and visit check.
 
 An issue without an engine run gives an error. An Issue run on today's code is
 such an issue.
@@ -322,10 +325,12 @@ guard result (`passed`, `none`, or `skipped`), and the request ID, if any.
   the run state, and does not queue old ones. Before it writes, it reads the
   issue and skips a status that is already set. So a crash between the write and
   its record adds no second status.
-- `advance` retries an unsent status. Its caller already owns the issue, and in
-  control-plane mode gives a `WorkflowState` with its runner name, so the
-  control plane refuses a runner that lost the Assignment. `patchmill step`
-  writes only the status of its own change, as `patchmill status set` does.
+- `advance` retries an unsent status before it does anything else, also for an
+  ended run. Its caller already owns the issue, and in control-plane mode gives
+  a `WorkflowState` with its runner name, so the control plane refuses a runner
+  that lost the Assignment. `patchmill step` writes only the status of its own
+  change, as `patchmill status set` does. When it finds its change already made
+  by a dead process, it leaves an unsent status to the next `advance`.
 - A damaged file or an unknown format version stops the run and names the file.
   The engine never guesses a step.
 
