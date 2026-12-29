@@ -300,10 +300,16 @@ answer, and new ones. When the envelope has a Time limit, the deadline counts
 from the time when the answers arrive.
 
 A session can end before the answers arrive. When you start, and the review
-evidence of the pull request has "Decisions for you", look for the answers in
-the issue comments of trusted authors. With answers, follow "After the answers".
-Without them, and when no other work remains and the evidence head is the pull
-request head, do not run another review. Go directly to this section.
+evidence of the pull request has "Decisions for you", first check that the
+review is finished: the outcome in the evidence is `Clean` or `Cap reached`, the
+evidence head is the pull request head, and no other work remains.
+
+- **Not finished:** continue the normal work of the envelope, with its loop run
+  and checks. The decisions stay open until this section.
+- **Finished:** do not run another review. Wait for the checks, as in "Pull
+  request checks". Then look for the answers in the issue comments of trusted
+  authors. With answers, follow "After the answers". Without them, start this
+  section from the top.
 
 ## Pull request body
 
