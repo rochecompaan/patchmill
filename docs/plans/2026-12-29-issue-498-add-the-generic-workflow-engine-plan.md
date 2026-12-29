@@ -775,3 +775,34 @@ Base: `630e8a833bd16fee3ae5d4e171050814a64ea3fe`.
 - Design page object after the last corrections:
   `e47e3e650de2cb495bcd892ea7d65f243d3daf3e`
 - Outcome: `blocked`. The maintainer decides about one more review.
+
+### Second review
+
+The maintainer said that the last corrections look good, and asked for a new
+review. Same scope, reviewer, model, and base as above.
+
+- Spec body: `c87090ae17b99187653a83146547c7c5f1d074642517c6770020e97a7fe690ad`
+- Plan body: `23be95efe0a679ecf4954e785d6476488d0eb928043a06214b88860b4e779506`
+- Design page object: `e47e3e650de2cb495bcd892ea7d65f243d3daf3e`
+- Survey: B01, B04, B09, B10, B11, S04, and S05 are resolved. The module
+  structure stays as it is.
+
+| Finding                                                     | Disposition                                                         |
+| ----------------------------------------------------------- | ------------------------------------------------------------------- |
+| B12 A resumed step can run before an old request is settled | Accepted: `advance` awaits the recovery of requests before any step |
+| B13 A web question stays open after its step ended          | Accepted: a status record closes the question                       |
+| B14 The page did not say that `step set` can reopen a run   | Accepted: added to the page                                         |
+| S06 Unsent status of an ended run                           | Accepted: `advance` sends it first, with a crash test               |
+| S07 Trusted authors in prompts                              | Accepted: passed to the engine                                      |
+| S08 Skills are not in the copy                              | Accepted: added to the page                                         |
+
+### Confirmation of the second review
+
+- B12, B13, B14, S06, S07, and S08 are resolved. There are no new blockers.
+- Limits: static review. No build, test, or Pi session ran.
+- Final spec body:
+  `a11762e909a514d7b7bec58f3a7b15ddfcfbd2133f9b47df158dc43673544bb0`
+- Final plan body:
+  `3806c508eed000369262fa051c404de45d5b7f4e8933cbf807315de00cc3400b`
+- Final design page object: `c5dd49970b5e8a59a01c0fbafb061270e1ff5685`
+- Outcome: `ready`.
