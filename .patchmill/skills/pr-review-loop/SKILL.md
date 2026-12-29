@@ -206,7 +206,9 @@ If you find none, use `none found`.
 
 Find the **round limit**. Use the first of these: the caller's limit, the number
 that the author gives in the chat, `review.maxRounds` in
-`patchmill.config.json`, a number in `AGENTS.md`, and 5.
+`patchmill.config.json`, a number in `AGENTS.md`, and 5. The limit is a whole
+number from 1 to 20. For any other value, tell the author before round 1 and ask
+for a correct one.
 
 Find the **design baseline**. Use the first of these that exists:
 
