@@ -18,7 +18,7 @@ The order of the work is:
 1. Execute the plan and validate.
 2. Publish the draft pull request.
 3. Run the frontend review, when it applies.
-4. Run the review loop, `pr-review-loop`, in unattended mode.
+4. Run the review loop, `pr-review-loop`.
 5. Run the frontend passes after a loop run, when they apply.
 6. Wait for the pull request checks, and repair them.
 7. Write the pull request body, and hand off.
@@ -131,17 +131,18 @@ until it passes.
 ## Review loop
 
 The implementation review is the `pr-review-loop` skill. Read
-`../pr-review-loop/SKILL.md` and run it in unattended mode (its section 12). Do
-not replace the loop with your own reading of the diff. Give the loop these
-caller facts:
+`../pr-review-loop/SKILL.md` and run it as its caller (its section 12). Do not
+replace the loop with your own reading of the diff. The envelope states
+`Review rounds`, `Run mode`, and `Design approval`. Without these lines, use 5,
+`unattended`, and `none`. Give the loop these caller facts:
 
-- **No author present.** The loop runs unattended, also in an Interactive Issue
-  run.
 - **Pull request:** the number and URL.
 - **Trigger:** `initial`. For a revision of an open pull request, use
   `review comments` or `new commits`.
-- **Limit:** three rounds. When the envelope has a Time limit, also give a
-  deadline: the start time from Prepare, plus the Time limit, less 5 minutes.
+- **Round limit:** the envelope's `Review rounds`.
+- **Deadline:** only when the envelope has a Time limit: the start time from
+  Prepare, plus the Time limit, less 5 minutes.
+- **Design approval:** the envelope's `Design approval`.
 - **Requirements:** the issue, the envelope's Spec and Plan paths, the plan's
   Review Focus section verbatim, the ledger rulings, and the frontend review
   decision and results.
@@ -162,19 +163,19 @@ caller facts:
   - If no `reviewer` agent or subagent tool is available, stop with
     `needs-input` and say so in `summary`.
 
-The loop returns its outcome, the evidence head, the fixes that no fresh
-reviewer saw, and the open Agent rulings. When the outcome is
+The loop never asks anyone. It returns its outcome, the evidence head, the open
+decisions, whether a Critical finding is still open with a recommended fix, and
+the fixes that no fresh reviewer saw. When the outcome is
 `Incomplete: <reason>`, do not write `Closes #N` and do not mark the pull
 request ready. A new or draft pull request keeps `Refs #N` and stays a draft. A
 pull request that is already ready keeps its state and its closing reference.
 Stop with `needs-input` and give the reason. The evidence on the pull request
 shows the state.
 
-Open Agent rulings do not block the handoff. The maintainer confirms or changes
-them later in an interactive run of the loop.
+Open decisions wait until the checks pass. See "Decisions".
 
 When an agent works directly in a chat with the maintainer, such as the Console
-during a Review wait, it runs the loop in its normal interactive mode.
+during a Review wait, the loop has no caller and asks the maintainer itself.
 
 ## Frontend after a loop run
 
@@ -263,6 +264,43 @@ Do not make speculative source changes for these failures:
 A pull request that already is ready stays ready while you repair it. Report the
 blocker in `summary` if its checks cannot pass.
 
+## Decisions
+
+Do this step after the last loop run and the pull request checks, and before the
+pull request body. The last loop run returns every open decision of the pull
+request, also those of earlier runs. The envelope's `Run mode` decides what
+happens:
+
+- **No open decisions:** continue with the body.
+- **`interactive`:** ask the maintainer now, in one message. Do not write
+  `Closes #N`, and do not mark the pull request ready. Stop with `needs-input`.
+  In `summary`, put the pull request URL and one sentence on the state of the
+  work, then every open decision under a `**Question**` line. Copy the full text
+  of each decision from the loop. End with
+  `Answer each item, or reply "go with your recommendations".`
+- **`unattended`:** continue with the body. The decisions stay at the top of the
+  review evidence. In the final `summary`, name each open decision in one line,
+  with its recommendation. Exception: when a Critical finding is still open and
+  the loop recommends a fix, do not write `Closes #N`, and do not mark the pull
+  request ready. Stop with `needs-input`, and give the full text of that
+  decision.
+
+A pull request that is already ready keeps its state and its closing reference
+in every case.
+
+Patchmill sends the maintainer's answers to this same session. Then follow
+"After the answers" in section 10 of `../pr-review-loop/SKILL.md`. This counts
+as a loop run for "Frontend after a loop run". Wait for the checks on the new
+head, as in "Pull request checks". If a new decision is open, ask again.
+Otherwise continue with the body. When the envelope has a Time limit, the
+deadline counts from the time when the answers arrive.
+
+A session can end before the answers arrive. When you start, and the review
+evidence of the pull request has "Decisions for you", look for the answers in
+the issue comments of trusted authors. With answers, follow "After the answers".
+Without them, and when no other work remains and the evidence head is the pull
+request head, do not run another review. Go directly to this section.
+
 ## Pull request body
 
 Write the body only when all of these are true:
@@ -270,7 +308,8 @@ Write the body only when all of these are true:
 - the last loop run ended `Clean` or `Cap reached`;
 - its evidence head is the current pull request head;
 - all required checks pass on that head, or the host shows that no checks are
-  required.
+  required;
+- "Decisions" lets you continue.
 
 Read the body fresh before each edit. Change only the text outside the loop's
 section, from `<!-- pr-review-loop:start -->` to `<!-- pr-review-loop:end -->`,
@@ -283,7 +322,7 @@ both sections as they are. Outside them, the body has only:
 - a short summary of the change;
 - the frontend review decision and a short result.
 
-Do not repeat findings, rulings, validation, or callouts outside the loop's
+Do not repeat findings, decisions, validation, or callouts outside the loop's
 section. Preserve an existing closing reference when you revise a ready pull
 request.
 
@@ -317,10 +356,11 @@ workspace.
 Use `done` only after validation, the review loop with a `Clean` or
 `Cap reached` outcome, commit, push, passing pull request checks, and the ready
 pull request handoff (or the draft handoff of a `Pull request handoff` fact)
-succeed. Use `needs-input` for missing decisions or prerequisites, and for a
-loop outcome of `Incomplete`. Put questions in `summary`. Use `failed` for
-execution failures. Include the pull request URL and validation or screenshot
-paths in the summary as needed. Follow the closing reference rule in `summary`.
+succeed. Use `needs-input` for missing decisions or prerequisites, for the cases
+in "Decisions", and for a loop outcome of `Incomplete`. Put questions in
+`summary`. Use `failed` for execution failures. Include the pull request URL and
+validation or screenshot paths in the summary as needed. Follow the closing
+reference rule in `summary`.
 
 The result block is the last and required step. Write it after the ready pull
 request handoff and after every subagent has finished. Patchmill reads the phase
