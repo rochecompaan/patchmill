@@ -5,7 +5,7 @@ import {
 } from "./workflow-state.ts";
 import type { Host, PullRequest } from "../host/types.ts";
 import type { FactsResult } from "./facts.ts";
-import type { RankedIssue } from "./issue-ranking.ts";
+import type { RankedIssue } from "./issue-order.ts";
 import { errorMessage } from "./errors.ts";
 import { derivedStop } from "./interactive-loop.ts";
 import { derivePhase } from "./phase.ts";

@@ -7,11 +7,8 @@ import { FakeHost, writeFakeHostState } from "../../test-support/fake-host.ts";
 import { createTriagePi } from "../../test-support/triage-fixture.ts";
 import { parseConfig } from "../config/config.ts";
 import { UNTRUSTED_BEGIN, UNTRUSTED_END } from "./envelope.ts";
-import {
-  rankEligibleIssues,
-  selectionTimeoutMs,
-  type RankedIssue,
-} from "./issue-ranking.ts";
+import type { RankedIssue } from "./issue-order.ts";
+import { rankEligibleIssues, selectionTimeoutMs } from "./issue-ranking.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
 
 const FALLBACK = "oldest first (selection skill failed)";
