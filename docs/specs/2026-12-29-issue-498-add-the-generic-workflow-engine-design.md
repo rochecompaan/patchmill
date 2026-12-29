@@ -415,8 +415,9 @@ type Participant = {
 - **Frontend design does not apply.** The web page and the terminal use dialogs
   and the message box that exist today.
 - **No ADR.** The state file follows the ledger rules that already exist.
-- `GLOSSARY.md` gets six terms: Workflow definition, Step, Step exit, Guard,
-  Step visit, and Workflow run state.
+- `GLOSSARY.md` gets six terms: Workflow definition, Workflow step, Workflow
+  step exit, Workflow guard, Workflow step visit, and Workflow run state. This
+  spec uses the short forms "step", "exit", "guard", and "visit".
 
 ## Acceptance criteria
 
