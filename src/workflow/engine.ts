@@ -505,12 +505,10 @@ export function createWorkflowEngine(
     );
     if (end.kind === "unsettled") return { kind: "unsettled" };
     if (end.kind === "left") return { kind: "paused" };
+    if (end.kind === "failed") return { ...end, kind: "stop" };
     return {
       kind: "stop",
-      reason:
-        end.kind === "failed"
-          ? end.reason
-          : "the agent's session ended without an exit.",
+      reason: "the agent's session ended without an exit.",
     };
   }
 

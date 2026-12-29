@@ -6,6 +6,7 @@ import { setupWorkflow } from "../../test-support/workflow-fixture.ts";
 import type { StallLimits } from "../kernel/stall-watch.ts";
 import { STEP_DONE_EXTENSION_PATH } from "../pi/step-done-extension.ts";
 import type { StepAnswer } from "./engine.ts";
+import { statusOf } from "./state.ts";
 import { unattendedParticipant } from "./unattended.ts";
 
 const fakePi = new URL("../../test-support/fake-pi.mjs", import.meta.url)
@@ -152,6 +153,41 @@ test("the Session cap, a stall, and a Provider failure stop the run", async (t) 
     assert.match((end as { reason: string }).reason, reason);
     assert.doesNotMatch((end as { reason: string }).reason, /secret text/);
   }
+});
+
+test("the issue status of a stall has no command of the agent", async (t) => {
+  const s = await setup(
+    t,
+    [
+      {
+        hang: true,
+        sessionEntries: [
+          {
+            type: "message",
+            message: {
+              role: "assistant",
+              stopReason: "toolUse",
+              content: [
+                {
+                  type: "toolCall",
+                  id: "call-1",
+                  name: "bash",
+                  arguments: { command: "curl -H token-123 example.invalid" },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+    { limits: { stopAfterMs: 500 } },
+  );
+  const end = await s.engine.advance();
+  assert.ok(end.kind === "stopped");
+  assert.match(end.reason, /token-123/);
+  const { summary } = statusOf(await s.f.state());
+  assert.match(summary!, /Step "fix" stopped/);
+  assert.doesNotMatch(summary!, /token-123/);
 });
 
 test("a resumed visit continues its session, and a new visit does not", async (t) => {

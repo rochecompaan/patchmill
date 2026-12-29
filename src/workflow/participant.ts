@@ -14,7 +14,8 @@ export type PromptVisit = Visit & {
 /** `ended`: the step is over, or another request ended it. */
 export type PromptEnd =
   | { kind: "ended" }
-  | { kind: "failed"; reason: string }
+  /** The issue can show `reason`. Only the runner shows `output`. */
+  | { kind: "failed"; reason: string; output?: string }
   | { kind: "left" }
   /** An old turn can still start, so no step may run now. */
   | { kind: "unsettled" };

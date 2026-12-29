@@ -87,10 +87,14 @@ export function unattendedParticipant(input: {
     });
     if (step.ended()) return { kind: "ended" };
     if (session.aborted) return { kind: "left" };
-    return {
-      kind: "failed",
-      reason: block?.reason ?? (await failure(session, sessionDir)),
-    };
+    // The details have commands of the agent, which can hold private values.
+    if (block)
+      return {
+        kind: "failed",
+        reason: "the session reached the Stall limit.",
+        output: `\n\n${block.reason}`,
+      };
+    return { kind: "failed", reason: await failure(session, sessionDir) };
   }
 
   /** The issue shows this text, so it has no message of the provider. */
