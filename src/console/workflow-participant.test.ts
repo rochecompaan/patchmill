@@ -390,3 +390,41 @@ steps:
   assert.match(s.api.notifications.at(-1)!, /No workflow step is active/);
   assert.deepEqual((await s.f.state()).history, []);
 });
+
+test("no guard approves a prompt that can still start", async (t) => {
+  const f = await setupWorkflow(t, {
+    yaml: `name: flow
+description: A prompt with a guard.
+steps:
+  - id: one
+    prompt: Do one.
+    agent_chooses:
+      ready: { when: It is ready., guard: "true", end: done }
+`,
+  });
+  let sent = 0;
+  const workflow = consoleWorkflow({
+    pi: {
+      sendUserMessage: () => void sent++,
+      getActiveTools: () => [],
+      setActiveTools: () => {},
+    },
+    turn: followParentTurn(() => {}, 300),
+    select: async () => undefined,
+    awaitContinue: async () => "quit",
+    setStatus: () => {},
+    notify: () => {},
+    closing: new AbortController().signal,
+  });
+  const engine = f.engine(workflow.participant);
+  await engine.start("flow");
+  const alive = setTimeout(() => {}, 30_000);
+  t.after(() => clearTimeout(alive));
+  const advancing = workflow.advance(engine);
+  await until(() => sent === 1, "prompt");
+  const answer = await workflow.maintainerDone("ready");
+  assert.ok(!answer.ok);
+  assert.match(answer.reason, /can still start/);
+  assert.deepEqual(await advancing, { kind: "paused", step: "one" });
+  assert.deepEqual((await f.state()).history, []);
+});

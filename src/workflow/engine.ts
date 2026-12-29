@@ -144,8 +144,8 @@ export function createWorkflowEngine(
     | {
         visit: number;
         stop: AbortController;
-        /** Resolves when the work is over. */
-        work: PromiseWithResolvers<void>;
+        /** Resolves when the work is over. False: an old turn can still start. */
+        work: PromiseWithResolvers<boolean>;
       }
     | undefined;
   /** The loop goes on only after these exits of the maintainer are decided. */
@@ -312,12 +312,18 @@ export function createWorkflowEngine(
   }
 
   /** Stops the work on `visit`, so that a guard checks a final result. */
-  function afterWork<T>(visit: number, next: () => Promise<T>): Promise<T> {
+  function afterWork(
+    visit: number,
+    next: () => Promise<StepAnswer>,
+  ): Promise<StepAnswer> {
     const result = holding.then(async () => {
       if (active?.visit === visit) {
         active.stop.abort();
         // Outside the queue, because the agent's last call can wait in it.
-        await active.work.promise;
+        if (!(await active.work.promise))
+          return refuse(
+            "The agent's turn can still start, so the guard did not run. Nothing changed. The run pauses.",
+          );
       }
       return next();
     });
@@ -557,7 +563,7 @@ export function createWorkflowEngine(
     let reported: number | undefined;
     for (;;) {
       const stop = new AbortController();
-      const work = Promise.withResolvers<void>();
+      const work = Promise.withResolvers<boolean>();
       const state = await inOrder(async () => {
         const now = await mustRead();
         active = { visit: now.visit, stop, work };
@@ -587,7 +593,7 @@ export function createWorkflowEngine(
       } catch (error) {
         outcome = { kind: "stop", ...thrown(error) };
       }
-      work.resolve();
+      work.resolve(outcome.kind !== "unsettled");
       await holding;
       const result = await inOrder(async (): Promise<Advance | undefined> => {
         const now = await mustRead();
@@ -709,7 +715,7 @@ export function createWorkflowEngine(
           });
           return await loop();
         } finally {
-          active?.work.resolve();
+          active?.work.resolve(true);
           active = undefined;
           await stopServer();
           await inOrder(async () => {});
