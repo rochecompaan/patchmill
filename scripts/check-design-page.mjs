@@ -100,6 +100,16 @@ for (const tab of ["system", "domain"])
 assert.deepEqual(pageProblems(wide), []);
 await fs.writeFile(join(directory, "wide.html"), renderPage(wide, null));
 
+// Changed links have bold labels, and removed ones are also italic.
+const signed = structuredClone(small);
+for (const tab of ["system", "domain"])
+  for (const [i, link] of signed[tab].links.entries()) {
+    link.state = ["new", "changed", "removed"][i % 3];
+    link.label = `${i}☀☁☂☃☔天気情報を取得`;
+  }
+assert.deepEqual(pageProblems(signed), []);
+await fs.writeFile(join(directory, "signed.html"), renderPage(signed, null));
+
 const browser = await openBrowser(url("page.html"));
 const { evaluate, send, until, viewport } = browser;
 const show = (selector) =>
@@ -258,7 +268,7 @@ try {
     assert.ok(!overlap(labels), `${group} labels overlap`);
   }
 
-  for (const name of ["small", "wide"]) {
+  for (const name of ["small", "wide", "signed"]) {
     await send("Page.navigate", { url: url(`${name}.html`) });
     await until(`document.querySelector("#t-domain")`);
     for (const tab of ["system", "domain"]) {
@@ -304,8 +314,8 @@ try {
 
   const own = [
     "about:blank",
-    ...["page", "viewer", "framed", "parallel", "small", "wide"].map((n) =>
-      url(`${n}.html`),
+    ...["page", "viewer", "framed", "parallel", "small", "wide", "signed"].map(
+      (n) => url(`${n}.html`),
     ),
   ];
   assert.deepEqual(

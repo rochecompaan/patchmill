@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-28T20:37:17.873Z",
+  "installedAt": "2026-12-29T06:22:09.487Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -129,7 +129,7 @@
     },
     {
       "path": "patchmill-design-page/assets/structure-diagram.js",
-      "sha256": "0f4188c62b334d33bc386f02494fba3d9335287c88e600da9e1a215c0c650c60"
+      "sha256": "9d19812bdd6ce6c54d84b81070e885fc385a77605bda0db9c0d3e6fad0008727"
     },
     {
       "path": "patchmill-design-page/references/example.json",
