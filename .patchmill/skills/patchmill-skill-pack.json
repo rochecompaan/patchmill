@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-29T12:23:04.661Z",
+  "installedAt": "2026-12-29T12:23:20.437Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -225,7 +225,7 @@
     },
     {
       "path": "pr-review-loop/README.md",
-      "sha256": "2836a05baae9acd66d5ef98159b80648bf32b77600f820c1925cc96c01ae28bd"
+      "sha256": "4a97d4094793e36052331a3f92776bf8fa87cdb458103f8eac0f3e90efbd682f"
     },
     {
       "path": "pr-review-loop/references/agent-notes.md",
@@ -233,7 +233,7 @@
     },
     {
       "path": "pr-review-loop/references/hosts.md",
-      "sha256": "c33981ed3763bf87eed32d74b479b04494edeb37bb4aa64738a50841bceee5af"
+      "sha256": "70dbc164d9599e19f65d67705c853d171cf084f98ceea34be127cfb89017d989"
     },
     {
       "path": "pr-review-loop/references/review-criteria.md",

@@ -32,11 +32,11 @@ agent answers it, and people pass messages between agents.
    matters, and a recommendation, so the author can decide without reading the
    report. Often there is nothing to ask.
 
-A caller such as Patchmill can run it. Then the loop itself never asks and never
-creates issues. It returns the open decisions to the caller. In an interactive
-Issue run the worker asks the maintainer. In an unattended run the decisions
-wait at the top of the PR. The skill works on GitHub and Forgejo
-(`references/hosts.md`).
+A caller such as Patchmill can run it. Then the loop itself never asks, and it
+creates an issue only when an answer picks one. It returns the open decisions to
+the caller. In an interactive Issue run the worker asks the maintainer. In an
+unattended run the decisions wait at the top of the PR. The skill works on
+GitHub and Forgejo (`references/hosts.md`).
 
 Run it again after you push code changes, for example in answer to a human
 reviewer. Each run adds its rounds to the same evidence section.
