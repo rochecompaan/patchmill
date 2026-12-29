@@ -195,6 +195,21 @@ test("a skill must exist in the main checkout", async (t) => {
   );
 });
 
+test("a skill behind a link that leaves the checkout is an error", async (t) => {
+  const f = await fixture(t);
+  await fs.mkdir(join(f.dir, "../../../outside/go"), { recursive: true });
+  await fs.symlink(join(f.repoRoot, "../outside"), join(f.repoRoot, "skills"));
+  await f.write(
+    ".patchmill/workflows/flow/workflow.yaml",
+    `${FLOW}  - id: two\n    prompt: Go.\n    skill: skills/go\n`,
+  );
+  await f.push();
+  await assert.rejects(
+    f.take(),
+    /steps\.two\.skill: must stay in the checkout/,
+  );
+});
+
 test("a run folder that Bash would split is an error", async (t) => {
   const f = await fixture(t);
   for (const name of ["a b", "a*", "a?", "a[b"]) {

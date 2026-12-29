@@ -166,12 +166,17 @@ async function readDefinition(
     folder: workflow,
   });
   const problems: string[] = [];
+  const realRoot = await fs.realpath(repoRoot);
   for (const step of definition.steps) {
     if (step.kind !== "prompt" || step.skill === undefined) continue;
     const field = `${file}: steps.${step.id}.skill`;
     const path = resolve(repoRoot, step.skill);
-    const inside = relative(repoRoot, path);
-    if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside))
+    // A link inside the checkout can also lead out of it.
+    const real = await fs.realpath(path).catch(() => undefined);
+    if (
+      leaves(repoRoot, path) ||
+      (real !== undefined && leaves(realRoot, real))
+    )
       problems.push(`${field}: must stay in the checkout`);
     else if (
       !(await fs.stat(path).then(
@@ -183,6 +188,11 @@ async function readDefinition(
   }
   if (problems.length > 0) throw new WorkflowDefinitionError(problems);
   return definition;
+}
+
+function leaves(root: string, path: string): boolean {
+  const inside = relative(root, path);
+  return inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
 }
 
 /** SHA-256 of each sorted path, mode, and content, each with its length. */
