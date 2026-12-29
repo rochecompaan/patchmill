@@ -8,7 +8,6 @@ import {
   scriptedParticipant,
   setupWorkflow,
 } from "../../test-support/workflow-fixture.ts";
-import type { StepAnswer } from "./engine.ts";
 import {
   claimRequest,
   requestsFolder,
@@ -80,19 +79,22 @@ test("an untaken request is withdrawn and never applied", async (t) => {
 
 test("a taken request waits for its answer after the limit", async (t) => {
   const dir = await folder(t);
-  let finish: (answer: StepAnswer) => void = () => {};
-  let taken = () => {};
-  const isTaken = new Promise<void>((resolve) => (taken = resolve));
-  const serving = serveRequests(dir, () => {
-    taken();
-    return new Promise((resolve) => (finish = resolve));
-  });
-  const stopFirst = await serving;
+  await fs.mkdir(dir, { recursive: true });
   const sent = sendRequest(dir, setRequest(), { takeMs: 500 });
-  await isTaken;
-  setTimeout(() => finish({ ok: true, now: "late" }), 1500);
+  while (!(await fs.readdir(dir)).some((name) => /^[^.]+\.json$/.test(name)))
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  // A new server takes the request in its first scan, before the limit.
+  const serving = serveRequests(
+    dir,
+    () =>
+      new Promise((resolve) =>
+        setTimeout(() => resolve({ ok: true, now: "late" }), 1500),
+      ),
+  );
   assert.deepEqual(await sent, { ok: true, now: "late" });
-  await stopFirst();
+  await (
+    await serving
+  )();
 });
 
 const LOG_STEPS = `name: flow
