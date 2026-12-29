@@ -225,8 +225,9 @@ If the fact says that the session is a Conflict resolution:
   `merge with <base>`. Its review scope is
   `git show --remerge-diff <merge commit>`, the conflicted files, and
   `git diff <merge commit>..<reviewed commit>`.
-- Wait for the checks, as in "Pull request checks". Keep the pull request's
-  current state, ready or draft, and keep its closing reference.
+- Wait for the checks, as in "Pull request checks". Then do "Decisions". When it
+  lets you continue, leave the pull request body as it is. Keep the pull
+  request's current state, ready or draft, and keep its closing reference.
 
 Otherwise, commit the merge, then continue the normal work of the envelope. The
 normal review loop of "Review loop" covers the merge. The checks and ready rules
