@@ -60,7 +60,9 @@ command starts. `patchmill run` does not repeat it in each pass. The warning
 depends only on the configuration, so `run-once --issue N` also prints it.
 
 `patchmill doctor` gets a `selection` check with the status `warn`. It reports
-the same warning, or a hook script that does not exist.
+the same warning, or a hook script that does not exist. When a hook is set, the
+`skills` check does not look for the ignored Selection skill. Without a hook, a
+missing Selection skill still fails that check.
 
 ## How the hook starts
 
@@ -116,12 +118,15 @@ oldest first:
 `listOpenIssues` only. The REST issue lists of GitHub and Forgejo/Gitea already
 return the milestone, so labels mode needs no extra call.
 
-The stored copies of local mode do not get the field. A closed milestone or a
-new due date does not update its issues, so a stored milestone can be old. When
-an issue has no milestone field, the ranking reads `listOpenIssues` once and
-takes the milestones from there. An issue that is not in that list gets `null`.
-If the read fails, the ranking fails as in AC5, because an order without
-milestones would look correct and be wrong.
+The stored copies of local mode do not supply the field. Copies that an earlier
+Patchmill wrote from GitHub can already hold the raw `milestone` of the REST
+API. `LocalWorkflowState` therefore drops a stored `milestone` when it reads a
+copy, and `listIssuesSince` no longer returns one. A closed milestone or a new
+due date does not update its issues, so a stored milestone can be old. When an
+issue has no milestone field, the ranking reads `listOpenIssues` once and takes
+the milestones from there. An issue that is not in that list gets `null`. If the
+read fails, the ranking fails as in AC5, because an order without milestones
+would look correct and be wrong.
 
 ## Output
 
@@ -139,8 +144,10 @@ other text. It can write messages to stderr.
 - `issue` is an integer. `reason` is a string that is not empty.
 - `group` is optional: a string, or `null` for no group. A blank string is no
   group.
-- Patchmill replaces control characters and line breaks in `reason` and `group`
-  with spaces, and cuts each one at 200 characters.
+- Patchmill first replaces control characters and line breaks in `reason` and
+  `group` with spaces, and removes spaces at both ends. A `reason` that is then
+  empty is invalid. It then cuts each text at 200 characters. The prefix
+  `In Progress before Ready work;` that Patchmill can add does not count.
 
 The rules after the ranking are the rules that the skill has today:
 
@@ -236,8 +243,9 @@ Three modules in `src/kernel` own the ranking:
   fallback. This code moves out of `issue-ranking.ts`. `RankedIssue` moves with
   it and gets an optional `group`.
 - **`issue-ranking.ts`** keeps the skill session and `rankingInputs`, which
-  selects the hook, the skill, or neither. A later release can delete the
-  session without a change to the other two modules.
+  selects the hook, the skill, or neither. Only `rankingInputs` needs the
+  command runner. The dependencies of the skill session do not change. A later
+  release can delete the session without a change to the other two modules.
 
 `selectRunIssue` does not change. The host and the command runner enter as
 arguments, and tests use the existing fake host and real scripts. No new adapter
@@ -265,16 +273,16 @@ There is no conflict with an ADR, because the repository has none.
 
 ## Verification
 
-| Criterion | Check                                                                                                                      |
-| --------- | -------------------------------------------------------------------------------------------------------------------------- |
-| AC1       | Tests of `runOneIssue` and `prepareInteractiveRun` with a real script and a Pi command that must not start.                |
-| AC2       | Adapter tests for both hosts. A hook test that compares the full input. A test with issues that have no milestone field.   |
-| AC3       | Hook tests for reason and group. A dry-run test for the reason.                                                            |
-| AC4       | Hook tests for unknown issues and In Progress first. The tests of `selectRunIssue` stay as they are.                       |
-| AC5       | One hook test for each row of the failure table.                                                                           |
-| AC6       | Tests that run the shipped script through `rankWithHook`. The package test and `npm run skills:check` find a missing file. |
-| AC7       | Tests of the warning, of the precedence, and of the two commands. The existing skill tests pass.                           |
-| AC8       | The roadmap tests in the new format. `patchmill run-once --dry-run` in this repository.                                    |
+| Criterion | Check                                                                                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| AC1       | Tests of `runOneIssue` and `prepareInteractiveRun` with a real script and a Pi command that must not start.                                                              |
+| AC2       | Adapter tests for both hosts. A hook test that compares the full input. A test with issues that have no milestone field. A local-mode test with an old stored milestone. |
+| AC3       | Hook tests for reason and group. A dry-run test for the reason.                                                                                                          |
+| AC4       | Hook tests for unknown issues and In Progress first. The tests of `selectRunIssue` stay as they are.                                                                     |
+| AC5       | One hook test for each row of the failure table.                                                                                                                         |
+| AC6       | Tests that run the shipped script through `rankWithHook`. The package test and `npm run skills:check` find a missing file.                                               |
+| AC7       | Tests of the warning, of the precedence, and of the two commands. The existing skill tests pass.                                                                         |
+| AC8       | The roadmap tests in the new format. `patchmill run-once --dry-run` in this repository.                                                                                  |
 
 ## Open assumptions
 

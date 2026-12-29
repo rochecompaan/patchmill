@@ -52,8 +52,9 @@ that the hook and the Selection skill share. `rankingInputs` in
 
 - Create: `src/host/milestone.ts`
 - Modify: `src/host/types.ts`, `src/host/github-gh.ts`,
-  `src/host/forgejo-tea.ts`
-- Test: `src/host/github-gh.test.ts`, `src/host/forgejo-tea.test.ts`
+  `src/host/forgejo-tea.ts`, `src/kernel/local-workflow.ts`
+- Test: `src/host/github-gh.test.ts`, `src/host/forgejo-tea.test.ts`,
+  `src/kernel/local-workflow.test.ts`
 
 **Interfaces — produces:**
 
@@ -90,16 +91,24 @@ export function listedMilestone(raw: unknown): Pick<Issue, "milestone">;
   assert.equal("milestone" in (await host.listIssuesSince())[0]!, false);
   ```
 
+  In `local-workflow.test.ts`, add
+  `openIssues drops the milestone of a copy from an earlier Patchmill`. Store
+  one copy with the raw milestone
+  `{ title: "v1", state: "open", due_on: "2026-01-01T00:00:00Z" }` and one with
+  `milestone: null`. Assert that no issue from `openIssues()` has the key
+  `milestone`.
+
 - [ ] **Step 2:** Run
-      `node --test src/host/github-gh.test.ts src/host/forgejo-tea.test.ts`.
-      Expected: the two new tests fail.
+      `node --test src/host/github-gh.test.ts src/host/forgejo-tea.test.ts src/kernel/local-workflow.test.ts`.
+      Expected: the three new tests fail.
 - [ ] **Step 3: Implement.** `listedMilestone` returns `{ milestone: null }` for
       `null`. It returns `{}` for `undefined`, or when `title` is not a string
       or `state` is not `open` or `closed`. A `due_on` that `Date.parse` cannot
       read becomes `null`. Spread it in both `listOpenIssues` methods, beside
       `listedCommentCount`. In `github-gh.ts`, `mapIssue` spreads the raw issue,
       so the raw `milestone` must not leak into `listIssuesSince`. Make sure
-      that the last assertion proves this.
+      that the last assertion proves this. `LocalWorkflowState.tracked` removes
+      `milestone` from the copy, so the ranking reads it from the live list.
 - [ ] **Step 4:** Run the same command. Expected: pass.
 - [ ] **Step 5: Commit** `feat(host): read the milestone of listed issues`
 
@@ -203,7 +212,8 @@ export function listedMilestone(raw: unknown): Pick<Issue, "milestone">;
     reason `oldest first (selection hook failed)`. The timeout case uses
     `timeoutMs: 300` and a Bash script that runs `sleep 30`. Its cause is
     `timed out after 0.3 seconds`. Shape cases: an array at the top, `order`
-    missing, a string for `issue`, an empty `reason`, and a number for `group`.
+    missing, a string for `issue`, an empty `reason`, the reason `"\u0000\n"`,
+    and a number for `group`.
   - `ends a script whose child keeps the output open`: the script starts
     `sleep 30 &`, prints a valid order, and exits 0. With `timeoutMs: 300`, the
     result is the order of the script, in less than 10 seconds.
@@ -222,10 +232,10 @@ export function listedMilestone(raw: unknown): Pick<Issue, "milestone">;
       `process.execPath` for `.js`, `.mjs`, and `.cjs`, and `bash --` for the
       rest, with the resolved path. Join the stop signal and
       `AbortSignal.timeout` with `AbortSignal.any`, as `worktree-setup.ts` does.
-      Only code `-1` with an aborted timeout is a timeout. Parse with
-      `parseOrder`, then read `group` from the same entries. Clean `reason`,
-      `group`, and stderr with one helper that replaces `/[\s\p{Cc}]+/gu` with a
-      space.
+      Only code `-1` with an aborted timeout is a timeout. One helper replaces
+      `/[\s\p{Cc}]+/gu` with a space and trims. Use it for `reason`, `group`,
+      and stderr. Clean the string `reason` of each entry before `parseOrder`,
+      so that a blank one is invalid. Then read `group` from the same entries.
 - [ ] **Step 6:** Run
       `node --test src/kernel/selection-hook.test.ts src/kernel/issue-ranking.test.ts`.
       Expected: pass.
@@ -248,7 +258,8 @@ export function listedMilestone(raw: unknown): Pick<Issue, "milestone">;
   ```ts
   /** Whether a Selection hook or a Selection skill ranks the issues. */
   export function hasIssueRanking(config: PatchmillConfig): boolean;
-  // RankingDeps also picks "runner".
+  // rankingInputs takes deps: RankingDeps & Pick<RunOnceDeps, "runner">.
+  // RankingDeps, and so rankEligibleIssues, does not change.
   ```
 
 - [ ] **Step 1: Write the failing tests.** Each hook test uses a Pi command that
@@ -275,8 +286,8 @@ export function listedMilestone(raw: unknown): Pick<Issue, "milestone">;
       `config.skills.selection !== null` conditions in `run-once.ts` and
       `interactive-start.ts` with `hasIssueRanking(config)`.
 - [ ] **Step 4:** Run the same command, then
-      `node --test src/kernel/issue-ranking.test.ts && npm run lint`. Expected:
-      pass.
+      `node --test src/kernel/issue-ranking.test.ts && npm run check:types && npm run lint`.
+      Expected: pass.
 - [ ] **Step 5: Commit** `feat(kernel): use the selection hook`
 
 ### Task 5: Deprecate `skills.selection`
@@ -306,11 +317,17 @@ export function selectionSkillWarning(
   - `doctor/checks.test.ts`: the check `selection` passes with neither setting.
     It is `warn` for the skill, and `warn` with
     `Missing selection hook: scripts/absent.mjs` for a missing script. When both
-    problems exist, the message has both, joined with `;`.
+    problems exist, the message has both, joined with `;`. The check `skills`
+    passes for a missing Selection skill when a hook is set. The existing test
+    still proves that it fails without a hook.
+  - In the existing test `checks are ordered, …`, add `selection` after `skills`
+    and one more `pass`.
 - [ ] **Step 2:** Run the four test files with `node --test`. Expected: the new
       tests fail.
 - [ ] **Step 3: Implement.** In each `main`, print the warning after the mode
-      check and before the first host call.
+      check and before the first host call. In `checks.ts`, add the `selection`
+      check after `skills`, and leave `config.skills.selection` out of the
+      `skills` check when `config.selectionHook` is set.
 - [ ] **Step 4:** Run the same command. Expected: pass.
 - [ ] **Step 5: Commit** `feat(cli): warn that skills.selection is deprecated`
 
@@ -388,10 +405,13 @@ array of the hook input and returns `{ issue, reason, group? }[]`.
       texts that name the skill. Run `node docs/mockups/web/src/build.mjs`. The
       order in Queue must not change.
 - [ ] **Step 6: Verify.** Run the test of Step 2. Then run
-      `node bin/patchmill.ts run-once --dry-run`. Expected: a reason in the
-      `Selection` row,
-      `Selection: ranking … with scripts/roadmap-selection.mjs.` when two or
-      more issues are eligible, and no deprecation warning. Run
+      `node bin/patchmill.ts run-once --dry-run`. Expected: no deprecation
+      warning and no warning about the hook. With two or more eligible issues,
+      the output has `Selection: ranking … with scripts/roadmap-selection.mjs.`
+      and the reason of the script. With one, the reason is
+      `oldest eligible issue`. With none, the result is `No eligible issue`.
+      When fewer than two are eligible, also pipe the input example of the spec
+      into `node scripts/roadmap-selection.mjs` and check its order. Run
       `git grep patchmill-roadmap-selection`. Expected: only old specs, plans,
       and mockups, and the documents of this issue.
 - [ ] **Step 7: Commit**
