@@ -44,9 +44,9 @@ uses the matching commands in `references/hosts.md`.
   - "Declined to judge" items get the next numbers after the highest issue
     number of that round, in the order that the report lists them.
   - IDs have no other form. Never add letters or other parts, such as `R1-N1`.
-  - An item that repeats an earlier declined or `Not graded` item without new
-    evidence gets no new ID and no row. The round's Findings cell in the rounds
-    table names it by its earlier ID, for example `4 (repeats R1-3)`.
+  - An item that repeats an earlier open, declined, or `Not graded` item without
+    new evidence gets no new ID and no row. The round's Findings cell in the
+    rounds table names it by its earlier ID, for example `4 (repeats R1-3)`.
 - **Open decision:** an item of the **Ask** group (section 4) that the author
   has not answered. It has a row in the Open table.
 - **Handover:** the part of the evidence above the review log. See section 9.
@@ -360,8 +360,9 @@ Repeat these steps until a stop condition in section 7 is met.
    - **Ask:** add a row to the Open table, with your recommendation. Do not
      change the code for it, and do not wait. Continue with the round.
    - **Left out** and **Routine:** add a row to the Declined table, with the
-     reason. The reason cites a line, fact, or requirement. A "Declined to
-     judge" item has severity `Not graded`.
+     reason. The reason cites a line, fact, or requirement. For a **Left out**
+     item it starts with `Left out:`, so that a later run can list the item in
+     the handover again. A "Declined to judge" item has severity `Not graded`.
    - In a chat, you can tell the author in a few plain lines what the round
      found and fixed. Do not ask anything, and do not wait for a reply.
 7. **Validate** on the new head (section 8). Skip this when the round made no
@@ -392,16 +393,22 @@ An item is in the **Ask** group when at least one of these is true:
 2. The loop wants to skip it, the requirements do not decide it, and skipping it
    gives up a capability or a clear maintainability improvement.
 3. The loop wants to skip it, and the cost if wrong is lost user data, a
-   security exposure, or an action on the wrong target. This applies also when
-   the requirements exclude it.
+   security exposure, or an action on the wrong target. The case must have a
+   realistic trigger or lose user data silently, as the Severity rules define
+   them. This applies also when the requirements exclude it.
 4. The fix goes against the design baseline, an ADR, or a process rule.
 5. The fix adds a new mechanism, reverts an earlier fix, or changes what users
    see in a way that the requirements do not ask for. A correction of wrong text
    is a normal fix.
-6. The loop cannot tell which group applies.
+6. The loop has checked the code and the requirements, and still cannot tell
+   which group applies. Never ask about a fact that the loop can check.
 
 - "New mechanism" has the meaning of the Smallest mechanism rule in
-  `references/review-criteria.md`.
+  `references/review-criteria.md`. A correction that restores something the PR
+  removed, or that uses a pattern the project already has, is not a new
+  mechanism.
+- A "Declined to judge" item can go in any group. When it is a real problem with
+  a small correction, such as two documents that contradict each other, fix it.
 - Do not skip a Minor finding only because it is Minor. When its fix is larger
   than the finding is worth, use **Ask** or **Routine**, by the rules above.
 - An instruction of the author, such as "leave out Windows support", decides the
@@ -556,7 +563,8 @@ Then write the evidence (section 9), and ask for decisions (section 10).
         `Nobody has approved this design yet.` and link the design page, or the
         spec when there is no page. When a design page or a spec was approved,
         say that instead.
-     4. **Left out:** one line for each **Left out** item and each known limit.
+     4. **Left out:** one line for each **Left out** item and each known limit,
+        from all runs.
      5. **Handled without you:** one line with the counts, such as
         `14 findings fixed and 6 set aside. The review log below has each one, and you can reopen any of them.`
         Add the fixes that no fresh reviewer saw, and why.

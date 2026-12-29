@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-29T11:05:23.691Z",
+  "installedAt": "2026-12-29T11:16:26.494Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -249,7 +249,7 @@
     },
     {
       "path": "pr-review-loop/SKILL.md",
-      "sha256": "5eb9a804d0770274db21f8d8c257af75a3d37fa4762df60f7799f364fc6fbbd1"
+      "sha256": "7ff351c1dc217052af4f76cc61f0bf6e214c9979d9e5100a59f80b2c673d05ac"
     },
     {
       "path": "receiving-code-review/SKILL.md",

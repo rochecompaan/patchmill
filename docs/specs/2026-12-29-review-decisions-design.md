@@ -57,14 +57,18 @@ An item is in the **Ask** group when at least one of these is true:
 2. The loop wants to skip it, the requirements do not decide it, and skipping it
    gives up a capability or a clear maintainability improvement.
 3. The loop wants to skip it, and the cost if wrong is lost user data, a
-   security exposure, or an action on the wrong target. This applies also when
-   the requirements exclude it.
+   security exposure, or an action on the wrong target. The case must have a
+   realistic trigger or lose user data silently, as the Severity rules define
+   them. This applies also when the requirements exclude it.
 4. The fix goes against the design baseline (section 3), an ADR, or a process
    rule.
 5. The fix adds a new mechanism, reverts an earlier fix, or changes what users
    see in a way that the requirements do not ask for. A correction of wrong text
    is a normal fix.
-6. The loop cannot tell which group applies.
+6. The loop has checked the code and the requirements, and still cannot tell
+   which group applies. Never ask about a fact that the loop can check.
+
+A "Declined to judge" item can go in any group, also **Fix**.
 
 A Minor finding whose fix is larger than the finding is worth goes to **Ask** or
 **Routine** by the same rules. The loop does not defer a Minor finding only
