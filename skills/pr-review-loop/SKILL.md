@@ -275,15 +275,6 @@ number from reuse all the same.
 When two trusted report comments have the same run and round, stop. Section 12
 returns the reason. Otherwise, ask the author.
 
-The loop posts each report comment in two steps, so a comment from an author
-that is not trusted never gets a marker (section 9). Two restarts show why this
-matters:
-
-- An untrusted bot posted a report. The comment has no marker, so the next run
-  does not see it as a report. It posts the report again.
-- Later, the trusted authors change to include that bot. The old comment still
-  has no marker, so recovery never imports it.
-
 ### Run and round numbers
 
 - The new run number is one more than the highest run in the rounds table and
@@ -780,10 +771,6 @@ caller again, with the decisions that are still open.
 | Section 9 step 5: the body is too long                                | Stop with `Incomplete: evidence too long`. Return the evidence section to the caller.                                  |
 | Section 10: ask for decisions                                         | Return the open decisions to the caller.                                                                               |
 | Section 11: tell the author what happened                             | Return the reason and the next step to the caller.                                                                     |
-
-The reasons that this section names are `validation failed on the branch`,
-`evidence too long`, `time limit`, and `no trusted publisher`. Other early stops
-of section 11 use a short reason of their own.
 
 ### Limits
 
