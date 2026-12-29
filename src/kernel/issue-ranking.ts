@@ -153,6 +153,16 @@ export async function rankEligibleIssues(
   });
 }
 
+/** The deprecation warning for skills.selection, when the project sets it. */
+export function selectionSkillWarning(
+  config: PatchmillConfig,
+): string | undefined {
+  if (config.skills.selection === null) return undefined;
+  return config.selectionHook === undefined
+    ? "skills.selection is deprecated and will be removed in a later release. Use selectionHook instead."
+    : "skills.selection is deprecated and ignored, because selectionHook is set. Remove skills.selection.";
+}
+
 /** Whether a Selection hook or a Selection skill ranks the issues. */
 export function hasIssueRanking(config: PatchmillConfig): boolean {
   return config.selectionHook !== undefined || config.skills.selection !== null;

@@ -233,6 +233,17 @@ test("a failed host check exits 1 before the lock", async (t) => {
   assert.equal(h.lockRequests(), 0);
 });
 
+test("a Selection skill gets one deprecation warning", async (t) => {
+  const h = await harness(t, { skills: { selection: "skills/selection" } });
+  assert.equal(await main([], h.options), 0);
+  assert.deepEqual(
+    h.stderr.filter((line) => line.includes("skills.selection")),
+    [
+      "Warning: skills.selection is deprecated and will be removed in a later release. Use selectionHook instead.",
+    ],
+  );
+});
+
 test("a live lock owner exits 2", async (t) => {
   const h = await harness(t);
   const code = await main([], {

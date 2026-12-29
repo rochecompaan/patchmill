@@ -8,7 +8,11 @@ import { createTriagePi } from "../../test-support/triage-fixture.ts";
 import { parseConfig } from "../config/config.ts";
 import { UNTRUSTED_BEGIN, UNTRUSTED_END } from "./envelope.ts";
 import type { RankedIssue } from "./issue-order.ts";
-import { rankEligibleIssues, selectionTimeoutMs } from "./issue-ranking.ts";
+import {
+  rankEligibleIssues,
+  selectionSkillWarning,
+  selectionTimeoutMs,
+} from "./issue-ranking.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
 
 const FALLBACK = "oldest first (selection skill failed)";
@@ -297,6 +301,24 @@ test("falls back on a failed repository lookup without starting Pi", async (t) =
   assert.match(f.warnings.join("\n"), /host down/);
   await assert.rejects(fs.stat(join(f.root, "launches")), { code: "ENOENT" });
 });
+
+for (const [name, value, expected] of [
+  ["only the hook", { selectionHook: "rank.mjs" }, undefined],
+  [
+    "the hook and the skill",
+    { selectionHook: "rank.mjs", skills: { selection: "x" } },
+    "skills.selection is deprecated and ignored, because selectionHook is set. Remove skills.selection.",
+  ],
+  [
+    "only the skill",
+    { skills: { selection: "x" } },
+    "skills.selection is deprecated and will be removed in a later release. Use selectionHook instead.",
+  ],
+  ["neither", {}, undefined],
+] as const)
+  test(`the deprecation warning with ${name}`, () => {
+    assert.equal(selectionSkillWarning(parseConfig(value)), expected);
+  });
 
 test("uses at most 15 minutes", () => {
   assert.equal(selectionTimeoutMs(null), 900_000);

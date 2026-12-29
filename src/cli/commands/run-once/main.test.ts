@@ -183,6 +183,24 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
+test("a Selection skill gets one deprecation warning", async (t) => {
+  const h = await harness(t);
+  await writeFile(
+    join(h.root, CONFIG_FILE),
+    JSON.stringify({ skills: { selection: "skills/selection" } }),
+  );
+  await main(["--issue", "9"], {
+    ...h.options,
+    runOneIssue: async () => ({ status: "no-work" }),
+  });
+  assert.deepEqual(
+    h.stderr.filter((line) => line.includes("skills.selection")),
+    [
+      "Warning: skills.selection is deprecated and will be removed in a later release. Use selectionHook instead.",
+    ],
+  );
+});
+
 test("configuration errors return failure without entering the kernel", async (t) => {
   const f = await harness(t);
   await rm(join(f.root, CONFIG_FILE));
