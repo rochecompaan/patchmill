@@ -453,3 +453,26 @@ test("a script cannot change the guard of its own exit", async (t) => {
   assert.ok(result.kind === "stopped", JSON.stringify(result));
   assert.match(result.reason, /changed since the run started/);
 });
+
+test("the issue comment of a stop has no script output", async (t) => {
+  const secret = "token-123";
+  for (const step of [
+    `run: echo ${secret} >&2; exit 7`,
+    `run: echo KEY=${secret}; exit 7`,
+    `run: echo A=${secret}\n    sets: [A, B]`,
+    `run: 'true'\n    exit_codes:\n      0: { name: ok, guard: 'echo ${secret}; exit 1', end: done }`,
+  ]) {
+    const f = await setupWorkflow(t, {
+      yaml: flow(`  - id: one\n    ${step}\n`),
+      mode: "labels",
+    });
+    const engine = f.engine();
+    await engine.start("flow");
+    const result = await engine.advance();
+    assert.ok(result.kind === "stopped");
+    assert.match(result.reason, /token-123/);
+    const issue = JSON.stringify(f.host.state());
+    assert.match(issue, /Step \\"one\\" stopped/);
+    assert.doesNotMatch(issue, /token-123/);
+  }
+});

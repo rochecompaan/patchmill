@@ -8,13 +8,23 @@ export function described(target: Target): string {
     : `The run is now at step "${target.goto}".`;
 }
 
+/** The output can hold private values, so an issue comment never has it. */
+export type Failure = { reason: string; output?: string };
+
+export const failureText = ({ reason, output = "" }: Failure) =>
+  `${reason}${output}`;
+
 /** Why a script gave no usable exit code. */
-export function scriptFailure(result: ScriptResult): string | undefined {
-  if (result.kind === "aborted") return "the run paused.";
+export function scriptFailure(result: ScriptResult): Failure | undefined {
+  if (result.kind === "aborted") return { reason: "the run paused." };
+  const output = shown(result);
   if (result.kind === "timed-out")
-    return `the script reached its limit of ${result.minutes} minutes.${shown(result)}`;
+    return {
+      reason: `the script reached its limit of ${result.minutes} minutes.`,
+      output,
+    };
   return result.code < 0
-    ? `the script did not finish.${shown(result)}`
+    ? { reason: "the script did not finish.", output }
     : undefined;
 }
 

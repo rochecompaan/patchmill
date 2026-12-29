@@ -5,7 +5,14 @@ import type { WorkflowState } from "../kernel/workflow-state.ts";
 import type { EventLedger, RunnerIdentity } from "../ledger/types.ts";
 import type { CommandRunner } from "../process/command.ts";
 import type { EndStatus, Step, StepExit, Target } from "./definition.ts";
-import { described, outputOf, scriptFailure, shown } from "./engine-text.ts";
+import {
+  described,
+  failureText,
+  outputOf,
+  scriptFailure,
+  shown,
+  type Failure,
+} from "./engine-text.ts";
 import type { Participant } from "./participant.ts";
 import { promptText } from "./prompt-text.ts";
 import { requestsFolder, serveRequests, type StepRequest } from "./requests.ts";
@@ -108,12 +115,13 @@ export type WorkflowEngineInput = {
 /** What the work on one visit asks the engine to do. */
 type Outcome =
   | { kind: "exit"; exit: StepExit; by: EndedBy; values?: Values }
-  | { kind: "stop"; reason: string }
+  | ({ kind: "stop" } & Failure)
   /** The same visit again, or the next one after a change by a request. */
   | { kind: "again" }
   | { kind: "waiting" }
   | { kind: "paused" };
 type Values = Record<string, string>;
+type Taken = { ok: true; now: string } | ({ ok: false } & Failure);
 type Work = {
   state: WorkflowRunState;
   snapshot: Snapshot;
@@ -214,12 +222,12 @@ export function createWorkflowEngine(
       note?: string;
       request?: string;
     },
-  ): Promise<StepAnswer> {
+  ): Promise<Taken> {
     const { state } = work;
     const { exit, target, by, note, request, values = {} } = chosen;
     if (exit.guard !== undefined) {
       const step = stepOf(work);
-      let refusal: string | undefined;
+      let refusal: Failure | undefined;
       try {
         const result = await runText(
           state,
@@ -230,14 +238,18 @@ export function createWorkflowEngine(
         );
         refusal = scriptFailure(result);
         if (result.kind === "exited" && result.code !== 0)
-          refusal = `it exited with code ${result.code}.${shown(result)}`;
+          refusal = {
+            reason: `it exited with code ${result.code}.`,
+            output: shown(result),
+          };
       } catch (error) {
-        refusal = errorMessage(error);
+        refusal = { reason: errorMessage(error) };
       }
       if (refusal !== undefined)
         return {
+          ...refusal,
           ok: false,
-          reason: `The guard refused the exit "${exit.name}" of step "${state.step}": ${refusal}`,
+          reason: `The guard refused the exit "${exit.name}" of step "${state.step}": ${refusal.reason}`,
         };
     }
     return change(
@@ -308,13 +320,14 @@ export function createWorkflowEngine(
           `Step "${state.step}" has no exit "${request.exit}" to choose. Exits: ${exitNames(exits).join(", ")}.`,
         );
       const { by, note, request: id } = request;
-      return take(found, {
+      const taken = await take(found, {
         exit,
         target: exit.target,
         by,
         ...(note !== undefined ? { note } : {}),
         ...(id !== undefined ? { request: id } : {}),
       });
+      return taken.ok ? taken : refuse(failureText(taken));
     });
 
   const setStep = (request: SetStep) =>
@@ -367,12 +380,13 @@ export function createWorkflowEngine(
       for (const line of text.split("\n")) if (line.trim()) report(line);
     const failure = scriptFailure(result);
     if (failure !== undefined || result.kind !== "exited")
-      return { kind: "stop", reason: failure ?? "" };
+      return { kind: "stop", ...(failure ?? { reason: "" }) };
     const exit = step.exits.find((other) => other.code === result.code);
     if (!exit)
       return {
         kind: "stop",
-        reason: `the script exited with code ${result.code}, which the step does not list.${shown(result)}`,
+        reason: `the script exited with code ${result.code}, which the step does not list.`,
+        output: shown(result),
       };
     if (exit.target === "keep-waiting") {
       const { runId, visit } = state;
@@ -386,7 +400,8 @@ export function createWorkflowEngine(
     if (result.code === 0 && missing.length > 0)
       return {
         kind: "stop",
-        reason: `the script printed no value for ${missing.join(", ")}.${shown(result)}`,
+        reason: `the script printed no value for ${missing.join(", ")}.`,
+        output: shown(result),
       };
     return { kind: "exit", exit, by: "script", values };
   }
@@ -489,7 +504,7 @@ export function createWorkflowEngine(
       if (status.kind === "ended")
         return { kind: "ended", status: status.status };
       if (status.kind === "stopped")
-        return { kind: "stopped", step, reason: status.reason };
+        return { kind: "stopped", step, reason: failureText(status) };
       if (pause?.aborted) return { kind: "paused", step };
       const signal = pause
         ? AbortSignal.any([pause, stop.signal])
@@ -517,7 +532,7 @@ export function createWorkflowEngine(
         if (outcome.kind === "waiting" || outcome.kind === "paused")
           return { kind: outcome.kind, step };
         if (outcome.kind === "stop") {
-          await stopHere(now, outcome.reason);
+          await stopHere(now, outcome);
         } else if (outcome.kind === "exit" && snapshot) {
           const { exit, by, values } = outcome;
           if (exit.target === "keep-waiting") return;
@@ -527,8 +542,9 @@ export function createWorkflowEngine(
           );
           if (answer.ok) return;
           if (pause?.aborted) return { kind: "paused", step };
-          if (by === "maintainer") refused = { visit, reason: answer.reason };
-          else await stopHere(now, answer.reason);
+          if (by === "maintainer")
+            refused = { visit, reason: failureText(answer) };
+          else await stopHere(now, answer);
         }
         return undefined;
       });
@@ -536,10 +552,16 @@ export function createWorkflowEngine(
     }
   }
 
-  async function stopHere(state: WorkflowRunState, reason: string) {
-    const text = `Step "${state.step}" stopped: ${reason}`;
-    report(text);
-    await save(stopRun(state, text));
+  async function stopHere(
+    state: WorkflowRunState,
+    { reason, output }: Failure,
+  ) {
+    const failure = {
+      reason: `Step "${state.step}" stopped: ${reason}`,
+      ...(output ? { output } : {}),
+    };
+    report(failureText(failure));
+    await save(stopRun(state, failure));
   }
 
   return {

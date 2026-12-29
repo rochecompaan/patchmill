@@ -1,4 +1,5 @@
 import type { RunnerIdentity } from "../ledger/types.ts";
+import type { Failure } from "./engine-text.ts";
 import {
   statusOf,
   stepChanged,
@@ -45,11 +46,11 @@ export function changeStep(
 
 export function stopRun(
   state: WorkflowRunState,
-  reason: string,
+  failure: Failure,
 ): WorkflowRunState {
   return withStatusSent(state, {
     ...state,
-    status: { kind: "stopped", reason },
+    status: { kind: "stopped", ...failure },
   });
 }
 

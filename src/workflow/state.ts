@@ -31,7 +31,11 @@ export type HistoryEntry = {
 };
 export type RunStatus =
   | { kind: "active" }
-  | { kind: "stopped"; reason: string }
+  | {
+      kind: "stopped";
+      reason: string;
+      /** Only for the runner. */ output?: string;
+    }
   | { kind: "ended"; status: EndStatus };
 export type WorkflowRunState = {
   version: 1;
@@ -233,7 +237,7 @@ export function statusOf(state: WorkflowRunState): StatusUpdate {
   if (status.kind === "active") return { status: "inProgress", runId };
   const summary =
     status.kind === "stopped"
-      ? status.reason
+      ? `${status.reason}${status.output ? " The run state on the runner has the script's output." : ""}`
       : (state.history.at(-1)?.note ?? `Workflow ${state.workflow} ended.`);
   return {
     status: status.kind === "stopped" ? "needsInfo" : status.status,
@@ -293,7 +297,9 @@ const isTarget: Check = (value) =>
 const isStatus: Check = (value) =>
   isRecord(value) &&
   (value.kind === "active" ||
-    (value.kind === "stopped" && typeof value.reason === "string") ||
+    (value.kind === "stopped" &&
+      typeof value.reason === "string" &&
+      maybe((output) => typeof output === "string")(value.output)) ||
     (value.kind === "ended" && among(STEP_END_STATUSES)(value.status)));
 
 const ENTRY: Record<keyof HistoryEntry, Check> = {
