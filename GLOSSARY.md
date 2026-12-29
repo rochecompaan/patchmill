@@ -285,8 +285,8 @@ the end of a review run or after the maintainer's answers. It is not a round.
 _Avoid_: Extra round
 
 **Design baseline**: The document that the reviewers compare the finished change
-with: the approved Design page, else the spec, else the issue. _Avoid_: Design
-review
+with: the approved Design page, else the spec, else the issue, else the pull
+request description. _Avoid_: Design review
 
 **Handover**: The visible part of the Review evidence: the Open decisions, what
 to try, the differences from the design, what was left out, and a count of what
