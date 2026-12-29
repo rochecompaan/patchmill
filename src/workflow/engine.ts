@@ -11,6 +11,7 @@ import {
   outputOf,
   scriptFailure,
   shown,
+  thrown,
   type Failure,
 } from "./engine-text.ts";
 import type { Participant } from "./participant.ts";
@@ -256,7 +257,7 @@ export function createWorkflowEngine(
             output: shown(result),
           };
       } catch (error) {
-        refusal = { reason: errorMessage(error) };
+        refusal = thrown(error);
       }
       if (refusal !== undefined)
         return {
@@ -541,7 +542,7 @@ export function createWorkflowEngine(
           ...(refused?.visit === visit ? { refused: refused.reason } : {}),
         });
       } catch (error) {
-        outcome = { kind: "stop", reason: errorMessage(error) };
+        outcome = { kind: "stop", ...thrown(error) };
       }
       const result = await inOrder(async (): Promise<Advance | undefined> => {
         const now = await mustRead();

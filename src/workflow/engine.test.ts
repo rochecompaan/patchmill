@@ -521,3 +521,20 @@ test("a prompt can start in a fixed folder", async (t) => {
   );
   assert.equal(people.prompted[0]?.cwd, await f.runFolder());
 });
+
+test("the issue comment of a missing cwd has no stored value", async (t) => {
+  const f = await setupWorkflow(t, {
+    yaml: flow(
+      "  - { id: one, run: echo A=/token-123, sets: [A] }\n  - { id: two, run: 'true', cwd: $PATCHMILL_A }\n",
+    ),
+    mode: "labels",
+  });
+  const engine = f.engine();
+  await engine.start("flow");
+  const result = await engine.advance();
+  assert.ok(result.kind === "stopped");
+  assert.match(result.reason, /token-123 is not a folder/);
+  const issue = JSON.stringify(f.host.state());
+  assert.match(issue, /Step \\"two\\" stopped/);
+  assert.doesNotMatch(issue, /token-123/);
+});

@@ -1,3 +1,4 @@
+import { errorMessage } from "../kernel/errors.ts";
 import { WORKFLOW_STATUS_TITLES } from "../kernel/workflow-state.ts";
 import type { Target } from "./definition.ts";
 import type { ScriptResult } from "./script.ts";
@@ -13,6 +14,12 @@ export type Failure = { reason: string; output?: string };
 
 export const failureText = ({ reason, output = "" }: Failure) =>
   `${reason}${output}`;
+
+/** An error message can have a path or a value, so it counts as output. */
+export const thrown = (error: unknown): Failure => ({
+  reason: "Patchmill could not run it.",
+  output: ` ${errorMessage(error)}`,
+});
 
 /** Why a script gave no usable exit code. */
 export function scriptFailure(result: ScriptResult): Failure | undefined {

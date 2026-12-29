@@ -238,7 +238,7 @@ export function statusOf(state: WorkflowRunState): StatusUpdate {
   if (status.kind === "active") return { status: "inProgress", runId };
   const summary =
     status.kind === "stopped"
-      ? `${status.reason}${status.output ? " The run state on the runner has the script's output." : ""}`
+      ? `${status.reason}${status.output ? " The run state on the runner has the details." : ""}`
       : (state.history.at(-1)?.note ?? `Workflow ${state.workflow} ended.`);
   return {
     status: status.kind === "stopped" ? "needsInfo" : status.status,
