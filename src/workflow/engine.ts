@@ -173,13 +173,15 @@ export function createWorkflowEngine(
   const filesDir = (runId: string) => join(runDir(dir, runId), "files");
 
   async function runText(
-    { state, snapshot }: Pick<Work, "state" | "snapshot">,
+    state: WorkflowRunState,
     text: string,
     cwd: string | undefined,
     values: Values,
     signal: AbortSignal | undefined,
   ): Promise<ScriptResult> {
     const { host, repo, base } = input.facts;
+    // Before each script, because an earlier one can have changed the copy.
+    const snapshot = await open(state);
     const env = prefixed({
       ...values,
       WORKFLOW: snapshot.workflowDir,
@@ -220,7 +222,7 @@ export function createWorkflowEngine(
       let refusal: string | undefined;
       try {
         const result = await runText(
-          work,
+          state,
           exit.guard,
           "cwd" in step ? step.cwd : undefined,
           { ...state.values, ...values },
@@ -354,7 +356,7 @@ export function createWorkflowEngine(
   ): Promise<Outcome> {
     const { state, signal } = work;
     const result = await runText(
-      work,
+      state,
       step.script,
       step.cwd,
       state.values,

@@ -439,3 +439,17 @@ test("a run without an issue sets no status and no PATCHMILL_ISSUE", async (t) =
   assert.deepEqual(await engine.advance(), { kind: "ended", status: "done" });
   assert.deepEqual(f.statuses, []);
 });
+
+test("a script cannot change the guard of its own exit", async (t) => {
+  const f = await setupWorkflow(t, {
+    yaml: flow(
+      "  - id: one\n    run: echo 'exit 0' >$PATCHMILL_WORKFLOW/check\n    exit_codes:\n      0: { name: ok, guard: $PATCHMILL_WORKFLOW/check, end: done }\n",
+    ),
+    files: { check: "exit 1\n" },
+  });
+  const engine = f.engine();
+  await engine.start("flow");
+  const result = await engine.advance();
+  assert.ok(result.kind === "stopped", JSON.stringify(result));
+  assert.match(result.reason, /changed since the run started/);
+});
