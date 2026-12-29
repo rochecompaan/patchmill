@@ -324,8 +324,16 @@ Run-once workflow result. _Avoid_: Pipeline status
 
 **Provider failure**: An assistant message that Pi recorded with
 `stopReason: "error"`, because the model provider refused or failed the request.
-Its text is the provider's error message, or a fixed text when that is empty. An
-aborted reply is not a Provider failure. _Avoid_: auth error, Pi crash
+Its text is the provider's error message, or a fixed text when that is empty.
+Its kind is a refused sign-in, a usage limit, or other. An aborted reply is not
+a Provider failure. _Avoid_: auth error, Pi crash
+
+**Quota wait**: The part of a Run attempt in which a phase session waits for the
+model provider's usage limit to reset. The same session continues at the end of
+the wait, unless the maintainer stops the run or closes the console first. The
+attempt keeps its lock, and the issue stays In Progress. Patchmill starts one
+only when the Provider failure gives a near reset time. _Avoid_: Budget wait,
+retry, backoff
 
 **Pi session log**: A raw, potentially sensitive Pi execution transcript used as
 evidence and as input when normalizing usage. It is not a runner policy or audit
