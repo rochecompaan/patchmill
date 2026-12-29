@@ -64,6 +64,8 @@ seed the detected username for comment trust, not account selection.
 `git.baseBranch: null` uses the remote default branch. Both planning gates
 default off, and [approval labels](/reference/workflow-labels/#approval-labels)
 can change them for one issue. The four skill paths each name a directory with
-`SKILL.md`. `skills.selection` is `null`, so selection is oldest first.
-`retro.unattended` is off, so only interactive runs offer a Retro. See
-[Configuration](/getting-started/configuration/) for these boundaries.
+`SKILL.md`. Selection is oldest first, unless you add a
+[`selectionHook`](/getting-started/configuration/#selection-hook).
+`skills.selection` is deprecated. `retro.unattended` is off, so only interactive
+runs offer a Retro. See [Configuration](/getting-started/configuration/) for
+these boundaries.

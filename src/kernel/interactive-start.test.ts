@@ -9,6 +9,7 @@ import {
   waitForLaunch,
 } from "../../test-support/triage-fixture.ts";
 import { parseConfig } from "../config/config.ts";
+import { runCommand } from "../process/command.ts";
 import { prepareInteractiveRun } from "./interactive-start.ts";
 import type { RunOnceDeps } from "./run-once.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
@@ -176,6 +177,30 @@ test("prepareInteractiveRun reports the selected line with a selection skill", a
   assert.deepEqual(withoutProgress(reports), [
     "Selected issue #8: milestone v1",
   ]);
+});
+
+test("prepareInteractiveRun reports the issue that the selection hook ranks first", async (t) => {
+  const s = await withSelectionSkill(t);
+  // A Pi launch would record itself here; the hook must start none.
+  s.d.deps.piCommand = await createTriagePi(s.root, []);
+  s.d.deps.runner = runCommand;
+  s.d.deps.host.listOpenIssues = async () => [];
+  await fs.writeFile(
+    join(s.root, "rank.mjs"),
+    `console.log('{"order":[{"issue":8,"reason":"milestone v1"}]}');`,
+  );
+  const reports: string[] = [];
+  const start = await prepareInteractiveRun({
+    config: parseConfig({ selectionHook: "rank.mjs" }),
+    deps: s.d.deps,
+    report: (line) => reports.push(line),
+    sweep: async () => {},
+  });
+  assert.deepEqual(start, { kind: "ready", issue: 8 });
+  assert.deepEqual(withoutProgress(reports), [
+    "Selected issue #8: milestone v1",
+  ]);
+  await assert.rejects(fs.stat(join(s.root, "launches")), { code: "ENOENT" });
 });
 
 test("prepareInteractiveRun returns cancelled when the signal aborts during ranking", async (t) => {

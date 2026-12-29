@@ -17,14 +17,15 @@ patchmill run-once --issue 123 --plan-only
 ```
 
 Without `--issue`, selection takes the oldest open issue with `agent-ready` or
-`in-progress`. When `skills.selection` names a Selection skill, the skill ranks
-the eligible issues instead, and In Progress issues stay before Ready work. See
-[Configuration](/getting-started/configuration/#skills-and-pi). The dry-run
-`Selection` row shows why the issue was selected. Explicit selection requires an
-open issue, but does not require `agent-ready`. The local issue lock still
-prevents concurrent attempts. Dry run prints selection and the derived phase
-without claiming or running Pi. `--plan-only` stops after planning completes and
-never starts implementation. It does not bypass either planning gate.
+`in-progress`. When `selectionHook` names a script, the script ranks the
+eligible issues instead, and In Progress issues stay before Ready work. See
+[Selection hook](/getting-started/configuration/#selection-hook). The older
+`skills.selection` is deprecated. The dry-run `Selection` row shows why the
+issue was selected. Explicit selection requires an open issue, but does not
+require `agent-ready`. The local issue lock still prevents concurrent attempts.
+Dry run prints selection and the derived phase without claiming or running Pi.
+`--plan-only` stops after planning completes and never starts implementation. It
+does not bypass either planning gate.
 
 Every selection also requires all native issue dependencies to be closed.
 Automatic selection skips issues with open or unreadable dependencies. Explicit

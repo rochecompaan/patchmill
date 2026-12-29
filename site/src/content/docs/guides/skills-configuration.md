@@ -14,7 +14,7 @@ It leaves valid configuration unchanged and does not migrate earlier versions.
 See [Skills workflow](/reference/skills-workflow/) for diagrams of the skills
 that each phase uses.
 
-Four skill keys exist in `patchmill.config.json`, and an optional fifth,
+Four skill keys exist in `patchmill.config.json`, and a deprecated fifth,
 `selection`:
 
 ```json
@@ -29,15 +29,16 @@ Four skill keys exist in `patchmill.config.json`, and an optional fifth,
 }
 ```
 
-Each path names a directory with `SKILL.md`. `selection` defaults to `null`. Set
-it to a Selection skill, such as `.patchmill/skills/patchmill-issue-selection`,
-to rank the eligible issues for automatic selection. See
-[Configuration](/getting-started/configuration/#skills-and-pi). Custom entry
-points must preserve the result protocol and the kernel's ownership boundaries.
-Put environment setup, review, and evidence instructions in skills or
-`AGENTS.md`. They are not extra configuration hooks. The retro skill is the one
-skill that may write to the host: it may create `retro` issues, comment on them,
-and create the `retro` label.
+Each path names a directory with `SKILL.md`. To set the order in which Patchmill
+starts issues, use the
+[Selection hook](/getting-started/configuration/#selection-hook), which is a
+script and not a skill. `selection` defaults to `null` and is deprecated. It
+names a Selection skill, which ranks the issues in an agent session. Custom
+entry points must preserve the result protocol and the kernel's ownership
+boundaries. Put environment setup, review, and evidence instructions in skills
+or `AGENTS.md`. They are not extra configuration hooks. The retro skill is the
+one skill that may write to the host: it may create `retro` issues, comment on
+them, and create the `retro` label.
 
 ## Installed pack
 

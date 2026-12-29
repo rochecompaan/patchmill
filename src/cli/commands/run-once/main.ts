@@ -2,6 +2,7 @@ import { prepareInteractiveRun } from "../../../kernel/interactive-start.ts";
 import { formatRunResult } from "../../../kernel/console.ts";
 import { startConsole } from "../../../console/start.ts";
 import { loadConfig } from "../../../config/config.ts";
+import { selectionSkillWarning } from "../../../kernel/issue-ranking.ts";
 import { stateTrackingMode } from "../../../kernel/state-tracking-mode.ts";
 import { runOneIssue, type RunOnceOptions } from "../../../kernel/run-once.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
@@ -75,6 +76,8 @@ export async function main(
       output.stderr(gate.reason);
       return 1;
     }
+    const deprecated = selectionSkillWarning(config);
+    if (deprecated !== undefined) output.stderr(`Warning: ${deprecated}`);
     const runner = options.runner ?? runCommand;
     const deps = createRunOnceDeps({ config, repoRoot, runner, output });
     if (runOptions.interactive) {

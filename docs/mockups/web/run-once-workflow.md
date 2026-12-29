@@ -62,7 +62,7 @@ These are proposals, unless marked as agreed.
   in which Patchmill starts issues: work in progress, then bugs and retro
   issues, then the milestones. The mockup gets the order from
   `scripts/roadmap-selection-lib.mjs`. That script belongs to this repository.
-  Another repository can use another Selection skill, so the server must supply
+  Another repository can use another Selection hook, so the server must supply
   the order, the reasons and maybe the groups.
 - **Images** show in issue text, comments and messages. The current client shows
   only their alternative text.

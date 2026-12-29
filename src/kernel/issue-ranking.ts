@@ -10,22 +10,21 @@ import {
   lastProviderFailure,
   providerFailureNotice,
 } from "./provider-failure.ts";
+import {
+  parseOrder,
+  settleRanking,
+  type RankedIssue,
+  type RankingOutcome,
+} from "./issue-order.ts";
 import type { EligibilityProgress } from "./issue-selection.ts";
 import { parseJsonBlock } from "./result.ts";
 import type { RunOnceDeps } from "./run-once.ts";
 import { durationText } from "./stall-text.ts";
+import { rankWithHook } from "./selection-hook.ts";
 import type { TrackedIssue } from "./workflow-state.ts";
-
-/** One eligible issue in its final Issue ranking position. */
-export type RankedIssue = { issue: TrackedIssue; reason: string };
 
 /** A ranking blocks the Runner, so its Session cap never exceeds this. */
 export const SELECTION_LIMIT_MINUTES = 15;
-
-export const NOT_RANKED_REASON = "not ranked; oldest first";
-export const FALLBACK_REASON = "oldest first (selection skill failed)";
-export const IN_PROGRESS_PREFIX = "In Progress before Ready work; ";
-const REASON_LIMIT = 200;
 
 export type RankingDeps = Pick<
   RunOnceDeps,
@@ -45,8 +44,6 @@ export type RankingInput = {
   progress?: (line: string) => void;
 };
 
-type Entry = { issue: number; reason: string };
-
 export function selectionTimeoutMs(timeoutMinutes: number | null): number {
   return (
     Math.min(
@@ -56,48 +53,7 @@ export function selectionTimeoutMs(timeoutMinutes: number | null): number {
   );
 }
 
-function validateOrder(value: unknown): Entry[] | string {
-  if (value === null || typeof value !== "object" || Array.isArray(value))
-    return "result is not a JSON object";
-  const order = (value as Record<string, unknown>).order;
-  if (!Array.isArray(order)) return "order is not an array";
-  const entries: Entry[] = [];
-  for (const [index, item] of order.entries()) {
-    if (item === null || typeof item !== "object" || Array.isArray(item))
-      return `order[${index}] is not an object`;
-    const { issue, reason } = item as Record<string, unknown>;
-    if (typeof issue !== "number" || !Number.isInteger(issue))
-      return `order[${index}].issue is not an integer`;
-    if (typeof reason !== "string" || reason.trim() === "")
-      return `order[${index}].reason is not a non-empty string`;
-    entries.push({ issue, reason: reason.trim().slice(0, REASON_LIMIT) });
-  }
-  return entries;
-}
-
-/** Moves In Progress issues before Ready ones; each group keeps its order. */
-function inProgressFirst(ranked: RankedIssue[]): RankedIssue[] {
-  const result: RankedIssue[] = [];
-  const ready: RankedIssue[] = [];
-  for (const entry of ranked) {
-    if (entry.issue.status !== "inProgress") {
-      ready.push(entry);
-      continue;
-    }
-    // It moved when a Ready issue was ranked before it.
-    result.push(
-      ready.length
-        ? { ...entry, reason: IN_PROGRESS_PREFIX + entry.reason }
-        : entry,
-    );
-  }
-  return [...result, ...ready];
-}
-
-type SessionOutcome =
-  | { kind: "aborted" }
-  | { kind: "failed"; reason: string }
-  | { kind: "ranked"; entries: Entry[] };
+type SessionOutcome = RankingOutcome | { kind: "aborted" };
 
 async function runSession(input: RankingInput): Promise<SessionOutcome> {
   const { config, deps, signal, skillPath } = input;
@@ -173,15 +129,17 @@ async function runSession(input: RankingInput): Promise<SessionOutcome> {
         : `the session exited with code ${session.exitCode}`,
     };
   }
-  const parsed = parseJsonBlock(session.stdout, validateOrder);
+  const parsed = parseJsonBlock(session.stdout, (value) =>
+    parseOrder(value, "skill"),
+  );
   return parsed.ok
     ? { kind: "ranked", entries: parsed.value }
     : { kind: "failed", reason: parsed.reason };
 }
 
 /**
- * The Issue ranking: every eligible issue once, in final order, with its
- * reason. Skill failures fall back to oldest first with one warning.
+ * The Issue ranking of the Selection skill. Skill failures fall back to oldest
+ * first with one warning.
  */
 export async function rankEligibleIssues(
   input: RankingInput,
@@ -189,43 +147,37 @@ export async function rankEligibleIssues(
   if (input.signal?.aborted) return "aborted";
   const outcome = await runSession(input);
   if (outcome.kind === "aborted") return "aborted";
-  const fallback = (reason: string) => {
-    input.warn(`Selection skill failed: ${reason}; using oldest first.`);
-    return inProgressFirst(
-      input.eligible.map((issue) => ({ issue, reason: FALLBACK_REASON })),
-    );
-  };
-  if (outcome.kind === "failed") return fallback(outcome.reason);
+  return settleRanking({
+    eligible: input.eligible,
+    outcome,
+    source: "skill",
+    warn: input.warn,
+  });
+}
 
-  const byNumber = new Map(input.eligible.map((i) => [i.number, i]));
-  const ranked: RankedIssue[] = [];
-  const dropped: number[] = [];
-  for (const entry of outcome.entries) {
-    const issue = byNumber.get(entry.issue);
-    if (!issue || ranked.some((r) => r.issue.number === entry.issue)) {
-      dropped.push(entry.issue);
-      continue;
-    }
-    ranked.push({ issue, reason: entry.reason });
-  }
-  if (!ranked.length) return fallback("the result ranks no eligible issue");
-  if (dropped.length)
-    input.warn(
-      `Selection skill ranked unknown or repeated issues: ${dropped.map((n) => `#${n}`).join(", ")}; ignoring them.`,
-    );
-  for (const issue of input.eligible)
-    if (!ranked.some((r) => r.issue.number === issue.number))
-      ranked.push({ issue, reason: NOT_RANKED_REASON });
-  return inProgressFirst(ranked);
+/** The deprecation warning for skills.selection, when the project sets it. */
+export function selectionSkillWarning(
+  config: PatchmillConfig,
+): string | undefined {
+  if (config.skills.selection === null) return undefined;
+  return config.selectionHook === undefined
+    ? "skills.selection is deprecated and will be removed in a later release. Use selectionHook instead."
+    : "skills.selection is deprecated and ignored, because selectionHook is set. Remove skills.selection.";
+}
+
+/** Whether a Selection hook or a Selection skill ranks the issues. */
+export function hasIssueRanking(config: PatchmillConfig): boolean {
+  return config.selectionHook !== undefined || config.skills.selection !== null;
 }
 
 /**
- * The `rank` and `lockHeld` inputs of `selectRunIssue` for a run. Empty when
- * no Selection skill is configured, so selection stays oldest first.
+ * The ranking inputs of `selectRunIssue` for a run. The Selection hook wins
+ * over the Selection skill. Empty when neither is configured, so selection
+ * stays oldest first.
  */
 export function rankingInputs(input: {
   config: PatchmillConfig;
-  deps: RankingDeps;
+  deps: RankingDeps & Pick<RunOnceDeps, "runner">;
   signal?: AbortSignal;
   report: (line: string) => void;
 }): {
@@ -234,8 +186,8 @@ export function rankingInputs(input: {
   progress?: EligibilityProgress;
 } {
   const { config, deps, signal, report } = input;
-  if (config.skills.selection === null) return {};
-  const skillPath = resolve(deps.repoRoot, config.skills.selection);
+  if (!hasIssueRanking(config)) return {};
+  const warn = (message: string) => report(`Warning: ${message}`);
   let started = 0;
   return {
     progress: {
@@ -248,16 +200,26 @@ export function rankingInputs(input: {
           `Selection: ${eligible} of ${candidates} eligible after ${durationText(deps.now().getTime() - started)}.`,
         ),
     },
-    rank: (eligible) =>
-      rankEligibleIssues({
-        eligible,
-        skillPath,
-        config,
-        deps,
-        ...(signal ? { signal } : {}),
-        warn: (message) => report(`Warning: ${message}`),
-        progress: report,
-      }),
+    rank: (eligible) => {
+      const shared = { eligible, warn, ...(signal ? { signal } : {}) };
+      const hook = config.selectionHook;
+      if (hook === undefined)
+        return rankEligibleIssues({
+          ...shared,
+          skillPath: resolve(deps.repoRoot, config.skills.selection!),
+          config,
+          deps,
+          progress: report,
+        });
+      report(`Selection: ranking ${eligible.length} issues with ${hook}.`);
+      return rankWithHook({
+        ...shared,
+        hook,
+        repoRoot: deps.repoRoot,
+        runner: deps.runner,
+        host: deps.host,
+      });
+    },
     lockHeld: (issue) =>
       probeIssueLock(
         join(

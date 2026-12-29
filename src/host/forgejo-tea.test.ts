@@ -1042,6 +1042,35 @@ test("forgejo counts comments in the live listing only", async () => {
   assert.equal("commentCount" in (await host.listIssuesSince())[0]!, false);
 });
 
+test("forgejo reads the milestone in the live listing only", async () => {
+  const { host } = fixture(
+    JSON.stringify([
+      {
+        ...rawIssue,
+        milestone: {
+          title: "v1",
+          state: "open",
+          due_on: "2026-12-15T00:00:00Z",
+        },
+      },
+      {
+        ...rawIssue,
+        milestone: { title: "v0", state: "closed", due_on: null },
+      },
+      { ...rawIssue, milestone: null },
+    ]),
+  );
+  assert.deepEqual(
+    (await host.listOpenIssues()).map((issue) => issue.milestone),
+    [
+      { title: "v1", state: "open", dueOn: "2026-12-15T00:00:00Z" },
+      { title: "v0", state: "closed", dueOn: null },
+      null,
+    ],
+  );
+  assert.equal("milestone" in (await host.listIssuesSince())[0]!, false);
+});
+
 test("forgejo viewIssue keeps a comment whose account is gone", async () => {
   const comment = { body: "yes", created_at: "later", html_url: "https://h/3" };
   const runner = recordingRunner([

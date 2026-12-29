@@ -188,20 +188,20 @@ export function mockData(sample, open, rank) {
       })),
     };
   }
-  // The order comes from this repository's real Selection script.
-  const eligible = issues
-    .filter((i) => i.column === "ready")
-    .map((i) => i.number);
+  // The order comes from this repository's real Selection hook.
   const order = rank(
-    issues.map((i) => ({
-      number: i.number,
-      labels: i.labels,
-      milestone: extra[i.number].milestone
-        ? { title: extra[i.number].milestone, state: "open" }
-        : null,
-      created_at: extra[i.number].createdAt,
-    })),
-    eligible,
+    issues
+      .filter((i) => i.column === "ready")
+      .map((i) => ({
+        number: i.number,
+        title: i.title,
+        status: "ready",
+        labels: i.labels.map((label) => label.name),
+        createdAt: extra[i.number].createdAt,
+        milestone: extra[i.number].milestone
+          ? { title: extra[i.number].milestone, state: "open", dueOn: null }
+          : null,
+      })),
   );
   return {
     repository: { name: "rochecompaan/patchmill", url: REPO },
