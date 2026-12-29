@@ -228,6 +228,8 @@ If the fact says that the session is a Conflict resolution:
 - Wait for the checks, as in "Pull request checks". Then do "Decisions". When it
   lets you continue, leave the pull request body as it is. Keep the pull
   request's current state, ready or draft, and keep its closing reference.
+  Exception: when an earlier stop in "Decisions" left `Refs #N` in the body, do
+  "Pull request body" and "Ready".
 
 Otherwise, commit the merge, then continue the normal work of the envelope. The
 normal review loop of "Review loop" covers the merge. The checks and ready rules
@@ -285,12 +287,18 @@ happens:
   review evidence. In the final `summary`, name each open decision in one line,
   with its recommendation. Exception: when a Critical finding is still open and
   the loop recommends a fix, do not write `Closes #N`, and do not mark the pull
-  request ready. Stop with `needs-input`, and give the full text of that
-  decision.
+  request ready. When the pull request is already ready, make it a draft again,
+  so that nobody merges it by mistake, and put `Refs #N` in place of
+  `Closes #N`. Stop with `needs-input`, and give the full text of that decision.
 
-A pull request that is already ready stays ready in every case. Only the
-`interactive` case with open decisions changes its closing reference. The body
-step writes it again.
+In every other case, a pull request that is already ready stays ready. When this
+section replaced the closing reference, the body step writes it again, and
+"Ready" marks a draft ready again.
+
+To make a pull request a draft, use `gh pr ready <number> --undo` for GitHub.
+For Forgejo, use `tea pulls edit <number> --title "WIP: <title>"`. When the host
+refuses, say in `summary` that the pull request is still ready and must not be
+merged yet.
 
 Patchmill sends the maintainer's answers to this same session. Then follow
 "After the answers" in section 10 of `../pr-review-loop/SKILL.md`. This counts
@@ -358,9 +366,9 @@ flag. Make sure that the host no longer reports the pull request as draft. If a
 native draft flag remains and available tools cannot clear it, stop with
 `needs-input` rather than claiming readiness. For an already ready pull request,
 push revisions without changing it back to draft, and keep its closing
-reference. After an uncertain host response, inspect current state before
-retrying. Do not merge, change labels, post issue comments, or clean up the
-workspace.
+reference, except where "Decisions" says otherwise. After an uncertain host
+response, inspect current state before retrying. Do not merge, change labels,
+post issue comments, or clean up the workspace.
 
 ## Final result
 
