@@ -139,15 +139,16 @@ export function createWorkflowEngine(
 ): WorkflowEngine {
   const { dir, repoRoot, participant, report } = input;
   const requestsDir = requestsFolder(dir);
+  type Active = {
+    visit: number;
+    stop: AbortController;
+    /** Resolves when the work is over. False: an old turn can still start. */
+    work: PromiseWithResolvers<boolean>;
+  };
   /** The visit that `advance` works on now. */
-  let active:
-    | {
-        visit: number;
-        stop: AbortController;
-        /** Resolves when the work is over. False: an old turn can still start. */
-        work: PromiseWithResolvers<boolean>;
-      }
-    | undefined;
+  let active: Active | undefined;
+  /** The work that is not over yet, also after its visit has ended. */
+  let working: Active | undefined;
   /** The loop goes on only after these exits of the maintainer are decided. */
   let holding: Promise<unknown> = Promise.resolve();
   let advancing = false;
@@ -311,21 +312,22 @@ export function createWorkflowEngine(
     return { ok: true, now: described(entry.target) };
   }
 
-  /** Stops the work on `visit`, so that a guard checks a final result. */
-  function afterWork(
-    visit: number,
-    next: () => Promise<StepAnswer>,
-  ): Promise<StepAnswer> {
+  /** Stops the work on this and earlier visits, so a guard checks a final result. */
+  function endAfterWork(request: EndStep): Promise<StepAnswer> {
     const result = holding.then(async () => {
-      if (active?.visit === visit) {
-        active.stop.abort();
+      for (;;) {
+        if (working?.visit === request.visit) working.stop.abort();
         // Outside the queue, because the agent's last call can wait in it.
-        if (!(await active.work.promise))
+        if (working && !(await working.work.promise))
           return refuse(
             "The agent's turn can still start, so the guard did not run. Nothing changed. The run pauses.",
           );
+        // In the queue no work can start, so this check stays true for the guard.
+        const answer = await inOrder(async () =>
+          working ? undefined : endNow(request),
+        );
+        if (answer) return answer;
       }
-      return next();
     });
     holding = result.catch(() => {});
     return result;
@@ -348,52 +350,54 @@ export function createWorkflowEngine(
 
   const refuse = (reason: string): StepAnswer => ({ ok: false, reason });
 
-  /** True when the maintainer's exit has a guard, and a step can be at work. */
+  /** True when the maintainer's exit has a guard that work could mislead. */
   async function mustStopWork({ visit, exit, by }: EndStep): Promise<boolean> {
-    if (by !== "maintainer" || active?.visit !== visit) return false;
+    if (by !== "maintainer") return false;
     const found = await requested(visit);
     if (typeof found === "string") return false;
     const step = stepOf(found);
     // An open question changes nothing that a guard could check.
+    const onlyAsks =
+      step.kind === "ask" && (!working || working.visit === visit);
     return (
-      step.kind !== "ask" &&
+      !onlyAsks &&
       step.exits.some((other) => other.name === exit && other.guard)
     );
   }
 
   const endStep = async (request: EndStep): Promise<StepAnswer> =>
     (await mustStopWork(request))
-      ? afterWork(request.visit, () => endNow(request))
-      : endNow(request);
+      ? endAfterWork(request)
+      : inOrder(() => endNow(request));
 
-  const endNow = (request: EndStep) =>
-    inOrder(async (): Promise<StepAnswer> => {
-      const found = await requested(request.visit);
-      if (typeof found === "string") return refuse(found);
-      const { state } = found;
-      if (
-        state.status.kind === "ended" ||
-        (request.by === "agent" && state.status.kind !== "active")
-      )
-        return refuse(
-          `Step "${state.step}" is over. Nothing changed. Start the run again, or use patchmill step set.`,
-        );
-      const exits = stepOf(found).exits;
-      const exit = exits.find((other) => other.name === request.exit);
-      if (!exit || exit.target === "keep-waiting")
-        return refuse(
-          `Step "${state.step}" has no exit "${request.exit}" to choose. Exits: ${exitNames(exits).join(", ")}.`,
-        );
-      const { by, note, request: id } = request;
-      const taken = await take(found, {
-        exit,
-        target: exit.target,
-        by,
-        ...(note !== undefined ? { note } : {}),
-        ...(id !== undefined ? { request: id } : {}),
-      });
-      return taken.ok ? taken : refuse(failureText(taken));
+  /** Call it inside `inOrder`. */
+  async function endNow(request: EndStep): Promise<StepAnswer> {
+    const found = await requested(request.visit);
+    if (typeof found === "string") return refuse(found);
+    const { state } = found;
+    if (
+      state.status.kind === "ended" ||
+      (request.by === "agent" && state.status.kind !== "active")
+    )
+      return refuse(
+        `Step "${state.step}" is over. Nothing changed. Start the run again, or use patchmill step set.`,
+      );
+    const exits = stepOf(found).exits;
+    const exit = exits.find((other) => other.name === request.exit);
+    if (!exit || exit.target === "keep-waiting")
+      return refuse(
+        `Step "${state.step}" has no exit "${request.exit}" to choose. Exits: ${exitNames(exits).join(", ")}.`,
+      );
+    const { by, note, request: id } = request;
+    const taken = await take(found, {
+      exit,
+      target: exit.target,
+      by,
+      ...(note !== undefined ? { note } : {}),
+      ...(id !== undefined ? { request: id } : {}),
     });
+    return taken.ok ? taken : refuse(failureText(taken));
+  }
 
   const setStep = (request: SetStep) =>
     inOrder(async (): Promise<StepAnswer> => {
@@ -566,7 +570,7 @@ export function createWorkflowEngine(
       const work = Promise.withResolvers<boolean>();
       const state = await inOrder(async () => {
         const now = await mustRead();
-        active = { visit: now.visit, stop, work };
+        active = working = { visit: now.visit, stop, work };
         return now;
       });
       const { status, step, visit } = state;
@@ -593,6 +597,7 @@ export function createWorkflowEngine(
       } catch (error) {
         outcome = { kind: "stop", ...thrown(error) };
       }
+      if (outcome.kind !== "unsettled") working = undefined;
       work.resolve(outcome.kind !== "unsettled");
       await holding;
       const result = await inOrder(async (): Promise<Advance | undefined> => {
@@ -715,8 +720,8 @@ export function createWorkflowEngine(
           });
           return await loop();
         } finally {
-          active?.work.resolve(true);
-          active = undefined;
+          working?.work.resolve(true);
+          active = working = undefined;
           await stopServer();
           await inOrder(async () => {});
         }

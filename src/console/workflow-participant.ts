@@ -27,8 +27,8 @@ export type ParentTurn = {
    * Pi did not start a sent prompt in time: its turn can still come.
    */
   settled(): Promise<boolean>;
-  /** True while such a late turn can still come. */
-  pending(): boolean;
+  /** Resolves when no turn runs and no late turn can still come. */
+  idle(): Promise<void>;
 };
 export type ConsoleWorkflow = ReturnType<typeof consoleWorkflow>;
 
@@ -41,6 +41,7 @@ export function followParentTurn(stop: () => void, startMs = START_MS) {
   let stopAtStart = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let waiting: ((settled: boolean) => void)[] = [];
+  let untilIdle: (() => void)[] = [];
   const answer = (settled: boolean) => {
     const done = waiting;
     waiting = [];
@@ -66,7 +67,10 @@ export function followParentTurn(stop: () => void, startMs = START_MS) {
       state === "idle" || state === "unknown"
         ? Promise.resolve(state === "idle")
         : new Promise<boolean>((resolve) => waiting.push(resolve)),
-    pending: () => state === "unknown",
+    idle: () =>
+      state === "idle"
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => untilIdle.push(resolve)),
     /** For `agent_start`. */
     started() {
       clearTimeout(timer);
@@ -80,6 +84,9 @@ export function followParentTurn(stop: () => void, startMs = START_MS) {
       state = "idle";
       stopAtStart = false;
       answer(true);
+      const idle = untilIdle;
+      untilIdle = [];
+      for (const resolve of idle) resolve();
     },
   };
 }
@@ -125,6 +132,8 @@ export function consoleWorkflow(input: {
     ending.add(answer);
     return answer.finally(() => ending.delete(answer));
   };
+  /** True while the turn of a prompt that Pi did not start in time can come. */
+  let late = false;
   /** The visit that the tool can end. */
   let running: { visit: number; finish: () => void } | undefined;
 
@@ -157,6 +166,7 @@ export function consoleWorkflow(input: {
     if (by !== "agent") turn.abort();
     const settled = await Promise.race([turn.settled(), aborted(closing)]);
     if (settled === false) {
+      late = true;
       input.notify(TURN_PENDING);
       return { kind: "unsettled" };
     }
@@ -219,23 +229,22 @@ export function consoleWorkflow(input: {
     participant,
     /**
      * Advances the run. Only during this call can this session end a step,
-     * because the caller holds the Issue lock no longer than that.
+     * because the caller holds the Issue lock no longer than that. So the call
+     * also lasts until no late turn can come: `patchmill step` in another
+     * process could otherwise run a guard before that turn.
      */
     async advance(
       next: Pick<WorkflowEngine, "advance" | "current" | "endStep">,
       signal?: AbortSignal,
     ): Promise<Advance> {
-      const at = turn.pending() ? await next.current() : undefined;
-      if (at) {
-        input.notify(TURN_PENDING);
-        return { kind: "paused", step: at.step };
-      }
       engine = next;
       try {
         return await next.advance(signal);
       } finally {
         engine = undefined;
         await Promise.allSettled(ending);
+        if (late) await Promise.race([turn.idle(), aborted(closing)]);
+        late = false;
       }
     },
     /** For the step tool: only the visit of the running prompt step. */
@@ -260,6 +269,7 @@ export function consoleWorkflow(input: {
     /** For `/patchmill-step`: any current step. */
     async maintainerDone(exit: string, note?: string): Promise<StepAnswer> {
       const now = engine;
+      if (!now && late) return refuse(TURN_PENDING);
       if (!now) return refuse("No workflow step is active.");
       const end = async () => {
         const step = await now.current();

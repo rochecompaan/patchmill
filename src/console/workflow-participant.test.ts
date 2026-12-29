@@ -357,17 +357,28 @@ steps:
   const first = workflow.advance(engine);
   await until(() => sent === 1, "prompt");
   await engine.setStep({ visit: 1, step: "two" });
-  const paused = { kind: "paused", step: "two" };
-  assert.deepEqual(await first, paused);
-  assert.match(notes.at(-1)!, /Restart the console/);
-  assert.deepEqual(await workflow.advance(engine), paused);
+  await until(() => notes.length === 1, "note");
+  assert.match(notes[0]!, /Restart the console/);
+  // The caller keeps the Issue lock until the late turn is over.
+  let returned = false;
+  void first.then(() => (returned = true));
+  const stillHeld = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(returned, false);
+  };
+  await stillHeld();
+  const answer = await workflow.maintainerDone("done");
+  assert.ok(!answer.ok);
+  assert.match(answer.reason, /Restart the console/);
+  turn.started();
+  assert.equal(stops, 1);
+  await stillHeld();
   const two = join(await f.runFolder(), "two");
   await assert.rejects(fs.access(two));
 
   // The late turn stops, and then the run can go on.
-  turn.started();
-  assert.equal(stops, 1);
   turn.ended();
+  assert.deepEqual(await first, { kind: "paused", step: "two" });
   assert.deepEqual(await workflow.advance(engine), {
     kind: "ended",
     status: "done",
@@ -402,6 +413,7 @@ steps:
       ready: { when: It is ready., guard: "true", end: done }
 `,
   });
+  const closing = new AbortController();
   let sent = 0;
   const workflow = consoleWorkflow({
     pi: {
@@ -414,7 +426,7 @@ steps:
     awaitContinue: async () => "quit",
     setStatus: () => {},
     notify: () => {},
-    closing: new AbortController().signal,
+    closing: closing.signal,
   });
   const engine = f.engine(workflow.participant);
   await engine.start("flow");
@@ -425,6 +437,7 @@ steps:
   const answer = await workflow.maintainerDone("ready");
   assert.ok(!answer.ok);
   assert.match(answer.reason, /can still start/);
+  closing.abort();
   assert.deepEqual(await advancing, { kind: "paused", step: "one" });
   assert.deepEqual((await f.state()).history, []);
 });

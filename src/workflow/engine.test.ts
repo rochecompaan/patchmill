@@ -601,3 +601,51 @@ test("a new run that cannot be stored leaves the old run in place", async (t) =>
   const archived = await readRunState(join(f.workflowDir, old.runId));
   assert.equal(archived!.history.length, 3);
 });
+
+test("a guard after a move waits until the work of the old step has stopped", async (t) => {
+  const f = await setupWorkflow(t, {
+    yaml: flow(
+      `  - { id: one, prompt: Do one. }
+  - id: two
+    prompt: Do two.
+    agent_chooses:
+      ready: { when: Ready., guard: touch $PATCHMILL_RUN_DIR/guarded, end: done }
+`,
+    ),
+  });
+  for (const settles of [true, false]) {
+    const sent = Promise.withResolvers<void>();
+    const over = Promise.withResolvers<void>();
+    const { participant } = scriptedParticipant({
+      prompt: [
+        async () => {
+          sent.resolve();
+          await over.promise;
+          return settles ? { kind: "left" } : { kind: "unsettled" };
+        },
+      ],
+    });
+    const engine = f.engine(participant);
+    await engine.start("flow");
+    const advancing = engine.advance();
+    await sent.promise;
+    assert.ok((await engine.setStep({ visit: 1, step: "two" })).ok);
+    const answer = engine.endStep({
+      visit: 2,
+      exit: "ready",
+      by: "maintainer",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const guarded = join(await f.runFolder(), "guarded");
+    await assert.rejects(fs.access(guarded));
+    over.resolve();
+    assert.equal((await answer).ok, settles);
+    if (settles) {
+      await fs.access(guarded);
+      assert.deepEqual(await advancing, { kind: "ended", status: "done" });
+    } else {
+      await assert.rejects(fs.access(guarded));
+      assert.deepEqual(await advancing, { kind: "paused", step: "two" });
+    }
+  }
+});
