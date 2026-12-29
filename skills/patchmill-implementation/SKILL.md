@@ -309,8 +309,8 @@ evidence head is the pull request head, and no other work remains.
   and checks. The decisions stay open until this section.
 - **Finished:** do not run another review. Wait for the checks, as in "Pull
   request checks". Then look for the answers in the issue comments of trusted
-  authors. With answers, follow "After the answers". Without them, start this
-  section from the top.
+  authors. With answers, or with a decision that is marked `Answered:`, follow
+  "After the answers". Otherwise, start this section from the top.
 
 ## Pull request body
 

@@ -302,8 +302,9 @@ gave a reason when they started the skill. Otherwise use `initial` for run 1 and
 ### Items from earlier runs
 
 - **Open decisions** stay open during the rounds. Ask about them with the new
-  ones at the end of this run (section 10). A row with `Answered: fix it.` needs
-  no new question: make its fix before round 1, as below.
+  ones at the end of this run (section 10). A row that starts with `Answered:`
+  needs no new question. Before round 1, make its fix as below, or file its
+  issue as section 10 says.
 - When the author starts the skill only to answer open decisions, do the checks
   of section 1. Then go directly to "After the answers" in section 10. This is
   not a new run.
@@ -708,10 +709,11 @@ a separate question.
 ### After the answers
 
 1. **Save the answers first.** Record each answer and its reason in the row of
-   its item, and keep the ID. Move an item to leave or defer to the Declined or
-   Deferred table. An item to fix stays in the Open table with
-   `Answered: fix it.` An item with no answer stays open. Write the evidence
-   before you change any code.
+   its item, and keep the ID. Move an item to leave to the Declined table, and
+   an item to defer without an issue to the Deferred table. An item to fix, or
+   to file as an issue, stays in the Open table with `Answered: fix it.` or
+   `Answered: file an issue.` An item with no answer stays open. Write the
+   evidence before you change any code.
 2. **Make the fixes** that the author chose, as section 6 says. Validate the new
    head, and push with the check of section 4 step 8 against the evidence head.
    Only then move each item to the Fixed table. When a fix fails, its row stays
@@ -719,7 +721,8 @@ a separate question.
 3. **Run one fix check** (section 7), also when the run has reached its limit.
 4. **Create only the issues that the author picked,** following the project's
    GitHub rules, with `gh issue create`, or on Forgejo with the command in
-   `references/hosts.md`. Put the issue numbers in the Deferred table.
+   `references/hosts.md`. Then move each item to the Deferred table with its
+   issue number.
 5. **Do section 10 again from the start,** for the items that are still open and
    for new ones from the fix check.
 
