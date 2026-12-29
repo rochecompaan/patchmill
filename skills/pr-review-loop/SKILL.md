@@ -694,7 +694,10 @@ a separate question.
 2. Make the fixes that the author chose, as section 6 says. Validate the new
    head, and push with the check of section 4 step 8 against the evidence head.
 3. Run one fix check on these fixes (section 7), also when the run has reached
-   its limit.
+   its limit. Its review scope starts at the head from before the answers, not
+   at the last reviewed commit:
+   `git diff <evidence head before the answers>..HEAD`. When the answers made no
+   fixes, skip the check.
 4. Create only the issues that the author picked, following the project's GitHub
    rules, with `gh issue create`, or on Forgejo with the command in
    `references/hosts.md`. Put the issue numbers in the Deferred table.
