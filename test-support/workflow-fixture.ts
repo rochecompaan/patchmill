@@ -55,10 +55,11 @@ steps:
     run: echo "$PATCHMILL_TICKET" >>$PATCHMILL_RUN_DIR/finished
 `;
 
+/** No shebang: the sandbox of the Nix build has no /usr/bin/env. */
 export const FLOW_FILES = {
-  prepare: "#!/usr/bin/env bash\necho TICKET=T-1\n",
+  prepare: "echo TICKET=T-1\n",
   approved:
-    '#!/usr/bin/env bash\ntest -e "$PATCHMILL_RUN_DIR/approved" || { echo "No approval file" >&2; exit 1; }\n',
+    'test -e "$PATCHMILL_RUN_DIR/approved" || { echo "No approval file" >&2; exit 1; }\n',
 };
 
 export type Mode = "labels" | "local" | "control-plane";
