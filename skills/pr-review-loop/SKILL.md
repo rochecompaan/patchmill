@@ -306,15 +306,18 @@ gave a reason when they started the skill. Otherwise use `initial` for run 1 and
   needs no new question. Before round 1, make its fix as below, or file its
   issue as section 10 says.
 - When the author starts the skill only to answer open decisions, do the checks
-  of section 1. Then go directly to "After the answers" in section 10. This is
-  not a new run.
+  of section 1. When the outcome in the evidence is `Clean` or `Cap reached`,
+  and the evidence head is the PR head, go directly to "After the answers" in
+  section 10. This is not a new run. Otherwise the review is out of date: do
+  only step 1 of "After the answers", and then start a normal run.
 - **Old Agent rulings, and findings of a report comment that has no row in the
   rounds table,** have no answer from the author. Sort each one into a group, as
   section 4 says, and act on it. Keep its ID. An item that the change no longer
   has needs no question: record why in its row, and remove the old prefix.
-- Make the fixes of these items before round 1. Validate the new head once, and
-  push with the check of section 4 step 8 against the PR head from section 1.
-  Then write the evidence with outcome `In progress`. Round 1 reviews the fixes.
+- Make the fixes of these items before round 1. Skip a fix when a later change
+  already removed the problem. Validate the new head once, and push with the
+  check of section 4 step 8 against the PR head from section 1. Then write the
+  evidence with outcome `In progress`. Round 1 reviews the fixes.
 
 ## 4. Run each round
 
