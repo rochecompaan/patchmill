@@ -26,16 +26,20 @@ function from(path, parse) {
  */
 function approvedData(approvedPath, pagePath, data) {
   let approved = null;
-  if (approvedPath) approved = from(approvedPath, readPageData).data;
-  else if (fs.existsSync(pagePath))
-    approved = from(pagePath, readPageData).approved;
+  let owner = null;
+  if (approvedPath) owner = approved = from(approvedPath, readPageData).data;
+  else if (fs.existsSync(pagePath)) {
+    const page = from(pagePath, readPageData);
+    approved = page.approved;
+    // A design can get its issue number after the approval.
+    owner = approved?.issue === null ? page.data : approved;
+  }
   if (!approved) return null;
-  // A design can get its issue number after the approval.
-  const key = [approved, data].some((d) => d.issue === null) ? "spec" : "issue";
+  const key = [owner, data].some((d) => d.issue === null) ? "spec" : "issue";
   const name = (d) => (key === "spec" ? d.spec : `issue #${d.issue}`);
-  if (approved[key] !== data[key])
+  if (owner[key] !== data[key])
     throw new Error(
-      `${approvedPath ?? pagePath}: the approved design is of ${name(approved)}, not of ${name(data)}`,
+      `${approvedPath ?? pagePath}: the approved design is of ${name(owner)}, not of ${name(data)}`,
     );
   return approved;
 }

@@ -496,6 +496,16 @@ test("a design keeps its approved version when it gets an issue number", (t) => 
   const result = w.run("build", "issue.json", "page.html");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readPageData(w.read("page.html")).approved.issue, null);
+
+  // From here the page belongs to that issue, also under another spec name.
+  w.write("other.json", JSON.stringify({ ...example(), issue: 9 }));
+  const other = w.run("build", "other.json", "page.html");
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /^page\.html: .*#9/);
+  const spec = "docs/specs/2026-12-20-renamed-design.md";
+  w.write("renamed.json", JSON.stringify({ ...example(), spec }));
+  const renamed = w.run("build", "renamed.json", "page.html");
+  assert.equal(renamed.status, 0, renamed.stderr);
 });
 
 test("data prints what build accepts", (t) => {
