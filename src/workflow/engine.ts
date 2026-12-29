@@ -626,7 +626,7 @@ export function createWorkflowEngine(
           await send();
           return state;
         });
-        const stopServer = await serveRequests(requestsDir, settle);
+        const stopServer = await serveRequests(requestsDir, settle, report);
         try {
           await inOrder(async () => {
             const state = await mustRead();

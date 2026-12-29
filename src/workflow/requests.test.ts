@@ -97,6 +97,32 @@ test("a taken request waits for its answer after the limit", async (t) => {
   )();
 });
 
+test("an answer that cannot be written is written later", async (t) => {
+  const dir = await folder(t);
+  const request = setRequest();
+  // A folder in the place of the file makes the write fail.
+  const blocker = join(dir, `${request.request}.answer.json.tmp`);
+  await fs.mkdir(blocker, { recursive: true });
+  let applied = 0;
+  const warnings: string[] = [];
+  const stop = await serveRequests(
+    dir,
+    async () => {
+      applied += 1;
+      return { ok: true, now: "Moved." };
+    },
+    (line) => warnings.push(line),
+  );
+  const sent = sendRequest(dir, request);
+  while (applied === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  await fs.rm(blocker, { recursive: true });
+  assert.deepEqual(await sent, { ok: true, now: "Moved." });
+  await stop();
+  assert.equal(applied, 1);
+  assert.equal(warnings.length, 1);
+});
+
 const LOG_STEPS = `name: flow
 description: A test.
 steps:

@@ -134,29 +134,54 @@ export async function sendRequest(
 export async function serveRequests(
   dir: string,
   answer: (request: StepRequest) => Promise<StepAnswer>,
+  warn: (line: string) => void = () => {},
 ): Promise<() => Promise<void>> {
   await fs.mkdir(dir, { recursive: true });
+  /** Taken requests without a written answer, with the answer when known. */
+  const open = new Map<string, StepAnswer | undefined>();
   const settle = async (id: string) => {
-    const text = await readText(file(dir, id, ".taken"));
-    if (text === undefined) return;
-    let result: StepAnswer;
-    try {
-      result = await answer(parseRequest(text));
-    } catch (error) {
-      result = { ok: false, reason: errorMessage(error) };
-    }
+    let result = open.get(id);
+    if (!result) {
+      const text = await readText(file(dir, id, ".taken"));
+      if (text === undefined) {
+        open.delete(id);
+        return;
+      }
+      try {
+        result = await answer(parseRequest(text));
+      } catch (error) {
+        result = { ok: false, reason: errorMessage(error) };
+      }
+      open.set(id, result);
+      try {
+        await publish(id, result);
+      } catch (error) {
+        warn(
+          `Warning: the answer of a step command is not written yet: ${errorMessage(error)}`,
+        );
+      }
+    } else await publish(id, result);
+  };
+  const publish = async (id: string, result: StepAnswer) => {
     await writeWhole(file(dir, id, ".answer"), result);
+    open.delete(id);
   };
   const names = await fs.readdir(dir);
   for (const name of names) {
     const id = TAKEN.exec(name)?.[1];
-    if (id && !names.includes(`${id}.answer.json`)) await settle(id);
+    if (!id || names.includes(`${id}.answer.json`)) continue;
+    open.set(id, undefined);
+    await settle(id);
   }
   const scan = async () => {
+    // One answer that still fails must not hold back the other requests.
+    for (const id of [...open.keys()]) await settle(id).catch(() => {});
     for (const name of await fs.readdir(dir)) {
       const id = PENDING.exec(name)?.[1];
-      if (id && (await rename(file(dir, id), file(dir, id, ".taken"))))
+      if (id && (await rename(file(dir, id), file(dir, id, ".taken")))) {
+        open.set(id, undefined);
         await settle(id);
+      }
     }
   };
   await scan();
