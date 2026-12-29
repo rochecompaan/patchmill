@@ -382,26 +382,29 @@ The first group that matches applies.
 | Group        | Items                                                                                                 | What happens                                 |
 | ------------ | ----------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | **Ask**      | See the list below                                                                                    | Held for the handover, with a recommendation |
-| **Fix**      | Every other Critical, Important, or Minor finding                                                     | Fixed at once and recorded                   |
+| **Fix**      | Every other item that the loop wants to fix                                                           | Fixed at once and recorded                   |
 | **Left out** | A capability, requirement, or check that the reviewer raised and the requirements exclude or postpone | One line in the handover, no question        |
 | **Routine**  | Every other item that the loop sets aside, such as one with no realistic trigger                      | Recorded in the review log, with a reason    |
 
-An item is in the **Ask** group when at least one of these is true:
+First decide what is right for the item: **fix** it or **skip** it. Skip an item
+when the requirements already decide against it. Then check only the rules for
+that choice. An item is in the **Ask** group when at least one of them is true:
 
-1. It is Critical or Important, and the loop wants to decline it, defer it, or
-   give it a lower grade.
-2. The loop wants to skip it, the requirements do not decide it, and skipping it
-   gives up a capability or a clear maintainability improvement.
-3. The loop wants to skip it, and the cost if wrong is lost user data, a
-   security exposure, or an action on the wrong target. The case must have a
-   realistic trigger or lose user data silently, as the Severity rules define
-   them. This applies also when the requirements exclude it.
-4. The fix goes against the design baseline, an ADR, or a process rule.
-5. The fix adds a new mechanism, reverts an earlier fix, or changes what users
-   see in a way that the requirements do not ask for. A correction of wrong text
-   is a normal fix.
-6. The loop has checked the code and the requirements, and still cannot tell
-   which group applies. Never ask about a fact that the loop can check.
+1. **Skip:** the item is Critical or Important. This includes a proposed lower
+   grade.
+2. **Skip:** the requirements do not decide the item, and skipping it gives up a
+   capability or a clear maintainability improvement.
+3. **Skip:** the cost if wrong is lost user data, a security exposure, or an
+   action on the wrong target. The case must have a realistic trigger or lose
+   user data silently, as the Severity rules define them, with their "trust the
+   platform" exception. This applies also when the requirements exclude the
+   item.
+4. **Fix:** the fix goes against the design baseline, an ADR, or a process rule.
+5. **Fix:** the fix adds a new mechanism, reverts an earlier fix, or changes
+   what users see in a way that the requirements do not ask for. A correction of
+   wrong text is a normal fix.
+6. **Either:** the loop has checked the code and the requirements, and still
+   cannot tell what is right. Never ask about a fact that the loop can check.
 
 - "New mechanism" has the meaning of the Smallest mechanism rule in
   `references/review-criteria.md`. A correction that restores something the PR
