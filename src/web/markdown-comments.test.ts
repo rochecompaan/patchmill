@@ -37,6 +37,11 @@ for (const [name, source, expected] of [
     ["paragraph: a  b"],
   ],
   [
+    "a backtick in a link target",
+    "[a](https://c.d/`e) <!-- x -->b `",
+    ["paragraph: a b `"],
+  ],
+  [
     "a bar in a comment",
     "| a <!-- x | y --> | b |\n| - | - |\n| c | <!-- | -->d |",
     ["table: a / b / c / d"],
