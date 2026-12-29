@@ -31,7 +31,8 @@ const HELP = `Usage: patchmill step done <issue> <exit> [--note TEXT | --note=TE
        patchmill step set <issue> <step> [--note TEXT | --note=TEXT]
 End the current workflow step of an issue with one of its exits, or move the run to any step.
 step done runs the guard of the exit. step set skips guards and can reopen an ended run.
-Run the command in the clone that has the run. It does not run the next step.`;
+Run the command in the clone that has the run. It does not run the next step.
+When the exit ends the run, the issue can show the note. Do not write private values in it.`;
 
 export type StepOptions = {
   repoRoot?: string;

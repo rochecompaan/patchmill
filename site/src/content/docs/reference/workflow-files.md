@@ -158,6 +158,8 @@ patchmill step set <issue> <step> [--note TEXT]
 - `step set` moves the run to any step. It skips guards, and it can reopen an
   ended run.
 - Neither command runs the next step.
+- When an exit ends the run, Patchmill can post its note or summary on the
+  issue. Do not write private values in it.
 - In an interactive run, you can also type `/patchmill-step <exit> [note]` in
   the terminal or on the web page.
 

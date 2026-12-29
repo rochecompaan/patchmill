@@ -21,7 +21,8 @@ export function registerStepCommands(
     { defaultActive: false },
   );
   pi.registerCommand("patchmill-step", {
-    description: "End the current workflow step: /patchmill-step <exit> [note]",
+    description:
+      "End the current workflow step: /patchmill-step <exit> [note]. The issue can show the note.",
     async handler(args, ctx) {
       const [, exit, note] = /^(\S+)\s*([\s\S]*)$/.exec(args.trim()) ?? [];
       if (!exit) {
