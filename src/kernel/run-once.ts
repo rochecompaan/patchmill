@@ -593,6 +593,7 @@ export async function runOneIssue(
           options.signal,
           resolving !== undefined,
           setup,
+          sessions,
         );
         launch.onStall = (notice) =>
           progressOutput("stderr", formatStall(notice, config.pi.maxStalls));

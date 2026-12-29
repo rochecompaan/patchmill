@@ -8,6 +8,8 @@ export type Approval = {
   reason: string;
   /** The label that decided, or undefined for the repository default. */
   label?: string;
+  /** Set when a person merged the planning pull request with the document. */
+  merged?: true;
 };
 export type Approvals = Record<ArtifactKind, Approval>;
 
@@ -95,7 +97,11 @@ export function completed(
     how === "merged"
       ? "its planning pull request merged"
       : "the document is already on the issue branch";
-  return { ...approval, reason: `${approval.reason}; ${suffix}` };
+  return {
+    ...approval,
+    reason: `${approval.reason}; ${suffix}`,
+    ...(how === "merged" ? { merged: true } : {}),
+  };
 }
 
 export function approvalLine(

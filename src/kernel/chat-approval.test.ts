@@ -25,6 +25,17 @@ const planning = (files: Record<string, string>, pr = false) => ({
   result: done,
 });
 
+/** Collects the envelope of each implementation launch. */
+function implementationEnvelopes(human: ReturnType<typeof fakeHuman>) {
+  const envelopes: string[] = [];
+  const launch = human.runImplementation.bind(human);
+  human.runImplementation = (request) => {
+    envelopes.push(request.envelope);
+    return launch(request);
+  };
+  return envelopes;
+}
+
 test("no-PR spec approval pushes the planning head and continues without a gate stop", async (t) => {
   const c = await setupRun(t, [
     planning({ [spec]: "approved spec" }),
@@ -277,9 +288,24 @@ test("an ungated review pushes the committed documents, then implements", async 
     );
     return { ...run, planningApproval: "no-pr" };
   };
+  const envelopes = implementationEnvelopes(human);
   assert.equal((await c.run({ issue: 9 }, { human })).status, "completed");
   assert.deepEqual(human.calls.slice(0, 2), ["planning", "implementation"]);
   assert.equal(await c.git(["show", `origin/${branch}:${plan}`]), "p");
+  assert.match(envelopes[0]!, /\n- Design approval: approved\n/);
+});
+
+test("pushed documents that nobody approved are named as not approved", async (t) => {
+  const c = await setupRun(t, [implement]);
+  await c.seed({ [spec]: "s", [plan]: "p" });
+  const human = fakeHuman(c);
+  const envelopes = implementationEnvelopes(human);
+  assert.equal((await c.run({ issue: 9 }, { human })).status, "completed");
+  assert.equal(human.calls[0], "implementation");
+  assert.match(
+    envelopes[0]!,
+    /\n- Review rounds: 5\n- Run mode: interactive\n- Design approval: none\n/,
+  );
 });
 
 test("a pause before the review keeps local documents in planning on Resume", async (t) => {
