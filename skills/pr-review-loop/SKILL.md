@@ -698,9 +698,12 @@ a separate question.
 
 ### After the answers
 
-1. For each answered item, move its row from the Open table to the Fixed,
-   Declined, or Deferred table. Keep the ID, and record the answer and its
-   reason. An item with no answer stays open.
+1. Record each answer and its reason in the row of its item, and keep the ID.
+   Move an item that the author wants to leave or defer to the Declined or
+   Deferred table now. An item that the author wants fixed stays in the Open
+   table, with `Answered: fix it.`, until step 2 has pushed its fix. Then move
+   it to the Fixed table. When the fix fails, the row stays open and says why.
+   An item with no answer stays open.
 2. Make the fixes that the author chose, as section 6 says. Validate the new
    head, and push with the check of section 4 step 8 against the evidence head.
 3. Run one fix check on these fixes (section 7), also when the run has reached
