@@ -535,4 +535,54 @@ export function eventLedgerContract(
       ],
     );
   });
+
+  test(`${name}: validates workflow events`, async (t) => {
+    const ledger = await (await setup(t)).open();
+    const workflowStarted = {
+      runId: "w1",
+      workflow: "flow",
+      commit: "c0ffee",
+      digest: "d1",
+    };
+    const changed = {
+      runId: "w1",
+      step: "one",
+      visit: 1,
+      exit: "done",
+      goto: "two",
+      by: "script",
+      note: "n".repeat(2000),
+      guard: "passed",
+    };
+    const { goto: _goto, ...withoutTarget } = changed;
+    const event = (type: string, payload: unknown, idempotencyKey = "w") =>
+      testEvent({ type, payload, idempotencyKey });
+    const invalid = [
+      event("workflow-run.started", { ...workflowStarted, extra: true }),
+      event("workflow-run.started", { ...workflowStarted, digest: "" }),
+      event("workflow-step.changed", { ...changed, extra: true }),
+      event("workflow-step.changed", { ...changed, note: "n".repeat(2001) }),
+      event("workflow-step.changed", { ...changed, visit: 0 }),
+      event("workflow-step.changed", { ...changed, by: "nobody" }),
+      event("workflow-step.changed", { ...changed, guard: "failed" }),
+      event("workflow-step.changed", { ...changed, end: "done" }),
+      event("workflow-step.changed", withoutTarget),
+      event("workflow-step.changed", { ...withoutTarget, end: "ready" }),
+    ];
+    for (const bad of invalid)
+      await rejectsWith(ledger.append([bad]), "invalid-event");
+    assert.equal(await head(ledger), 0);
+    const { exit: _exit, note: _note, ...moved } = changed;
+    const valid = [
+      event("workflow-run.started", workflowStarted, "w1"),
+      event("workflow-step.changed", changed, "w2"),
+      event("workflow-step.changed", { ...moved, guard: "skipped" }, "w3"),
+      event("workflow-step.changed", { ...withoutTarget, end: "done" }, "w4"),
+    ];
+    await ledger.append(valid);
+    assert.deepEqual(
+      (await ledger.readAfter(0)).map(testPayload),
+      valid.map((sent) => sent.payload),
+    );
+  });
 }

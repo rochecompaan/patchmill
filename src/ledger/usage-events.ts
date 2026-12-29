@@ -28,7 +28,7 @@ function count(value: unknown, name: string): number {
   return value;
 }
 
-function oneOf<T extends string>(
+export function oneOf<T extends string>(
   value: unknown,
   allowed: readonly T[],
   name: string,
@@ -38,7 +38,7 @@ function oneOf<T extends string>(
   return value as T;
 }
 
-function optional(
+export function optional(
   payload: Record<string, unknown>,
   key: string,
 ): Record<string, string> {
