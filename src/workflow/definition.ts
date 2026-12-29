@@ -125,6 +125,11 @@ export function parseWorkflow(input: {
   return definition!;
 }
 
+function hasCustomTag(node: unknown): boolean {
+  const { tag } = node as { tag?: string };
+  return tag !== undefined && !tag.startsWith("tag:yaml.org,2002:");
+}
+
 /** Collects problems, so that one load reports all of them. */
 class Reader {
   readonly problems: string[] = [];
@@ -138,8 +143,7 @@ class Reader {
   plain(node: unknown, path: string): unknown {
     if (node === null) return null;
     if (isAlias(node)) return this.report(path, "YAML aliases are not allowed");
-    const tag = (node as { tag?: string }).tag;
-    if (tag !== undefined && !tag.startsWith("tag:yaml.org,2002:"))
+    if (hasCustomTag(node))
       return this.report(path, "YAML tags are not allowed");
     if (isSeq(node))
       return node.items.map((item, index) =>
@@ -157,6 +161,8 @@ class Reader {
       }
       const key = String(pair.key.value);
       const field = join(path, key);
+      if (hasCustomTag(pair.key))
+        this.report(field, "YAML tags are not allowed");
       if (fields.has(key)) this.report(field, "duplicate key");
       else fields.set(key, this.plain(pair.value, field));
     }

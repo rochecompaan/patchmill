@@ -318,6 +318,11 @@ const rejected: [name: string, text: string, problem: RegExp][] = [
     /description: is required/,
   ],
   ["a file that is not a map", "- a", /^workflow\.yaml: must be a map$/],
+  [
+    "a tag on a key",
+    flow("- id: a\n  !custom run: make"),
+    /steps\.a\.run: YAML tags are not allowed/,
+  ],
   ["broken YAML", "name: [flow", /^workflow\.yaml: line \d+: /],
 ];
 for (const [name, text, problem] of rejected)
