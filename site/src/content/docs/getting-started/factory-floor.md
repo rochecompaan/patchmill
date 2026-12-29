@@ -210,7 +210,7 @@ flowchart TD
     classDef human fill:#fde68a,stroke:#b45309,color:#000
     classDef stop fill:#fecaca,stroke:#b91c1c,color:#000
     classDef done fill:#bbf7d0,stroke:#15803d,color:#000
-    class gatewait,humanreview,merged human
+    class gatewait,ask,humanreview,merged human
     class hold,unsuitable stop
     class publish,cleanup done
 ```
