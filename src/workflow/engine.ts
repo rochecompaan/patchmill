@@ -120,7 +120,9 @@ type Outcome =
   /** The same visit again, or the next one after a change by a request. */
   | { kind: "again" }
   | { kind: "waiting" }
-  | { kind: "paused" };
+  | { kind: "paused" }
+  /** Pauses the run, also when a request moved it to another step. */
+  | { kind: "unsettled" };
 type Values = Record<string, string>;
 type Taken = { ok: true; now: string } | ({ ok: false } & Failure);
 type Work = {
@@ -460,6 +462,7 @@ export function createWorkflowEngine(
       },
       signal,
     );
+    if (end.kind === "unsettled") return { kind: "unsettled" };
     if (end.kind === "left") return { kind: "paused" };
     return {
       kind: "stop",
@@ -546,6 +549,8 @@ export function createWorkflowEngine(
       }
       const result = await inOrder(async (): Promise<Advance | undefined> => {
         const now = await mustRead();
+        if (outcome.kind === "unsettled" && now.status.kind === "active")
+          return { kind: "paused", step: now.step };
         // A request ended or moved the step during the work.
         if (now.visit !== visit || now.status.kind !== "active") return;
         if (pause?.aborted) return { kind: "paused", step };

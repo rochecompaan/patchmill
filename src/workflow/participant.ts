@@ -15,7 +15,9 @@ export type PromptVisit = Visit & {
 export type PromptEnd =
   | { kind: "ended" }
   | { kind: "failed"; reason: string }
-  | { kind: "left" };
+  | { kind: "left" }
+  /** An old turn can still start, so no step may run now. */
+  | { kind: "unsettled" };
 
 export type AskVisit = Visit & {
   question: string;

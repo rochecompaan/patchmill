@@ -27,6 +27,8 @@ export type ParentTurn = {
    * Pi did not start a sent prompt in time: its turn can still come.
    */
   settled(): Promise<boolean>;
+  /** True while such a late turn can still come. */
+  pending(): boolean;
 };
 export type ConsoleWorkflow = ReturnType<typeof consoleWorkflow>;
 
@@ -64,6 +66,7 @@ export function followParentTurn(stop: () => void, startMs = START_MS) {
       state === "idle" || state === "unknown"
         ? Promise.resolve(state === "idle")
         : new Promise<boolean>((resolve) => waiting.push(resolve)),
+    pending: () => state === "unknown",
     /** For `agent_start`. */
     started() {
       clearTimeout(timer);
@@ -86,6 +89,9 @@ const aborted = (signal: AbortSignal) =>
     if (signal.aborted) resolve();
     else signal.addEventListener("abort", () => resolve(), { once: true });
   });
+
+const TURN_PENDING =
+  "The run paused: Pi has not started the last prompt, and could still do so. Restart the console, and then start the run again.";
 
 const refuse = (reason: string): StepAnswer => ({ ok: false, reason });
 
@@ -130,19 +136,13 @@ export function consoleWorkflow(input: {
   }
 
   async function runPrompt(
-    { step, visit, text }: PromptVisit,
+    { visit, text }: PromptVisit,
     signal: AbortSignal,
   ): Promise<PromptEnd> {
     const stopped = aborted(AbortSignal.any([signal, closing]));
     // An older turn must be over, so that it cannot end this step.
-    const settled = await Promise.race([turn.settled(), stopped]);
+    await Promise.race([turn.settled(), stopped]);
     if (signal.aborted || closing.aborted) return { kind: "left" };
-    if (!settled) {
-      input.notify(
-        `Step "${step}" did not start: Pi has not started the prompt of an earlier step, and could still do so. Restart the console, and then start the run again.`,
-      );
-      return { kind: "left" };
-    }
     const finished = Promise.withResolvers<"agent">();
     const mine = { visit, finish: () => finished.resolve("agent") };
     running = mine;
@@ -155,7 +155,11 @@ export function consoleWorkflow(input: {
     if (closing.aborted) return { kind: "left" };
     setTool(false);
     if (by !== "agent") turn.abort();
-    await Promise.race([turn.settled(), aborted(closing)]);
+    const settled = await Promise.race([turn.settled(), aborted(closing)]);
+    if (settled === false) {
+      input.notify(TURN_PENDING);
+      return { kind: "unsettled" };
+    }
     return { kind: by === "agent" ? "ended" : "left" };
   }
 
@@ -221,6 +225,11 @@ export function consoleWorkflow(input: {
       next: Pick<WorkflowEngine, "advance" | "current" | "endStep">,
       signal?: AbortSignal,
     ): Promise<Advance> {
+      const at = turn.pending() ? await next.current() : undefined;
+      if (at) {
+        input.notify(TURN_PENDING);
+        return { kind: "paused", step: at.step };
+      }
       engine = next;
       try {
         return await next.advance(signal);
