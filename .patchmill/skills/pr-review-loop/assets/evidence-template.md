@@ -17,7 +17,7 @@ Values:
   `the PR head was <sha> when this was written` when they differ.
 - `{{REVIEW_NOTE}}`: `A fresh reviewer saw this commit.`,
   `A fresh reviewer saw <last reviewed sha>, and a fix check read the later fixes.`,
-  `A fresh reviewer last saw <last reviewed sha>. Nobody reviewed the later fixes again.`,
+  `A fresh reviewer or a fix check last saw <last checked sha>. Nobody reviewed the later fixes again.`,
   or `No fresh reviewer completed a review of this commit.` when the final round
   has no usable fresh review.
 - `{{OUTCOME}}`: `Clean`, `Cap reached`, `In progress`, or
@@ -48,7 +48,8 @@ Values:
   `Nobody reviewed the last 2 fixes again (R5-1 and R5-3), because the time limit came first.`
   Leave it out when there are none.
 - `{{FIX_CHECK}}`: `<n> findings on <first sha>..<last sha> (<model>)`,
-  `not needed: <reason>`, or `not completed: <reason>`.
+  `not needed: <reason>`, or `not completed: <reason>`. Give each fix check of
+  the run its own line.
 - `{{FINDING}}`: what goes wrong, when, and for whom, in full sentences a reader
   can follow without the report.
 - `{{REASON}}`: what was decided, then why, such as

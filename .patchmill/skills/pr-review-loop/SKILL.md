@@ -518,8 +518,10 @@ When the run ends with fixes that no fresh reviewer has seen, run one fix check.
 Skip it when those fixes change only documentation or comments.
 
 - Start one fresh reviewer as section 5 says, with the same prompt. The review
-  scope is `git diff <last reviewed commit>..HEAD` and the code that those
-  commits touch.
+  scope is `git diff <last checked commit>..HEAD` and the code that those
+  commits touch. The last checked commit is the last one that a round or a
+  completed fix check read. So a check also covers the fixes of an earlier check
+  that failed or was skipped.
 - The fix check is not a round. It gets no round number and no row in the rounds
   table, and its report is not posted. Write its result in the "Fix check" line
   of the review log.
@@ -559,9 +561,9 @@ Then ask for decisions (section 10), which also writes the evidence.
    - Compare it with `headRefOid` from a fresh `gh pr view` and name the PR head
      in the note when it differs.
    - **Last reviewed commit:** the commit the final round's fresh reviewer saw.
-     When the evidence head differs, only the fix check read the fixes between
-     them, or nobody did. The review note says which. If the final round has no
-     usable fresh review, use
+     When the evidence head differs, only fix checks read the fixes between
+     them, or nobody read those after the last checked commit. The review note
+     says which. If the final round has no usable fresh review, use
      `No fresh reviewer completed a review of this commit.` as the review note
      instead.
    - **Result:** this run's outcome and number of rounds, and the counts of
