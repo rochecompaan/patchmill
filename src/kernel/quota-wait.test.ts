@@ -321,6 +321,14 @@ test("the Stalls of both parts are added", async (t) => {
   ]);
   assert.equal(s.launches.length, 2);
   assert.equal(s.run.stalls?.length, 2);
+
+  const failed = await setup(t, [
+    { entries: [quota()], run: { stalls: [stall] } },
+    { run: { stalls: [stall] } },
+  ]);
+  assert.match(failed.lines.at(-1)!, /^The session could not continue/);
+  assert.equal(failed.run.providerFailure?.kind, "quota");
+  assert.equal(failed.run.stalls?.length, 2);
 });
 
 test("interactive planning never waits", async (t) => {

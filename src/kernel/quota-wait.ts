@@ -70,8 +70,9 @@ export async function launchWithQuotaWaits(input: Input): Promise<PhaseRun> {
       await report(`The session could not continue: ${errorMessage(error)}`);
       return limited;
     }
-    const stalls = [...(run.stalls ?? []), ...(next.stalls ?? [])];
-    run = { ...next, ...(stalls.length ? { stalls } : {}) };
+    const all = [...(run.stalls ?? []), ...(next.stalls ?? [])];
+    const stalls = all.length ? { stalls: all } : {};
+    run = { ...next, ...stalls };
     if (!endedWithoutResult(next)) return run;
 
     const before = end;
@@ -82,7 +83,7 @@ export async function launchWithQuotaWaits(input: Input): Promise<PhaseRun> {
           ? `see ${launch.logPath}`
           : next.result.reason;
       await report(`The session could not continue: ${reason}`);
-      return limited;
+      return { ...limited, ...stalls };
     }
     run = withFailure(run, end);
     if (
