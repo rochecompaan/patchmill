@@ -74,6 +74,7 @@ test("providerFailure classifies usage limits", () => {
     "429 Too Many Requests: rate limit reached",
     "403 Forbidden: quota exceeded",
     "rate_limit_error",
+    "insufficient_quota",
   ])
     assert.deepEqual(providerFailure(failed(message)), {
       message,

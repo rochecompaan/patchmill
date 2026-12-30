@@ -24,7 +24,7 @@ export type SessionEnd = {
 const MAX_MESSAGE = 2000;
 const EMPTY_MESSAGE = "The request failed.";
 const QUOTA_PATTERN =
-  /\bquota|rate[ _-]?limit|usage[ _-]?limit|too[ _-]many[ _-]requests|\b429\b/i;
+  /(?:\b|_)quota|rate[ _-]?limit|usage[ _-]?limit|too[ _-]many[ _-]requests|\b429\b/i;
 const SIGN_IN_PATTERNS: readonly RegExp[] = [
   /authenticat/i,
   /unauthori[sz]ed/i,
