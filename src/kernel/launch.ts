@@ -2,6 +2,7 @@ import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PiCommandSpec } from "../cli/pi-cli.ts";
 import type { Phase } from "./phase.ts";
+import type { ProviderFailure } from "./provider-failure.ts";
 import { COMMAND_TIMEOUT_EXTENSION_PATH } from "../pi/command-timeout-extension.ts";
 import { runPiRpc, type PiRpcOptions } from "./pi-rpc.ts";
 import {
@@ -63,6 +64,8 @@ export type PhaseRun = {
   stalls?: Stall[];
   /** The blocked reason when the launch reached the Stall limit. */
   stallBlock?: string;
+  /** The failure to explain when the session file cannot show it. */
+  providerFailure?: ProviderFailure;
 };
 export type PhaseLauncher = (launch: PhaseLaunch) => Promise<PhaseRun>;
 

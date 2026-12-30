@@ -51,6 +51,12 @@ The Needs Info rule stops a broken provider or Pi installation from moving each
 ready issue to `needs-info` without a pause. Issues still move to `needs-info`:
 three at once, then one after each error wait.
 
+When a session reaches a usage limit of the model provider, the runner can wait
+for the reset and then continue the session. See
+[Provider usage limits](/using-patchmill/run-once/#provider-usage-limits). The
+runner starts no other issue during this wait. One stop signal ends the wait and
+pauses the run.
+
 ## Merge conflicts
 
 When one pull request merges, another open Patchmill pull request can conflict

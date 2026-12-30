@@ -1,5 +1,4 @@
 import { resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { loadConfig } from "../../../config/config.ts";
 import { errorMessage } from "../../../kernel/errors.ts";
 import { selectionSkillWarning } from "../../../kernel/issue-ranking.ts";
@@ -17,6 +16,7 @@ import { runTriage } from "../../../kernel/triage.ts";
 import { EventLedgerError, type EventLedger } from "../../../ledger/types.ts";
 import { createUsageRecorder } from "../../../usage/recorder.ts";
 import { runCommand, type CommandRunner } from "../../../process/command.ts";
+import { sleep } from "../../../process/sleep.ts";
 import { DEFAULT_OUTPUT, type CliOutput } from "../../output.ts";
 import { createRunOnceDeps } from "../run-once/deps.ts";
 import { createTriageProgressReporter } from "../triage/progress-output.ts";
@@ -58,7 +58,6 @@ function parseArgs(args: string[]): { runner?: string } | { error: string } {
   return { error: `Unknown argument: ${args[0]}. Use --help for options.` };
 }
 
-/** Resolves after `ms`, or at once when `signal` aborts. */
 /** The one stderr line for an Event ledger that cannot be used. */
 function ledgerFailure(error: EventLedgerError): string {
   const advice =
@@ -67,14 +66,6 @@ function ledgerFailure(error: EventLedgerError): string {
       : "Patchmill does not replace an existing ledger. Move the file aside to start a new ledger.";
   const message = error.message.replace(/\.$/, "");
   return `${PREFIX} cannot use the Event ledger ${error.path ?? "(unknown path)"}: ${message}. ${advice}`;
-}
-
-async function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  try {
-    await delay(ms, undefined, { signal });
-  } catch (error) {
-    if ((error as Error).name !== "AbortError") throw error;
-  }
 }
 
 export async function main(

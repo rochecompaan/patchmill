@@ -3,6 +3,7 @@ import { resolve, join } from "node:path";
 import { type PatchmillConfig } from "../config/config.ts";
 import type { Host, Issue } from "../host/types.ts";
 import type { CommandRunner } from "../process/command.ts";
+import type { sleep } from "../process/sleep.ts";
 import type { PiCommandSpec } from "../cli/pi-cli.ts";
 import type { KernelGit } from "./git.ts";
 import {
@@ -22,7 +23,6 @@ import type { HumanChannel } from "./human-channel.ts";
 import type { PhaseRun } from "./launch.ts";
 import {
   preparePhasePrompt,
-  launchPhase,
   planningFeedback,
   continueGate,
   gateWaitReason,
@@ -65,12 +65,12 @@ import { cleanupMergedIssue, type CleanupResult } from "./merged-cleanup.ts";
 import { sweepMergedIssues } from "./merged-cleanup-sweep.ts";
 import type { RetroEnd } from "./retro-record.ts";
 import { runUnattendedRetro } from "./retro-session.ts";
-import type { ParsedResult } from "./result.ts";
 import { explainMissingResult } from "./unfinished-runs.ts";
 import {
   explainProviderFailure,
   providerFailureNotice,
 } from "./provider-failure.ts";
+import { launchWithQuotaWaits } from "./quota-wait.ts";
 import {
   conflictResolutionGaps,
   findConflictingPullRequests,
@@ -105,6 +105,8 @@ export type RunOnceDeps = {
   extensionPaths: string[];
   repoRoot: string;
   now: () => Date;
+  /** The sleep of a Quota wait, for tests. */
+  sleep?: typeof sleep;
   output: CliOutput;
   /** Usage recording; only `patchmill run` supplies it. */
   usage?: UsageHooks;
@@ -379,11 +381,15 @@ export async function runOneIssue(
     );
   };
   // A Provider failure names the stop. Its message stays in local output.
-  const explainResult = async (result: ParsedResult, sessionDir: string) => {
+  const explainResult = async (
+    { result, providerFailure }: PhaseRun,
+    sessionDir: string,
+  ) => {
     const provider = await explainProviderFailure(
       result,
       sessionDir,
       issueNumber,
+      providerFailure,
     );
     if (!provider) return explainMissingResult(result, sessionDir);
     await progressOutput("stderr", providerFailureNotice(provider.failure));
@@ -612,15 +618,18 @@ export async function runOneIssue(
           stage: facts.stage,
         });
         await progressOutput("stderr", formatPhaseStart(phase, sessionNumber));
-        let launched: Awaited<ReturnType<typeof launchPhase>>;
+        let launched: PhaseRun;
         try {
-          launched = await launchPhase(
+          launched = await launchWithQuotaWaits({
             launch,
             launcher,
-            deps.human,
-            feedback,
-            resume?.text,
-          );
+            ...(deps.human ? { human: deps.human } : {}),
+            ...(feedback !== undefined ? { feedback } : {}),
+            ...(resume ? { guidance: resume.text } : {}),
+            now,
+            ...(deps.sleep ? { sleep: deps.sleep } : {}),
+            report: (line) => progressOutput("stderr", line),
+          });
         } finally {
           // The liveness row is transient: it goes when the phase ends.
           liveness?.clear();
@@ -632,7 +641,7 @@ export async function runOneIssue(
             ? launched
             : {
                 ...launched,
-                result: await explainResult(launched.result, launch.sessionDir),
+                result: await explainResult(launched, launch.sessionDir),
               };
         resume = undefined;
         const { session, result } = run;

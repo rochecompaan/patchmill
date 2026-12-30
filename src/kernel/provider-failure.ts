@@ -179,14 +179,15 @@ export async function lastProviderFailure(
 
 /** For a result that did not parse and a session that ended with a Provider
  * failure: the result with the public stop reason, and the failure.
- * Otherwise undefined. */
+ * Otherwise undefined. `known` replaces the failure of the session file. */
 export async function explainProviderFailure(
   result: ParsedResult,
   sessionDir: string,
   issue: number,
+  known?: ProviderFailure,
 ): Promise<{ result: ParsedResult; failure: ProviderFailure } | undefined> {
   if (result.ok) return undefined;
-  const failure = await lastProviderFailure(sessionDir);
+  const failure = known ?? (await lastProviderFailure(sessionDir));
   if (!failure) return undefined;
   return {
     result: {
