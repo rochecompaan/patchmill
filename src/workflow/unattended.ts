@@ -103,7 +103,7 @@ export function unattendedParticipant(input: {
       return `the session reached the Session cap of ${durationText(timeoutMs ?? 0)}.`;
     const provider = await lastProviderFailure(sessionDir);
     if (provider)
-      return provider.signIn
+      return provider.kind === "signIn"
         ? "the model provider refused the sign-in. Run `patchmill auth` in the repository, then start the run again."
         : "the model request failed. The log of the session has the provider's message.";
     if (session.exitCode !== 0)

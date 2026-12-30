@@ -2,6 +2,7 @@ import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PiCommandSpec } from "../cli/pi-cli.ts";
 import type { Phase } from "./phase.ts";
+import type { ProviderFailure } from "./provider-failure.ts";
 import { COMMAND_TIMEOUT_EXTENSION_PATH } from "../pi/command-timeout-extension.ts";
 import { runPiRpc, type PiRpcOptions } from "./pi-rpc.ts";
 import {
@@ -40,8 +41,12 @@ export type PhaseLaunch = {
   worktree: string;
   skillPath: string;
   sessionDir: string;
+  /** Continue this Pi session file. The worker launcher does not use it. */
+  sessionFile?: string;
   logPath: string;
   aggregateLogPath: string;
+  /** Keep the earlier text of `logPath`, for a continued session. */
+  appendLogs?: boolean;
   /** The Session cap in milliseconds. Without it, no deadline applies. */
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -59,6 +64,8 @@ export type PhaseRun = {
   stalls?: Stall[];
   /** The blocked reason when the launch reached the Stall limit. */
   stallBlock?: string;
+  /** The failure that a Quota wait already read from the session file. */
+  providerFailure?: ProviderFailure;
 };
 export type PhaseLauncher = (launch: PhaseLaunch) => Promise<PhaseRun>;
 
@@ -94,6 +101,10 @@ export function rpcModeLauncher(options: {
       promptPath: launch.promptPath,
       logPath: launch.logPath,
       aggregateLogPath: launch.aggregateLogPath,
+      ...(launch.sessionFile !== undefined
+        ? { sessionFile: launch.sessionFile }
+        : {}),
+      ...(launch.appendLogs ? { appendLogs: true } : {}),
       // First, so its shutdown handler runs before pi-subagents removes its bridge.
       extensionPaths: [
         BACKGROUND_WORK_EXTENSION_PATH,

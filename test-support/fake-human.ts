@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { resolve } from "node:path";
 import type {
   HumanChannel,
@@ -18,6 +19,9 @@ export function fakeHuman(
     onGuidance?: (summary: string) => Promise<BlockAnswer>;
     quitPlanningAt?: number;
     onReadiness?: () => Promise<"ready" | "draft">;
+    onQuotaWait?: (
+      input: Parameters<HumanChannel["awaitQuotaReset"]>[0],
+    ) => ReturnType<HumanChannel["awaitQuotaReset"]>;
   } = {},
 ): HumanChannel & { calls: string[]; feedback: string[] } {
   const calls: string[] = [];
@@ -62,6 +66,12 @@ export function fakeHuman(
     async choosePullRequestReadiness(input) {
       calls.push(`readiness:${input.pullRequest.number}:${input.draftFirst}`);
       return script.onReadiness?.() ?? "draft";
+    },
+    async awaitQuotaReset(input) {
+      calls.push("quota-wait");
+      if (script.onQuotaWait) return script.onQuotaWait(input);
+      if (!input.signal.aborted) await once(input.signal, "abort");
+      return "continue";
     },
     notify(text) {
       calls.push(`notify:${text}`);

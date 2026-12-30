@@ -31,6 +31,13 @@ export type HumanChannel = {
     pullRequest: { number: number; url: string };
     draftFirst: boolean;
   }): Promise<"ready" | "draft">;
+  /** Offers a choice during a Quota wait. The kernel aborts `signal` at the
+   * end of the wait, and the answer is then "continue". A dismissed or missing
+   * dialog does not end the wait. "quit" means that the console closes. */
+  awaitQuotaReset(input: {
+    until: Date;
+    signal: AbortSignal;
+  }): Promise<"continue" | "stop" | "quit">;
   /** A progress or stop line for the chat. */
   notify(text: string): void;
 };

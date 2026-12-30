@@ -152,3 +152,50 @@ test("rpcModeLauncher without a Stall policy returns no stalls", async (t) => {
   assert.equal(run.stalls, undefined);
   assert.equal(run.stallBlock, undefined);
 });
+
+test("a continued launch opens the session file and keeps the log", async (t) => {
+  const dir = await fs.mkdtemp(join(tmpdir(), "patchmill-launch-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const script = join(dir, "steps.json");
+  await fs.writeFile(script, JSON.stringify([{ result: done }]));
+  const wrapper = join(dir, "pi.mjs");
+  await fs.writeFile(
+    wrapper,
+    `process.env.PATCHMILL_FAKE_PI_SCRIPT = ${JSON.stringify(script)}; await import(${JSON.stringify(fakePi)});`,
+  );
+  const promptPath = join(dir, "prompt.md");
+  await fs.writeFile(promptPath, "prompt");
+  const logPath = join(dir, "session-1.log");
+  await fs.writeFile(logPath, "earlier text\n");
+  const sessionDir = join(dir, "sessions");
+  await fs.mkdir(sessionDir);
+  const sessionFile = join(sessionDir, "fake.jsonl");
+  await fs.writeFile(sessionFile, "");
+  const run = await rpcModeLauncher({
+    command: { command: process.execPath, argsPrefix: [wrapper] },
+    agentDir: join(dir, "agent"),
+    extensionPaths: [],
+    env: {},
+  })({
+    phase: "implementation",
+    envelope: "prompt",
+    promptPath,
+    worktree: dir,
+    skillPath: "/skill",
+    sessionDir,
+    sessionFile,
+    appendLogs: true,
+    logPath,
+    aggregateLogPath: join(dir, "pi.log"),
+    timeoutMs: 10_000,
+  });
+  assert.deepEqual(run.result, { ok: true, result: done });
+  const args = JSON.parse(
+    await fs.readFile(`${script}.args.log`, "utf8"),
+  ) as string[];
+  assert.equal(args[args.indexOf("--session") + 1], sessionFile);
+  assert.match(
+    await fs.readFile(logPath, "utf8"),
+    /^earlier text\n[^]*"status":"done"/,
+  );
+});

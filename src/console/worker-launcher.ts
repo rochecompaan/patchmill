@@ -73,6 +73,15 @@ async function resultText(
   };
 }
 
+async function readLog(path: string): Promise<string> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return "";
+  }
+}
+
 export function createWorkerLauncher(client: SubagentsClient): WorkerLauncher {
   let previousId: string | undefined;
   let active: { id: string; state: string } | undefined;
@@ -152,9 +161,15 @@ export function createWorkerLauncher(client: SubagentsClient): WorkerLauncher {
       );
       return { completion, ...(await resultText(completion, outputPath)) };
     };
+    let earlierLog: string | undefined;
     const writeLog = async (text: string) => {
       await mkdir(dirname(launch.logPath), { recursive: true });
-      await writeFile(launch.logPath, text);
+      // Read once: the Result reminder writes the log a second time.
+      earlierLog ??= launch.appendLogs ? await readLog(launch.logPath) : "";
+      await writeFile(
+        launch.logPath,
+        earlierLog ? `${earlierLog}\n\n${text}` : text,
+      );
     };
     const phaseRun = (
       completion: WorkerCompletion,

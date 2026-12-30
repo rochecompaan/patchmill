@@ -91,7 +91,8 @@ export function followParentTurn(stop: () => void, startMs = START_MS) {
   };
 }
 
-const aborted = (signal: AbortSignal) =>
+/** Resolves when `signal` is aborted. */
+export const aborted = (signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     if (signal.aborted) resolve();
     else signal.addEventListener("abort", () => resolve(), { once: true });
