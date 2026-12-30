@@ -65,11 +65,7 @@ import { cleanupMergedIssue, type CleanupResult } from "./merged-cleanup.ts";
 import { sweepMergedIssues } from "./merged-cleanup-sweep.ts";
 import type { RetroEnd } from "./retro-record.ts";
 import { runUnattendedRetro } from "./retro-session.ts";
-import { explainMissingResult } from "./unfinished-runs.ts";
-import {
-  explainProviderFailure,
-  providerFailureNotice,
-} from "./provider-failure.ts";
+import { explainRun } from "./explain-result.ts";
 import { launchWithQuotaWaits } from "./quota-wait.ts";
 import {
   conflictResolutionGaps,
@@ -380,21 +376,6 @@ export async function runOneIssue(
       })),
     );
   };
-  // A Provider failure names the stop. Its message stays in local output.
-  const explainResult = async (
-    { result, providerFailure }: PhaseRun,
-    sessionDir: string,
-  ) => {
-    const provider = await explainProviderFailure(
-      result,
-      sessionDir,
-      issueNumber,
-      providerFailure,
-    );
-    if (!provider) return explainMissingResult(result, sessionDir);
-    await progressOutput("stderr", providerFailureNotice(provider.failure));
-    return provider.result;
-  };
   let waitSeq = 0;
   const nextWaitId = (kind: RunWaitKind) => `${runId}:${kind}:${++waitSeq}`;
   let activeGateWait: { id: string; reason: string } | undefined;
@@ -634,15 +615,11 @@ export async function runOneIssue(
           // The liveness row is transient: it goes when the phase ends.
           liveness?.clear();
         }
-        const run =
-          launched.session.timedOut ||
-          launched.session.aborted ||
-          launched.stallBlock
-            ? launched
-            : {
-                ...launched,
-                result: await explainResult(launched, launch.sessionDir),
-              };
+        const run = await explainRun(launched, {
+          sessionDir: launch.sessionDir,
+          issue: issueNumber,
+          report: (line) => progressOutput("stderr", line),
+        });
         resume = undefined;
         const { session, result } = run;
         if (deps.human && phase === "planning" && !session.aborted)
