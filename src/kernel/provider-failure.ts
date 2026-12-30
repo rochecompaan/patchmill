@@ -9,11 +9,22 @@ import type { ParsedResult } from "./result.ts";
 export type ProviderFailure = {
   /** The provider's text, trimmed, at most 2000 characters. */
   readonly message: string;
-  readonly signIn: boolean;
+  readonly kind: "signIn" | "quota" | "other";
+};
+export type SessionEnd = {
+  /** The last assistant message, when it is a Provider failure. */
+  failure?: ProviderFailure;
+  /** The entry timestamp of that failure. */
+  failedAt?: string;
+  /** The entry timestamp of the last assistant message with a `stopReason`
+   * other than "error" and "aborted". */
+  lastReplyAt?: string;
 };
 
 const MAX_MESSAGE = 2000;
 const EMPTY_MESSAGE = "The request failed.";
+const QUOTA_PATTERN =
+  /\bquota|rate[ _-]?limit|usage[ _-]?limit|too[ _-]many[ _-]requests|\b429\b/i;
 const SIGN_IN_PATTERNS: readonly RegExp[] = [
   /authenticat/i,
   /unauthori[sz]ed/i,
@@ -36,6 +47,14 @@ const object = (value: unknown): value is Record<string, unknown> =>
 const sentence = (message: string) =>
   /[.!?]$/.test(message) ? message : `${message}.`;
 
+function failureKind(text: string): ProviderFailure["kind"] {
+  // A usage limit can come with status 403, so it goes first.
+  if (QUOTA_PATTERN.test(text)) return "quota";
+  return SIGN_IN_PATTERNS.some((pattern) => pattern.test(text))
+    ? "signIn"
+    : "other";
+}
+
 /** A Pi message object → a Provider failure, or undefined. */
 export function providerFailure(message: unknown): ProviderFailure | undefined {
   if (
@@ -49,10 +68,7 @@ export function providerFailure(message: unknown): ProviderFailure | undefined {
   const text = Array.from(raw || EMPTY_MESSAGE)
     .slice(0, MAX_MESSAGE)
     .join("");
-  return {
-    message: text,
-    signIn: SIGN_IN_PATTERNS.some((pattern) => pattern.test(text)),
-  };
+  return { message: text, kind: failureKind(text) };
 }
 
 /** A Pi message object → the Issue thread error entry, or undefined.
@@ -63,7 +79,7 @@ export function providerFailureEntry(
 ): { title: string; text: string } | undefined {
   const failure = providerFailure(message);
   if (!failure) return undefined;
-  return failure.signIn
+  return failure.kind === "signIn"
     ? {
         title: "Sign-in failed",
         text: `${sentence(failure.message)}\n\n${THREAD_SIGN_IN_GUIDANCE[surface]}`,
@@ -74,14 +90,16 @@ export function providerFailureEntry(
 /** The local one-line text for the CLI and triage warnings. */
 export function providerFailureNotice(failure: ProviderFailure): string {
   const text = `The model request failed: ${sentence(failure.message)}`;
-  return failure.signIn
+  return failure.kind === "signIn"
     ? `${text} Run patchmill auth in the repository.`
     : text;
 }
 
 /** The public stop reason. It never holds the provider's message. */
 function stopReason(failure: ProviderFailure, issue: number): string {
-  return failure.signIn
+  if (failure.kind === "quota")
+    return `The model request failed: the provider's usage limit is reached. Run patchmill run-once --issue ${issue} after the limit resets.`;
+  return failure.kind === "signIn"
     ? `The model request failed: the provider refused the sign-in. Run patchmill auth in the repository, then run patchmill run-once --issue ${issue}.`
     : "The model request failed. The CLI output and the log have the provider's message.";
 }
@@ -106,15 +124,13 @@ export async function newestSessionFile(
   return newest?.path;
 }
 
-/** The newest session file in `sessionDir`: its last assistant message as a
- * Provider failure, or undefined. Never throws. */
-export async function lastProviderFailure(
-  sessionDir: string,
-): Promise<ProviderFailure | undefined> {
+/** How the newest session file in `sessionDir` ends. Never throws. */
+export async function readSessionEnd(sessionDir: string): Promise<SessionEnd> {
   try {
     const file = await newestSessionFile(sessionDir);
-    if (!file) return undefined;
-    let last: unknown;
+    if (!file) return {};
+    let last: Record<string, unknown> | undefined;
+    let lastReplyAt: string | undefined;
     for (const line of (await fs.readFile(file, "utf8")).split("\n")) {
       if (!line.trim()) continue;
       let entry: unknown;
@@ -124,17 +140,41 @@ export async function lastProviderFailure(
         continue;
       }
       if (
-        object(entry) &&
-        entry.type === "message" &&
-        object(entry.message) &&
-        entry.message.role === "assistant"
+        !object(entry) ||
+        entry.type !== "message" ||
+        !object(entry.message) ||
+        entry.message.role !== "assistant"
       )
-        last = entry.message;
+        continue;
+      last = entry;
+      const { stopReason } = entry.message;
+      if (
+        typeof stopReason === "string" &&
+        stopReason !== "error" &&
+        stopReason !== "aborted" &&
+        typeof entry.timestamp === "string"
+      )
+        lastReplyAt = entry.timestamp;
     }
-    return providerFailure(last);
+    const failure = providerFailure(last?.message);
+    return {
+      ...(failure ? { failure } : {}),
+      ...(failure && typeof last?.timestamp === "string"
+        ? { failedAt: last.timestamp }
+        : {}),
+      ...(lastReplyAt !== undefined ? { lastReplyAt } : {}),
+    };
   } catch {
-    return undefined;
+    return {};
   }
+}
+
+/** The newest session file in `sessionDir`: its last assistant message as a
+ * Provider failure, or undefined. Never throws. */
+export async function lastProviderFailure(
+  sessionDir: string,
+): Promise<ProviderFailure | undefined> {
+  return (await readSessionEnd(sessionDir)).failure;
 }
 
 /** For a result that did not parse and a session that ended with a Provider

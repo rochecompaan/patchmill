@@ -9,6 +9,7 @@ import {
   providerFailure,
   providerFailureEntry,
   providerFailureNotice,
+  readSessionEnd,
 } from "./provider-failure.ts";
 import type { ParsedResult } from "./result.ts";
 
@@ -27,12 +28,8 @@ const failed = (errorMessage?: string) => ({
   stopReason: "error",
   ...(errorMessage === undefined ? {} : { errorMessage }),
 });
-const record = (message: unknown) =>
-  JSON.stringify({
-    type: "message",
-    timestamp: "2026-11-23T10:00:00Z",
-    message,
-  });
+const record = (message: unknown, timestamp = "2026-11-23T10:00:00Z") =>
+  JSON.stringify({ type: "message", timestamp, message });
 const ok = {
   role: "assistant",
   content: [{ type: "text", text: "Done" }],
@@ -58,18 +55,29 @@ test("providerFailure classifies sign-in failures", () => {
   ])
     assert.deepEqual(providerFailure(failed(message)), {
       message,
-      signIn: true,
+      kind: "signIn",
     });
 });
 
 test("providerFailure keeps other errors without sign-in", () => {
+  for (const message of ["Overloaded", "Bad gateway"])
+    assert.deepEqual(providerFailure(failed(message)), {
+      message,
+      kind: "other",
+    });
+});
+
+test("providerFailure classifies usage limits", () => {
   for (const message of [
-    "Overloaded",
+    "Claude quota exceeded — rate limit (five_hour) — resets 1:20:00 PM",
+    "You have hit your ChatGPT usage limit. Try again in ~5 min.",
     "429 Too Many Requests: rate limit reached",
+    "403 Forbidden: quota exceeded",
+    "rate_limit_error",
   ])
     assert.deepEqual(providerFailure(failed(message)), {
       message,
-      signIn: false,
+      kind: "quota",
     });
 });
 
@@ -88,7 +96,7 @@ test("empty error message", () => {
   for (const message of [failed(""), failed()])
     assert.deepEqual(providerFailure(message), {
       message: "The request failed.",
-      signIn: false,
+      kind: "other",
     });
 });
 
@@ -135,7 +143,7 @@ test("lastProviderFailure reads the newest session file", async (t) => {
   );
   assert.deepEqual(await lastProviderFailure(dir), {
     message: EXPIRED,
-    signIn: true,
+    kind: "signIn",
   });
 
   await fs.writeFile(
@@ -181,7 +189,7 @@ test("explainProviderFailure", async (t) => {
     explained.result.ok ? "" : explained.result.reason,
     /authentication token/,
   );
-  assert.equal(explained.failure.signIn, true);
+  assert.equal(explained.failure.kind, "signIn");
 
   const plain = await explainProviderFailure(
     { ok: false, reason: "bad json" },
@@ -196,5 +204,42 @@ test("explainProviderFailure", async (t) => {
     ok: false,
     reason: OTHER_REASON,
     missing: true,
+  });
+
+  await fs.writeFile(
+    join(dir, "s.jsonl"),
+    record(failed("Quota exceeded for account 1234")) + "\n",
+  );
+  const quota = await explainProviderFailure(missing, dir, 9);
+  assert.deepEqual(quota?.result, {
+    ok: false,
+    reason:
+      "The model request failed: the provider's usage limit is reached. Run patchmill run-once --issue 9 after the limit resets.",
+    missing: true,
+  });
+});
+
+test("readSessionEnd reads the last failure and the last reply", async (t) => {
+  const dir = await tempDir(t);
+  assert.deepEqual(await readSessionEnd(join(dir, "missing")), {});
+  const [t1, t2, t3] = [
+    "2026-11-23T10:00:00Z",
+    "2026-11-23T10:01:00Z",
+    "2026-11-23T10:02:00Z",
+  ];
+  const message = "You have hit your ChatGPT usage limit.";
+  await fs.writeFile(
+    join(dir, "s.jsonl"),
+    [
+      record(ok, t1),
+      record({ ...ok, stopReason: "aborted" }, t2),
+      record(failed(message), t3),
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(await readSessionEnd(dir), {
+    failure: { message, kind: "quota" },
+    failedAt: t3,
+    lastReplyAt: t1,
   });
 });
