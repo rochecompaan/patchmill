@@ -12,6 +12,8 @@ export type ProviderFailure = {
   readonly kind: "signIn" | "quota" | "other";
 };
 export type SessionEnd = {
+  /** The session file that these facts come from. */
+  sessionFile?: string;
   /** The last assistant message, when it is a Provider failure. */
   failure?: ProviderFailure;
   /** The entry timestamp of that failure. */
@@ -158,6 +160,7 @@ export async function readSessionEnd(sessionDir: string): Promise<SessionEnd> {
     }
     const failure = providerFailure(last?.message);
     return {
+      sessionFile: file,
       ...(failure ? { failure } : {}),
       ...(failure && typeof last?.timestamp === "string"
         ? { failedAt: last.timestamp }

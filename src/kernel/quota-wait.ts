@@ -5,11 +5,7 @@ import { errorMessage } from "./errors.ts";
 import type { HumanChannel } from "./human-channel.ts";
 import { launchPhase } from "./interactive-loop.ts";
 import type { PhaseLaunch, PhaseLauncher, PhaseRun } from "./launch.ts";
-import {
-  newestSessionFile,
-  readSessionEnd,
-  type SessionEnd,
-} from "./provider-failure.ts";
+import { readSessionEnd, type SessionEnd } from "./provider-failure.ts";
 import { clockText, quotaReset } from "./quota-reset.ts";
 
 const MARGIN_MS = 60_000;
@@ -64,7 +60,7 @@ export async function launchWithQuotaWaits(input: Input): Promise<PhaseRun> {
     let next: PhaseRun | undefined;
     let reason: string | undefined;
     try {
-      next = await continueSession(input);
+      next = await continueSession(input, end.sessionFile!);
     } catch (error) {
       if (launch.signal?.aborted) return abortedRun(run);
       reason = errorMessage(error);
@@ -154,23 +150,27 @@ async function waitForReset(input: Input, until: Date): Promise<WaitEnd> {
   return launch.signal?.aborted ? "quit" : end;
 }
 
-async function continueSession({ launch, launcher, human }: Input) {
+async function continueSession(
+  { launch, launcher, human }: Input,
+  sessionFile: string,
+) {
   if (human)
     return human.resumeImplementation(
       { ...launch, appendLogs: true },
       CONTINUE_PROMPT,
     );
+  // Without its file, Pi would start a new session that has no task.
+  await fs.access(sessionFile);
   const promptPath = join(
     dirname(resolve(launch.worktree, launch.promptPath)),
     "quota-continue.md",
   );
   await fs.writeFile(promptPath, `${CONTINUE_PROMPT}\n`);
-  const sessionFile = await newestSessionFile(launch.sessionDir);
   return launcher({
     ...launch,
     promptPath,
     appendLogs: true,
-    ...(sessionFile !== undefined ? { sessionFile } : {}),
+    sessionFile,
   });
 }
 

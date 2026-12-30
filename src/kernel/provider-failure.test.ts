@@ -239,6 +239,7 @@ test("readSessionEnd reads the last failure and the last reply", async (t) => {
     ].join("\n"),
   );
   assert.deepEqual(await readSessionEnd(dir), {
+    sessionFile: join(dir, "s.jsonl"),
     failure: { message, kind: "quota" },
     failedAt: t3,
     lastReplyAt: t1,

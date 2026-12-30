@@ -32,7 +32,12 @@ async function setup(
     answer?: Answer;
     phase?: PhaseLaunch["phase"];
     signal?: AbortSignal;
-    sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+    sleep?: (
+      ms: number,
+      signal: AbortSignal,
+      sessionDir: string,
+      advance: () => void,
+    ) => Promise<void>;
   } = {},
 ) {
   const dir = await fs.mkdtemp(join(tmpdir(), "quota-wait-"));
@@ -91,12 +96,12 @@ async function setup(
     launcher,
     ...(human ? { human: human as unknown as HumanChannel } : {}),
     now: () => new Date(clock),
-    sleep:
-      options.sleep ??
-      (async (ms) => {
-        sleeps.push(ms);
-        clock.setTime(clock.getTime() + ms);
-      }),
+    sleep: async (ms, signal) => {
+      const advance = () => void clock.setTime(clock.getTime() + ms);
+      if (options.sleep) return options.sleep(ms, signal, sessionDir, advance);
+      sleeps.push(ms);
+      advance();
+    },
     report: async (line) => {
       lines.push(line);
     },
@@ -213,6 +218,21 @@ test("a launch without a message or a reason names the log", async (t) => {
     s.lines.at(-1),
     `The session could not continue: see ${s.launch.logPath}`,
   );
+});
+
+test("a deleted session file does not start a new session", async (t) => {
+  let deleted = false;
+  const s = await setup(t, [{ entries: [quota()] }], {
+    sleep: async (_ms, _signal, sessionDir, advance) => {
+      await fs.rm(join(sessionDir, "s.jsonl"), { force: true });
+      deleted = true;
+      advance();
+    },
+  });
+  assert.ok(deleted);
+  assert.equal(s.launches.length, 1);
+  assert.deepEqual(s.run.providerFailure, { kind: "quota", message: LIMIT(5) });
+  assert.match(s.lines.at(-1)!, /^The session could not continue: ENOENT/);
 });
 
 test("a continuation that times out is returned as it is", async (t) => {
