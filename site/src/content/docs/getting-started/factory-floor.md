@@ -118,8 +118,10 @@ flowchart TD
         prep["Prepare<br/>read AGENTS.md, issue, spec, plan<br/>set up env, baseline tests"]
         build["Build<br/>follow the plan, run tests"]
         push["Commit + push issue branch<br/>open DRAFT PR, Refs #N"]
-        review["Implementation review<br/>pr-review-loop, unattended<br/>fresh reviewer each round"]
+        review["Implementation review<br/>pr-review-loop<br/>fresh reviewer each round"]
         ci{"CI checks pass<br/>on current head?"}
+        decide{"Open decisions?"}
+        ask["Ask the maintainer<br/>PR stays a draft"]
         repair["Repair pass<br/>max 2"]
         readypr["PR body: Closes #N<br/>summary, frontend decision<br/>mark READY"]
     end
@@ -185,7 +187,11 @@ flowchart TD
     prep --> build --> push --> review --> ci
     ci -->|fail, caused by code| repair --> review
     ci -->|"base / host / 3rd failure"| hold
-    ci -->|pass| readypr
+    ci -->|pass| decide
+    decide -->|"none, or unattended<br/>without an open Critical fix"| readypr
+    decide -->|"unattended with an<br/>open Critical fix"| hold
+    decide -->|interactive| ask
+    ask -->|"fixes, then<br/>checks again"| ci
     readypr --> vimpl
 
     vimpl -->|yes| publish
@@ -204,7 +210,7 @@ flowchart TD
     classDef human fill:#fde68a,stroke:#b45309,color:#000
     classDef stop fill:#fecaca,stroke:#b91c1c,color:#000
     classDef done fill:#bbf7d0,stroke:#15803d,color:#000
-    class gatewait,humanreview,merged human
+    class gatewait,ask,humanreview,merged human
     class hold,unsuitable stop
     class publish,cleanup done
 ```

@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-29T07:26:08.314Z",
+  "installedAt": "2026-12-29T14:42:10.175Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -169,7 +169,7 @@
     },
     {
       "path": "patchmill-implementation/SKILL.md",
-      "sha256": "d0a649071d460759a9c6a9b2da7f402f75d7fc627c47189db3042ee680a2cd3c"
+      "sha256": "1d9623527a009a370561517123744267813d3d45de6b13846320776e07d359ec"
     },
     {
       "path": "patchmill-issue-selection/SKILL.md",
@@ -217,15 +217,15 @@
     },
     {
       "path": "pr-review-loop/assets/evidence-template.md",
-      "sha256": "da4924fe63f1723bf4b06709eaabcc5d20491d7d4935dbfe0ded7bb1531d27b8"
+      "sha256": "8b96234a0fd54da742de234321266ef24c98e59fbd8f2b64966a827b0d48a68d"
     },
     {
       "path": "pr-review-loop/assets/pr-review-guidance.md",
-      "sha256": "2e93bcd88a8dc7f84d52648d4f0b31c487daaa46ba24c0bdf9b6d8d5b0b70dd0"
+      "sha256": "229e36d1d075ac919695ee1302a2559eab32f7d635e899cf60bb14230870a8ba"
     },
     {
       "path": "pr-review-loop/README.md",
-      "sha256": "cc0913e379bf952b904f93b74f8945963c7859dcf0a4e64743d6b79d084f48c1"
+      "sha256": "4a97d4094793e36052331a3f92776bf8fa87cdb458103f8eac0f3e90efbd682f"
     },
     {
       "path": "pr-review-loop/references/agent-notes.md",
@@ -233,15 +233,15 @@
     },
     {
       "path": "pr-review-loop/references/hosts.md",
-      "sha256": "c33981ed3763bf87eed32d74b479b04494edeb37bb4aa64738a50841bceee5af"
+      "sha256": "50e1e5e73935ebef9f34c3b987763f68e1639022a63a7c3dea335252dd5c1802"
     },
     {
       "path": "pr-review-loop/references/review-criteria.md",
-      "sha256": "173f27a114be2894a0dde2bac8a98fc93223b92021beeda52e8127416fdc4fa0"
+      "sha256": "66d9bb1656bf07f4dc52f1e3691ce776f4e2c1d3bf6d4428d654b3136e11fa45"
     },
     {
       "path": "pr-review-loop/references/reviewer-prompt.md",
-      "sha256": "e3eca2d9f6337b4ead831fd16f869b3c7da0aad5259eadee5e401c3014dcf08c"
+      "sha256": "ebabe8433878f8a2aedeb59dddcf85a4a74f2e57039cd36b87e9c990ac433797"
     },
     {
       "path": "pr-review-loop/references/writing-for-people-examples.md",
@@ -249,7 +249,7 @@
     },
     {
       "path": "pr-review-loop/SKILL.md",
-      "sha256": "268644a0e5e65f8ff5a07ed1780a110ea730bb37eec279671e9ac910be2fb792"
+      "sha256": "98344bfab98b33048a88db87eecf9c07065a4b8b2a9e3b39bb8f83391c9b1faa"
     },
     {
       "path": "receiving-code-review/SKILL.md",

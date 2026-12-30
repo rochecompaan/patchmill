@@ -179,7 +179,10 @@ export async function planningWorkspace(input: {
       // when the plan gate is off or the Issue branch has its own copy.
       if (carrier === "merged") merged.push(stage);
       if (carrier === "merged" || (carrier === "branch" && !written.spec)) {
-        approvals.spec = carriedByPlan(choice);
+        approvals.spec = {
+          ...carriedByPlan(choice),
+          ...(carrier === "merged" ? { merged: true } : {}),
+        };
         continue;
       }
     }

@@ -892,3 +892,26 @@ test("the Worktree setup retry command opens the same file as setup", () => {
     ),
   );
 });
+
+test("implementation states the review facts", () => {
+  const review = { maxRounds: 5, designApproved: false };
+  assert.ok(
+    renderRunEnvelope({ ...input, phase: "implementation", review }).includes(
+      "\n- Review rounds: 5\n- Run mode: unattended\n- Design approval: none\n",
+    ),
+  );
+  assert.ok(
+    renderRunEnvelope({
+      ...input,
+      phase: "implementation",
+      interactive: true,
+      review: { maxRounds: 2, designApproved: true },
+    }).includes(
+      "\n- Review rounds: 2\n- Run mode: interactive\n- Design approval: approved\n",
+    ),
+  );
+  assert.doesNotMatch(
+    renderRunEnvelope({ ...input, phase: "planning", review }),
+    /Review rounds|Run mode|Design approval/,
+  );
+});

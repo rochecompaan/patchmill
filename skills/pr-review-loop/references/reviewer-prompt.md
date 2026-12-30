@@ -19,6 +19,12 @@ The linked issue, spec, and plan for this PR:
 
 {{REQUIREMENTS}}
 
+## Design baseline
+
+The document that describes the design of this change:
+
+{{DESIGN_BASELINE}}
+
 ## What to review
 
 Review the whole branch, not only the latest change:
@@ -47,7 +53,13 @@ Do not raise a finding again if it matches one that was fixed or declined,
 unless the code changed or you have new evidence. When you do raise it again,
 name the earlier finding ID and say what changed. Declined findings include the
 items with severity `Not graded`: behaviors an earlier reviewer set aside and
-the author agreed to leave out.
+the author's side left out, with the reason.
+
+These items wait for a decision of the author:
+
+{{OPEN_DECISIONS}}
+
+Do not raise them again, unless the code changed or you have new evidence.
 
 ## Validation
 
@@ -71,14 +83,27 @@ section of `review-criteria.md` grades it.
 ## Declined to judge
 
 Before your verdict, list every behavior you considered and set aside as outside
-the requirements, one line each, with the reason. The author rules on each line.
-Nothing you set aside is dropped silently. When you set nothing aside, leave the
-section out.
+the requirements, one line each, with the reason. The author's side sorts and
+records each line. Nothing you set aside is dropped silently. When you set
+nothing aside, leave the section out.
 
-Leave out a behavior that matches an earlier `Not graded` item in Earlier
-rounds. The author already ruled on it. List it again only when the code changed
+Leave out a behavior that matches an earlier `Not graded` item or an item that
+waits for a decision in Earlier rounds. List it again only when the code changed
 or you have new evidence, and then name the earlier finding ID and say what
 changed.
+
+## Differences from the design
+
+Compare what was built with the design baseline. List each difference in:
+
+- public interfaces, configuration, and stored data;
+- behavior that a user sees;
+- domain terms;
+- new modules and new dependencies.
+
+A difference that breaks a requirement is a finding: put it in Issues. List any
+other difference in "Differences from the design", so that the author sees it. A
+missing design page or spec is normal and is not a finding.
 
 ## Report file
 
@@ -207,6 +232,13 @@ write `No issues found.` under Issues.
 
 One line per behavior you set aside, with the reason. Leave this section out
 when you set nothing aside.
+
+### Differences from the design
+
+Name the baseline that you used. Then give one line for each difference: what
+the baseline says, and what was built. Write `No differences found.` when there
+are none. When the review scope is not the whole branch, write only
+`Not checked: narrow scope.`
 
 ### Structure
 

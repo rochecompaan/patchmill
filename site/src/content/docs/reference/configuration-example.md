@@ -47,6 +47,7 @@ Unknown keys fail by name. Copy only the values that your repository needs.
     "planApproval": { "required": false }
   },
   "retro": { "unattended": "off" },
+  "review": { "maxRounds": 5 },
   "run": {
     "triageIntervalMinutes": 5,
     "conflictRetryMinutes": 30,

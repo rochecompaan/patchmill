@@ -19,6 +19,7 @@ import { closesIssue, type Outcome, type OutcomeLabel } from "./verify.ts";
 import type { Facts } from "./facts.ts";
 import { parsePlanningBranch } from "./names.ts";
 import { approvalLine } from "./approval.ts";
+import { designApproved, type SessionRecord } from "./design-approval.ts";
 import { planningGateComment } from "./comments.ts";
 import { readStallBlock } from "./stall-block.ts";
 import { provisionSubagentLimits } from "../pi/subagent-limits.ts";
@@ -167,6 +168,7 @@ export async function preparePhasePrompt(
   signal?: AbortSignal,
   conflictResolution?: boolean,
   worktreeSetup?: WorktreeSetup,
+  sessions: readonly SessionRecord[] = [],
 ) {
   const { host, repoRoot } = deps;
   const skill = resolvePhaseSkill(config, repoRoot, phase);
@@ -196,6 +198,18 @@ export async function preparePhasePrompt(
     ...(stallStop ? { stallStop } : {}),
     ...(previousStalls ? { previousStalls } : {}),
     ...(worktreeSetup ? { worktreeSetup } : {}),
+    ...(phase === "implementation"
+      ? {
+          review: {
+            maxRounds: config.review.maxRounds,
+            designApproved: await designApproved({
+              approvals: facts.approvals,
+              issueDir: dirname(runDir),
+              sessions,
+            }),
+          },
+        }
+      : {}),
     trusted: trustedAuthors(config, (await host.checkCli()).login),
   });
   await fs.writeFile(promptPath, envelope);

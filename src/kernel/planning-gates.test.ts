@@ -594,7 +594,9 @@ test("a late spec label does not restart a spec in the plan PR", async (t) => {
     (await factsOf(c)).approvals.spec.reason,
     /^no separate gate, because the plan branch already has the spec/,
   );
+  assert.equal((await factsOf(c)).approvals.spec.merged, undefined);
   await merge(c, planBranch);
+  assert.equal((await factsOf(c)).approvals.spec.merged, true);
   await c.git(["push", "origin", "--delete", planBranch]);
   assert.equal((await c.run()).status, "completed");
   assert.deepEqual(heads(c), [planBranch, branch]);

@@ -527,6 +527,7 @@ Each key is optional. Patchmill rejects unknown keys by name.
   },
   "draftPullRequests": { "planning": false, "implementation": false },
   "retro": { "unattended": "off" },
+  "review": { "maxRounds": 5 },
   "run": {
     "triageIntervalMinutes": 5,
     "conflictRetryMinutes": 30,
@@ -569,6 +570,8 @@ These keys change the most:
 - `retro.unattended` (default `"off"`) runs a [Retro](#retros) at the end of
   each unattended Issue run. `"findings-only"` writes findings only.
   `"file-issues"` also lets the agent file or comment on `retro` issues.
+- `review.maxRounds` (default 5) is the largest number of review rounds in one
+  run of the PR review loop. Use a whole number from 1 to 20.
 - `selectionHook` (not set by default) names an optional script that ranks the
   eligible issues, so that automatic selection starts the first one. The script
   `.patchmill/workflow-scripts/selection/by-milestone.mjs` ranks by milestone

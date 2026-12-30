@@ -11,8 +11,8 @@ Report only discrete, actionable problems that this diff introduces or makes
 worse. For each finding, identify an affected path, proven impact, and an
 actionable correction. Do not report speculation about unknown callers or author
 intent. An unsupported concern belongs only in Declined to judge, for an author
-ruling. Do not also list it in Issues, even as an explanatory bullet. Grade each
-finding that passes these filters with the Severity rules below.
+decision. Do not also list it in Issues, even as an explanatory bullet. Grade
+each finding that passes these filters with the Severity rules below.
 
 A structural finding needs concrete evidence, not user impact. The added
 branches, flags, or wrappers, the duplicated helper, or a line count are proof.
@@ -142,7 +142,7 @@ justify it. An in-scope structural defect is presumed Important. A missed
 simplification within the diff's own scope is also Important. This covers
 branches, flags, wrappers, or helpers that the diff adds and a simpler model
 would remove. Make a reframe that reaches beyond the diff a non-blocking
-recommendation for an author ruling, with its cost if wrong. Keep speculative
+recommendation for an author decision, with its cost if wrong. Keep speculative
 style suggestions Minor.
 
 Report structural findings before cosmetic ones. Give a few high-conviction

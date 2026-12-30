@@ -60,6 +60,8 @@ export type PatchmillConfig = {
   /** Opt-in draft pull requests for unattended runs and the first dialog option. */
   draftPullRequests: { planning: boolean; implementation: boolean };
   retro: { unattended: RetroMode };
+  /** The largest number of review rounds in one run of the PR review loop. */
+  review: { maxRounds: number };
   run: RunConfig;
   /** Where clients reach the Control plane. Only for control-plane mode. */
   controlPlane: { url: string | null };
@@ -123,6 +125,7 @@ export const DEFAULT_CONFIG: PatchmillConfig = {
   },
   draftPullRequests: { planning: false, implementation: false },
   retro: { unattended: "off" },
+  review: { maxRounds: 5 },
   run: {
     triageIntervalMinutes: 5,
     conflictRetryMinutes: 30,
@@ -179,6 +182,7 @@ const schema: { path: string; kind: Kind }[] = [
   { path: "draftPullRequests.planning", kind: "boolean" },
   { path: "draftPullRequests.implementation", kind: "boolean" },
   { path: "retro.unattended", kind: "string" },
+  { path: "review.maxRounds", kind: "number" },
   { path: "run.triageIntervalMinutes", kind: "number" },
   { path: "run.conflictRetryMinutes", kind: "number" },
   { path: "run.idleBackoff.initialSeconds", kind: "number" },
@@ -212,6 +216,13 @@ function checkRun(run: RunConfig) {
         `Invalid value for run.${key}.maxSeconds: it must be at least run.${key}.initialSeconds`,
       );
   }
+}
+
+function checkReview({ maxRounds }: PatchmillConfig["review"]) {
+  if (!Number.isInteger(maxRounds) || maxRounds < 1 || maxRounds > 20)
+    throw new ConfigError(
+      "Invalid value for review.maxRounds: use a whole number from 1 to 20",
+    );
 }
 
 /** Pi rejects a `bash` timeout above 2^31 - 1 ms. */
@@ -385,6 +396,7 @@ export function parseConfig(raw: unknown): PatchmillConfig {
   checkRun(config.run);
   checkControlPlane(config);
   checkPi(config.pi);
+  checkReview(config.review);
   // Every label key, not only statuses: a status must never share an approval
   // label. The key order sets which pair the message names.
   const keys = Object.keys(DEFAULT_CONFIG.labels) as (keyof LabelsConfig)[];
