@@ -3,7 +3,13 @@ import test, { after } from "node:test";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConsoleController, type StartRun } from "./controller.ts";
+import {
+  ConsoleController,
+  STOP_RUN,
+  TRY_NOW,
+  type StartRun,
+} from "./controller.ts";
+import { QUESTION_CLOSED_STATUS } from "../kernel/pi-rpc-protocol.ts";
 import type { PhaseLaunch, PhaseRun } from "../kernel/launch.ts";
 import type {
   RunSnapshot,
@@ -1066,4 +1072,162 @@ test("supervisor waits: fast path, real read-only directory scan, expiry, and st
   // shutdown() closes all console-opened waits.
   await deferredController.shutdown();
   assert.equal(rec2.open.size, 0);
+});
+
+const QUOTA_TITLE =
+  "The model provider's usage limit is reached. The worker continues at 13:21.";
+type Answer = (signal: AbortSignal | undefined) => Promise<string | undefined>;
+const untilAborted: Answer = (signal) =>
+  new Promise((resolve) => {
+    signal!.addEventListener("abort", () => resolve(undefined));
+  });
+
+function quotaSetup(answer?: Answer) {
+  const asked: { title: string; options: string[] }[] = [];
+  const statuses: [string, string | undefined][] = [];
+  const pi = fakeExtensionApi();
+  const controller = new ConsoleController({
+    pi,
+    workers: {
+      run: async () => result,
+      resume: async () => result,
+      active: () => undefined,
+      stopActive: async () => {},
+    },
+    startRun: async () => ({ status: "no-work" }),
+    workflow: {
+      pi,
+      turn: {
+        sending() {},
+        abort() {},
+        settled: async () => true,
+        idle: async () => {},
+      },
+      setStatus: (key, text) => statuses.push([key, text]),
+    },
+    ...(answer
+      ? {
+          select: (title, options, opts) => {
+            asked.push({ title, options });
+            return answer(opts?.signal);
+          },
+        }
+      : {}),
+  });
+  const end = new AbortController();
+  let settled: string | undefined;
+  const wait = () => {
+    const reply = controller.awaitQuotaReset({
+      until: new Date(2026, 10, 29, 13, 21),
+      signal: end.signal,
+    });
+    void reply.then((value) => {
+      settled = value;
+    });
+    return reply;
+  };
+  return { controller, asked, statuses, end, wait, settled: () => settled };
+}
+
+test("the quota dialog maps its answers", async () => {
+  for (const [choice, expected] of [
+    [TRY_NOW, "continue"],
+    [STOP_RUN, "stop"],
+  ] as const) {
+    const s = quotaSetup(async () => choice);
+    const reply = s.wait();
+    assert.deepEqual(s.asked, [
+      { title: QUOTA_TITLE, options: ["Try now", "Stop at Needs Info"] },
+    ]);
+    assert.equal(await reply, expected);
+    assert.deepEqual(s.statuses, []);
+    await s.controller.shutdown();
+  }
+});
+
+test("the end of the wait closes the dialog and continues", async () => {
+  const s = quotaSetup(untilAborted);
+  const reply = s.wait();
+  assert.equal(s.asked.length, 1);
+  await tick();
+  assert.equal(s.settled(), undefined);
+  s.end.abort();
+  assert.equal(await reply, "continue");
+  assert.deepEqual(s.statuses, [
+    [QUESTION_CLOSED_STATUS, QUOTA_TITLE],
+    [QUESTION_CLOSED_STATUS, undefined],
+  ]);
+  await s.controller.shutdown();
+});
+
+test("Escape keeps the wait", async () => {
+  const s = quotaSetup(async () => undefined);
+  const reply = s.wait();
+  assert.equal(s.asked.length, 1);
+  await tick();
+  assert.equal(s.settled(), undefined);
+  s.end.abort();
+  assert.equal(await reply, "continue");
+  // The maintainer closed the dialog, so no "question closed" status.
+  assert.deepEqual(s.statuses, []);
+  await s.controller.shutdown();
+});
+
+test("shutdown after Escape quits", async () => {
+  const s = quotaSetup(async () => undefined);
+  const reply = s.wait();
+  assert.equal(s.asked.length, 1);
+  await tick();
+  await s.controller.shutdown();
+  assert.equal(await reply, "quit");
+});
+
+test("shutdown closes an open quota dialog and quits", async () => {
+  const s = quotaSetup(untilAborted);
+  const reply = s.wait();
+  assert.equal(s.asked.length, 1);
+  await s.controller.shutdown();
+  assert.equal(await reply, "quit");
+  assert.equal(await s.wait(), "quit");
+  assert.equal(s.asked.length, 1);
+});
+
+test("without a dialog the run waits", async () => {
+  const s = quotaSetup();
+  const reply = s.wait();
+  await tick();
+  assert.equal(s.settled(), undefined);
+  s.end.abort();
+  assert.equal(await reply, "continue");
+  await s.controller.shutdown();
+});
+
+test("a dialog that fails does not end the wait", async () => {
+  const s = quotaSetup(async () => {
+    throw new Error("Stale UI context");
+  });
+  const reply = s.wait();
+  assert.equal(s.asked.length, 1);
+  await tick();
+  assert.equal(s.settled(), undefined);
+  s.end.abort();
+  assert.equal(await reply, "continue");
+  await s.controller.shutdown();
+});
+
+test("the quota dialog is a Run wait", async () => {
+  const s = quotaSetup(untilAborted);
+  const rec = recordingTracker();
+  s.controller.setWaitTracker(rec.tracker);
+  const reply = s.wait();
+  assert.equal(s.asked.length, 1);
+  assert.deepEqual(
+    [...rec.open.values()].map(({ kind, reason }) => ({ kind, reason })),
+    [{ kind: "dialog", reason: "Usage limit: continues at 13:21" }],
+  );
+  s.end.abort();
+  await reply;
+  assert.equal(rec.opened.length, 1);
+  assert.equal(rec.open.size, 0);
+  await s.controller.shutdown();
 });

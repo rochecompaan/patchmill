@@ -17,6 +17,8 @@ import {
 } from "./supervisor-requests.ts";
 import type { RunOnceOutcome } from "../kernel/run-once.ts";
 import { costLine } from "../kernel/pi-cost.ts";
+import { QUESTION_CLOSED_STATUS } from "../kernel/pi-rpc-protocol.ts";
+import { clockText } from "../kernel/quota-reset.ts";
 import { finishRetro, type RetroScope } from "../kernel/retro-record.ts";
 import { retroInstructions } from "../kernel/retro-session.ts";
 import { claimConsoleRetro, type ConsoleRetro } from "./retro-offer.ts";
@@ -26,6 +28,7 @@ import { collectPlanningDialogFacts } from "./planning-dialog-facts.ts";
 import { PlanningConversation } from "./planning-conversation.ts";
 import { progressLabel, type RunStatus } from "./run-status.ts";
 import {
+  aborted as untilAborted,
   consoleWorkflow,
   type ConsoleWorkflow,
   type ParentTurn,
@@ -104,6 +107,8 @@ type Dependencies = {
 };
 export const MARK_READY = "Mark ready for review";
 export const KEEP_DRAFT = "Keep as draft";
+export const TRY_NOW = "Try now";
+export const STOP_RUN = "Stop at Needs Info";
 const aborted: PhaseRun = {
   result: { ok: false, reason: "Console shut down." },
   session: { exitCode: null, timedOut: false, aborted: true },
@@ -708,6 +713,47 @@ export class ConsoleController implements HumanChannel {
     } catch {
       // A stale UI context or a dismissed dialog keeps the draft.
       return "draft";
+    }
+  }
+
+  async awaitQuotaReset(input: {
+    until: Date;
+    signal: AbortSignal;
+  }): Promise<"continue" | "stop" | "quit"> {
+    const ended = AbortSignal.any([input.signal, this.dialogs.signal]);
+    if (!ended.aborted) {
+      const choice = await this.askDuringQuotaWait(input, ended);
+      if (this.closing) return "quit";
+      if (choice === TRY_NOW) return "continue";
+      if (choice === STOP_RUN) return "stop";
+      // Escape or a failed dialog does not end the wait.
+      await untilAborted(ended);
+    }
+    return this.closing ? "quit" : "continue";
+  }
+
+  private async askDuringQuotaWait(
+    { until, signal }: { until: Date; signal: AbortSignal },
+    ended: AbortSignal,
+  ): Promise<string | undefined> {
+    const select = this.deps.select;
+    if (!select) return undefined;
+    const at = clockText(until);
+    const title = `The model provider's usage limit is reached. The worker continues at ${at}.`;
+    try {
+      const choice = await this.withDialogWait(
+        `Usage limit: continues at ${at}`,
+        () => select(title, [TRY_NOW, STOP_RUN], { signal: ended }),
+      );
+      // Pi does not tell the browser about a dialog that a timer closes.
+      if (choice === undefined && signal.aborted && !this.closing) {
+        this.deps.workflow?.setStatus(QUESTION_CLOSED_STATUS, title);
+        this.deps.workflow?.setStatus(QUESTION_CLOSED_STATUS, undefined);
+      }
+      return choice;
+    } catch {
+      // A stale UI context must not stop the run.
+      return undefined;
     }
   }
 

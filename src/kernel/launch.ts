@@ -40,8 +40,12 @@ export type PhaseLaunch = {
   worktree: string;
   skillPath: string;
   sessionDir: string;
+  /** Continue this Pi session file. The worker launcher does not use it. */
+  sessionFile?: string;
   logPath: string;
   aggregateLogPath: string;
+  /** Keep the earlier text of `logPath`, for a continued session. */
+  appendLogs?: boolean;
   /** The Session cap in milliseconds. Without it, no deadline applies. */
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -94,6 +98,10 @@ export function rpcModeLauncher(options: {
       promptPath: launch.promptPath,
       logPath: launch.logPath,
       aggregateLogPath: launch.aggregateLogPath,
+      ...(launch.sessionFile !== undefined
+        ? { sessionFile: launch.sessionFile }
+        : {}),
+      ...(launch.appendLogs ? { appendLogs: true } : {}),
       // First, so its shutdown handler runs before pi-subagents removes its bridge.
       extensionPaths: [
         BACKGROUND_WORK_EXTENSION_PATH,
