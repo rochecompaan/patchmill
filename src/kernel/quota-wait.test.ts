@@ -177,7 +177,10 @@ test("a different failure after the wait is returned", async (t) => {
   ]);
   assert.equal(s.launches.length, 2);
   assert.equal(s.run.result.ok, false);
-  assert.equal(s.run.providerFailure, undefined);
+  assert.deepEqual(s.run.providerFailure, {
+    kind: "other",
+    message: "Overloaded",
+  });
   assert.equal(s.lines.length, 2);
 });
 
@@ -369,6 +372,26 @@ test("Stop returns the failed run", async (t) => {
   assert.equal(s.run.result.ok, false);
   assert.equal(s.run.session.aborted, false);
   assert.equal(open.aborted(), 1);
+});
+
+test("every stop keeps the usage limit that Patchmill read", async (t) => {
+  const failure = { kind: "quota", message: LIMIT(5) };
+  const stopped = await setup(t, [{ entries: [quota()] }], {
+    sleep: openSleep().sleep,
+    answer: async () => "stop",
+  });
+  assert.deepEqual(stopped.run.providerFailure, failure);
+  const again = await setup(t, [
+    { entries: [quota()] },
+    { entries: [quota()] },
+  ]);
+  assert.equal(again.lines.at(-1), AGAIN);
+  assert.deepEqual(again.run.providerFailure, failure);
+  const far = await setup(t, [{ entries: [quota(LIMIT(361))] }]);
+  assert.deepEqual(far.run.providerFailure, {
+    kind: "quota",
+    message: LIMIT(361),
+  });
 });
 
 test("Quit returns an abort", async (t) => {

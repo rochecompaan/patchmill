@@ -64,7 +64,7 @@ export type PhaseRun = {
   stalls?: Stall[];
   /** The blocked reason when the launch reached the Stall limit. */
   stallBlock?: string;
-  /** The failure to explain when the session file cannot show it. */
+  /** The failure that a Quota wait already read from the session file. */
   providerFailure?: ProviderFailure;
 };
 export type PhaseLauncher = (launch: PhaseLaunch) => Promise<PhaseRun>;

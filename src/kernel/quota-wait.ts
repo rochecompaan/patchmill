@@ -47,7 +47,10 @@ export async function launchWithQuotaWaits(input: Input): Promise<PhaseRun> {
 
   let end: SessionEnd | undefined;
   while (endedWithoutResult(run)) {
-    end ??= await readSessionEnd(launch.sessionDir);
+    if (!end) {
+      end = await readSessionEnd(launch.sessionDir);
+      run = withFailure(run, end);
+    }
     const until = waitEnd(end, input.now());
     if (!until) return run;
     await report(
@@ -58,8 +61,7 @@ export async function launchWithQuotaWaits(input: Input): Promise<PhaseRun> {
     if (waited === "quit") return abortedRun(run);
     await report("Patchmill continues the session.");
 
-    // The session file can get new messages, so keep the usage limit.
-    const limited = { ...run, providerFailure: end.failure! };
+    const limited = run;
     let next: PhaseRun;
     try {
       next = await continueSession(input, end.sessionFile!);
@@ -82,6 +84,7 @@ export async function launchWithQuotaWaits(input: Input): Promise<PhaseRun> {
       await report(`The session could not continue: ${reason}`);
       return limited;
     }
+    run = withFailure(run, end);
     if (
       waited === "reset" &&
       end.failure?.kind === "quota" &&
@@ -105,6 +108,10 @@ function endedWithoutResult({ result, session, stallBlock }: PhaseRun) {
     stallBlock === undefined
   );
 }
+
+/** Keeps the failure that Patchmill read: the session file can change later. */
+const withFailure = (run: PhaseRun, { failure }: SessionEnd): PhaseRun =>
+  failure ? { ...run, providerFailure: failure } : run;
 
 const sameEnd = (a: SessionEnd, b: SessionEnd) =>
   a.failedAt === b.failedAt && a.lastReplyAt === b.lastReplyAt;
