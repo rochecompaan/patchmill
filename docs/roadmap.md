@@ -46,11 +46,11 @@ Near-term work is in the
 Milestones are numbered in the order of work. Their titles start with `M`, a
 number, and a colon.
 
-| Milestone                                        | Deployment track                                                                   | DevX track                                                                                                                             |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| M1: Runner loop and workflow engine              | Assignments and the runner loop; the Event ledger with a clone-local backend.      | Groundwork for the workflow engine; the brainstorm workflow and a console tool that starts a run.                                      |
-| M2: Shared control plane and per-issue workflows | The finished control-plane prototype; a shared Event ledger for several runners.   | The Issue run on the workflow engine; a workflow chosen per issue; a bug-fix workflow; approval per issue; more issue data on the web. |
-| M3: Budgets, controls and more workflows         | Budgets, operator controls, lifecycle hooks, and documentation for unattended use. | Conflict resolution and workflows that run without an issue; console and web improvements.                                             |
+| Milestone                                        | Deployment track                                                                   | DevX track                                                                                                                                                                                           |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1: Runner loop and workflow engine              | Assignments and the runner loop; the Event ledger with a clone-local backend.      | Groundwork for the workflow engine; a console tool that starts a run.                                                                                                                                |
+| M2: Shared control plane and per-issue workflows | The finished control-plane prototype; a shared Event ledger for several runners.   | The Issue run on the workflow engine; a workflow chosen per issue; workflows that run without an issue; the brainstorm workflow; a bug-fix workflow; approval per issue; more issue data on the web. |
+| M3: Budgets, controls and more workflows         | Budgets, operator controls, lifecycle hooks, and documentation for unattended use. | Conflict resolution as its own workflow; console and web improvements.                                                                                                                               |
 
 These rules decide the order of work:
 
