@@ -45,9 +45,10 @@ export async function launchWithQuotaWaits(input: Input): Promise<PhaseRun> {
   // In the planning chat, the maintainer can send the message again.
   if (human && launch.phase === "planning") return run;
 
-  let end = await readSessionEnd(launch.sessionDir);
-  for (;;) {
-    const until = endedWithoutResult(run) ? waitEnd(end, input.now()) : null;
+  let end: SessionEnd | undefined;
+  while (endedWithoutResult(run)) {
+    end ??= await readSessionEnd(launch.sessionDir);
+    const until = waitEnd(end, input.now());
     if (!until) return run;
     await report(
       `The model provider's usage limit is reached. Patchmill waits until ${clockText(until)} and then continues the same session.`,
@@ -57,32 +58,32 @@ export async function launchWithQuotaWaits(input: Input): Promise<PhaseRun> {
     if (waited === "quit") return abortedRun(run);
     await report("Patchmill continues the session.");
 
-    let next: PhaseRun | undefined;
-    let reason: string | undefined;
+    // The session file can get new messages, so keep the usage limit.
+    const limited = { ...run, providerFailure: end.failure! };
+    let next: PhaseRun;
     try {
       next = await continueSession(input, end.sessionFile!);
     } catch (error) {
       if (launch.signal?.aborted) return abortedRun(run);
-      reason = errorMessage(error);
+      await report(`The session could not continue: ${errorMessage(error)}`);
+      return limited;
     }
+    const stalls = [...(run.stalls ?? []), ...(next.stalls ?? [])];
+    run = { ...next, ...(stalls.length ? { stalls } : {}) };
+    if (!endedWithoutResult(next)) return run;
+
     const before = end;
     end = await readSessionEnd(launch.sessionDir);
-    if (next && endedWithoutResult(next) && sameEnd(before, end))
-      reason =
+    if (sameEnd(before, end)) {
+      const reason =
         next.result.ok || next.result.missing
           ? `see ${launch.logPath}`
           : next.result.reason;
-    if (!next || reason !== undefined) {
       await report(`The session could not continue: ${reason}`);
-      // The session file can have new messages, so keep the usage limit.
-      return { ...run, providerFailure: before.failure! };
+      return limited;
     }
-
-    const stalls = [...(run.stalls ?? []), ...(next.stalls ?? [])];
-    run = { ...next, ...(stalls.length ? { stalls } : {}) };
     if (
       waited === "reset" &&
-      endedWithoutResult(run) &&
       end.failure?.kind === "quota" &&
       end.lastReplyAt === before.lastReplyAt
     ) {
@@ -92,6 +93,7 @@ export async function launchWithQuotaWaits(input: Input): Promise<PhaseRun> {
       return run;
     }
   }
+  return run;
 }
 
 /** No valid result, and Patchmill did not stop the session itself. */
