@@ -284,6 +284,32 @@ test("a failed groups run keeps the order and retries alone", async (t) => {
   ]);
 });
 
+test("a groups run that names no issue of its input is a failure", async (t) => {
+  const f = await setup(t);
+  await fs.writeFile(
+    join(f.root, "rank.mjs"),
+    `import { text } from "node:stream/consumers";
+const { issues } = JSON.parse(await text(process.stdin));
+const all = issues.some((issue) => issue.number === 4);
+const order = all ? [] : issues.map(({ number }) => ({ issue: number, reason: "r", group: "G" }));
+console.log(JSON.stringify({ order }));`,
+  );
+  const eligible = [issue(1), issue(2)];
+  const rank = () => f.rank(eligible, [...eligible, waiting(4)]);
+  const result = await rank();
+  assert.deepEqual(order(result), [
+    [1, "r"],
+    [2, "r"],
+  ]);
+  assert.equal(result.note, GROUPS_NOTE);
+  assert.equal(f.warnings.length, 1);
+  await rank();
+  assert.equal(f.commands.length, 2);
+  f.clock.now = 5 * 60_000;
+  await rank();
+  assert.equal(f.commands.length, 3, "only the groups run repeats");
+});
+
 test("an issue that left while the hook ran is not in the answer", async (t) => {
   const f = await setup(t);
   await f.flag("delay", "150");

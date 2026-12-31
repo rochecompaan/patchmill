@@ -115,7 +115,7 @@ export function createQueueRanker(input: {
 
   async function run({ issues }: Job): Promise<RankingOutcome> {
     try {
-      return await runSelectionHook({
+      const outcome = await runSelectionHook({
         eligible: [...issues],
         hook: hook!,
         repoRoot,
@@ -125,6 +125,13 @@ export function createQueueRanker(input: {
         signal: stop.signal,
         warn: input.warn,
       });
+      // As in settleRanking, also for the groups run.
+      return outcome.kind === "failed" ||
+        outcome.entries.some(({ issue }) =>
+          issues.some(({ number }) => number === issue),
+        )
+        ? outcome
+        : { kind: "failed", reason: "the result ranks no eligible issue" };
     } catch (error) {
       return { kind: "failed", reason: errorMessage(error) };
     }
@@ -134,7 +141,6 @@ export function createQueueRanker(input: {
     const outcome = await run(job);
     if (stop.signal.aborted) return;
     const eligible = [...job.issues];
-    const numbers = new Set(eligible.map((issue) => issue.number));
     const warnings: string[] = [];
     const value = settleRanking({
       eligible,
@@ -146,10 +152,7 @@ export function createQueueRanker(input: {
     ranking = {
       key: job.key,
       at: now(),
-      // As in settleRanking: a result without an eligible issue is a failure.
-      failed:
-        outcome.kind === "failed" ||
-        !outcome.entries.some(({ issue }) => numbers.has(issue)),
+      failed: outcome.kind === "failed",
       value,
     };
   }
