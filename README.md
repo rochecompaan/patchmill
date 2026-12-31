@@ -300,6 +300,15 @@ files. The board shows real open issues, workflow columns, document links, and
 pull requests. It uses the repository config and its host CLI account. The
 server and runs must use the same directory on the same host.
 
+The switch in the top bar selects one of three views. Columns and Rows group the
+issues by stage. **Queue** shows them in the order in which Patchmill starts
+them, with the reason for each place. The first issue has the text "Starts
+next". An issue that cannot start has no number, and its line says what it waits
+for. Queue runs the
+[Selection hook](https://patchmill.dev/getting-started/configuration/#selection-hook)
+when one is set. It never starts an agent session. See
+[See the order on the web board](https://patchmill.dev/using-patchmill/run/#see-the-order-on-the-web-board).
+
 The server caches host issues and pull requests for one minute across all
 browsers. The page refreshes every 15 seconds and shows the host sync age. Local
 run observations and held issue locks supply current progress and Live markers.
@@ -413,9 +422,9 @@ CHROMIUM=/path/to/chromium npm run test:web
 
 CI runs this command and fails if no browser is available. It checks mobile
 layout, message controls, keyboard access, delayed gallery images, how the board
-moves and keeps its place, and the Web session controls on the issue page. It
-also checks presence and typing in two browsers. The command does not change
-reference screenshots by default.
+moves and keeps its place, the Queue view, and the Web session controls on the
+issue page. It also checks presence and typing in two browsers. The command does
+not change reference screenshots by default.
 
 To refresh its reference screenshots, set `LAYOUT_SCREENSHOTS=1`. To save its
 measurements, set `LAYOUT_EVIDENCE` to a local JSON path.

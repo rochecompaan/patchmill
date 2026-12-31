@@ -1,7 +1,7 @@
 // A pretend `patchmill serve`: fetch and EventSource answered in the page.
 import { PROPOSED, data } from "mock/mode.js";
 
-const { repository, issues, details } = data;
+const { repository, issues, details, queue } = data;
 const sockets = new Set();
 const timers = new Map();
 let serial = 0;
@@ -136,6 +136,22 @@ function sendHeader(issue) {
   send(issue, "header", { header, syncedAt: new Date().toISOString() });
 }
 
+/** A started issue leaves its section, and the others move up. */
+function leaveQueue(issue) {
+  const is = (line) => line.issue === issue;
+  if (queue.started.some(is)) return;
+  for (const section of queue.sections)
+    for (const kind of ["ready", "waiting"])
+      section[kind] = section[kind].filter((line) => !is(line));
+  queue.sections = queue.sections.filter(
+    ({ ready, waiting }) => ready.length + waiting.length,
+  );
+  const ready = queue.sections.flatMap((section) => section.ready);
+  for (const [at, line] of ready.entries()) line.place = at + 1;
+  queue.next = ready[0]?.issue ?? null;
+  queue.started.push({ issue, place: null, reason: null, waitsFor: null });
+}
+
 const actions = {
   start(issue, { author }) {
     const detail = details[issue];
@@ -157,6 +173,7 @@ const actions = {
       entries: [],
     };
     detail.summary.column = "planning";
+    leaveQueue(issue);
     detail.summary.phase ??= "brainstorm";
     detail.summary.step ??= "brainstorm";
     setStatus(issue, "working", true);
@@ -241,6 +258,7 @@ function issueText(issue) {
 globalThis.fetch = async (path, init = {}) => {
   if (path === "/images/mark.svg") return new Response(data.mark);
   if (path === "/api/board") return reply({ ...envelope(), issues });
+  if (path === "/api/queue") return reply({ ...envelope(), issues, queue });
   const match = /^\/api\/issues\/(\d+)(?:\/(.+))?$/.exec(path);
   const issue = Number(match?.[1]);
   if (!match || !details[issue])

@@ -48,22 +48,20 @@ These started here as proposals. **Current** and **Proposed** both show them:
 - the issue text and comments in a side panel. An **Issue** button opens it. On
   the issue page and on the cards, the button comes first, before Spec and Plan.
   In Rows, it is a small button at the end of the line. Before the first
-  message, the issue page shows the issue text itself.
+  message, the issue page shows the issue text itself;
+- the Queue view, a third button in the view switch. It shows the order in which
+  Patchmill starts issues, with the reasons. The mockup gets the order from
+  `scripts/roadmap-selection-lib.mjs`, the Selection hook of this repository.
 
 The designs are in
-`docs/specs/2026-12-26-web-board-and-issue-page-improvements-design.md` and
-`docs/specs/2026-12-28-web-issue-panel-design.md`.
+`docs/specs/2026-12-26-web-board-and-issue-page-improvements-design.md`,
+`docs/specs/2026-12-28-web-issue-panel-design.md` and
+`docs/specs/2026-12-29-issue-573-show-the-order-of-upcoming-issues-in-a-queue-vie-design.md`.
 
 ## Proposed changes (December 2026)
 
 These are proposals, unless marked as agreed.
 
-- **Queue view,** a third button in the view switch (agreed). It shows the order
-  in which Patchmill starts issues: work in progress, then bugs and retro
-  issues, then the milestones. The mockup gets the order from
-  `scripts/roadmap-selection-lib.mjs`. That script belongs to this repository.
-  Another repository can use another Selection hook, so the server must supply
-  the order, the reasons and maybe the groups.
 - **Images** show in issue text, comments and messages. The current client shows
   only their alternative text.
 - **Model and thinking level** can be changed below the message box, for one
