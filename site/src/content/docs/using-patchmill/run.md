@@ -74,13 +74,16 @@ switch at the top of the board. The view shows one line for each issue:
 When the [Selection hook](/getting-started/configuration/#selection-hook)
 returns groups, each group has a heading. A group with the title of an open
 milestone also shows the progress of the milestone. The count of closed issues
-comes from the host, and GitHub also counts closed pull requests.
+comes from the host, and GitHub also counts closed pull requests. A milestone
+title with double spaces or more than 200 characters shows no progress, because
+Patchmill cleans the group names of the hook.
 
 A note above the queue says when no hook is set or the hook failed. The view
-then shows the oldest issue first. With only the deprecated `skills.selection`,
-the board does not start an agent session, so it cannot say which issue is next
-when two or more issues can start. In control-plane mode, the order is that of
-the control plane.
+then shows the oldest issue first. After a failed hook, issues in progress come
+before the others, as in a run. With only the deprecated `skills.selection`, the
+board does not start an agent session, so it cannot say which issue is next when
+two or more issues can start. In control-plane mode, the order is that of the
+control plane.
 
 The runner can start another issue than the board shows in these cases:
 

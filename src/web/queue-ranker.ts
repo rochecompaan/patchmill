@@ -35,7 +35,7 @@ const NOTES = {
   skill: `${SKILL_NOTE} and cannot say which is next.`,
   skillKnown: `${SKILL_NOTE}.`,
   failed:
-    "The selection hook failed, so the oldest issue is first. The server log has the cause.",
+    "The selection hook failed, so issues in progress come first, then the oldest issue. The server log has the cause.",
   controlPlane: "The control plane starts the oldest ready issue first.",
   running: "Patchmill is ranking the issues. The order can change.",
   groupsFailed:

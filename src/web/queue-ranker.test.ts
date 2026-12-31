@@ -11,7 +11,7 @@ import type { QueueRanking } from "./board-queue.ts";
 import { createQueueRanker } from "./queue-ranker.ts";
 
 const FAILED_NOTE =
-  "The selection hook failed, so the oldest issue is first. The server log has the cause.";
+  "The selection hook failed, so issues in progress come first, then the oldest issue. The server log has the cause.";
 const GROUPS_NOTE =
   "The selection hook could not name the groups. The server log has the cause.";
 const SKILL_NOTE =

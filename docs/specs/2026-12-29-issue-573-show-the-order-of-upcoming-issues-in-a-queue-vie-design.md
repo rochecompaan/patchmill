@@ -110,7 +110,7 @@ and retro". Other sections show only the number of issues.
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | No hook and no skill    | No selection hook is set, so the oldest issue starts first.                                                                                                  |
 | Only `skills.selection` | The runner ranks issues with `skills.selection`. The board does not start an agent session, so it shows the oldest issue first and cannot say which is next. |
-| The hook failed         | The selection hook failed, so the oldest issue is first. The server log has the cause.                                                                       |
+| The hook failed         | The selection hook failed, so issues in progress come first, then the oldest issue. The server log has the cause.                                            |
 | Control-plane mode      | The control plane starts the oldest ready issue first.                                                                                                       |
 | The hook still runs     | Patchmill is ranking the issues. The order can change.                                                                                                       |
 | Only the groups failed  | The selection hook could not name the groups. The server log has the cause.                                                                                  |
