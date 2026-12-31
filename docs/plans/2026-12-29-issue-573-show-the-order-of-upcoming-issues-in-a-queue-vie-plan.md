@@ -169,8 +169,9 @@ export function buildBoardQueue(
       start with the runs of equal groups in `ranked` without the started
       issues. Then insert each other group of `groupOrder` after the nearest
       earlier group of `groupOrder` that already has a section, or at the start.
-      Waiting issues without a group go in the last section without a group,
-      which is added at the end when it is missing.
+      When the two runs disagree on the order of the shared groups, add it after
+      the ranked groups. Waiting issues without a group go in the last section
+      without a group, which is added at the end when it is missing.
 - [ ] **Step 4:** Run the test again. Expected: pass.
 - [ ] **Step 5: Commit** `feat(web): build the issue queue from a ranking`.
 
