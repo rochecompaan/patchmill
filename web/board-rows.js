@@ -1,45 +1,18 @@
 import { el } from "./dom.js";
-import { renderLabel } from "./labels.js";
-import { STAGES, runMarkers, stateClass } from "./board-parts.js";
-import { issueButton } from "./issue-text.js";
+import { STAGES, issueLine } from "./board-parts.js";
 import { presentationFor } from "./state.js";
 /** @typedef {import('../src/web/api-types.ts').ColumnId} ColumnId */
 /** @typedef {import('../src/web/api-types.ts').IssueSummary} IssueSummary */
 /** A stage shows this many issues until the reader opens it. */
 const ROW_LIMIT = 6;
 
-/** One issue on one line. @param {Document} doc @param {IssueSummary} issue */
+/** @param {Document} doc @param {IssueSummary} issue */
 function line(doc, issue) {
-  const mark = stateClass(issue);
-  const row = el(doc, "li", "line" + (mark ? " " + mark : ""));
-  row.dataset.issueCard = String(issue.number);
-  const main = el(doc, "div", "line-main");
-  const title = el(doc, "a", "line-title", issue.title);
-  title.href = `#/issue/${issue.number}`;
-  main.append(title);
   const step = presentationFor(issue).showStep ? issue.step : null;
-  const note = issue.blockedReason ?? step;
-  if (note)
-    main.append(
-      el(
-        doc,
-        "span",
-        "line-note" + (issue.blockedReason ? " is-stop" : ""),
-        note,
-      ),
-    );
-  const labels = el(doc, "div", "line-labels");
-  for (const label of issue.labels) labels.append(renderLabel(doc, label));
-  const state = el(doc, "div", "line-state");
-  state.append(...runMarkers(doc, issue));
-  row.append(
-    el(doc, "span", "line-num", `#${issue.number}`),
-    main,
-    labels,
-    state,
-    issueButton(doc, issue, "icon"),
-  );
-  return row;
+  const text = issue.blockedReason ?? step;
+  return issueLine(doc, issue, {
+    notes: text ? [{ text, kind: issue.blockedReason ? "is-stop" : "" }] : [],
+  });
 }
 
 /** @param {Document} doc @param {import('../src/web/api-types.ts').BoardResponse} data @param {ReadonlySet<ColumnId>} opened */

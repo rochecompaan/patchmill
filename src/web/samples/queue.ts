@@ -23,7 +23,12 @@ const ORDER = [
   [233, "milestone M2: Web console, no priority label, created 2026-09-12"],
   [177, "no milestone, no priority label, created 2026-08-20"],
 ] as const;
-const BLOCKED = new Map([[194, 1]]);
+const BLOCKED = new Map([
+  [194, 1],
+  [232, 1],
+  [234, 1],
+  [236, 2],
+]);
 
 function status(summary: IssueSummary): WorkflowStatus | "untriaged" {
   if (summary.labels.some(({ name }) => name === "needs-info"))

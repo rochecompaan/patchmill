@@ -6,9 +6,10 @@
 /** @typedef {import('../src/web/api-types.ts').IssueSummary} IssueSummary */
 /** @typedef {{ left: number, columns: Map<string, number>, page: number }} Position */
 /**
- * The focused control. In Rows, also its stage, and its place among the issues
- * of that stage, or -1.
- * @typedef {{ name: string, value: string, visible: number, stage: string | undefined, index: number }} Focus
+ * The focused control. In Rows and Queue, also its stage or section, the place
+ * of that section on the board, and the place of the control among the issues of
+ * the section, or -1.
+ * @typedef {{ name: string, value: string, visible: number, stage: string | undefined, stageIndex: number, index: number }} Focus
  */
 
 // Firefox can also focus the board and its columns, because they scroll.
@@ -18,6 +19,8 @@ const KEEP_FOCUS = [
   "data-stage-heading",
   // Before the action, which every one of these buttons has.
   "data-issue-text",
+  "data-place",
+  "data-waiting",
   "data-action",
   "data-column",
   "data-scroller",
@@ -90,6 +93,13 @@ export function createBoardPosition(mount) {
     return area ? (Math.max(0, width) * Math.max(0, height)) / area : 0;
   }
 
+  /** The headings of the stages or sections. @param {HTMLElement} root */
+  const headings = (root) => [
+    .../** @type {NodeListOf<HTMLElement>} */ (
+      root.querySelectorAll("[data-stage-heading]")
+    ),
+  ];
+
   /** @param {HTMLElement} root @returns {Focus | null} */
   function focusedControl(root) {
     const control = document.activeElement;
@@ -98,7 +108,7 @@ export function createBoardPosition(mount) {
     for (const name of KEEP_FOCUS) {
       const value = control.getAttribute(name);
       if (!value) continue;
-      const stage = control.closest(".stage");
+      const stage = control.closest(".stage, .lot");
       /** @type {HTMLElement | null | undefined} */
       const heading = stage?.querySelector("[data-stage-heading]");
       return {
@@ -106,6 +116,7 @@ export function createBoardPosition(mount) {
         value,
         visible: visibility(control),
         stage: heading?.dataset.stageHeading,
+        stageIndex: heading ? headings(root).indexOf(heading) : -1,
         index: [...(stage?.querySelectorAll(".line") ?? [])].findIndex((line) =>
           line.contains(control),
         ),
@@ -159,29 +170,37 @@ export function createBoardPosition(mount) {
   }
 
   /**
-   * The control in Rows that takes the focus from one that an update removed.
+   * The control in Rows or Queue that takes the focus from one that an update removed.
    * @param {HTMLElement} root @param {Focus} saved
    * @param {readonly IssueSummary[]} issues @returns {HTMLElement | null}
    */
-  function standIn(root, { name, value, stage, index }, issues) {
-    // An issue that moved behind "Show N more": the button leads to it.
+  function standIn(root, { name, value, stage, stageIndex, index }, issues) {
     const issue = issues.find((i) =>
       name === "href"
         ? value === `#/issue/${i.number}`
-        : name === "data-issue-text" && value === String(i.number),
+        : (name === "data-issue-text" || name === "data-place") &&
+          value === String(i.number),
     );
+    // Its title, when only its button is gone. Otherwise the issue moved behind
+    // a button that leads to it.
     /** @type {HTMLElement | null} */
     const more = issue
-      ? root.querySelector(`[data-stage="${issue.column}"]`)
+      ? (root.querySelector(`.line-title[href="#/issue/${issue.number}"]`) ??
+        root.querySelector(
+          `[data-holds~="${issue.number}"], [data-stage="${issue.column}"]`,
+        ))
       : null;
-    /** @type {HTMLElement | null} */
-    const heading = root.querySelector(`[data-stage-heading="${stage}"]`);
+    // A section of Queue can be gone too. Then take the one in its place.
+    const all = headings(root);
+    const heading =
+      all.find((node) => node.dataset.stageHeading === stage) ??
+      (stageIndex < 0 ? undefined : all[Math.min(stageIndex, all.length - 1)]);
     if (more || !heading) return more;
     // Otherwise stay in the stage: the issue now in that place, or the last
     // one, or the heading of an empty stage.
     const titles = [
       .../** @type {NodeListOf<HTMLElement>} */ (
-        heading.closest(".stage")?.querySelectorAll(".line-title") ?? []
+        heading.closest(".stage, .lot")?.querySelectorAll(".line-title") ?? []
       ),
     ];
     const title = titles.at(Math.min(index, titles.length - 1));

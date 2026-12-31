@@ -432,7 +432,7 @@ try {
   );
   const pressed = `[...document.querySelectorAll('#view-switch button')].map((n) => n.getAttribute('aria-pressed')).join()`;
   check(
-    (await evaluate(pressed)) === "false,true",
+    (await evaluate(pressed)) === "false,true,false",
     "the switch marks Rows as active",
   );
   await send("Page.reload");
@@ -441,7 +441,7 @@ try {
     `${rowsShown} && document.querySelectorAll('.stage').length === 7`,
   );
   check(
-    (await evaluate(pressed)) === "false,true",
+    (await evaluate(pressed)) === "false,true,false",
     "Rows opens again after a page reload",
   );
 
@@ -654,7 +654,9 @@ try {
   async function checkFit(state) {
     for (const view of ["columns", "rows"]) {
       await show(view);
-      for (const width of [320, 380, 390, 700, 768, 961, 1000, 1160]) {
+      for (const width of [
+        320, 380, 390, 420, 421, 700, 768, 961, 1000, 1160,
+      ]) {
         await viewport(width, 844);
         await settled();
         const fit = await evaluate(`(() => {
