@@ -78,8 +78,9 @@ comes from the host, and GitHub also counts closed pull requests.
 
 A note above the queue says when no hook is set or the hook failed. The view
 then shows the oldest issue first. With only the deprecated `skills.selection`,
-the board does not start an agent session, so it cannot say which issue is next.
-In control-plane mode, the order is that of the control plane.
+the board does not start an agent session, so it cannot say which issue is next
+when two or more issues can start. In control-plane mode, the order is that of
+the control plane.
 
 The runner can start another issue than the board shows in these cases:
 
