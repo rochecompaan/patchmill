@@ -650,3 +650,23 @@ test("pull request draft keys reject a string", () => {
       error.message.includes("draftPullRequests.planning"),
   );
 });
+
+test("review.maxRounds defaults to 5 and accepts 1 and 20", () => {
+  assert.equal(parseConfig({}).review.maxRounds, 5);
+  for (const value of [1, 20])
+    assert.equal(
+      parseConfig({ review: { maxRounds: value } }).review.maxRounds,
+      value,
+    );
+});
+
+test("review.maxRounds rejects 0, 21 and 1.5", () => {
+  for (const value of [0, 21, 1.5])
+    assert.throws(
+      () => parseConfig({ review: { maxRounds: value } }),
+      (error: unknown) =>
+        error instanceof ConfigError &&
+        error.message.includes("review.maxRounds"),
+      String(value),
+    );
+});

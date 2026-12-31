@@ -433,6 +433,8 @@ measurements, set `LAYOUT_EVIDENCE` to a local JSON path.
 | `patchmill run [--runner NAME]`                                                | Triage and run issues one at a time until stopped. See [Run unattended](#run-unattended).                                                                                                                                                                                                                     |
 | `patchmill control-plane list\|abandon\|pause\|resume`                         | Manage the assignments of control-plane runners. See [Control-plane mode](#control-plane-mode).                                                                                                                                                                                                               |
 | `patchmill release --issue N`                                                  | Clear a stale claim after a hard crash.                                                                                                                                                                                                                                                                       |
+| `patchmill step done <issue> <exit> [--note TEXT]`                             | End the current workflow step of an issue with one of its exits. Its guard must pass.                                                                                                                                                                                                                         |
+| `patchmill step set <issue> <step> [--note TEXT]`                              | Move the workflow run of an issue to any step, without guards.                                                                                                                                                                                                                                                |
 | `patchmill status [--all] [--issue N]`                                         | Show workflow status in every state tracking mode. `--all` needs local or control-plane mode. Read blockers of ready and in-progress issues live from the tracker.                                                                                                                                            |
 | `patchmill status set --issue N <status> [--summary TEXT]`                     | Record a Status change in every state tracking mode. Use it in workflow scripts.                                                                                                                                                                                                                              |
 | `patchmill cost --issue N [--json]`                                            | Print the run cost report of an issue as Markdown or JSON.                                                                                                                                                                                                                                                    |
@@ -525,6 +527,7 @@ Each key is optional. Patchmill rejects unknown keys by name.
   },
   "draftPullRequests": { "planning": false, "implementation": false },
   "retro": { "unattended": "off" },
+  "review": { "maxRounds": 5 },
   "run": {
     "triageIntervalMinutes": 5,
     "conflictRetryMinutes": 30,
@@ -567,6 +570,8 @@ These keys change the most:
 - `retro.unattended` (default `"off"`) runs a [Retro](#retros) at the end of
   each unattended Issue run. `"findings-only"` writes findings only.
   `"file-issues"` also lets the agent file or comment on `retro` issues.
+- `review.maxRounds` (default 5) is the largest number of review rounds in one
+  run of the PR review loop. Use a whole number from 1 to 20.
 - `selectionHook` (not set by default) names an optional script that ranks the
   eligible issues, so that automatic selection starts the first one. The script
   `.patchmill/workflow-scripts/selection/by-milestone.mjs` ranks by milestone

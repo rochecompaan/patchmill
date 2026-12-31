@@ -4,12 +4,12 @@ import {
   limitCommandTimeout,
   type CommandLimits,
 } from "../pi/command-timeout-extension.ts";
-import type { Phase } from "./phase.ts";
 import {
   blockReason,
   callTool,
   recoveryPrompt,
   topSession,
+  type SessionWork,
 } from "./stall-text.ts";
 
 export type StallLimits = {
@@ -114,7 +114,9 @@ function runOf(relative: string): string | undefined {
 export function createStallWatch(options: {
   sessionDir: string;
   limits: StallLimits;
-  phase: Phase;
+  phase: SessionWork;
+  /** For the recovery prompt: how an agent that cannot continue ends. */
+  cannotContinue?: string;
   /** Monotonic milliseconds. */
   now: () => number;
 }) {
@@ -193,6 +195,9 @@ export function createStallWatch(options: {
         maxStalls: limits.maxStalls,
         openEarlier: open.size > 0 && full.calls.length === 0,
         restart,
+        ...(options.cannotContinue !== undefined
+          ? { cannotContinue: options.cannotContinue }
+          : {}),
       });
     return {
       kind: "recover",
@@ -349,6 +354,14 @@ export function createStallWatch(options: {
   };
 
   return {
+    /** Before Pi continues an old session: its old entries are not Activity,
+     * and its old Command timeouts are not Stalls of this watch. */
+    async skipWritten(): Promise<void> {
+      for (const name of await sessionFiles()) {
+        const { size } = await fs.stat(join(sessionDir, name));
+        files.set(name, { offset: size, rest: Buffer.alloc(0) });
+      }
+    },
     /** Each RPC record of the phase Pi process. Only `message_update` is Activity. */
     record(record: { type?: unknown }): void {
       if (record.type === "message_update") lastActivity = now();

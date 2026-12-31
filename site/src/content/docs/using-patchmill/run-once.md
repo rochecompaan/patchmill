@@ -113,12 +113,12 @@ The agent ends with a fenced JSON block containing exactly these fields:
 `status` is `done`, `needs-input`, or `failed`. Questions go in `summary`. The
 kernel checks the world rather than trusting `done`:
 
-| Phase or result                                                       | Required fact or outcome                                                                                                                       |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Planning reports `done`                                               | The remote branch and required artifacts exist. Gated stages also need their non-closing planning PR. Wait for merge or derive the next phase. |
-| Implementation reports `done`                                         | Open, non-draft pull request has the issue branch as head and a body with `Closes #N`, `Fixes #N`, or `Resolves #N`.                           |
-| Verified implementation                                               | Set `agent-done`, without waiting for merge.                                                                                                   |
-| Unverified claim, `needs-input`, `failed`, missing result, or timeout | Set `needs-info` and report the reason.                                                                                                        |
+| Phase or result                                                                                                         | Required fact or outcome                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Planning reports `done`                                                                                                 | The remote branch and required artifacts exist. Gated stages also need their non-closing planning PR. Wait for merge or derive the next phase. |
+| Implementation reports `done`                                                                                           | Open, non-draft pull request has the issue branch as head and a body with `Closes #N`, `Fixes #N`, or `Resolves #N`.                           |
+| Verified implementation                                                                                                 | Set `agent-done`, without waiting for merge.                                                                                                   |
+| Unverified claim, `needs-input`, `failed`, missing result, timeout, or a provider usage limit without a near reset time | Set `needs-info` and report the reason.                                                                                                        |
 
 Uncommitted changes or unpushed commits produce warnings. They do not invalidate
 a real ready pull request. The kernel posts one comment per stop with the
@@ -228,6 +228,25 @@ Ctrl-C or `SIGTERM` pauses an unattended run. Patchmill publishes no comment or
 label change, the issue stays `in-progress`, and the next start resumes it. A
 signal before the claim leaves the issue untouched. Verified completed work
 still publishes.
+
+### Provider usage limits
+
+A phase session can stop at a usage limit of the model provider. When the
+provider's message gives a reset time that is at most 6 hours away, Patchmill
+waits until 1 minute after the reset. Then it continues the same session. The
+issue stays `in-progress`, and the attempt keeps its lock and worktree.
+
+In an Interactive Issue run, a dialog shows the time when the worker continues.
+Select `Try now` to continue at once, or `Stop at Needs Info` to stop the run.
+Without an answer, the worker continues at that time. Interactive planning does
+not wait: send your message again after the limit resets.
+
+The run stops at Needs Info in these cases:
+
+- The message has no reset time, or the reset is more than 6 hours away.
+- The message names a weekly or monthly limit.
+- The session reaches the limit again after a full wait, without a new reply.
+- The session cannot continue. The CLI output gives the reason.
 
 ### Merged-issue cleanup
 

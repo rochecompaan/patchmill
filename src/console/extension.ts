@@ -11,6 +11,8 @@ import { createWorkerLauncher } from "./worker-launcher.ts";
 import { stopWorkers } from "./stray-workers.ts";
 import { registerConsoleTools } from "./tools.ts";
 import { registerStartIssueTool } from "./start-issue-tool.ts";
+import { registerStepCommands } from "./step-commands.ts";
+import { followParentTurn } from "./workflow-participant.ts";
 import { createRunStatus, type RunStatus } from "./run-status.ts";
 
 export function createPatchmillExtension(options: {
@@ -36,6 +38,8 @@ export function createPatchmillExtension(options: {
     let controller: ConsoleController | undefined;
     let client: SubagentsClient | undefined;
     let runStatus: RunStatus | undefined;
+    let abortTurn: (() => void) | undefined;
+    const turn = followParentTurn(() => abortTurn?.());
     const onResize = () => runStatus?.refresh();
     let startBlocked: string | undefined =
       "Stray-worker cleanup is pending. Patchmill will not start the Issue run.";
@@ -47,6 +51,7 @@ export function createPatchmillExtension(options: {
       startBlocked ?? getController().startIssueRun(issue);
     const startRefusal = () => getController().startRefusal() ?? startBlocked;
     registerConsoleTools(pi, getController);
+    registerStepCommands(pi, () => controller?.workflow);
     if (options.switchIssue) registerStartIssueTool(pi, startRefusal);
     pi.registerCommand("patchmill-issue", {
       description: "Switch to an issue's console session and start its run.",
@@ -71,6 +76,7 @@ export function createPatchmillExtension(options: {
     });
     pi.on("session_start", async (_event, ctx) => {
       if (controller) return;
+      abortTurn = () => ctx.abort();
       if (ctx.hasUI) {
         runStatus = createRunStatus({
           setStatus: (key, text) => ctx.ui.setStatus(key, text),
@@ -84,6 +90,11 @@ export function createPatchmillExtension(options: {
         session: ctx.sessionManager,
         workers: createWorkerLauncher(client),
         startRun: options.startRun,
+        workflow: {
+          pi,
+          turn,
+          setStatus: (key, text) => ctx.ui.setStatus(key, text),
+        },
         ...(runStatus ? { runStatus } : {}),
         ...(ctx.hasUI
           ? {
@@ -130,6 +141,7 @@ export function createPatchmillExtension(options: {
       controller?.onAgentStart();
     });
     pi.on("agent_start", () => {
+      turn.started();
       controller?.onAgentStart();
     });
     pi.on("agent_end", (event) => {
@@ -138,6 +150,7 @@ export function createPatchmillExtension(options: {
       );
     });
     pi.on("agent_settled", (event) => {
+      turn.ended();
       controller?.onAgentSettled(event);
     });
     pi.on("message_start", (event) => {

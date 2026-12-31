@@ -105,11 +105,17 @@ flowchart TD
     I --> K{"Frontend review applies?"}
     K -- yes --> L["patchmill:patchmill-frontend-review<br/>+ vercel:web-interface-guidelines.md"]:::pm
     K -- no --> N
-    L --> N["patchmill:pr-review-loop<br/>unattended mode, up to 3 rounds"]:::pm
+    L --> N["patchmill:pr-review-loop<br/>up to review.maxRounds rounds"]:::pm
     N --> O{"Loop fixes changed<br/>frontend files?"}
     O -- yes --> P["Bounded frontend passes<br/>at most one more loop run"]:::pm
     O -- no --> M
-    P --> M["Checks, CI repair loop runs,<br/>Closes #N, ready PR"]
+    P --> M["Checks, CI repair loop runs"]
+    M --> Q{"Interactive run with<br/>open decisions?"}
+    Q -- yes --> R["Ask the maintainer,<br/>make the chosen fixes"]
+    Q -- no --> T{"Unattended run with an<br/>open Critical finding<br/>that needs a fix?"}
+    T -- yes --> U["Needs Info,<br/>PR stays a draft"]
+    T -- no --> S["Closes #N, ready PR"]
+    R --> M
     C -.->|"final review and step skipped"| X["sp:finishing-a-development-branch<br/>+ sp:requesting-code-review"]:::skip
     X -.->|"replaced by"| N
 ```

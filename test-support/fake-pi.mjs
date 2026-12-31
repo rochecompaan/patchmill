@@ -24,8 +24,10 @@ const sessionFlag = process.argv.indexOf("--session-dir");
 const sessionDir = sessionFlag >= 0 ? process.argv[sessionFlag + 1] : undefined;
 if (!sessionDir) throw new Error("--session-dir is required");
 await fs.mkdir(sessionDir, { recursive: true });
-await fs.writeFile(
-  join(sessionDir, "fake.jsonl"),
+// A continued session keeps its earlier entries, as Pi does.
+const continued = process.argv.indexOf("--session");
+await (continued >= 0 ? fs.appendFile : fs.writeFile)(
+  continued >= 0 ? process.argv[continued + 1] : join(sessionDir, "fake.jsonl"),
   '{"usage":{"input":100,"output":20,"cost":{"total":0.05}}}\n' +
     (step.sessionEntries ?? [])
       .map((entry) => `${JSON.stringify(entry)}\n`)

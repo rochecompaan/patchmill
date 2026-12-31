@@ -27,11 +27,15 @@ export function fakeExtensionApi(events = fakeSubagents()) {
           opts?: { signal?: AbortSignal },
         ): Promise<string | undefined>;
       };
+      abort(): void;
       shutdown(): void;
     },
   ) => Promise<void>;
   const handlers = new Map<string, Handler[]>();
   const statuses = new Map<string, string | undefined>();
+  const statusCalls: [string, string | undefined][] = [];
+  const active = new Set<string>();
+  const notifications: string[] = [];
   const userMessages: { text: unknown; options: unknown }[] = [];
   const messages: {
     message: { content: string; customType: string; display: boolean };
@@ -49,6 +53,12 @@ export function fakeExtensionApi(events = fakeSubagents()) {
     },
     registerTool(tool: ToolDefinition) {
       tools.set(tool.name, tool);
+      if (tool.defaultActive !== false) active.add(tool.name);
+    },
+    getActiveTools: () => [...active],
+    setActiveTools(names: string[]) {
+      active.clear();
+      for (const name of names) active.add(name);
     },
     on(event: string, handler: Handler) {
       handlers.set(event, [...(handlers.get(event) ?? []), handler]);
@@ -66,6 +76,20 @@ export function fakeExtensionApi(events = fakeSubagents()) {
   } as unknown as ExtensionAPI;
   const fake = Object.assign(api, {
     statuses,
+    statusCalls,
+    /** Texts of `ctx.ui.notify` in commands. */
+    notifications,
+    /** Calls of `ctx.abort()`. Without a hook, the turn settles at once. */
+    aborts: 0,
+    onAbort: undefined as (() => void) | undefined,
+    /** Replaces `selectAnswer`, for example to keep a dialog open. */
+    onSelect: undefined as
+      | ((
+          title: string,
+          options: string[],
+          signal: AbortSignal | undefined,
+        ) => Promise<string | undefined>)
+      | undefined,
     failStatus: false,
     /** The answer of `ctx.ui.select` in event handlers; undefined dismisses. */
     selectAnswer: undefined as string | undefined,
@@ -86,6 +110,7 @@ export function fakeExtensionApi(events = fakeSubagents()) {
       const command = commands.get(name);
       if (!command) throw new Error(`Unknown command ${name}`);
       await command.handler(args, {
+        ui: { notify: (text: string) => notifications.push(text) },
         shutdown: () => {
           fake.shutdowns += 1;
         },
@@ -104,11 +129,19 @@ export function fakeExtensionApi(events = fakeSubagents()) {
             setStatus: (key, text) => {
               if (fake.failStatus) throw new Error("Stale UI context");
               statuses.set(key, text);
+              statusCalls.push([key, text]);
             },
-            select: async (title, options) => {
+            select: async (title, options, opts) => {
               selections.push({ title, options });
+              if (fake.onSelect)
+                return fake.onSelect(title, options, opts?.signal);
               return fake.selectAnswer;
             },
+          },
+          abort: () => {
+            fake.aborts += 1;
+            if (fake.onAbort) fake.onAbort();
+            else void fake.fire("agent_settled", { aborted: true });
           },
           shutdown: () => {
             fake.shutdowns += 1;

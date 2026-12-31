@@ -2,6 +2,11 @@
 
 Issue: [#476](https://github.com/rochecompaan/patchmill/issues/476)
 
+> **Update, 2026-12-30:** The favicon mark was redrawn to match patchmill.dev.
+> It now has a larger robot head, eight short spokes, and a dark disc
+> (`#020617`). The status dots are gone. The text below describes the earlier
+> mark. The color rules did not change.
+
 ## Intent
 
 A maintainer can open `patchmill serve` for several projects, each in its own

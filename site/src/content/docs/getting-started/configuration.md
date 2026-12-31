@@ -111,6 +111,11 @@ maintainer, and asks again before it files. Findings go to
 `<runsDir>/issue-N/retros/<id>/findings.md`. A Retro failure only warns. It
 never changes the outcome of the issue.
 
+## Pull request review
+
+`review.maxRounds` (default 5) is the largest number of review rounds in one run
+of the PR review loop. Use a whole number from 1 to 20.
+
 ## Paths and git
 
 `paths` contains `specsDir`, `plansDir`, `worktreeDir`, and `runsDir`. The
@@ -422,6 +427,7 @@ shell without opening Pi chat. See
   },
   "draftPullRequests": { "planning": false, "implementation": false },
   "retro": { "unattended": "off" },
+  "review": { "maxRounds": 5 },
   "run": {
     "triageIntervalMinutes": 5,
     "conflictRetryMinutes": 30,

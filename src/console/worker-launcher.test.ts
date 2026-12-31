@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -938,4 +945,51 @@ test("cap: spawn gets the cap as timeoutMs", async (t) => {
   await writeFile(join(f.launch.sessionDir, "output.md"), text);
   f.bus.complete("run-1", { results: [{ output: "fallback" }] });
   await pending;
+});
+
+test("a failed worker continues with its log and session", async (t) => {
+  const f = await fixture(t);
+  const sessionFile = join(f.root, "worker.jsonl");
+  const entry = (message: object) =>
+    `${JSON.stringify({ type: "message", message: { role: "assistant", ...message } })}\n`;
+  await writeFile(
+    sessionFile,
+    entry({
+      content: [],
+      stopReason: "error",
+      errorMessage: "You have hit your ChatGPT usage limit.",
+    }),
+  );
+  const first = f.launcher.run(f.launch);
+  await waitUntil(() => f.launcher.active() !== undefined);
+  f.bus.complete("run-1", {
+    state: "failed",
+    results: [{ output: "first part", sessionFile }],
+  });
+  assert.equal((await first).result.ok, false);
+
+  await appendFile(
+    sessionFile,
+    entry({ content: [{ type: "text", text: "good reply" }] }),
+  );
+  const second = f.launcher.resume({ ...f.launch, appendLogs: true }, "go on");
+  await waitUntil(() => f.launcher.active() !== undefined);
+  assert.deepEqual(f.bus.requests.at(-1)?.params, {
+    id: "run-1",
+    message: "go on",
+  });
+  // The Result reminder writes the log again: the first part stays once.
+  f.bus.complete("run-2", { results: [{ output: "no block", sessionFile }] });
+  await waitUntil(() => f.launcher.active()?.id === "run-3");
+  f.bus.complete("run-3", { results: [{ output: text, sessionFile }] });
+  assert.deepEqual((await second).result, { ok: true, result: done });
+  const log = await readFile(f.launch.logPath, "utf8");
+  assert.equal(log.split("first part").length, 2);
+  assert.ok(log.startsWith("first part"));
+  assert.ok(log.includes("no block"));
+  assert.ok(log.includes(text));
+  assert.match(
+    await readFile(join(f.launch.sessionDir, "worker.jsonl"), "utf8"),
+    /good reply/,
+  );
 });

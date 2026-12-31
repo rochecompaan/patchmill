@@ -77,7 +77,7 @@ test("recolorMark changes only the tan parts of the real mark", async () => {
   const out = recolorMark(svg, "#3b82f6");
   assert.doesNotMatch(out, /#c4a882/i);
   assert.equal(out.split("#3b82f6").length - 1, svg.match(/#c4a882/gi)!.length);
-  for (const kept of ["#08090b", "#39c96b", "#9a9590", "#ff4c4c"])
+  for (const kept of ["#08090b", "#020617"])
     assert.equal(out.split(kept).length, svg.split(kept).length);
   assert.equal(
     recolorMark('<a fill="#C4A882"/>', "#e5484d"),

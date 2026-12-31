@@ -190,7 +190,7 @@ function plainName(value: unknown): value is string {
     typeof value === "string" &&
     value.length > 0 &&
     !/[/\\\u0000-\u001f\u007f]/u.test(value) &&
-    ![".", "..", RETROS_DIR, "console"].includes(value)
+    ![".", "..", RETROS_DIR, "console", "workflow"].includes(value)
   );
 }
 

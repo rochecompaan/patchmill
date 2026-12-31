@@ -44,6 +44,8 @@ export type RunEnvelopeInput = {
   draftPullRequests?: { planning: boolean; implementation: boolean };
   /** The Setup hook result; absent when no hook is configured. */
   worktreeSetup?: WorktreeSetup;
+  /** Facts for the PR review loop, stated in an implementation envelope. */
+  review?: { maxRounds: number; designApproved: boolean };
 };
 export type TriageEnvelopeInput = {
   repository: Repository;
@@ -79,7 +81,7 @@ export function renderIssue(
 }
 
 /** Wraps `content` in the untrusted boundary, escaping markers inside it. */
-function untrustedBlock(content: string): string {
+export function untrustedBlock(content: string): string {
   const escaped = content
     .replaceAll(UNTRUSTED_BEGIN, `\\${UNTRUSTED_BEGIN}`)
     .replaceAll(UNTRUSTED_END, `\\${UNTRUSTED_END}`);
@@ -217,6 +219,7 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
             : "required; submit for approval only, no PR option: a planning PR would carry the earlier unmerged document. Write later documents on this implementation branch"
           : `required; publish the ${facts.stage} PR${input.draftPullRequests?.planning ? " as a draft" : ""} and stop until it is merged`,
     handoff: handoffFact(input),
+    review: reviewFacts(input),
     timeLimit: timeLimitFact(input.timeoutMinutes),
     commandTimeout:
       (input.phase === "implementation" || !input.interactive
@@ -256,6 +259,18 @@ function handoffFact(input: RunEnvelopeInput): string {
   return input.interactive
     ? `${HANDOFF} Patchmill asks the maintainer. ${ALREADY_READY}`
     : `${HANDOFF} A human marks it ready for review. ${ALREADY_READY}`;
+}
+
+/** The facts that the PR review loop reads, or "" outside implementation. */
+function reviewFacts(input: RunEnvelopeInput): string {
+  if (!input.review || input.phase !== "implementation") return "";
+  const { maxRounds, designApproved } = input.review;
+  return [
+    "",
+    `- Review rounds: ${maxRounds}`,
+    `- Run mode: ${input.interactive ? "interactive" : "unattended"}`,
+    `- Design approval: ${designApproved ? "approved" : "none"}`,
+  ].join("\n");
 }
 
 function mergeConflictFact(input: RunEnvelopeInput): string {

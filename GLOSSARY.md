@@ -148,6 +148,29 @@ history. _Avoid_: State snapshot, Log line
 one Event ledger. It defines local event order; timestamps do not. _Avoid_:
 Timestamp, Event identity
 
+**Workflow definition**: A YAML file in the repository that lists the Workflow
+steps of one workflow. A run uses a copy from one commit of the base branch.
+_Avoid_: Pipeline, workflow script
+
+**Workflow step**: One unit of a Workflow definition: a `run`, `prompt`, `ask`,
+or `wait`. Text about workflows can say "step". _Avoid_: Phase, stage, node
+
+**Workflow step exit**: A named way for a Workflow step to end. It leads to
+another Workflow step or ends the run with a status. An exit code, the agent, or
+the maintainer chooses it. _Avoid_: Transition, outcome
+
+**Workflow guard**: An optional Bash check of a Workflow step exit. The workflow
+engine refuses the exit when the check fails. _Avoid_: Gate, condition
+
+**Workflow step visit**: One start of a Workflow step in a run, with a number. A
+repeated check, a repeated question, and a resume stay in the same visit. A
+request to end a step names the visit that it answers. _Avoid_: Run attempt,
+retry
+
+**Workflow run state**: The file that holds the current Workflow step, history,
+and values of one run on the workflow engine. It decides where the run resumes;
+the Event ledger holds only its history. _Avoid_: Event ledger, checkpoint
+
 **Issue run**: One logical issue-processing lifecycle, from initial selection
 through any resumptions to a terminal outcome. A Needs Info stop is an Issue run
 end, but the Issue run can resume after it, so one Issue run can have more than
@@ -259,6 +282,7 @@ pull request can be ready or, after a Draft handoff, a draft.
 
 **Guidance wait**: The part of an Interactive Issue run after the implementation
 worker stops with `needs-input` and before the maintainer's answer goes to it.
+The worker also uses it to ask the Open decisions of the Implementation review.
 The run stays open. The answer resumes the same worker in the same Issue run. A
 Guidance wait is not an Issue run end. _Avoid_: Blocked run
 
@@ -270,20 +294,36 @@ the maintainer whether to mark it ready. A Conflict resolution of a draft does
 it too. A human marks a kept draft ready. _Avoid_: Draft mode, WIP PR
 
 **Implementation review**: The `pr-review-loop` runs that implementation makes
-on its published pull request, in unattended mode. Each round starts a fresh
-reviewer. A fix goes to the next round's reviewer when a round remains;
-otherwise the Review evidence names it as not reviewed again. _Avoid_: Final
-review, independent review
+on its published pull request. Each round starts a fresh reviewer, up to
+`review.maxRounds` rounds. The loop fixes what it finds and returns its Open
+decisions. _Avoid_: Final review, independent review
 
-**Agent ruling**: A ruling that an agent makes in unattended mode where the
-interactive `pr-review-loop` would ask the author: a decline, a deferral, or a
-ruling on a "Declined to judge" item. The agent applies it and records it as
-awaiting the author. The next interactive run asks the author to confirm or
-change it. _Avoid_: Auto-decline
+**Open decision**: A review item that the loop does not settle without a person,
+such as a serious finding that it wants to skip or a fix that goes against the
+design. It has a recommendation, and it stays open in the Review evidence until
+the maintainer answers or a later change removes the problem. _Avoid_: Agent
+ruling, approval request
+
+**Fix check**: One fresh review of only the fixes that no reviewer has seen, at
+the end of a review run or after the maintainer's answers. It is not a round.
+_Avoid_: Extra round
+
+**Design baseline**: The document that the reviewers compare the finished change
+with: the approved Design page, else the spec, else the issue, else the pull
+request description. _Avoid_: Design review
+
+**Handover**: The visible part of the Review evidence: the Open decisions, what
+to try, the differences from the design, what was left out, and a count of what
+was handled without the maintainer. _Avoid_: Review summary
+
+**Agent ruling**: The old form of an unanswered review item, from versions
+before Open decisions. The next review run on the pull request sorts it again.
+_Avoid_: Auto-decline
 
 **Review evidence**: The section between the `pr-review-loop` markers in a pull
-request body. It records each round, finding, ruling, and validation result, and
-links each round's report comment. _Avoid_: Review summary
+request body. It starts with the Handover. Its review log records each round,
+finding, decision, and validation result, and links each round's report comment.
+_Avoid_: Review summary
 
 **Result block**: The final fenced `json` block, with `status` and `summary`,
 that ends the last message of a phase session. It gives the phase result.
@@ -301,8 +341,16 @@ Run-once workflow result. _Avoid_: Pipeline status
 
 **Provider failure**: An assistant message that Pi recorded with
 `stopReason: "error"`, because the model provider refused or failed the request.
-Its text is the provider's error message, or a fixed text when that is empty. An
-aborted reply is not a Provider failure. _Avoid_: auth error, Pi crash
+Its text is the provider's error message, or a fixed text when that is empty.
+Its kind is a refused sign-in, a usage limit, or other. An aborted reply is not
+a Provider failure. _Avoid_: auth error, Pi crash
+
+**Quota wait**: The part of a Run attempt in which a phase session waits for the
+model provider's usage limit to reset. The same session continues at the end of
+the wait, unless the maintainer stops the run or closes the console first. The
+attempt keeps its lock, and the issue stays In Progress. Patchmill starts one
+only when the Provider failure gives a near reset time. _Avoid_: Budget wait,
+retry, backoff
 
 **Pi session log**: A raw, potentially sensitive Pi execution transcript used as
 evidence and as input when normalizing usage. It is not a runner policy or audit

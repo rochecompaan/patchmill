@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Design · Make the Nix build fail when tests do not run</title>
+<style>
+/* System fonts only: a page must not load font files. */
+:root {
+  color-scheme: dark;
+  --bg: #08090b;
+  --bg-raise: #0d0f12;
+  --panel: #121418;
+  --panel-2: #181b20;
+  --line: #262a31;
+  --line-soft: #1a1d22;
+  --line-hover: #3b4048;
+  --text: #e4e4e4;
+  --dim: #a39e98;
+  --faint: #6f6a65;
+  --brass: #c4a882;
+  --add: #39c96b;
+  --del: #ff4c4c;
+  --del-text: #ff8a8a;
+  --font-ui:
+    "Atkinson Hyperlegible Next", system-ui, "Noto Sans", "Segoe UI", sans-serif;
+  --font-mono:
+    "Atkinson Hyperlegible Mono", ui-monospace, "DejaVu Sans Mono", Menlo,
+    Consolas, monospace;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f3f0ea;
+    --bg-raise: #f9f7f3;
+    --panel: #fffefb;
+    --panel-2: #ece7df;
+    --line: #dcd5ca;
+    --line-soft: #e7e1d7;
+    --line-hover: #b5aca0;
+    --text: #1c1a17;
+    --dim: #5c564f;
+    --faint: #847c73;
+    --brass: #7f6038;
+    --add: #187a41;
+    --del: #c42b2b;
+    --del-text: #a82020;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.55 var(--font-ui);
+}
+main {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 24px 20px 60px;
+}
+code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+.eyebrow {
+  font: 600 0.78rem/1 var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+h1 {
+  font-size: 1.45rem;
+  line-height: 1.15;
+  margin: 0.4rem 0;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.framed .eyebrow,
+.framed h1 {
+  display: none;
+}
+h2 {
+  font-size: 1.05rem;
+  margin: 26px 0 6px;
+}
+.lead {
+  color: var(--dim);
+  max-width: 85ch;
+  margin: 0 0 18px;
+}
+.say {
+  max-width: 85ch;
+  margin: 0 0 14px;
+}
+.foot {
+  color: var(--faint);
+  font-size: 0.82rem;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 34px;
+  overflow-wrap: anywhere;
+}
+
+/* Tabs */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+.tabs button {
+  font: 600 0.92rem var(--font-ui);
+  color: var(--dim);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 10px 14px 9px;
+  cursor: pointer;
+}
+.tabs button:hover {
+  color: var(--text);
+}
+.tabs button[aria-selected="true"] {
+  color: var(--text);
+  border-bottom-color: var(--brass);
+}
+.tabs button:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: -2px;
+}
+.tabs .none {
+  opacity: 0.55;
+  font-weight: 400;
+}
+section {
+  margin: 0 0 3.2rem;
+}
+
+/* Changes since approval */
+.moved {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--del);
+}
+.moved span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.tabs .moved {
+  margin-left: 7px;
+  vertical-align: 5px;
+}
+.planned .moved {
+  margin: 0 8px 0 2px;
+}
+.planned {
+  border: 1px solid color-mix(in srgb, var(--brass) 45%, var(--line));
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 9px 13px;
+  margin: 0 0 16px;
+  font-size: 0.92rem;
+}
+.planned summary {
+  cursor: pointer;
+}
+.planned ul {
+  margin: 8px 0 2px;
+  padding-left: 20px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+/* Tables and lists */
+.scroll {
+  overflow-x: auto;
+}
+.sd + .scroll {
+  margin-top: 22px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 10px 14px 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+th {
+  font: 600 0.8rem var(--font-mono);
+  color: var(--faint);
+  text-transform: uppercase;
+  border-bottom-color: var(--line);
+}
+td:first-child {
+  font-weight: 600;
+}
+.today {
+  color: var(--dim);
+}
+ul.plain {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  max-width: 85ch;
+}
+ul.plain li {
+  margin-bottom: 5px;
+}
+.m,
+td.m:first-child {
+  font: 700 0.8rem var(--font-mono);
+  white-space: nowrap;
+}
+.m.new {
+  color: var(--add);
+}
+.m.changed {
+  color: var(--brass);
+}
+.m.removed {
+  color: var(--del-text);
+}
+.files td {
+  padding: 7px 14px 7px 0;
+  font-weight: 400;
+  vertical-align: baseline;
+}
+.files td:nth-child(2) {
+  white-space: nowrap;
+}
+.files .dir td {
+  padding-top: 18px;
+  font: 700 0.85rem var(--font-mono);
+  color: var(--dim);
+}
+@media (max-width: 640px) {
+  .rules thead {
+    display: none;
+  }
+  .rules tr {
+    display: block;
+    border-bottom: 1px solid var(--line);
+    padding: 10px 0;
+  }
+  .rules td {
+    display: block;
+    border: 0;
+    padding: 2px 0;
+  }
+  .rules td[data-l]::before {
+    content: attr(data-l) ": ";
+    font-size: 0.8rem;
+    color: var(--faint);
+  }
+  .files td:nth-child(2) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+</style>
+<script>
+// The viewer in Patchmill already shows the title.
+if (window.self !== window.top) document.documentElement.classList.add("framed");
+</script>
+</head>
+<body>
+<main>
+<div class="eyebrow">Planned design · Issue #543</div>
+<h1>Make the Nix build fail when tests do not run</h1>
+<p class="lead">A test run can lose the results of many tests and still pass. Patchmill will stop the loss, and will fail <code>npm test</code> and the Nix build when a test file does not report completely.</p>
+
+<div class="tabs" role="tablist" aria-label="Design"><button role="tab" id="t-system" aria-controls="system">System design</button><button role="tab" id="t-domain" aria-controls="domain" class="none">Domain model</button><button role="tab" id="t-rules" aria-controls="rules">Business rules</button><button role="tab" id="t-files" aria-controls="files">Files</button><button role="tab" id="t-decisions" aria-controls="decisions">Decisions</button></div>
+<section role="tabpanel" id="system" aria-labelledby="t-system"><p class="say">Two small scripts join the test command. One stops test files from losing output. The other fails the run when a file does not finish its report.</p><div data-diagram="system" data-label="System design"></div></section>
+<section role="tabpanel" id="domain" aria-labelledby="t-domain"><p class="say">No domain terms or events change.</p></section>
+<section role="tabpanel" id="rules" aria-labelledby="t-rules"><div class="scroll"><table class="rules"><thead><tr><th>Situation</th><th>Today</th><th>Proposed</th></tr></thead><tbody><tr><td>The runner reads slowly while a test file exits</td><td class="today" data-l="Today">The last results of the file can be lost. The run passes with a lower total.</td><td data-l="Proposed">All results arrive.</td></tr><tr><td>A test file does not report completely</td><td class="today" data-l="Today">The run passes.</td><td data-l="Proposed">The run fails and names the file.</td></tr><tr><td>A test calls process.exit(0) before the last test</td><td class="today" data-l="Today">The run passes.</td><td data-l="Proposed">The run fails and names the file.</td></tr><tr><td>A test file never uses the test runner, for example an empty file</td><td class="today" data-l="Today">The file counts as one passed test.</td><td data-l="Proposed">The run fails and names the file. No file in the suite is like this now.</td></tr><tr><td>No test file matches</td><td class="today" data-l="Today">The run passes with 0 tests.</td><td data-l="Proposed">The run fails.</td></tr></tbody></table></div><h2>What stays the same</h2><ul class="plain"><li>A leaked timer cannot keep a test file active.</li><li>A test that runs longer than 120 seconds fails.</li><li>The usual test output, and which tests run.</li></ul><h2>Gaps you would be accepting</h2><ul class="plain"><li>Blocking output uses a Node function that is not documented. If Node removes it, tests can be lost again, but the check then fails the run.</li><li>There is no minimum number of tests. Deleted tests or test files do not fail the run, and neither does a file with an empty describe block.</li><li>Two console lifecycle tests failed in one experiment without the forced exit. This issue does not examine them.</li></ul></section>
+<section role="tabpanel" id="files" aria-labelledby="t-files"><p class="say">Expected files. 1 new test file with 4 tests.</p><div class="scroll"><table class="files"><thead><tr><th>Change</th><th>File</th><th>Why</th></tr></thead><tbody><tr class="dir"><td colspan="3">scripts/</td></tr><tr><td class="m new">+ new</td><td><code>test-blocking-stdio.mjs</code></td><td>Stops a test process from losing output when it exits</td></tr><tr><td class="m new">+ new</td><td><code>test-file-completion-reporter.mjs</code></td><td>Fails the run when a file does not report completely</td></tr><tr class="dir"><td colspan="3">Repository root</td></tr><tr><td class="m changed">~ changed</td><td><code>package.json</code></td><td>Uses both scripts in <code>test</code> and <code>test:cli</code></td></tr><tr class="dir"><td colspan="3">docs/</td></tr><tr><td class="m changed">~ changed</td><td><code>quality-checks.md</code></td><td>One sentence about the check</td></tr></tbody></table></div></section>
+<section role="tabpanel" id="decisions" aria-labelledby="t-decisions"><div class="scroll"><table class="rules"><thead><tr><th>Decision</th><th>Instead of</th><th>Why</th></tr></thead><tbody><tr><td>Keep the forced exit and flush the output</td><td class="today" data-l="Instead of">Removing <code>--test-force-exit</code></td><td data-l="Why">Without it, one leaked timer can keep the test run active without limit. Issue #316 added it for that reason.</td></tr><tr><td>Check that each file finished its report</td><td class="today" data-l="Instead of">A minimum number of tests</td><td data-l="Why">A minimum needs regular updates and does not find small losses. One run lost only 20 tests.</td></tr><tr><td>Check each file's closing summary</td><td class="today" data-l="Instead of">Checking the <code>cancelled</code> count</td><td data-l="Why"><code>cancelled</code> was 0 in every run that lost tests.</td></tr><tr><td>Put the check in <code>npm test</code></td><td class="today" data-l="Instead of">Only in the Nix build</td><td data-l="Why">The loss also occurs outside the sandbox, so CI and local runs need the check too.</td></tr></tbody></table></div></section>
+<p class="foot">From <code>docs/specs/2026-12-29-issue-543-make-the-nix-build-fail-when-tests-do-not-run-design.md</code>. "Today" is commit <code>070b371</code>.</p>
+</main>
+<script type="application/json" id="page-data">{"issue":543,"title":"Make the Nix build fail when tests do not run","summary":"A test run can lose the results of many tests and still pass. Patchmill will stop the loss, and will fail `npm test` and the Nix build when a test file does not report completely.","spec":"docs/specs/2026-12-29-issue-543-make-the-nix-build-fail-when-tests-do-not-run-design.md","base":"070b371","system":{"say":"Two small scripts join the test command. One stops test files from losing output. The other fails the run when a file does not finish its report.","lanes":["Commands","Test tooling"],"boxes":[{"id":"pkg","lane":"Commands","kind":"scripts","name":"npm test, test:cli","file":"package.json","state":"changed","note":"Loads both new scripts. Keeps the 120-second timeout and the forced exit.","members":[{"text":"npm test","note":"new options; same test files"},{"text":"npm run test:cli","note":"new options; same test files"}]},{"id":"nix","lane":"Commands","kind":"build","name":"Nix build","file":"nix/package.nix","state":"same","note":"Already runs npm test, so it gets the check without a change.","members":[{"text":"checkPhase"}]},{"id":"flush","lane":"Test tooling","kind":"script","name":"test-blocking-stdio","file":"scripts/test-blocking-stdio.mjs","state":"new","note":"Loaded in every test process. Output is written before the process can exit.","members":[{"text":"setBlocking on import","state":"new"}]},{"id":"guard","lane":"Test tooling","kind":"reporter","name":"test-file-completion-reporter","file":"scripts/test-file-completion-reporter.mjs","state":"new","note":"Compares the files that started with the files that sent their closing summary.","members":[{"text":"default async function* (source)","state":"new"}]}],"links":[{"from":"nix","fromRow":"checkPhase","to":"pkg","toRow":"npm test","state":"same"},{"from":"pkg","fromRow":"npm test","to":"flush","toRow":"setBlocking on import","state":"new"},{"from":"pkg","fromRow":"npm test","to":"guard","toRow":"default async function*","state":"new"}]},"domain":{"none":"No domain terms or events change."},"rules":{"rows":[{"situation":"The runner reads slowly while a test file exits","today":"The last results of the file can be lost. The run passes with a lower total.","proposed":"All results arrive."},{"situation":"A test file does not report completely","today":"The run passes.","proposed":"The run fails and names the file."},{"situation":"A test calls process.exit(0) before the last test","today":"The run passes.","proposed":"The run fails and names the file."},{"situation":"A test file never uses the test runner, for example an empty file","today":"The file counts as one passed test.","proposed":"The run fails and names the file. No file in the suite is like this now."},{"situation":"No test file matches","today":"The run passes with 0 tests.","proposed":"The run fails."}],"same":["A leaked timer cannot keep a test file active.","A test that runs longer than 120 seconds fails.","The usual test output, and which tests run."],"gaps":["Blocking output uses a Node function that is not documented. If Node removes it, tests can be lost again, but the check then fails the run.","There is no minimum number of tests. Deleted tests or test files do not fail the run, and neither does a file with an empty describe block.","Two console lifecycle tests failed in one experiment without the forced exit. This issue does not examine them."]},"files":[{"state":"new","path":"scripts/test-blocking-stdio.mjs","why":"Stops a test process from losing output when it exits"},{"state":"new","path":"scripts/test-file-completion-reporter.mjs","why":"Fails the run when a file does not report completely"},{"state":"changed","path":"package.json","why":"Uses both scripts in `test` and `test:cli`"},{"state":"changed","path":"docs/quality-checks.md","why":"One sentence about the check"}],"otherFiles":"1 new test file with 4 tests.","decisions":[{"decision":"Keep the forced exit and flush the output","insteadOf":"Removing `--test-force-exit`","why":"Without it, one leaked timer can keep the test run active without limit. Issue #316 added it for that reason."},{"decision":"Check that each file finished its report","insteadOf":"A minimum number of tests","why":"A minimum needs regular updates and does not find small losses. One run lost only 20 tests."},{"decision":"Check each file's closing summary","insteadOf":"Checking the `cancelled` count","why":"`cancelled` was 0 in every run that lost tests."},{"decision":"Put the check in `npm test`","insteadOf":"Only in the Nix build","why":"The loss also occurs outside the sandbox, so CI and local runs need the check too."}]}</script>
+<script type="application/json" id="approved-data">null</script>
+<script>
+/*
+ * Layout for structure diagrams. Pure: sizes in, positions and paths out.
+ * Boxes fill their lane, and lines run only in the gutters between lanes and
+ * the gaps between boxes, so a line never passes behind a box.
+ */
+(function () {
+  const MARGIN = 20,
+    TOP = 44,
+    GAP = 46,
+    GUTTER = 96;
+
+  /**
+   * lanes: the width of each heading. boxes: [{ id, lane, w, h }], in order from
+   * the top. label: the width of the widest label, which must fit in a gutter.
+   */
+  function place(lanes, boxes, links, label = 0) {
+    const gutter = Math.max(GUTTER, label);
+    const columns = lanes.map((_, i) => boxes.filter((b) => b.lane === i));
+    const height = (c) => c.reduce((sum, b) => sum + b.h, 0);
+    const tallest = Math.max(
+      ...columns.map((c) => height(c) + GAP * Math.max(0, c.length - 1)),
+    );
+    const at = Object.create(null),
+      bands = [];
+    let x = MARGIN;
+    for (const [i, column] of columns.entries()) {
+      const w = Math.max(150, lanes[i], ...column.map((b) => b.w));
+      // A short lane spreads out a little, then sits in the middle.
+      const gap =
+        column.length < 2
+          ? 0
+          : Math.min(GAP * 2, (tallest - height(column)) / (column.length - 1));
+      let y = TOP + (tallest - height(column) - gap * (column.length - 1)) / 2;
+      for (const b of column) {
+        at[b.id] = { x, y, w, h: b.h, lane: b.lane };
+        y += b.h + gap;
+      }
+      bands.push({ x, w });
+      x += w + gutter;
+    }
+    const last = lanes.length - 1;
+    const loops = links.some(
+      (l) => at[l.from].lane === last && at[l.to].lane === last,
+    );
+    return {
+      at,
+      bands,
+      gutter,
+      width: x - gutter + (loops ? gutter : 0) + MARGIN,
+      height: TOP + tallest + GAP,
+    };
+  }
+
+  /** The free heights in a lane: above, between, and below its boxes. */
+  function gaps(layout, lane) {
+    const boxes = Object.values(layout.at)
+      .filter((b) => b.lane === lane)
+      .sort((a, b) => a.y - b.y);
+    if (!boxes.length) return [];
+    const end = boxes.at(-1);
+    return [
+      boxes[0].y - 10,
+      ...boxes.slice(1).map((b, i) => (boxes[i].y + boxes[i].h + b.y) / 2),
+      end.y + end.h + 16,
+    ];
+  }
+
+  /** The middle of the curve moves by `shift`. Its ends stay. */
+  const curve = (a, b, shift, mid = (a.x + b.x) / 2) => {
+    const pull = shift / 0.75;
+    return `C${mid},${a.y + pull} ${mid},${b.y + pull} ${b.x},${b.y}`;
+  };
+
+  /**
+   * from, to: box ids. fromY, toY: heights of a row, or undefined.
+   * shift: moves the line and its label, to keep links with the same ends apart.
+   */
+  function route(layout, link) {
+    const shift = link.shift ?? 0;
+    const A = layout.at[link.from],
+      B = layout.at[link.to];
+    const ay = link.fromY ?? A.y + A.h / 2,
+      by = link.toY ?? B.y + B.h / 2;
+    if (A.lane === B.lane) {
+      const between = Object.values(layout.at).some(
+        (b) =>
+          b.lane === A.lane &&
+          b.y > Math.min(A.y, B.y) &&
+          b.y < Math.max(A.y, B.y),
+      );
+      const boxesOnly = link.fromY === undefined && link.toY === undefined;
+      if (!between && !shift && boxesOnly) {
+        const x = A.x + A.w / 2,
+          down = B.y > A.y;
+        const y1 = down ? A.y + A.h : A.y,
+          y2 = down ? B.y : B.y + B.h;
+        return {
+          d: `M${x},${y1} L${x},${y2}`,
+          label: { x: x + 8, y: (y1 + y2) / 2 + 6, side: true },
+        };
+      }
+      const x = A.x + A.w,
+        loop = curve(
+          { x, y: ay },
+          { x, y: by },
+          shift,
+          x + layout.gutter * 0.7,
+        );
+      return {
+        d: `M${x},${ay} ${loop}`,
+        label: { x: x + layout.gutter / 2, y: (ay + by) / 2 + shift },
+      };
+    }
+    const right = B.lane > A.lane,
+      step = right ? 1 : -1;
+    const points = [{ x: right ? A.x + A.w : A.x, y: ay }];
+    for (let lane = A.lane + step; lane !== B.lane; lane += step) {
+      const band = layout.bands[lane];
+      const share = (lane - A.lane) / (B.lane - A.lane);
+      const wanted = ay + (by - ay) * share;
+      const free = gaps(layout, lane);
+      // The space above a lane's first box is only 10 high.
+      const aside = Math.max(-8, Math.min(8, shift / 2));
+      const y =
+        aside +
+        (free.length
+          ? free.reduce((p, q) =>
+              Math.abs(q - wanted) < Math.abs(p - wanted) ? q : p,
+            )
+          : wanted);
+      points.push(
+        { x: right ? band.x : band.x + band.w, y },
+        { x: right ? band.x + band.w : band.x, y },
+      );
+    }
+    points.push({ x: right ? B.x : B.x + B.w, y: by });
+    let d = `M${points[0].x},${points[0].y} `;
+    for (let i = 1; i < points.length; i++)
+      d +=
+        i % 2
+          ? curve(points[i - 1], points[i], i === 1 ? shift : 0) + " "
+          : `L${points[i].x},${points[i].y} `;
+    return {
+      d: d.trim(),
+      label: {
+        x: (points[0].x + points[1].x) / 2,
+        y: (points[0].y + points[1].y) / 2 + shift,
+      },
+    };
+  }
+
+  /** The height that a label needs. The gutter is as wide as the widest one. */
+  const LABEL = 14;
+  const near = (a, b, distance) => Math.abs(a - b) < distance;
+
+  /**
+   * Routes for all links. A link takes the first height where its line and its
+   * label are clear of the earlier links between the same two boxes.
+   */
+  function routes(layout, links) {
+    const middle = (id) => layout.at[id].y + layout.at[id].h / 2;
+    const width = layout.gutter;
+    const placed = [];
+    for (const link of links) {
+      const height = {
+        [link.from]: link.fromY ?? middle(link.from),
+        [link.to]: link.toY ?? middle(link.to),
+      };
+      const beside = placed.filter(
+        (p) => link.from in p.height && link.to in p.height,
+      );
+      const at = (shift) => {
+        const { d, label } = route(layout, { ...link, shift });
+        const left = label.side ? label.x : label.x - width / 2;
+        return { d, label, left, shift, height };
+      };
+      const clear = (r) =>
+        r.label.y >= LABEL &&
+        r.label.y <= layout.height &&
+        !beside.some(
+          (p) =>
+            (near(p.left, r.left, width) &&
+              near(p.label.y, r.label.y, LABEL)) ||
+            (near(p.shift, r.shift, LABEL) &&
+              Object.keys(height).every((id) =>
+                near(p.height[id], height[id], LABEL),
+              )),
+        );
+      const tries = [at(0)];
+      for (let shift = 7; shift <= 98; shift += 7)
+        tries.push(at(shift), at(-shift));
+      placed.push(tries.find(clear) ?? tries[0]);
+    }
+    return placed.map(({ d, label }) => ({ d, label }));
+  }
+
+  globalThis.DiagramLayout = { place, route, routes };
+})();
+</script>
+<script>
+/*
+ * The diagram of a design page: the boxes that a design touches, and the links
+ * between them. Three views:
+ *   Today     the design before the change, with new boxes as empty outlines
+ *   Proposed  the design after the change
+ *   Changes   both, with new, changed, and removed parts marked
+ *
+ * Usage: StructureDiagram.mount(element, { lanes, boxes, links, label,
+ * explainLines }). Lanes, boxes, and links have the fields of the page data.
+ */
+(function () {
+  const HEAD = 42,
+    ROW = 19,
+    PAD = 8;
+  const CSS = `
+.sd-bar{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-bottom:12px}
+.sd-seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.sd-seg button{font:600 .82rem var(--font-ui);background:transparent;color:var(--dim);border:0;padding:7px 12px;cursor:pointer}
+.sd-seg button[aria-pressed=true]{background:var(--brass);color:var(--bg)}
+.sd-seg button:focus-visible{outline:2px solid var(--brass);outline-offset:-2px}
+.sd-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.76rem;color:var(--faint)}
+.sd-legend span{display:inline-flex;align-items:center;gap:5px}
+.sd-scroll{overflow-x:auto;border:1px solid var(--line-soft);border-radius:10px;background:var(--bg-raise)}
+svg.sd-canvas{display:block;margin:0 auto}
+.sd-lane text{font:600 10px var(--font-mono);fill:var(--faint);letter-spacing:.08em}
+.sd-node{cursor:pointer;outline:none;transition:opacity .2s}
+.sd-box{fill:var(--panel);stroke:var(--line-hover);stroke-width:1.2}
+.sd-headbg{fill:var(--panel-2)}
+.sd-name{font:700 12.5px var(--font-mono);fill:var(--text)}
+.sd-file{font:10px var(--font-mono);fill:var(--faint)}
+.sd-kind{font:600 9.5px var(--font-mono);fill:var(--faint);letter-spacing:.06em}
+.sd-badge{fill:var(--faint);font:700 9.5px var(--font-mono);letter-spacing:.06em}
+.sd-m{font:11px var(--font-mono);fill:var(--dim)}
+.sd-mbg{fill:transparent}
+.sd-node:focus-visible .sd-box,.sd-node.sel .sd-box{stroke:var(--text);stroke-width:2.2}
+.mode-changes .s-new .sd-box{stroke:var(--add);stroke-width:1.8}
+.mode-changes .s-changed .sd-box{stroke:var(--brass);stroke-width:1.8}
+.mode-changes .s-new .sd-badge{fill:var(--add)}
+.mode-changes .s-changed .sd-badge{fill:var(--brass)}
+.mode-changes .s-removed .sd-box{stroke:var(--del);stroke-width:1.8;stroke-dasharray:5 3}
+.mode-changes .s-removed .sd-badge{fill:var(--del-text)}
+.mode-changes .s-removed .sd-name{fill:var(--del-text);text-decoration:line-through}
+.mode-changes .ms-new .sd-mbg{fill:color-mix(in srgb,var(--add) 14%,transparent)}
+.mode-changes .ms-new .sd-m{fill:color-mix(in srgb,var(--add) 75%,var(--text))}
+.mode-changes .ms-changed .sd-mbg{fill:color-mix(in srgb,var(--brass) 15%,transparent)}
+.mode-changes .ms-changed .sd-m{fill:var(--text)}
+.mode-changes .ms-removed .sd-mbg{fill:color-mix(in srgb,var(--del) 10%,transparent)}
+.mode-changes .ms-removed .sd-m{fill:var(--del-text);text-decoration:line-through}
+.sd-ghost .sd-box{fill:none;stroke-dasharray:4 4;stroke:var(--line)}
+.sd-ghost .sd-headbg{fill:none}
+.sd-ghost text{opacity:.35}
+.sd-e{transition:opacity .2s}
+.sd-e path{fill:none;stroke:var(--faint);stroke-width:1.3}
+.sd-e.k-impl path{stroke-dasharray:7 4}
+.sd-e.k-data path{stroke-dasharray:2 3}
+.sd-e.k-provide path{stroke-dasharray:9 3 2 3}
+.mode-changes .sd-e.s-new path{stroke:var(--add);stroke-width:1.9}
+.mode-changes .sd-e.s-changed path{stroke:var(--brass);stroke-width:1.9}
+.mode-changes .sd-e.s-removed path{stroke:var(--del);stroke-width:1.9}
+.sd-el{font:10px var(--font-mono);fill:var(--dim);paint-order:stroke;stroke:var(--bg-raise);stroke-width:4px;stroke-linejoin:round}
+.mode-changes .sd-e:not(.s-same) .sd-el{font-weight:700}
+.mode-changes .sd-e.s-new .sd-el{fill:var(--add)}
+.mode-changes .sd-e.s-changed .sd-el{fill:var(--brass)}
+.mode-changes .sd-e.s-removed .sd-el{fill:var(--del-text);font-style:italic}
+.has-sel .sd-node:not(.hl),.has-sel .sd-e:not(.hl){opacity:.14}
+.sd-detail{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:78px;font-size:.92rem}
+.sd-detail h4{margin:0;font:700 .95rem var(--font-mono)}
+.sd-detail .f{font:.76rem var(--font-mono);color:var(--faint);margin-left:8px}
+.sd-detail p{margin:6px 0 0;color:var(--dim)}
+.sd-detail ul{margin:8px 0 0;padding-left:18px;color:var(--dim);font-size:.88rem}
+.sd-detail li code{color:var(--text)}
+.sd-detail .hint{color:var(--faint);margin:0}
+`;
+  const VIEWS = { before: "Today", after: "Proposed", changes: "Changes" };
+  const COLORS = {
+    same: "var(--faint)",
+    new: "var(--add)",
+    changed: "var(--brass)",
+    removed: "var(--del)",
+  };
+  const SIGNS = { same: " ", new: "+", changed: "~", removed: "−" };
+  const LINES = {
+    call: ["calls", ""],
+    impl: ["implements", "7 4"],
+    data: ["reads / returns", "2 3"],
+    provide: ["provides", "9 3 2 3"],
+  };
+
+  const esc = (s) =>
+    s
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  const prose = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
+  const each = (items, render) => items.map(render).join("");
+  /** The same rule as `rowName` in page-data.mjs. */
+  const rowName = (m) => m.id ?? m.text.split(/[(:]/)[0].trim();
+
+  function rowsFor(box, mode) {
+    const rows = [];
+    for (const m of box.members ?? []) {
+      const row = { text: m.text, state: m.state ?? "same", name: rowName(m) };
+      if (mode === "before") {
+        if (row.state !== "new")
+          rows.push({ ...row, text: m.before ?? m.text, state: "same" });
+      } else if (mode === "after") {
+        if (row.state !== "removed") rows.push({ ...row, state: "same" });
+      } else {
+        if (m.before) rows.push({ text: m.before, state: "removed" });
+        rows.push(row);
+      }
+    }
+    return rows;
+  }
+
+  let context;
+  function textWidth(text, font) {
+    context ??= document.createElement("canvas").getContext("2d");
+    const family = getComputedStyle(document.documentElement)
+      .getPropertyValue("--font-mono")
+      .trim();
+    context.font = `${font} ${family}`;
+    return context.measureText(text).width;
+  }
+
+  /** The widest line in any view, so that a box keeps its size in all three. */
+  function widthOf(box) {
+    const rows = (box.members ?? []).flatMap((m) => [m.text, m.before ?? ""]);
+    const kind = textWidth(box.kind.toUpperCase(), "600 9.5px");
+    return Math.ceil(
+      Math.max(
+        150,
+        // The kind has letter spacing, which measureText leaves out.
+        textWidth(box.name, "700 12.5px") + kind + box.kind.length + 36,
+        textWidth(box.file, "10px") + 88,
+        ...rows.map((text) => textWidth("~ " + text, "11px") + 24),
+      ),
+    );
+  }
+
+  /** The width of a lane's heading, with its letter spacing. */
+  const headingWidth = (lane) =>
+    Math.ceil(textWidth(lane.toUpperCase(), "600 10px") + lane.length * 0.8);
+
+  const labelText = (link, state) =>
+    [SIGNS[state].trim(), link.label].filter(Boolean).join(" ");
+  /** The fonts of the labels, as in the CSS above. */
+  const LABEL_FONTS = {
+    same: "10px",
+    new: "700 10px",
+    changed: "700 10px",
+    removed: "italic 700 10px",
+  };
+  /** The widest that a link's label gets in any view, and a little space. */
+  const labelWidth = (link) =>
+    Math.ceil(
+      Math.max(
+        ...["same", link.state ?? "same"].map((state) =>
+          textWidth(labelText(link, state), LABEL_FONTS[state]),
+        ),
+      ),
+    ) + 8;
+
+  const heightOf = (rows) => HEAD + (rows.length ? rows.length * ROW + PAD : 0);
+
+  /** The height of a row, for the end of a link. */
+  function rowY(node, name) {
+    if (!name) return undefined;
+    const i =
+      name === "@head" ? -1 : node.rows.findIndex((r) => r.name === name);
+    return i < 0 ? node.y + HEAD / 2 : node.y + HEAD + i * ROW + ROW / 2;
+  }
+
+  const stateKey = (state) =>
+    `<span><svg width="14" height="10"><rect x="1" y="1" width="12" height="8" rx="2" fill="none" stroke="${COLORS[state]}" stroke-width="1.8"/></svg>${state}</span>`;
+  const lineKey = (kind) => {
+    const [name, dash] = LINES[kind];
+    const fill = kind === "impl" ? "var(--bg-raise)" : "var(--faint)";
+    return `<span><svg width="26" height="10"><path d="M1 5H19" stroke="var(--faint)" stroke-width="1.4" stroke-dasharray="${dash}"/><path d="M19 1L25 5L19 9Z" fill="${fill}" stroke="var(--faint)"/></svg>${name}</span>`;
+  };
+  function legend({ boxes, links, explainLines }) {
+    const states = new Set(
+      [...boxes, ...links].flatMap((x) => [
+        x.state,
+        ...(x.members ?? []).flatMap((m) => [m.state, m.before && "removed"]),
+      ]),
+    );
+    const kinds = new Set(links.map((l) => l.kind ?? "call"));
+    return (
+      each(
+        ["new", "changed", "removed"].filter((s) => states.has(s)),
+        stateKey,
+      ) +
+      (explainLines
+        ? each(
+            Object.keys(LINES).filter((k) => kinds.has(k)),
+            lineKey,
+          )
+        : "")
+    );
+  }
+
+  const markers = (id) =>
+    `<defs>${each(
+      Object.entries(COLORS),
+      ([state, color]) =>
+        `<marker id="${id}-a-${state}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:${color}"/></marker>` +
+        `<marker id="${id}-t-${state}" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" orient="auto"><path d="M1,1L11,6L1,11z" style="fill:var(--bg-raise);stroke:${color};stroke-width:1.3"/></marker>`,
+    )}</defs>`;
+
+  function drawBox(node, mode, classes, selected) {
+    const { x, y, w, h, rows } = node;
+    const right = x + w - 10;
+    const badge = node.ghost
+      ? "NOT YET"
+      : mode === "changes" && node.state !== "same"
+        ? node.state.toUpperCase()
+        : "";
+    const head = rows.length
+      ? `<path class="sd-headbg" d="M${x + 1},${y + 8} q0,-7 7,-7 h${w - 16} q7,0 7,7 v${HEAD - 9} h${2 - w}z"/>`
+      : `<rect class="sd-headbg" x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" rx="7"/>`;
+    return `<g class="${classes}" data-id="${esc(node.id)}" tabindex="0" role="button" aria-pressed="${selected}" aria-label="${esc(`${node.kind} ${node.name}`)}">
+      <rect class="sd-box" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>${head}
+      <text class="sd-name" x="${x + 10}" y="${y + 18}">${esc(node.name)}</text>
+      <text class="sd-file" x="${x + 10}" y="${y + 33}">${esc(node.file)}</text>
+      <text class="sd-kind" x="${right}" y="${y + 16}" text-anchor="end">${esc(node.kind.toUpperCase())}</text>
+      <text class="sd-badge" x="${right}" y="${y + 32}" text-anchor="end">${badge}</text>
+      ${rows
+        .map((row, i) => {
+          const top = y + HEAD + i * ROW;
+          return `<g class="ms-${row.state}"><rect class="sd-mbg" x="${x + 2}" y="${top + 1}" width="${w - 4}" height="${ROW - 2}"/><text class="sd-m" x="${x + 10}" y="${top + 13.5}">${SIGNS[row.state]} ${esc(row.text)}</text></g>`;
+        })
+        .join("")}
+    </g>`;
+  }
+
+  function describe(node) {
+    if (!node)
+      return `<p class="hint">Click a box to see what it does and what it connects to.</p>`;
+    const state = node.state === "same" ? "unchanged" : node.state;
+    const notes = (node.members ?? []).filter((m) => m.note);
+    return (
+      `<h4>${esc(node.name)}<span class="f">${esc(node.kind)} · ${esc(node.file)} · ${state}</span></h4>` +
+      (node.note ? `<p>${prose(node.note)}</p>` : "") +
+      (notes.length
+        ? `<ul>${each(notes, (m) => `<li><code>${esc(m.text)}</code>: ${prose(m.note)}</li>`)}</ul>`
+        : "")
+    );
+  }
+
+  let mounted = 0;
+  function mount(element, data) {
+    if (!document.getElementById("sd-css")) {
+      const style = document.createElement("style");
+      style.id = "sd-css";
+      style.textContent = CSS;
+      document.head.append(style);
+    }
+    const id = `sd${++mounted}`;
+    const nodes = data.boxes.map((box) => ({
+      ...box,
+      lane: data.lanes.indexOf(box.lane),
+    }));
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    let mode = "changes";
+    let selected = null;
+
+    element.classList.add("sd");
+    element.innerHTML = `
+      <div class="sd-bar">
+        <div class="sd-seg" role="group" aria-label="Diagram view">${each(
+          Object.entries(VIEWS),
+          ([key, name]) => `<button data-m="${key}">${name}</button>`,
+        )}</div>
+        <div class="sd-legend">${legend(data)}</div>
+      </div>
+      <div class="sd-scroll"><svg class="sd-canvas" role="group" aria-label="${esc(data.label)}"></svg></div>
+      <div class="sd-detail" aria-live="polite"></div>`;
+    const svg = element.querySelector("svg.sd-canvas");
+    const detail = element.querySelector(".sd-detail");
+
+    /** Boxes keep their places in every view, so the views can be compared. */
+    function place() {
+      const layout = DiagramLayout.place(
+        data.lanes.map(headingWidth),
+        nodes.map((node) => ({
+          id: node.id,
+          lane: node.lane,
+          w: widthOf(node),
+          h: heightOf(rowsFor(node, "changes")),
+        })),
+        data.links,
+        Math.max(0, ...data.links.map(labelWidth)),
+      );
+      for (const node of nodes) {
+        node.ghost = mode === "before" && node.state === "new";
+        node.hidden = mode === "after" && node.state === "removed";
+        node.rows = node.ghost ? [] : rowsFor(node, mode);
+        layout.at[node.id].h = heightOf(node.rows);
+        const { x, y, w, h } = layout.at[node.id];
+        Object.assign(node, { x, y, w, h });
+      }
+      return layout;
+    }
+
+    function drawLink(link, { d, label }) {
+      const from = byId.get(link.from);
+      const to = byId.get(link.to);
+      const state = link.state ?? "same";
+      const kind = link.kind ?? "call";
+      const shown = mode === "changes" ? state : "same";
+      const marker = `${id}-${kind === "impl" ? "t" : "a"}-${shown}`;
+      const words = [`${from.name} to ${to.name}`, link.label, shown];
+      const name = words.filter((w) => w && w !== "same").join(", ");
+      const text = labelText(link, shown);
+      const near = selected === link.from || selected === link.to;
+      const classes = `sd-e k-${kind} s-${state}${near ? " hl" : ""}`;
+      return {
+        line: `<g class="${classes}" role="img" aria-label="${esc(name)}"><path d="${d}" marker-end="url(#${marker})"/></g>`,
+        label: text
+          ? `<g class="${classes}" aria-hidden="true"><text class="sd-el" x="${label.x}" y="${label.y - 3}" text-anchor="${label.side ? "start" : "middle"}">${esc(text)}</text></g>`
+          : "",
+      };
+    }
+
+    function render() {
+      element.classList.toggle("mode-changes", mode === "changes");
+      element.classList.toggle("has-sel", selected !== null);
+      for (const button of element.querySelectorAll(".sd-seg button"))
+        button.setAttribute("aria-pressed", String(button.dataset.m === mode));
+
+      const layout = place();
+      const drawn = (node) => !node.ghost && !node.hidden;
+      const links = data.links.filter(
+        (l) =>
+          !(mode === "before" && l.state === "new") &&
+          !(mode === "after" && l.state === "removed") &&
+          drawn(byId.get(l.from)) &&
+          drawn(byId.get(l.to)),
+      );
+      const near = new Set([
+        selected,
+        ...links
+          .filter((l) => l.from === selected || l.to === selected)
+          .flatMap((l) => [l.from, l.to]),
+      ]);
+      const routes = DiagramLayout.routes(
+        layout,
+        links.map(({ from, to, fromRow, toRow }) => ({
+          from,
+          to,
+          fromY: rowY(byId.get(from), fromRow),
+          toY: rowY(byId.get(to), toRow),
+        })),
+      );
+      const paths = links.map((link, i) => drawLink(link, routes[i]));
+      svg.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
+      svg.setAttribute("width", layout.width);
+      svg.setAttribute("height", layout.height);
+      svg.innerHTML =
+        markers(id) +
+        each(
+          data.lanes,
+          (lane, i) =>
+            `<g class="sd-lane"><text x="${layout.bands[i].x}" y="22">${esc(lane.toUpperCase())}</text></g>`,
+        ) +
+        each(paths, (p) => p.line) +
+        each(
+          nodes.filter((node) => !node.hidden),
+          (node) =>
+            drawBox(
+              node,
+              mode,
+              [
+                "sd-node",
+                `s-${node.state}`,
+                ...(node.ghost ? ["sd-ghost"] : []),
+                ...(selected === node.id ? ["sel"] : []),
+                ...(near.has(node.id) ? ["hl"] : []),
+              ].join(" "),
+              selected === node.id,
+            ),
+        ) +
+        each(paths, (p) => p.label);
+      detail.innerHTML = describe(byId.get(selected));
+    }
+
+    function select(target) {
+      const picked = target.closest(".sd-node")?.dataset.id ?? null;
+      selected = picked === selected ? null : picked;
+      render();
+      return picked;
+    }
+    element.querySelector(".sd-seg").addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      mode = button.dataset.m;
+      render();
+    });
+    svg.addEventListener("click", (event) => select(event.target));
+    svg.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      // Each render replaces the boxes, so focus moves to the new one.
+      const picked = select(event.target);
+      [...svg.querySelectorAll(".sd-node")]
+        .find((node) => node.dataset.id === picked)
+        ?.focus();
+    });
+    render();
+    document.fonts?.ready.then(render);
+  }
+
+  globalThis.StructureDiagram = { mount };
+})();
+</script>
+<script>
+/* Draws the diagrams of a design page, and switches its tabs. */
+(function () {
+  const page = JSON.parse(document.getElementById("page-data").textContent);
+  for (const element of document.querySelectorAll("[data-diagram]")) {
+    const tab = element.dataset.diagram;
+    StructureDiagram.mount(element, {
+      ...page[tab],
+      label: element.dataset.label,
+      // Domain links say what they mean in their labels.
+      explainLines: tab === "system",
+    });
+  }
+
+  const tabs = [...document.querySelectorAll("[role=tab]")];
+  const panelOf = (tab) => tab.getAttribute("aria-controls");
+  function show(id) {
+    const chosen = tabs.find((tab) => panelOf(tab) === id) ?? tabs[0];
+    for (const tab of tabs) {
+      const on = tab === chosen;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      document.getElementById(panelOf(tab)).hidden = !on;
+    }
+    return chosen;
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => {
+      show(panelOf(tab));
+      try {
+        history.replaceState(null, "", "#tab=" + panelOf(tab));
+      } catch {
+        // An isolated frame may refuse. The tab still opens.
+      }
+    });
+    tab.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      show(panelOf(tabs[(i + step + tabs.length) % tabs.length])).focus();
+    });
+  });
+  show(location.hash.replace("#tab=", ""));
+})();
+</script>
+</body>
+</html>

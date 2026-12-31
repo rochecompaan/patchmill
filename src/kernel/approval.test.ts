@@ -136,10 +136,13 @@ test("the state of a stage changes its approval and reason", () => {
     reason:
       "required by label `require-spec-approval`; the document is already on the issue branch",
   });
-  assert.equal(
-    completed(skippedByLabel, "merged").reason,
-    "skipped by label `skip-spec-approval`; its planning pull request merged",
-  );
+  assert.deepEqual(completed(skippedByLabel, "merged"), {
+    required: false,
+    label: "skip-spec-approval",
+    reason:
+      "skipped by label `skip-spec-approval`; its planning pull request merged",
+    merged: true,
+  });
   const approvals = { spec: skippedByDefault, plan: requiredPlan };
   assert.equal(
     approvalLine("plan", approvals),

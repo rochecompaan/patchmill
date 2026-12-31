@@ -147,17 +147,32 @@ operator can ask for per-task review through the sibling
 skipped, because the review loop replaces it.
 
 The implementation review is the sibling `pr-review-loop` skill, which runs on
-the published pull request in unattended mode. Each round starts a fresh-context
-`reviewer` subagent, not `code-reviewer`, with the loop's reviewer prompt and
-review criteria. The agent fixes accepted Critical and Important findings and
-pushes them, so the next round's fresh reviewer sees them. A run has at most
-three rounds. Each round's full report is one collapsed pull request comment.
-The loop writes the Review evidence section into the pull request body: every
-round, finding, ruling, and validation result. The agent rules on each decline,
-deferral, and "Declined to judge" item itself, and defers Minor findings. These
-Agent rulings wait for the maintainer. The next interactive run of the loop asks
-the maintainer to confirm or change them. If no reviewer is available, the run
-stops with `needs-input` rather than reviewing its own work.
+the published pull request. Each round starts a fresh-context `reviewer`
+subagent, not `code-reviewer`, with the loop's reviewer prompt and review
+criteria. The agent fixes the findings and pushes them, so the next round's
+fresh reviewer sees them. A run has at most `review.maxRounds` rounds (default
+5). When the last fixes were not reviewed, one fresh reviewer checks only those
+fixes. Each round's full report is one collapsed pull request comment. If no
+reviewer is available, the run stops with `needs-input` rather than reviewing
+its own work.
+
+The reviewers also compare the change with its design: the design page when a
+maintainer approved it, otherwise the spec, and otherwise the issue.
+
+The loop does not ask for approval of its fixes. It holds only the items that
+need a person, such as a serious finding that it wants to skip, a fix that goes
+against the design, or a fix that adds a new mechanism. The Review evidence in
+the pull request body starts with a handover: these decisions, what to try, the
+differences from the design, what was left out, and a count of everything else.
+The review log below it has every round, finding, and validation result.
+
+- **Interactive Issue run:** when there are decisions, the worker asks the
+  maintainer before it marks the pull request ready. It continues with the
+  answers.
+- **Unattended Issue run:** the decisions stay at the top of the pull request,
+  and the run finishes. If a Critical finding is still open and the loop
+  recommends a fix, the run stops with `needs-input` and the pull request stays
+  a draft.
 
 The pull request stays in draft, with `Refs #N`, until the last loop run ends
 `Clean` or `Cap reached`, its evidence head is the pull request head, and the
