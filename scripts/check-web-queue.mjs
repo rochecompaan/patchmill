@@ -481,6 +481,26 @@ try {
   );
   await settled();
 
+  // The top bar fits a desktop window of each width, with its scrollbar.
+  const tight = [];
+  for (let width = 320; width <= 1200; width += width < 700 ? 5 : 50) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const spare = await evaluate(`(() => {
+      const right = (n) => document.querySelector(n).getBoundingClientRect().right;
+      return Math.min(
+        right('.name-chip') - right('#me-initials'),
+        document.documentElement.clientWidth - right('.name-chip'),
+      );
+    })()`);
+    if (spare < 0) tight.push([width, spare]);
+  }
+  check(!tight.length, `the top bar is too narrow: ${JSON.stringify(tight)}`);
+
   // 9. The other views still work, and do not ask for the queue.
   await viewport(1280, 900);
   const asked = () =>

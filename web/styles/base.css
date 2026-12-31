@@ -541,8 +541,8 @@ main:focus-visible {
     padding-right: 3px;
   }
 }
-/* Three view buttons need this room. */
-@media (max-width: 420px) {
+/* Three view buttons need this room, also beside a scrollbar. */
+@media (max-width: 450px) {
   .topbar {
     gap: 5px;
     padding: 0 8px;
