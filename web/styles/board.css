@@ -356,6 +356,11 @@
   line-height: 1.4;
   color: var(--faint);
 }
+/* The issue panel also makes the lines narrow, so ask the list and not the window. */
+.stage-body,
+.lot-body {
+  container-type: inline-size;
+}
 .stage-body {
   background: color-mix(in srgb, var(--bg-raise) 60%, transparent);
   border-left: 1px solid var(--line-soft);
@@ -386,7 +391,7 @@
 .more:hover {
   background: var(--panel);
 }
-@media (min-width: 1101px) {
+@container (width > 830px) {
   /* Without markers, the labels end at the edge of the line. */
   .line-state:empty {
     display: none;
@@ -395,7 +400,7 @@
     grid-column: 3 / -2;
   }
 }
-@media (max-width: 1100px) {
+@container (width <= 830px) {
   .line {
     grid-template-columns: 46px minmax(0, 1fr) auto;
     align-items: start;

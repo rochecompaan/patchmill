@@ -99,7 +99,9 @@ export function renderBoard(
   },
 ) {
   const section = el(doc, "section", "board-shell");
-  section.dataset.boardView = view;
+  const loading = view === "queue" && !data.queue;
+  // Without its view, the note is no board, and Queue keeps its position.
+  if (!loading) section.dataset.boardView = view;
   section.setAttribute("aria-label", "Issues");
   section.append(icon(doc, "sym-wheel", "board-watermark"));
   if (view === "rows") section.append(renderRows(doc, data, opened));

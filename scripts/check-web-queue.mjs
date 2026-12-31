@@ -418,20 +418,41 @@ try {
     "a closed panel gives the focus back",
   );
 
+  // A visit to another view keeps the scroll position, also while Queue loads.
+  await evaluate("window.scrollTo({ top: 400, behavior: 'instant' })");
+  await show("rows");
+  await until("document.querySelector('.stage')");
+  await until("document.querySelector('.queue') === null");
+  await update();
+  delay = 300;
+  await show("queue");
+  await until("document.querySelector('.queue')");
+  await settled();
+  delay = 0;
+  same(await evaluate("scrollY"), 400, "Queue opens where the reader left it");
+
   // 8. No width scrolls sideways, also with long words and an open reason.
   await evaluate(`${place(LONG)}.click()`);
   await evaluate(`${HELD}.click()`);
-  for (const width of [320, 390, 760, 1000, 1280]) {
+  const widths = [320, 390, 760, 1000, 1101, 1280];
+  for (const [width, panel] of [
+    ...widths.map((width) => [width, false]),
+    [1101, true],
+    [1280, true],
+  ]) {
     await viewport(width, 844);
+    if (panel && !(await evaluate("document.querySelector('.issue-panel')")))
+      await evaluate(`${row(1000)}.querySelector('[data-issue-text]').click()`);
     await settled();
     const fit = await evaluate(`(() => {
       const bar = document.querySelector('.topbar');
-      const heads = [...document.querySelectorAll('.lot-head')];
+      const cut = (n) => n.scrollWidth > n.clientWidth;
       return {
         page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         bar: bar.scrollWidth - bar.clientWidth,
-        heads: heads.filter((n) => n.scrollWidth > n.clientWidth).length,
-        out: [...document.querySelectorAll('.line > *')].filter((n) => n.getBoundingClientRect().right > innerWidth).length,
+        heads: [...document.querySelectorAll('.lot-head')].filter(cut).length,
+        notes: [...document.querySelectorAll('.line-note')].filter(cut).length,
+        out: [...document.querySelectorAll('.line > *')].filter((n) => n.getBoundingClientRect().right > innerWidth - ${panel ? 480 : 0}).length,
         title: Math.min(...[...document.querySelectorAll('.line-main')].map((n) => n.clientWidth)),
       };
     })()`);
@@ -439,11 +460,16 @@ try {
       fit.page === 0 &&
         fit.bar <= 0 &&
         !fit.heads &&
+        !fit.notes &&
         !fit.out &&
         fit.title >= 180,
-      `Queue fits ${width} px: ${JSON.stringify(fit)}`,
+      `Queue fits ${width} px${panel ? " beside the panel" : ""}: ${JSON.stringify(fit)}`,
     );
   }
+  await evaluate(
+    "document.querySelector('[data-action=close-issue-text]').click()",
+  );
+  await settled();
 
   // 9. The other views still work, and do not ask for the queue.
   await viewport(1280, 900);
