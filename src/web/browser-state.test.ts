@@ -8,7 +8,11 @@ import {
 import { createPageController } from "../../web/controller.js";
 import { ApiRequestError } from "../../web/api.js";
 import { createSampleRunDataSource } from "./sample-data.ts";
-import type { BoardResponse, IssueResponse } from "./api-types.ts";
+import type {
+  BoardResponse,
+  IssueResponse,
+  QueueResponse,
+} from "./api-types.ts";
 import type { PageState } from "../../web/controller.js";
 test("routing, per-issue drafts, and controls follow every sample state", async () => {
   const s = await createSampleRunDataSource().snapshot();
@@ -164,4 +168,98 @@ test("board polling stops while hidden, resumes once, and disposes its timer", a
   assert.ok(job);
   c.dispose();
   assert.equal(job, null);
+});
+
+async function queueFixture() {
+  const { snapshot, queue } = await createSampleRunDataSource().queue!();
+  const board: BoardResponse = {
+    schemaVersion: 1,
+    source: snapshot.source,
+    repository: snapshot.repository,
+    revision: snapshot.revision,
+    syncedAt: null,
+    issues: snapshot.issues,
+  };
+  const answer: { queue: QueueResponse } = { queue: { ...board, queue } };
+  const calls: string[] = [];
+  const states: PageState[] = [];
+  const delays: number[] = [];
+  const view = { now: "queue" };
+  /** Holds back the next board answer when it is set. */
+  const held: { board?: Promise<BoardResponse>; signal?: AbortSignal } = {};
+  const controller = createPageController({
+    api: {
+      board: (signal?: AbortSignal) => {
+        calls.push("board");
+        if (signal) held.signal = signal;
+        return held.board ?? Promise.resolve(board);
+      },
+      queue: async () => {
+        calls.push("queue");
+        return answer.queue;
+      },
+      issue: async () => assert.fail(),
+    },
+    view: () => view.now,
+    onState: (state) => states.push(state),
+    visible: () => true,
+    clock: {
+      after: (ms) => {
+        delays.push(ms);
+        return () => {};
+      },
+    },
+  });
+  return { controller, board, answer, calls, states, delays, view, held };
+}
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test("the Queue view loads the queue, and sooner while it is pending", async () => {
+  const f = await queueFixture();
+  await f.controller.navigate({ view: "board" });
+  assert.deepEqual(f.calls, ["queue"]);
+  assert.deepEqual(f.states.at(-1)?.board, f.answer.queue);
+  const { queue } = f.answer.queue;
+  f.answer.queue = { ...f.answer.queue, queue: { ...queue, pending: true } };
+  await f.controller.retry();
+  assert.deepEqual(f.delays, [15000, 2000]);
+  f.controller.dispose();
+});
+
+test("a change to Queue drops the board request that still runs", async () => {
+  const f = await queueFixture();
+  f.view.now = "rows";
+  let answerBoard!: (value: BoardResponse) => void;
+  f.held.board = new Promise((resolve) => (answerBoard = resolve));
+  const first = f.controller.navigate({ view: "board" });
+  f.view.now = "queue";
+  f.controller.viewChanged();
+  assert.equal(f.held.signal?.aborted, true);
+  await settle();
+  const count = f.states.length;
+  answerBoard({ ...f.board, issues: [] });
+  await first;
+  assert.deepEqual(f.calls, ["board", "queue"]);
+  assert.equal(f.states.length, count);
+  assert.deepEqual(f.states.at(-1)?.board, f.answer.queue);
+  f.controller.dispose();
+});
+
+test("a change of the view keeps the board on the page", async () => {
+  const f = await queueFixture();
+  await f.controller.navigate({ view: "board" });
+  const count = f.states.length;
+  f.view.now = "rows";
+  f.controller.viewChanged();
+  await settle();
+  assert.deepEqual(
+    f.states.slice(count).map((state) => state.status),
+    ["ready"],
+  );
+  // Columns and Rows show the same data.
+  f.view.now = "columns";
+  f.controller.viewChanged();
+  await settle();
+  assert.deepEqual(f.calls, ["queue", "board"]);
+  f.controller.dispose();
 });

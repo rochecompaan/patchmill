@@ -113,6 +113,7 @@ const viewSwitch = mountViewSwitch(
       boardView = view;
       saveBoardView(storage, view);
       render();
+      controller.viewChanged();
     },
   },
 );
@@ -468,6 +469,7 @@ const controller = createPageController({
     render();
   },
   visible: () => !document.hidden,
+  view: () => boardView,
   clock: {
     after: (ms, fn) => {
       const id = window.setTimeout(fn, ms);
