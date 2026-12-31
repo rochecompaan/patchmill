@@ -71,8 +71,13 @@ specification PR is not merged, revise the spec and justified domain companions,
 then stop before the plan. An open plan PR also blocks implementation. Do not
 publish or merge from this interactive skill.
 
-Apply the sibling planning skill's Design page section before review. This adds
-a local document, not publication authority.
+Apply the sibling planning skill's Design page section before review. There is
+no envelope here, so decide the request yourself. If the issue has the
+configured `labels.includeDesignPage` label (default `include-design-page`),
+without letter case, a page is requested. Otherwise, ask the maintainer once in
+the chat when you write a new spec. Do not use `patchmill_ask_design_page`,
+which works only in a kernel Planning session. A page is a local document, not
+publication authority.
 
 ## Domain analysis and Planning review
 
@@ -99,8 +104,9 @@ requirements do not authorize kernel publication steps.
 ## Handoff
 
 Report the issue, branch, worktree, specification and plan paths, the design
-page path, and any incomplete state. State that no implementation, publication,
-label change, or cleanup occurred. For kernel planning and publication, offer
-`patchmill run-once --issue N --plan-only` as a separate operator action. Do not
-execute it from this skill or suggest the removed upload workflow. After
-interruption, inspect existing artifacts and workspace state before resuming.
+page path if there is one, and any incomplete state. State that no
+implementation, publication, label change, or cleanup occurred. For kernel
+planning and publication, offer `patchmill run-once --issue N --plan-only` as a
+separate operator action. Do not execute it from this skill or suggest the
+removed upload workflow. After interruption, inspect existing artifacts and
+workspace state before resuming.

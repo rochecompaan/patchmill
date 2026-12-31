@@ -1,15 +1,16 @@
 ---
 name: patchmill-design-page
 description:
-  Use when Planning writes or updates the design page of an issue, the one page
-  that a developer approves a design from
+  Use when Planning makes or updates the design page of an issue, a guide that
+  helps a developer to read the spec, the plan, and the code
 ---
 
 # Design page
 
-A developer approves the design from this page, in a browser, without the spec,
-the plan, or the code. Show what the issue changes, and nothing else. Never put
-a fact on the page that the spec or plan does not support.
+This page is a guide to the design. A developer opens it in a browser, and it
+helps them to read the spec, the plan, and the code. Show what the issue
+changes, and nothing else. Never put a fact on the page that the spec or plan
+does not support.
 
 ## Steps
 
@@ -24,8 +25,9 @@ a fact on the page that the spec or plan does not support.
 To change a page, print its data with `design-page.mjs data <page.html>`, edit
 that, and build again.
 
-If the design was already approved, add `--approved <file>` to the first build
-after the approval. The file is the page as it was approved, for example from
+If the design was already approved with a page, add `--approved <file>` to the
+first build after the approval. Leave it out for the first page of an approved
+spec. The file is the page as it was approved, for example from
 `git show <approved-commit>:<page>`. Later builds remember it. Use it again only
 after a new approval.
 

@@ -26,8 +26,13 @@ artifacts for a non-architectural change.
 
 ## Design page
 
-A developer may approve the design from the design page alone, so an error there
-is as serious as an error in the spec. Print its data with
+The page is optional. If the spec has none, skip this section. A missing page is
+not a finding. If a page exists beside the spec and the planner did not supply
+it, report that as a blocker. The page is a guide that helps a developer to read
+the spec, the plan, and the code, so an error there is as serious as an error in
+the spec.
+
+Print its data with
 `node <skills-dir>/patchmill-design-page/scripts/design-page.mjs data <page>`.
 
 - Check each entry against the spec and, when it exists, the plan. Check
@@ -40,12 +45,12 @@ is as serious as an error in the spec. Print its data with
   compare the page with that approved page. If the two files are the same, the
   plan did not change the page, and that is correct. If they differ, the page
   must contain the approved version, so that it can list what changed.
-- An older spec can have no page. Its new page has no approved version, and that
-  is correct.
+- An approved spec can have no page. Its new page has no approved version, and
+  that is correct.
 
-A missing page, a wrong entry, or a missing material change is a blocker.
-Wording is a suggestion. Do not review layout or colours. Do not install tools
-or start a browser.
+A wrong entry or a missing material change is a blocker. Wording is a
+suggestion. Do not review layout or colours. Do not install tools or start a
+browser.
 
 ## Independent architecture survey
 

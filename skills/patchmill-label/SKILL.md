@@ -18,9 +18,9 @@ provider and configured label names. When `workflow.stateTracking` is `"local"`,
 Patchmill does not use the status labels `labels.ready`, `labels.inProgress`,
 `labels.needsInfo`, `labels.done` and `labels.unsuitable`. If a request names
 one of them, tell the user, and do not change that label. Classify it as
-skipped. Still apply requests for the four approval labels, because Patchmill
-reads them in each mode. Do not infer approval or readiness from a local
-artifact or a completed command.
+skipped. Still apply requests for the four approval labels and
+`labels.includeDesignPage`, because Patchmill reads them in each mode. Do not
+infer approval or readiness from a local artifact or a completed command.
 
 ## Parse and context
 
