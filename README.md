@@ -8,8 +8,8 @@
 
 Patchmill turns issues in your issue tracker into pull requests. It uses an AI
 coding agent ([Pi](https://github.com/earendil-works/pi)) to read an issue,
-write a design and a plan, write the code, and open a pull request. You review
-and merge the pull request.
+write a system design and a plan, write the code, and open a pull request. You
+review and merge the pull request.
 
 You can change how the agent does its work. Skills (Markdown instruction files
 for the agent) define how it triages, plans, codes, reviews, and collects
@@ -33,7 +33,8 @@ through these steps:
    yourself.
 2. Claim: `patchmill run-once` selects one ready issue whose dependencies are
    closed. It labels the issue `in-progress`.
-3. Plan: the agent writes a spec (a design document) and an implementation plan.
+3. Plan: the agent writes a spec (a system design document) and an
+   implementation plan.
 4. Implement: the agent writes the code and tests in a git worktree (a separate
    checkout of your repository). Then it opens a pull request that closes the
    issue.

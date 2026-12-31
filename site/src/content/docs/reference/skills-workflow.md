@@ -27,7 +27,7 @@ for how merge gates connect the phases.
 ## Where the skills fit
 
 The [factory floor](/getting-started/factory-floor/) shows the whole flow from
-triage to a merged pull request. This page zooms in on its triage, design
+triage to a merged pull request. This page zooms in on its triage, system design
 office, and assembly line stations.
 
 Legend: blue = kernel entry skill, green = Patchmill sibling skill, light green

@@ -22,11 +22,12 @@ Skills guide judgment within those boundaries.
 ## Sub-issues
 
 A Sub-issue run reads its parent's newest spec on `origin/<base>` as an
-approved, read-only design input. On GitHub, only native sub-issues record the
-parent link. A `Part of #N` body line has no effect there. On Forgejo and Gitea,
-the first non-empty body line must start with `Part of #N`, for example
-`Part of #356.` Patchmill reads only the direct parent in the same repository. A
-parent spec that exists only on an unmerged branch is not an input.
+approved, read-only system design input. On GitHub, only native sub-issues
+record the parent link. A `Part of #N` body line has no effect there. On Forgejo
+and Gitea, the first non-empty body line must start with `Part of #N`, for
+example `Part of #356.` Patchmill reads only the direct parent in the same
+repository. A parent spec that exists only on an unmerged branch is not an
+input.
 
 The Sub-issue still writes its own short spec through the normal stages and
 gates. That spec links to the Parent spec and names the sections it delivers. It

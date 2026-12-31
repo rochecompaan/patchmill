@@ -202,7 +202,7 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
       : "",
     parentSpecRules: facts.parentSpec
       ? input.phase === "planning"
-        ? `\n\nThe parent spec is the approved design for this issue. Do not change it. If this issue has no spec yet, write it at the Spec path. Link to the parent spec, name the parent sections this issue delivers, and record only decisions the parent spec leaves open. If there are none, say so. If the parent spec is wrong or conflicts with this issue, ${interactivePlanning ? "ask the maintainer in this chat" : "stop and return `needs-input`"} instead of choosing.`
+        ? `\n\nThe parent spec is the approved system design for this issue. Do not change it. If this issue has no spec yet, write it at the Spec path. Link to the parent spec, name the parent sections this issue delivers, and record only decisions the parent spec leaves open. If there are none, say so. If the parent spec is wrong or conflicts with this issue, ${interactivePlanning ? "ask the maintainer in this chat" : "stop and return `needs-input`"} instead of choosing.`
         : "\n\nIf the parent spec must change, do not change it; stop and return `needs-input`."
       : "",
     spec: facts.specPath ?? `expected: ${facts.expectedSpecPath}`,

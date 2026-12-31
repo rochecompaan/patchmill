@@ -39,8 +39,8 @@ repository: a native sub-issue on GitHub, or a leading `Part of #N` body line on
 Forgejo and Gitea. _Avoid_: Child issue, slice
 
 **Parent spec**: The newest specification of a Sub-issue's parent on the base
-branch. It is the approved design that the Sub-issue's own spec extends and
-never changes. _Avoid_: Inherited spec, shared spec
+branch. It is the approved system design that the Sub-issue's own spec extends
+and never changes. _Avoid_: Inherited spec, shared spec
 
 **System design page**: One optional HTML page beside an issue's spec. It is a
 guide to the system design: its five tabs show what the issue changes, and help

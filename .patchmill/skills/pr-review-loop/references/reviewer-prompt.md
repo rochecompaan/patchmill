@@ -158,7 +158,7 @@ review it in passes yourself and say so in your report.
 
 **Architecture:**
 
-- Sound design decisions?
+- Sound system design decisions?
 - Reasonable scalability and performance?
 - Security concerns?
 - Fits cleanly with the surrounding code?

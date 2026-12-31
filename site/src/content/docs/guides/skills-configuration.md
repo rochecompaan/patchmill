@@ -248,12 +248,12 @@ motion, accessibility, navigation, and user-flow changes apply. Backend and
 documentation work skip these steps. Copy-only work applies only when it
 materially changes one of these areas. No configuration key is needed.
 
-When design applies, planning reads the `frontend-design` sibling while it
-writes the spec. It adds a self-contained HTML mockup under `docs/mockups/` that
-opens from disk without network access. The mockup shows the full page at mobile
-and desktop widths. The spec links it from a `## Companion artifacts` section,
-and the mockup is committed with the spec. Older approved specs need no mockup.
-The kernel does not check mockups.
+When frontend design applies, planning reads the `frontend-design` sibling while
+it writes the spec. It adds a self-contained HTML mockup under `docs/mockups/`
+that opens from disk without network access. The mockup shows the full page at
+mobile and desktop widths. The spec links it from a `## Companion artifacts`
+section, and the mockup is committed with the spec. Older approved specs need no
+mockup. The kernel does not check mockups.
 
 After it publishes the draft pull request, implementation follows
 `patchmill-frontend-review` for applicable work, before the review loop. The

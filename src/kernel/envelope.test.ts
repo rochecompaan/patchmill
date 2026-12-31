@@ -79,7 +79,7 @@ test("planning with a parent spec states the parent spec rules", () => {
   const unattended = renderRunEnvelope({ ...input, facts });
   assert.ok(
     unattended.includes(
-      "The parent spec is the approved design for this issue.",
+      "The parent spec is the approved system design for this issue.",
     ),
   );
   assert.ok(unattended.includes("stop and return `needs-input`"));
@@ -100,7 +100,7 @@ test("implementation with a parent spec shows the fact and one stop rule", () =>
       "If the parent spec must change, do not change it; stop and return `needs-input`.",
     ),
   );
-  assert.ok(!text.includes("The parent spec is the approved design"));
+  assert.ok(!text.includes("The parent spec is the approved system design"));
   // Only the Draft handoff fact differs in an interactive run.
   assert.equal(
     text,

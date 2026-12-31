@@ -1,5 +1,5 @@
 {
-  "installedAt": "2026-12-31T11:40:33.342Z",
+  "installedAt": "2026-12-31T11:50:08.636Z",
   "sources": {
     "patchmill": "1.4.0",
     "superpowers": "7.1.0",
@@ -149,11 +149,11 @@
     },
     {
       "path": "patchmill-plan/SKILL.md",
-      "sha256": "d7a625a03d3c25b6b5bae4da305e631ce3aa557dc8d6da504e2f90de124588df"
+      "sha256": "1d71adcb34a497dba24f58ddeb9cb1ad333dc0e00ad3061e8717e183d8433484"
     },
     {
       "path": "patchmill-planning/planning-review.md",
-      "sha256": "37ffb8c235e5a575fdf126772d17e3a8ebbe753dc35129d41b582f0858f3c897"
+      "sha256": "4ee815eb3e89d072949b04a85fd22c29aff73e918768b94afac9910eb06acaf0"
     },
     {
       "path": "patchmill-planning/scripts/body-hash.mjs",
@@ -161,7 +161,7 @@
     },
     {
       "path": "patchmill-planning/SKILL.md",
-      "sha256": "ae0d2d5f927642b5881c1108f5c33715e049081dcee4fa3922664adbaeb4c997"
+      "sha256": "30d399ca2d274f2ad5461c02030ba869c347bdb67c0859952138327da97d3318"
     },
     {
       "path": "patchmill-retro/LICENSE",
@@ -241,7 +241,7 @@
     },
     {
       "path": "pr-review-loop/references/reviewer-prompt.md",
-      "sha256": "277d37bc9794ca30dea39802c523a309a1f1d0081534f6f359af01dd6608b2fc"
+      "sha256": "e9ba17ae3fc24554cbe48d2aa7a938940845c0170f0cfce81657ec2e51959aea"
     },
     {
       "path": "pr-review-loop/references/writing-for-people-examples.md",

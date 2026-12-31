@@ -66,8 +66,8 @@ including a single-context conclusion when applicable. Capture each resolved
 term immediately in its canonical glossary, subject to the envelope's artifact
 limits. Use the upstream `GLOSSARY-FORMAT.md` guidance. Surface code
 contradictions and ADR conflicts for an explicit decision. Cite the relevant ADR
-and explain the contradiction. Do not silently override it or complete a design
-with unresolved conflicts.
+and explain the contradiction. Do not silently override it or complete a system
+design with unresolved conflicts.
 
 For specifications that define or change modules, interfaces, seams, or
 adapters, read `../codebase-design/SKILL.md` and
@@ -228,10 +228,10 @@ imagery, styling, interaction, motion, accessibility, navigation, or user-flow
 changes. Skip backend and documentation work. Copy-only work applies only when
 it materially changes one of these areas.
 
-When design applies, read the frontend-design sibling as guidance for the
-specification, not as a later implementation phase. If that skill or its license
-is missing, stop with `needs-input`. Do not fetch a substitute. When guidance
-conflicts, apply this order:
+When frontend design applies, read the frontend-design sibling as guidance for
+the specification, not as a later implementation phase. If that skill or its
+license is missing, stop with `needs-input`. Do not fetch a substitute. When
+guidance conflicts, apply this order:
 
 1. Explicit user and approved product requirements.
 2. Repository policy and the existing design system.

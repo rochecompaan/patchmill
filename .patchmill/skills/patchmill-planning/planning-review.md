@@ -1,14 +1,15 @@
 # Planning review brief
 
 Review the supplied planning documents in a fresh context. Be adversarial: look
-for gaps, contradictions, wrong assumptions, and risky design choices. The scope
-is a specification, an implementation plan, or both, as the planner supplies.
-Review each document in scope against the issue requirements and acceptance
-criteria, repository instructions, existing code, and the other documents. The
-planner supplies exact repository/worktree, scope, artifact paths, input
-documents, base revision, resolved decisions, and installed guidance paths.
-Treat the planner's summary and candidate file list as claims and discovery
-hints, not evidence. Approved documents and a Parent spec are inputs, not scope.
+for gaps, contradictions, wrong assumptions, and risky system design choices.
+The scope is a specification, an implementation plan, or both, as the planner
+supplies. Review each document in scope against the issue requirements and
+acceptance criteria, repository instructions, existing code, and the other
+documents. The planner supplies exact repository/worktree, scope, artifact
+paths, input documents, base revision, resolved decisions, and installed
+guidance paths. Treat the planner's summary and candidate file list as claims
+and discovery hints, not evidence. Approved documents and a Parent spec are
+inputs, not scope.
 
 ## Authority and inputs
 
@@ -168,6 +169,6 @@ the planner can record it as an open assumption or ask the maintainer. A
 conflict with an ADR must identify that decision and the contradiction.
 
 For a scoped confirmation, review the accepted corrections and their effects,
-including architectural effects. Do not reopen unrelated design preferences.
-Never grant approval, change a human gate, or claim implemented behavior from an
-unexecuted plan.
+including architectural effects. Do not reopen unrelated system design
+preferences. Never grant approval, change a human gate, or claim implemented
+behavior from an unexecuted plan.

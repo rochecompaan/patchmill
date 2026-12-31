@@ -59,9 +59,9 @@ issue is inactive.
 ## Write local artifacts
 
 Keep planning workspaces unbootstrapped. Do not install dependencies, start
-services, or run baseline suites. If a design question needs a targeted command,
-record the reason and result. Read sibling `patchmill-planning` for artifact,
-writing-style, and Testing Value Gate guidance. Follow its required
+services, or run baseline suites. If a system design question needs a targeted
+command, record the reason and result. Read sibling `patchmill-planning` for
+artifact, writing-style, and Testing Value Gate guidance. Follow its required
 `brainstorming`, `writing-plans`, and `simple-english` siblings for local
 document work. Do not perform its kernel publication steps from this interactive
 skill. Use the configured artifact directories and any exact paths already
