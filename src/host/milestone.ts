@@ -7,12 +7,19 @@ import type { Issue } from "./types.ts";
 export function listedMilestone(raw: unknown): Pick<Issue, "milestone"> {
   if (raw === null) return { milestone: null };
   if (typeof raw !== "object") return {};
-  const { title, state, due_on } = raw as Record<string, unknown>;
+  const { title, state, due_on, closed_issues } = raw as Record<
+    string,
+    unknown
+  >;
   if (typeof title !== "string" || (state !== "open" && state !== "closed"))
     return {};
   const dueOn =
     typeof due_on === "string" && !Number.isNaN(Date.parse(due_on))
       ? due_on
       : null;
-  return { milestone: { title, state, dueOn } };
+  const closed =
+    Number.isSafeInteger(closed_issues) && Number(closed_issues) >= 0
+      ? { closedIssues: Number(closed_issues) }
+      : {};
+  return { milestone: { title, state, dueOn, ...closed } };
 }

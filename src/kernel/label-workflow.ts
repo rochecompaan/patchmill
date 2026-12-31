@@ -20,6 +20,13 @@ const precedence: WorkflowStatus[] = [
   "needsInfo",
 ];
 
+/** The status that counts when an issue has more than one. */
+export function leadingStatus(
+  statuses: readonly WorkflowStatus[],
+): WorkflowStatus | "untriaged" {
+  return precedence.find((status) => statuses.includes(status)) ?? "untriaged";
+}
+
 export class LabelWorkflowState implements WorkflowState {
   private labelsReady?: Promise<unknown>;
   private host: Host;
@@ -35,10 +42,11 @@ export class LabelWorkflowState implements WorkflowState {
   private tracked(issue: Issue): TrackedIssue {
     return {
       ...issue,
-      status:
-        precedence.find((status) =>
+      status: leadingStatus(
+        precedence.filter((status) =>
           issue.labels.includes(this.labels[status]),
-        ) ?? "untriaged",
+        ),
+      ),
       comments: issue.comments.map((comment) => ({
         ...comment,
         fromPatchmill: comment.body.startsWith(KERNEL_COMMENT),

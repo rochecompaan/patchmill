@@ -1060,6 +1060,9 @@ test("github reads the milestone in the live listing only", async () => {
             }),
             raw(2, { title: "v0", state: "closed", due_on: null }),
             raw(3, null),
+            raw(4, { title: "v2", state: "open", closed_issues: 5 }),
+            raw(5, { title: "v2", state: "open", closed_issues: -1 }),
+            raw(6, { title: "v2", state: "open", closed_issues: "5" }),
           ],
         ]),
       },
@@ -1072,6 +1075,9 @@ test("github reads the milestone in the live listing only", async () => {
       { title: "v1", state: "open", dueOn: "2026-12-15T00:00:00Z" },
       { title: "v0", state: "closed", dueOn: null },
       null,
+      { title: "v2", state: "open", dueOn: null, closedIssues: 5 },
+      { title: "v2", state: "open", dueOn: null },
+      { title: "v2", state: "open", dueOn: null },
     ],
   );
   assert.equal("milestone" in (await host.listIssuesSince())[0]!, false);

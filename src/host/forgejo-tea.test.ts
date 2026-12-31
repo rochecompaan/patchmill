@@ -1058,6 +1058,10 @@ test("forgejo reads the milestone in the live listing only", async () => {
         milestone: { title: "v0", state: "closed", due_on: null },
       },
       { ...rawIssue, milestone: null },
+      ...[5, -1, "5"].map((closed_issues) => ({
+        ...rawIssue,
+        milestone: { title: "v2", state: "open", closed_issues },
+      })),
     ]),
   );
   assert.deepEqual(
@@ -1066,6 +1070,9 @@ test("forgejo reads the milestone in the live listing only", async () => {
       { title: "v1", state: "open", dueOn: "2026-12-15T00:00:00Z" },
       { title: "v0", state: "closed", dueOn: null },
       null,
+      { title: "v2", state: "open", dueOn: null, closedIssues: 5 },
+      { title: "v2", state: "open", dueOn: null },
+      { title: "v2", state: "open", dueOn: null },
     ],
   );
   assert.equal("milestone" in (await host.listIssuesSince())[0]!, false);

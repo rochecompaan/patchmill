@@ -106,7 +106,11 @@ console.log(JSON.stringify({ order: [
   );
   const result = await f.rank([
     tracked(10, { status: "inProgress", labels: [] }),
-    tracked(11, { milestone: V1, status: "inProgress" }),
+    // The hook contract has no count of closed issues.
+    tracked(11, {
+      milestone: { ...V1, closedIssues: 5 },
+      status: "inProgress",
+    }),
   ]);
   assert.deepEqual(summary(result), [
     [11, "first", "v1"],
