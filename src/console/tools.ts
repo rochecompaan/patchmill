@@ -9,6 +9,14 @@ import type { ConsoleController } from "./controller.ts";
 
 export const RUN_RETRO = "Run retro";
 export const SKIP_RETRO = "Skip";
+export const DESIGN_PAGE_MESSAGE =
+  "One HTML page beside the spec, with tabs for the system design, domain model, business rules, files and decisions. It helps a developer to read the spec, the plan and the code. A small change seldom needs one.";
+export const DESIGN_PAGE_YES =
+  "The maintainer wants a design page. Make it as the planning skill's Design page section says.";
+export const DESIGN_PAGE_NO =
+  "The maintainer does not want a design page. Do not make one, and do not read its skill.";
+export const DESIGN_PAGE_NOT_PLANNING =
+  "Patchmill is not running Planning. Do not make a design page.";
 
 /** The result of a console tool that answers with text. */
 export const text = (value: string) => ({
@@ -135,6 +143,27 @@ export function registerConsoleTools(
       if (choice === RUN_RETRO) return text(await current.startRetro());
       if (choice === SKIP_RETRO) return text(await current.skipRetro());
       return text("No choice was made. No Retro was started.");
+    },
+  });
+  pi.registerTool({
+    name: "patchmill_ask_design_page",
+    label: "Ask about a design page",
+    description:
+      "Ask the maintainer whether Planning makes a design page for the spec. Call it only when the envelope's Design page fact says to ask.",
+    parameters: Type.Object({}),
+    async execute(_id, _params, _signal, _update, ctx) {
+      const current = controller();
+      const issue = current.planningIssue();
+      if (issue === undefined) return text(DESIGN_PAGE_NOT_PLANNING);
+      // No, Esc, and a closed dialog all return false.
+      const yes = await current.withDialogWait("Design page?", () =>
+        ctx.ui.confirm(
+          `Make a design page for issue #${issue}?`,
+          DESIGN_PAGE_MESSAGE,
+          { blockedKind: "question" },
+        ),
+      );
+      return text(yes ? DESIGN_PAGE_YES : DESIGN_PAGE_NO);
     },
   });
   pi.registerTool({
