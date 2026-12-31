@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import type { PatchmillConfig } from "../config/config.ts";
 import { errorMessage } from "../kernel/errors.ts";
 import {
-  settleRanking,
+  settleOutcome,
   type RankedIssue,
   type RankingOutcome,
 } from "../kernel/issue-order.ts";
@@ -115,7 +115,7 @@ export function createQueueRanker(input: {
 
   async function run({ issues }: Job): Promise<RankingOutcome> {
     try {
-      const outcome = await runSelectionHook({
+      return await runSelectionHook({
         eligible: [...issues],
         hook: hook!,
         repoRoot,
@@ -125,13 +125,6 @@ export function createQueueRanker(input: {
         signal: stop.signal,
         warn: input.warn,
       });
-      // As in settleRanking, also for the groups run.
-      return outcome.kind === "failed" ||
-        outcome.entries.some(({ issue }) =>
-          issues.some(({ number }) => number === issue),
-        )
-        ? outcome
-        : { kind: "failed", reason: "the result ranks no eligible issue" };
     } catch (error) {
       return { kind: "failed", reason: errorMessage(error) };
     }
@@ -142,7 +135,7 @@ export function createQueueRanker(input: {
     if (stop.signal.aborted) return;
     const eligible = [...job.issues];
     const warnings: string[] = [];
-    const value = settleRanking({
+    const { ranked, failure } = settleOutcome({
       eligible,
       outcome,
       source: "hook",
@@ -152,28 +145,32 @@ export function createQueueRanker(input: {
     ranking = {
       key: job.key,
       at: now(),
-      failed: outcome.kind === "failed",
-      value,
+      failed: failure !== null,
+      value: ranked,
     };
   }
 
   async function runGroups(job: Job): Promise<void> {
     const outcome = await run(job);
     if (stop.signal.aborted) return;
-    const failed = outcome.kind === "failed";
+    const { ranked, failure } = settleOutcome({
+      eligible: [...job.issues],
+      outcome,
+      source: "hook",
+      warn: () => {},
+    });
     warnGroups(
-      failed
-        ? `Selection hook could not name the groups: ${outcome.reason}.`
-        : undefined,
+      failure === null
+        ? undefined
+        : `Selection hook could not name the groups: ${failure}.`,
     );
     const value: Groups = { groups: new Map(), order: [] };
-    const numbers = new Set(job.issues.map((issue) => issue.number));
-    for (const { issue, group } of failed ? [] : outcome.entries) {
-      if (!group || !numbers.has(issue) || value.groups.has(issue)) continue;
-      value.groups.set(issue, group);
+    for (const { issue, group } of ranked) {
+      if (!group) continue;
+      value.groups.set(issue.number, group);
       if (!value.order.includes(group)) value.order.push(group);
     }
-    groups = { key: job.key, at: now(), failed, value };
+    groups = { key: job.key, at: now(), failed: failure !== null, value };
   }
 
   async function jobsFor({ eligible, notStarted }: RankInput): Promise<Jobs> {
@@ -235,10 +232,10 @@ export function createQueueRanker(input: {
       ...order,
       groups: named,
       groupOrder: useGroups ? groups!.value.order : [],
-      note: failed
-        ? NOTES.failed
-        : isPending
-          ? NOTES.running
+      note: isPending
+        ? NOTES.running
+        : failed
+          ? NOTES.failed
           : useGroups && groups!.failed
             ? NOTES.groupsFailed
             : null,

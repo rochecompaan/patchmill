@@ -359,6 +359,40 @@ test("a slow hook answers with what is known, then with its order", async (t) =>
   await settled([issue(1), issue(2), issue(3)]);
 });
 
+test("a slow retry of a failed hook says that the order can change", async (t) => {
+  const f = await setup(t, { waitMs: 1000 });
+  await f.flag("fail");
+  const eligible = [issue(1), issue(2)];
+  let result = await f.rank(eligible);
+  while (result.pending) result = await f.rank(eligible);
+  assert.equal(result.note, FAILED_NOTE);
+  await f.unflag("fail");
+  await f.flag("delay", "3000");
+  f.clock.now = 5 * 60_000;
+  const retry = await f.rank(eligible);
+  assert.equal(retry.pending, true);
+  assert.equal(
+    retry.note,
+    "Patchmill is ranking the issues. The order can change.",
+  );
+});
+
+test("only the first entry of an issue names its group, as in a run", async (t) => {
+  const f = await setup(t);
+  await fs.writeFile(
+    join(f.root, "rank.mjs"),
+    `console.log(JSON.stringify({ order: [
+  { issue: 4, reason: "r" },
+  { issue: 4, reason: "r", group: "B" },
+  { issue: 1, reason: "r", group: "A" },
+] }));`,
+  );
+  const result = await f.rank([issue(1)], [issue(1), waiting(4)]);
+  assert.deepEqual([...result.groups], [[1, "A"]]);
+  assert.deepEqual(result.groupOrder, ["A"]);
+  assert.equal(result.note, null);
+});
+
 test("close ends a running script, and later calls start none", async (t) => {
   const f = await setup(t);
   await f.flag("delay", "60000");
