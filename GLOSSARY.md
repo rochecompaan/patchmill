@@ -42,10 +42,11 @@ Forgejo and Gitea. _Avoid_: Child issue, slice
 branch. It is the approved design that the Sub-issue's own spec extends and
 never changes. _Avoid_: Inherited spec, shared spec
 
-**Design page**: One HTML page beside an issue's spec. Its five tabs show what
-the issue changes, so that a developer can judge the design without the spec,
-the plan, or the code. _Avoid_: Planning review, Spec explainer, Visual
-explanation
+**Design page**: One optional HTML page beside an issue's spec. It is a guide to
+the design: its five tabs show what the issue changes, and help a developer to
+read the spec, the plan, and the code. Planning makes it when the issue has the
+`include-design-page` label, or when the maintainer asks for it. _Avoid_:
+Planning review, Spec explainer, Visual explanation
 
 **Planning pull request**: A pull request for documents that must merge before
 the next required stage. It does not complete the issue. _Avoid_: Implementation
