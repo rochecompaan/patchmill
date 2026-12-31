@@ -218,7 +218,7 @@ function renderArtifactChips(doc, { summary, artifacts: entries }) {
       chip.dataset.key = `artifact:${artifact.id}`;
       chip.setAttribute("aria-haspopup", "dialog");
       const label = {
-        design: "Design",
+        design: "System design",
         spec: "Spec",
         plan: "Plan",
         mockup: "Mockup",
@@ -358,7 +358,7 @@ function renderQuestion(doc, session, artifacts) {
   }
   card.append(text);
   // The approval question names the page. On a phone, its chip is off screen.
-  const asked = /^ *Design +(.+ \(version [0-9a-f]+\))$/m.exec(
+  const asked = /^ *System design +(.+ \(version [0-9a-f]+\))$/m.exec(
     question.title,
   )?.[1];
   const design = artifacts.find(
@@ -371,7 +371,7 @@ function renderQuestion(doc, session, artifacts) {
         doc,
         "p",
         "question-note",
-        "The web app does not have this version of the design page. The page may have changed since this question was asked. Check what changed before you answer.",
+        "The web app does not have this version of the system design page. The page may have changed since this question was asked. Check what changed before you answer.",
       ),
     );
   else if (design) {
@@ -381,7 +381,10 @@ function renderQuestion(doc, session, artifacts) {
     open.dataset.artifactId = design.id;
     open.dataset.key = `question-artifact:${design.id}`;
     open.setAttribute("aria-haspopup", "dialog");
-    open.append(icon(doc, "icon-design"), doc.createTextNode("Open design"));
+    open.append(
+      icon(doc, "icon-design"),
+      doc.createTextNode("Open system design"),
+    );
     row.append(open);
     card.append(row);
   }

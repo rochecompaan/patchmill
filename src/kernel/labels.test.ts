@@ -14,7 +14,7 @@ const labels: LabelsConfig = {
   skipSpecApproval: "trust-spec",
   requirePlanApproval: "ask-plan",
   skipPlanApproval: "trust-plan",
-  includeDesignPage: "with-page",
+  includeSystemDesignPage: "with-page",
 };
 const names = [
   "queue",
@@ -161,9 +161,9 @@ test("an approval label in another letter case is present; a status label is not
   ]);
 });
 
-test("the design page label in another letter case is present", () => {
+test("the system design page label in another letter case is present", () => {
   const inventory = labelCatalog(DEFAULT_CONFIG.labels).map(({ name }) =>
-    name === "include-design-page" ? "Include-Design-Page" : name,
+    name === "include-system-design-page" ? "Include-System-Design-Page" : name,
   );
   assert.deepEqual(missingLabels(DEFAULT_CONFIG.labels, inventory), []);
 });

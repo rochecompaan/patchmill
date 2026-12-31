@@ -73,10 +73,10 @@ test("the Mockup line skips spec explainer and show-me pages", async (t) => {
   );
 });
 
-test("the design page beside the spec is listed, and is not the mockup", async (t) => {
-  const page = "2026-11-02-issue-6-persist-polls-design-page.html";
-  const parent = "2026-10-01-issue-5-polls-design-page.html";
-  const spec = `[Design page](${page}) and [Parent design](${parent})`;
+test("the system design page beside the spec is listed, and is not the mockup", async (t) => {
+  const page = "2026-11-02-issue-6-persist-polls-system-design-page.html";
+  const parent = "2026-10-01-issue-5-polls-system-design-page.html";
+  const spec = `[System design page](${page}) and [Parent design](${parent})`;
   const parentPage = { [`docs/specs/${parent}`]: "<p>p</p>" };
   const withPage = await collectPlanningDialogFacts(
     await worktree(t, {
@@ -95,4 +95,20 @@ test("the design page beside the spec is listed, and is not the mockup", async (
     await worktree(t, { [SPEC]: spec, ...parentPage }),
   );
   assert.equal(withoutPage?.design, undefined);
+});
+
+test("a page with the older name is listed, and the current name wins", async (t) => {
+  const older = "2026-11-02-issue-6-persist-polls-design-page.html";
+  const current = "2026-11-02-issue-6-persist-polls-system-design-page.html";
+  const files = {
+    [SPEC]: `[Design page](${older})`,
+    [`docs/specs/${older}`]: "<p>old</p>",
+  };
+  const facts = await collectPlanningDialogFacts(await worktree(t, files));
+  assert.equal(facts?.design?.path, `docs/specs/${older}`);
+  assert.equal(facts?.mockupPath, undefined);
+  const both = await collectPlanningDialogFacts(
+    await worktree(t, { ...files, [`docs/specs/${current}`]: "<p>new</p>" }),
+  );
+  assert.equal(both?.design?.path, `docs/specs/${current}`);
 });

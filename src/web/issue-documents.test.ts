@@ -19,7 +19,7 @@ const SPEC = "docs/specs/2026-11-20-issue-9-docs-design.md";
 const PLAN = "docs/plans/2026-11-20-issue-9-docs-plan.md";
 const MOCKUP = "docs/mockups/m.html";
 const SHOW_ME = "docs/specs/2026-11-20-issue-9-docs-design-show-me.html";
-const PAGE = "docs/specs/2026-11-20-issue-9-docs-design-page.html";
+const PAGE = "docs/specs/2026-11-20-issue-9-docs-system-design-page.html";
 const SPEC_BODY =
   "# Docs\n\nSee [Full-page mockup](../mockups/m.html) and " +
   "[](../specs/2026-11-20-issue-9-docs-design-show-me.html).\n";
@@ -121,7 +121,7 @@ test("local-only documents are drafts", async (t) => {
   assert.equal(diagram.title, "2026-11-20-issue-9-docs-design-show-me.html");
 });
 
-test("the design page comes first, without a link", async (t) => {
+test("the system design page comes first, without a link", async (t) => {
   const r = await repo(t);
   r.git("checkout", "-q", "-b", BRANCH);
   await r.commit({ [SPEC]: "# Docs\n", [PAGE]: "<p>v1</p>" });
@@ -162,7 +162,7 @@ test("a pushed branch wins over a local branch that is behind it", async (t) => 
 });
 
 // An approval question names a version. Another computer can push meanwhile.
-test("a design page has a version of its own", async (t) => {
+test("a system design page has a version of its own", async (t) => {
   const r = await repo(t);
   const read = async () => {
     const docs = await createIssueDocumentReader(r.input)(9, [BRANCH]);
@@ -193,7 +193,7 @@ test("a design page has a version of its own", async (t) => {
   assert.equal(await later.docs.file(fileOf(first.page)), null);
 });
 
-/** The design page in both orders of the two branches, or null without one. */
+/** The system design page in both orders of the two branches, or null without one. */
 const pageBodies = (
   r: Awaited<ReturnType<typeof repo>>,
   specBranch: string,
@@ -212,7 +212,7 @@ const pageBodies = (
   );
 
 // Planning can update the page after the spec is approved.
-test("the plan's branch decides the version of the design page", async (t) => {
+test("the plan's branch decides the version of the system design page", async (t) => {
   const r = await repo(t);
   const specBranch = `${BRANCH}--spec`;
   const planBranch = `${BRANCH}--plan`;
@@ -267,10 +267,36 @@ test("the page of an older spec is not the design of a revised spec", async (t) 
   );
 });
 
-test("a linked design page is not a mockup", async (t) => {
+// Pages from before the name change keep their file name.
+test("a page with the older name still opens, and its deletion counts", async (t) => {
+  const r = await repo(t);
+  const older = "docs/specs/2026-11-20-issue-9-docs-design-page.html";
+  r.git("checkout", "-q", "-b", `${BRANCH}--spec`);
+  await r.commit({
+    [SPEC]: `# Docs\n\n[Design page](${older.split("/").pop()})\n`,
+    [older]: "<p>older</p>",
+  });
+  const docs = await createIssueDocumentReader(r.input)(9, [`${BRANCH}--spec`]);
+  assert.deepEqual(
+    docs.artifacts.map((a) => [a.kind, a.path]),
+    [
+      ["design", older],
+      ["spec", SPEC],
+    ],
+  );
+  r.git("checkout", "-q", "-b", `${BRANCH}--plan`);
+  r.git("rm", "-q", older);
+  await r.commit({ [PLAN]: "# Plan\n" });
+  assert.deepEqual(await pageBodies(r, `${BRANCH}--spec`, `${BRANCH}--plan`), [
+    null,
+    null,
+  ]);
+});
+
+test("a linked system design page is not a mockup", async (t) => {
   const r = await repo(t);
   r.git("checkout", "-q", "-b", BRANCH);
-  const parent = "2026-11-01-issue-3-parent-design-page.html";
+  const parent = "2026-11-01-issue-3-parent-system-design-page.html";
   await r.commit({
     [SPEC]: `# Docs\n\n[Design](${PAGE.split("/").pop()}) and [Parent](${parent})\n`,
     [PAGE]: "<p>own</p>",

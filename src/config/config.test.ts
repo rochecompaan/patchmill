@@ -92,24 +92,27 @@ test("the approval labels have defaults, keep a custom name, and refuse a non-st
   );
 });
 
-test("labels.includeDesignPage has a default, keeps a custom name, and refuses a non-string", () => {
-  assert.equal(parseConfig({}).labels.includeDesignPage, "include-design-page");
+test("labels.includeSystemDesignPage has a default, keeps a custom name, and refuses a non-string", () => {
   assert.equal(
-    parseConfig({ labels: { includeDesignPage: "page-please" } }).labels
-      .includeDesignPage,
+    parseConfig({}).labels.includeSystemDesignPage,
+    "include-system-design-page",
+  );
+  assert.equal(
+    parseConfig({ labels: { includeSystemDesignPage: "page-please" } }).labels
+      .includeSystemDesignPage,
     "page-please",
   );
   assert.throws(
-    () => parseConfig({ labels: { includeDesignPage: 3 } }),
-    new ConfigError("Invalid type for labels.includeDesignPage"),
+    () => parseConfig({ labels: { includeSystemDesignPage: 3 } }),
+    new ConfigError("Invalid type for labels.includeSystemDesignPage"),
   );
 });
 
 // A shared name would ask for a page on every issue of a status.
-test("labels.includeDesignPage must differ from the status labels", () => {
+test("labels.includeSystemDesignPage must differ from the status labels", () => {
   assert.throws(
-    () => parseConfig({ labels: { includeDesignPage: "Agent-Ready" } }),
-    /Workflow labels must be distinct: labels\.ready and labels\.includeDesignPage/,
+    () => parseConfig({ labels: { includeSystemDesignPage: "Agent-Ready" } }),
+    /Workflow labels must be distinct: labels\.ready and labels\.includeSystemDesignPage/,
   );
 });
 

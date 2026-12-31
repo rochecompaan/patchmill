@@ -5,10 +5,10 @@ import type { HostProviderId } from "../host/types.ts";
 import { isIssueBranch } from "../kernel/names.ts";
 import { refArtifacts } from "../kernel/artifact-source.ts";
 import {
-  DESIGN_PAGE_SUFFIX,
-  designPagePath,
-  designPageVersion,
-} from "../kernel/design-page.ts";
+  isSystemDesignPage,
+  systemDesignPagePaths,
+  systemDesignPageVersion,
+} from "../kernel/system-design-page.ts";
 import { createKernelGit } from "../kernel/git.ts";
 import type { CommandRunner } from "../process/command.ts";
 import type { Artifact } from "./api-types.ts";
@@ -127,7 +127,7 @@ function linkedPath(document: string, target: string): string | null {
 }
 
 /**
- * Finds the design page, spec, plan, mockups and diagrams of an issue in committed Git
+ * Finds the system design page, spec, plan, mockups and diagrams of an issue in committed Git
  * objects. A Git failure throws. A skipped document calls `warn`.
  */
 export function createIssueDocumentReader(
@@ -335,7 +335,7 @@ export function createIssueDocumentReader(
         artifacts.unshift({
           ...page,
           kind,
-          version: designPageVersion(found.blob),
+          version: systemDesignPageVersion(found.blob),
         });
       else artifacts.push({ ...page, kind });
     };
@@ -348,13 +348,13 @@ export function createIssueDocumentReader(
     const spec = sources.find((source) => source.kind === "spec");
     if (spec) {
       const plan = sources.find((source) => source.kind === "plan");
-      const path = designPagePath(spec.path);
+      const paths = systemDesignPagePaths(spec.path);
       const own = plan ? [plan.ref, spec.ref] : [spec.ref];
       const version = async (ref: Ref) =>
         (await entry(ref.commit, spec.path))?.blob;
       const wanted = await version(spec.ref);
       const without: Ref[] = [];
-      const deleted = async (ref: Ref) =>
+      const deleted = async (ref: Ref, path: string) =>
         !!(
           await git([
             "log",
@@ -368,11 +368,17 @@ export function createIssueDocumentReader(
         ).stdout.trim();
       for (const ref of new Set([...own, ...refs])) {
         if (!own.includes(ref) && (await version(ref)) !== wanted) continue;
-        if (!(await entry(ref.commit, path))) {
+        const found = await Promise.all(
+          paths.map((path) => entry(ref.commit, path)),
+        );
+        const path = paths.find((_, index) => found[index]);
+        if (!path) {
           without.push(ref);
           continue;
         }
-        const removed = await Promise.all(without.map(deleted));
+        const removed = await Promise.all(
+          without.map((earlier) => deleted(earlier, path)),
+        );
         if (!removed.includes(true))
           await addPage(ref, path, "design", spec.title);
         break;
@@ -383,9 +389,8 @@ export function createIssueDocumentReader(
       for (const link of source.links) {
         if (files.size >= HTML_ENTRIES) break;
         const path = linkedPath(source.path, link.target);
-        // A linked design page is this issue's own, or its parent's.
-        if (!path || seen.has(path) || path.endsWith(DESIGN_PAGE_SUFFIX))
-          continue;
+        // A linked system design page is this issue's own, or its parent's.
+        if (!path || seen.has(path) || isSystemDesignPage(path)) continue;
         seen.add(path);
         await addPage(
           source.ref,

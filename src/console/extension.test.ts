@@ -455,10 +455,16 @@ test("extension wires dialog waits, question waits, and leaves post-run retro un
   assert.ok(channel);
   assert.equal(channel.terminalOnly, false);
 
-  // Design page dialog opens and closes a dialog wait.
-  await api.callTool("patchmill_ask_design_page", {}, { confirm: false });
+  // System design page dialog opens and closes a dialog wait.
+  await api.callTool(
+    "patchmill_ask_system_design_page",
+    {},
+    { confirm: false },
+  );
   assert.ok(
-    opened.some((w) => w.kind === "dialog" && w.reason === "Design page?"),
+    opened.some(
+      (w) => w.kind === "dialog" && w.reason === "System design page?",
+    ),
   );
   assert.equal(open.size, 0);
 

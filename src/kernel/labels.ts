@@ -50,9 +50,9 @@ export function labelCatalog(labels: LabelsConfig): LabelDefinition[] {
       description: "Plan approval is skipped for this issue",
     },
     {
-      name: labels.includeDesignPage,
+      name: labels.includeSystemDesignPage,
       color: "#1d76db",
-      description: "Planning makes a design page for this issue",
+      description: "Planning makes a system design page for this issue",
     },
   ];
 }
@@ -72,7 +72,7 @@ export function missingLabels(
     labels.skipSpecApproval,
     labels.requirePlanApproval,
     labels.skipPlanApproval,
-    labels.includeDesignPage,
+    labels.includeSystemDesignPage,
   ]);
   return labelCatalog(labels).filter(({ name }) =>
     humanLabels.has(name) ? !folded.has(name.toLowerCase()) : !exact.has(name),

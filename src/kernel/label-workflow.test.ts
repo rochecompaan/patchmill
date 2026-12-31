@@ -69,14 +69,14 @@ test("setStatus leaves exactly one workflow label", async (t) => {
 });
 
 // Removing an approval label would change the gates of a claimed issue. The
-// design page label must still apply to a later Planning session.
-test("setStatus keeps the approval and design page labels", async (t) => {
+// system design page label must still apply to a later Planning session.
+test("setStatus keeps the approval and system design page labels", async (t) => {
   const kept = [
     "require-spec-approval",
     "skip-spec-approval",
     "require-plan-approval",
     "skip-plan-approval",
-    "include-design-page",
+    "include-system-design-page",
   ];
   const { host, workflow } = await setup(t, [...kept, "agent-ready"]);
   await workflow.setStatus(9, { status: "inProgress" });

@@ -6,10 +6,10 @@ import type { PhaseLaunch } from "../kernel/launch.ts";
 import { ConsoleController } from "./controller.ts";
 import {
   registerConsoleTools,
-  DESIGN_PAGE_MESSAGE,
-  DESIGN_PAGE_NO,
-  DESIGN_PAGE_NOT_PLANNING,
-  DESIGN_PAGE_YES,
+  SYSTEM_DESIGN_PAGE_MESSAGE,
+  SYSTEM_DESIGN_PAGE_NO,
+  SYSTEM_DESIGN_PAGE_NOT_PLANNING,
+  SYSTEM_DESIGN_PAGE_YES,
 } from "./tools.ts";
 
 const launch: PhaseLaunch = {
@@ -52,7 +52,7 @@ function setup() {
       },
     } as unknown as ExtensionToolContext;
     const result = await pi.tools
-      .get("patchmill_ask_design_page")!
+      .get("patchmill_ask_system_design_page")!
       .execute("id", {}, undefined, undefined, ctx);
     return (result.content[0] as { text: string }).text;
   };
@@ -65,14 +65,14 @@ test("the question maps Yes and No", async () => {
   void controller.runPlanning(launch);
   const yes = await ask(true);
   const no = await ask(false);
-  assert.equal(yes, DESIGN_PAGE_YES);
-  assert.equal(no, DESIGN_PAGE_NO);
+  assert.equal(yes, SYSTEM_DESIGN_PAGE_YES);
+  assert.equal(no, SYSTEM_DESIGN_PAGE_NO);
   // A swap of the two texts must fail.
-  assert.match(yes, /wants a design page/);
-  assert.match(no, /does not want a design page/);
+  assert.match(yes, /wants a system design page/);
+  assert.match(no, /does not want a system design page/);
   const dialog = {
-    title: "Make a design page for issue #6?",
-    message: DESIGN_PAGE_MESSAGE,
+    title: "Make a system design page for issue #6?",
+    message: SYSTEM_DESIGN_PAGE_MESSAGE,
     opts: { blockedKind: "question" },
   };
   assert.deepEqual(asked, [dialog, dialog]);
@@ -80,6 +80,6 @@ test("the question maps Yes and No", async () => {
 
 test("without a Planning launch the question shows no dialog", async () => {
   const { ask, asked } = setup();
-  assert.equal(await ask(true), DESIGN_PAGE_NOT_PLANNING);
+  assert.equal(await ask(true), SYSTEM_DESIGN_PAGE_NOT_PLANNING);
   assert.deepEqual(asked, []);
 });

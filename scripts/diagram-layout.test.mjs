@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import "../skills/patchmill-design-page/assets/diagram-layout.js";
+import "../skills/patchmill-system-design-page/assets/diagram-layout.js";
 
 const { place, routes } = globalThis.DiagramLayout;
 

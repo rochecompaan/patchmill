@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-/** Builds the design page of an issue from JSON data, or prints that data. */
+/** Builds the system design page of an issue from JSON data, or prints that data. */
 import fs from "node:fs";
 import { pageProblems } from "./page-data.mjs";
 import { readPageData, renderPage } from "./render-page.mjs";
 
 const USAGE = `Usage:
-  design-page.mjs build <data.json> <page.html> [--approved <page.html>]
-  design-page.mjs data <page.html>`;
+  system-design-page.mjs build <data.json> <page.html> [--approved <page.html>]
+  system-design-page.mjs data <page.html>`;
 
 const read = (path) => fs.readFileSync(path, "utf8");
 
@@ -31,7 +31,7 @@ function approvedData(approvedPath, pagePath, data) {
   else if (fs.existsSync(pagePath)) {
     const page = from(pagePath, readPageData);
     approved = page.approved;
-    // A design can get its issue number after the approval.
+    // A system design can get its issue number after the approval.
     owner = approved?.issue === null ? page.data : approved;
   }
   if (!approved) return null;
@@ -39,7 +39,7 @@ function approvedData(approvedPath, pagePath, data) {
   const name = (d) => (key === "spec" ? d.spec : `issue #${d.issue}`);
   if (owner[key] !== data[key])
     throw new Error(
-      `${approvedPath ?? pagePath}: the approved design is of ${name(owner)}, not of ${name(data)}`,
+      `${approvedPath ?? pagePath}: the approved system design is of ${name(owner)}, not of ${name(data)}`,
     );
   return approved;
 }

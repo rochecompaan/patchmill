@@ -34,15 +34,15 @@ test("a parent spec appears above the spec and fits narrow viewports", () => {
   assert.ok(parentLine.length <= 23);
 });
 
-test("the design page comes directly above the spec", () => {
+test("the system design page comes directly above the spec", () => {
   const design = {
-    path: "docs/specs/polls-design-page.html",
+    path: "docs/specs/polls-system-design-page.html",
     version: "1a2b3c4",
   };
   const dialog = renderPlanningDialog({ ...facts, design }, undefined, []);
   assert.ok(
     dialog.title.includes(
-      "  Design   docs/specs/polls-design-page.html (version 1a2b3c4)\n  Spec     docs/specs/polls-design.md",
+      "  System design   docs/specs/polls-system-design-page.html (version 1a2b3c4)\n  Spec     docs/specs/polls-design.md",
     ),
   );
 });

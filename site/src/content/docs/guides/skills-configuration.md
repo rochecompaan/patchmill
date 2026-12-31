@@ -45,15 +45,15 @@ them, and create the `retro` label.
 The fifteen bundled Patchmill skills are `patchmill-issue-triage`,
 `patchmill-issue-selection`, `patchmill-planning`, `patchmill-implementation`,
 `pr-review-loop`, `patchmill-retro`, `patchmill-visual-evidence`,
-`patchmill-design-page`, `patchmill-frontend-review`, `frontend-design`,
+`patchmill-system-design-page`, `patchmill-frontend-review`, `frontend-design`,
 `show-me`, `module-size`, `patchmill-plan`, `patchmill-label`, and
 `patchmill-cleanup`. Patchmill adapts `patchmill-retro` from the Matt Pocock
 `retro` skill, and vendors `frontend-design` from Anthropic and the frontend
 review rules from Vercel at pinned commits. See `THIRD_PARTY_NOTICES.md` for
 their sources and licenses.
 
-`patchmill-design-page` builds the design page of an issue from data that the
-agent writes. See [Design page](#design-page).
+`patchmill-system-design-page` builds the system design page of an issue from
+data that the agent writes. See [System design page](#system-design-page).
 
 The thirteen selected Superpowers skills are `brainstorming`, `writing-plans`,
 `executing-plans`, `subagent-driven-development`, `test-driven-development`,
@@ -156,15 +156,16 @@ fixes. Each round's full report is one collapsed pull request comment. If no
 reviewer is available, the run stops with `needs-input` rather than reviewing
 its own work.
 
-The reviewers also compare the change with its design: the design page when a
-maintainer approved it, otherwise the spec, and otherwise the issue.
+The reviewers also compare the change with its system design: the system design
+page when a maintainer approved it, otherwise the spec, and otherwise the issue.
 
 The loop does not ask for approval of its fixes. It holds only the items that
 need a person, such as a serious finding that it wants to skip, a fix that goes
-against the design, or a fix that adds a new mechanism. The Review evidence in
-the pull request body starts with a handover: these decisions, what to try, the
-differences from the design, what was left out, and a count of everything else.
-The review log below it has every round, finding, and validation result.
+against the system design, or a fix that adds a new mechanism. The Review
+evidence in the pull request body starts with a handover: these decisions, what
+to try, the differences from the system design, what was left out, and a count
+of everything else. The review log below it has every round, finding, and
+validation result.
 
 - **Interactive Issue run:** when there are decisions, the worker asks the
   maintainer before it marks the pull request ready. It continues with the
@@ -188,15 +189,15 @@ review decision.
 kernel does not observe child agents. Triage passes no explicit extension paths.
 Pi can still load resources from its own environment and configuration.
 
-## Design page
+## System design page
 
-A design page is an optional guide to the design of one issue. A developer opens
-it in a browser, and it helps them to read the spec, the plan, and the code.
-Planning makes a page in these cases:
+A system design page is an optional guide to the system design of one issue. A
+developer opens it in a browser, and it helps them to read the spec, the plan,
+and the code. Planning makes a page in these cases:
 
 - **With the label:** the issue has the
-  [`include-design-page` label](/reference/workflow-labels/#opt-in-label). This
-  applies to each run mode.
+  [`include-system-design-page` label](/reference/workflow-labels/#opt-in-label).
+  This applies to each run mode.
 - **Interactive run without the label:** Planning asks once when it writes a new
   spec, and makes a page if you select Yes. You can also ask for a page later in
   the chat.
@@ -213,15 +214,16 @@ The page has five tabs:
 - **Files:** the files that the issue is expected to change, and why
 - **Decisions:** the main choices, with the rejected options
 
-A tab with nothing to show gives the reason. When planning changes the design
-after its approval, a red dot marks each changed tab, and the tab lists the
-changes.
+A tab with nothing to show gives the reason. When planning changes the system
+design after its approval, a red dot marks each changed tab, and the tab lists
+the changes.
 
 The page is one HTML file beside the spec. For a spec
-`docs/specs/topic-design.md`, it is `docs/specs/topic-design-page.html`. The
-planning agent writes the content as data, and a script checks the data and
-builds the page, so all pages look the same. In the web app, open it with the
-**Design** button on the issue. The button shows only when a page exists. GitHub
+`docs/specs/topic-design.md`, it is `docs/specs/topic-system-design-page.html`.
+Older pages keep the name `topic-design-page.html`, and still open. The planning
+agent writes the content as data, and a script checks the data and builds the
+page, so all pages look the same. In the web app, open it with the **System
+design** button on the issue. The button shows only when a page exists. GitHub
 shows its source, not the page.
 
 Planning can delete a page on the plan branch while the spec branch still has
@@ -230,11 +232,11 @@ have that history, and the web app can then show the old page. To correct this,
 run `git fetch --unshallow`.
 
 Planning builds the page with the spec, and updates it when the plan adds to the
-design. An existing page stays correct, with or without the label. If a page
-cannot be built or updated, Planning deletes it, continues without it, and gives
-the reason in the summary. When a page exists, Planning review compares the page
-with the spec, the plan, and the code. A wrong or missing entry blocks the
-review. The kernel does not check the page.
+system design. An existing page stays correct, with or without the label. If a
+page cannot be built or updated, Planning deletes it, continues without it, and
+gives the reason in the summary. When a page exists, Planning review compares
+the page with the spec, the plan, and the code. A wrong or missing entry blocks
+the review. The kernel does not check the page.
 
 The page does not replace a UI mockup, which shows the proposed interface.
 

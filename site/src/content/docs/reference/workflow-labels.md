@@ -18,11 +18,12 @@ leaves existing labels unchanged.
 ## Opt-in label
 
 The opt-in label is not a state. It asks Planning to make a
-[design page](/guides/skills-configuration/#design-page) for the issue.
+[system design page](/guides/skills-configuration/#system-design-page) for the
+issue.
 
-| Label                 | Configuration key          | Effect on the issue           | Set and removed by |
-| --------------------- | -------------------------- | ----------------------------- | ------------------ |
-| `include-design-page` | `labels.includeDesignPage` | Planning makes a design page. | Human              |
+| Label                        | Configuration key                | Effect on the issue                  | Set and removed by |
+| ---------------------------- | -------------------------------- | ------------------------------------ | ------------------ |
+| `include-system-design-page` | `labels.includeSystemDesignPage` | Planning makes a system design page. | Human              |
 
 | Run mode    | With the label                          | Without the label                              |
 | ----------- | --------------------------------------- | ---------------------------------------------- |

@@ -10,7 +10,7 @@ import type {
   IssueDependency,
   Repository,
 } from "../host/types.ts";
-import { designPageFact } from "./design-page.ts";
+import { systemDesignPageFact } from "./system-design-page.ts";
 import { draftHandoffApplies } from "./draft-handoff.ts";
 import type { Facts } from "./facts.ts";
 import { parsePlanningBranch } from "./names.ts";
@@ -45,8 +45,8 @@ export type RunEnvelopeInput = {
   draftPullRequests?: { planning: boolean; implementation: boolean };
   /** The Setup hook result; absent when no hook is configured. */
   worktreeSetup?: WorktreeSetup;
-  /** `labels.includeDesignPage`; absent means no Design page fact. */
-  designPageLabel?: string;
+  /** `labels.includeSystemDesignPage`; absent means no System design page fact. */
+  systemDesignPageLabel?: string;
   /** Facts for the PR review loop, stated in an implementation envelope. */
   review?: { maxRounds: number; designApproved: boolean };
 };
@@ -224,14 +224,14 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
     handoff: handoffFact(input),
     // Short, so that Prettier does not wrap the Gate line of the template.
     page:
-      input.designPageLabel === undefined
+      input.systemDesignPageLabel === undefined
         ? ""
-        : designPageFact({
+        : systemDesignPageFact({
             phase: input.phase,
             interactive: !!input.interactive,
             specExists: facts.specPath !== undefined,
             issueLabels: input.issue.labels,
-            label: input.designPageLabel,
+            label: input.systemDesignPageLabel,
           }),
     review: reviewFacts(input),
     timeLimit: timeLimitFact(input.timeoutMinutes),
@@ -283,7 +283,7 @@ function reviewFacts(input: RunEnvelopeInput): string {
     "",
     `- Review rounds: ${maxRounds}`,
     `- Run mode: ${input.interactive ? "interactive" : "unattended"}`,
-    `- Design approval: ${designApproved ? "approved" : "none"}`,
+    `- System design approval: ${designApproved ? "approved" : "none"}`,
   ].join("\n");
 }
 

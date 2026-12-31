@@ -1,11 +1,11 @@
-# Optional design page Implementation Plan
+# Optional system design page Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use the sibling `executing-plans`
 > skill to implement this plan inline, task by task. Steps use checkbox
 > (`- [ ]`) syntax for tracking.
 
-**Goal:** Planning makes a design page only when a label or the maintainer asks
-for it.
+**Goal:** Planning makes a system design page only when a label or the
+maintainer asks for it.
 
 **Architecture:** The kernel computes a request from the issue labels, the run
 mode, and the `specPath` fact, and states it in the Planning envelope. A console
@@ -15,12 +15,13 @@ tool asks the maintainer. The skills hold the rules for the page and the review.
 
 **Spec:**
 `docs/specs/2026-12-31-issue-584-make-the-design-page-optional-design.md`. There
-is no mockup, and the maintainer waived the design page.
+is no mockup, and the maintainer waived the system design page.
 
 ## Global Constraints
 
-- Label `include-design-page`, key `labels.includeDesignPage`, color `#1d76db`,
-  description "Planning makes a design page for this issue".
+- Label `include-system-design-page`, key `labels.includeSystemDesignPage`,
+  color `#1d76db`, description "Planning makes a system design page for this
+  issue".
 - Use the exact fact, dialog, and answer texts of the spec.
 - A retired `labels.specExplainer` is still accepted and dropped.
 - Do not change files under `web/`, `src/console/planning-dialog*.ts`, or the
@@ -30,6 +31,11 @@ is no mockup, and the maintainer waived the design page.
 - Do not edit `CHANGELOG.md`. The release tool writes it.
 - #566 (`f03506e8`) removed the same mechanism for the spec explainer. Use
   `git show f03506e8^:<path>` as a pattern, not as text to restore.
+- After the first implementation, the maintainer changed the name to "system
+  design page". This plan uses the new names. That change also edits
+  `web/issue.js`, `web/artifacts.js`, `src/console/planning-dialog*.ts` and the
+  headings of the page. Pages with the older name `X-design-page.html` must
+  still open.
 
 ## Review Focus
 
@@ -39,7 +45,7 @@ is no mockup, and the maintainer waived the design page.
 - Esc in the console dialog: no page (Task 3).
 - A page that Planning deleted on the plan branch: the web app does not show the
   older page from the spec branch (Task 4).
-- A host that has `Include-Design-Page`: setup does not try to create a
+- A host that has `Include-System-Design-Page`: setup does not try to create a
   duplicate, which the host would refuse (Task 1).
 
 ---
@@ -57,46 +63,46 @@ is no mockup, and the maintainer waived the design page.
 
 **Interfaces:**
 
-- Produces: `LabelsConfig.includeDesignPage: string`
+- Produces: `LabelsConfig.includeSystemDesignPage: string`
 
 - [ ] **Step 1: Write the failing tests.** In `config.test.ts`:
 
   ```ts
-  test("labels.includeDesignPage has a default, keeps a custom name, and refuses a non-string", () => {
+  test("labels.includeSystemDesignPage has a default, keeps a custom name, and refuses a non-string", () => {
     assert.equal(
-      parseConfig({}).labels.includeDesignPage,
-      "include-design-page",
+      parseConfig({}).labels.includeSystemDesignPage,
+      "include-system-design-page",
     );
     assert.equal(
-      parseConfig({ labels: { includeDesignPage: "page-please" } }).labels
-        .includeDesignPage,
+      parseConfig({ labels: { includeSystemDesignPage: "page-please" } }).labels
+        .includeSystemDesignPage,
       "page-please",
     );
     assert.throws(
-      () => parseConfig({ labels: { includeDesignPage: 3 } }),
-      new ConfigError("Invalid type for labels.includeDesignPage"),
+      () => parseConfig({ labels: { includeSystemDesignPage: 3 } }),
+      new ConfigError("Invalid type for labels.includeSystemDesignPage"),
     );
   });
 
   // A shared name would ask for a page on every issue of a status.
-  test("labels.includeDesignPage must differ from the status labels", () => {
+  test("labels.includeSystemDesignPage must differ from the status labels", () => {
     assert.throws(
-      () => parseConfig({ labels: { includeDesignPage: "Agent-Ready" } }),
-      /Workflow labels must be distinct: labels\.ready and labels\.includeDesignPage/,
+      () => parseConfig({ labels: { includeSystemDesignPage: "Agent-Ready" } }),
+      /Workflow labels must be distinct: labels\.ready and labels\.includeSystemDesignPage/,
     );
   });
   ```
 
-  In `labels.test.ts`, add `includeDesignPage: "with-page"` to `labels` and
-  `"with-page"` at the end of `names` and of the expected created names. Change
-  the catalog test to ten roles, and the stored count from 11 to 12. Add a test
-  that `missingLabels` returns `[]` for the default catalog with
-  `Include-Design-Page` in place of `include-design-page`. In
-  `label-workflow.test.ts`, add `include-design-page` to the labels that
-  `setStatus` keeps, and name the test "setStatus keeps the approval and design
-  page labels". Add `include-design-page` after `skip-plan-approval` in the
-  label lists of the other four test files, and change the created count in
-  `triage.test.ts` from 8 to 9.
+  In `labels.test.ts`, add `includeSystemDesignPage: "with-page"` to `labels`
+  and `"with-page"` at the end of `names` and of the expected created names.
+  Change the catalog test to ten roles, and the stored count from 11 to 12. Add
+  a test that `missingLabels` returns `[]` for the default catalog with
+  `Include-System-Design-Page` in place of `include-system-design-page`. In
+  `label-workflow.test.ts`, add `include-system-design-page` to the labels that
+  `setStatus` keeps, and name the test "setStatus keeps the approval and system
+  design page labels". Add `include-system-design-page` after
+  `skip-plan-approval` in the label lists of the other four test files, and
+  change the created count in `triage.test.ts` from 8 to 9.
 
 - [ ] **Step 2: Run the tests.**
 
@@ -107,93 +113,96 @@ is no mockup, and the maintainer waived the design page.
 
 - [ ] **Step 3: Implement.** Add the key after `skipPlanApproval` in the type,
       `DEFAULT_CONFIG`, and `schema`. Comment on the type: "The opt-in label for
-      a design page at Planning: a human sets it. Not a status." Add the catalog
-      entry last. In `missingLabels`, add the name to the set that ignores
-      letter case, and rename the set from `approval` to `humanLabels`. Update
-      its comment and the comments in `parseConfig` and `setStatus` that name
-      only approval labels.
+      a system design page at Planning: a human sets it. Not a status." Add the
+      catalog entry last. In `missingLabels`, add the name to the set that
+      ignores letter case, and rename the set from `approval` to `humanLabels`.
+      Update its comment and the comments in `parseConfig` and `setStatus` that
+      name only approval labels.
 
 - [ ] **Step 4: Run the seven test files with `node --test`.** Expected: PASS.
 
-- [ ] **Step 5: Commit** as `feat(config): add the design page label`.
+- [ ] **Step 5: Commit** as `feat(config): add the system design page label`.
 
 ### Task 2: Request rule and envelope fact
 
 **Files:**
 
-- Modify: `src/kernel/design-page.ts`, `src/kernel/envelope.ts`,
+- Modify: `src/kernel/system-design-page.ts`, `src/kernel/envelope.ts`,
   `src/kernel/run-envelope.md`, `src/kernel/interactive-loop.ts`
-- Test: create `src/kernel/design-page.test.ts`. Modify
+- Test: create `src/kernel/system-design-page.test.ts`. Modify
   `src/kernel/envelope.test.ts` and `src/kernel/phase-prompt.test.ts`
 
 **Interfaces:**
 
-- Consumes: `config.labels.includeDesignPage` from Task 1
-- Produces, in `design-page.ts`:
+- Consumes: `config.labels.includeSystemDesignPage` from Task 1
+- Produces, in `system-design-page.ts`:
 
   ```ts
-  /** The Design page fact line of a Planning session, or "" for another phase. */
-  export function designPageFact(input: {
+  /** The System design page fact line of a Planning session, or "" for another phase. */
+  export function systemDesignPageFact(input: {
     phase: Phase;
     interactive: boolean;
     /** Whether the issue had a spec when the session started. */
     specExists: boolean;
     issueLabels: readonly string[];
-    /** `labels.includeDesignPage`. */
+    /** `labels.includeSystemDesignPage`. */
     label: string;
   }): string;
   ```
 
-- Produces: `RunEnvelopeInput.designPageLabel?: string`. Absent means no fact.
+- Produces: `RunEnvelopeInput.systemDesignPageLabel?: string`. Absent means no
+  fact.
 
-- [ ] **Step 1: Write the failing tests.** In `design-page.test.ts`, define the
-      three full lines from the spec as `LABEL`, `ASK`, and `NONE`, each with a
-      leading `\n`. Use one table test:
+- [ ] **Step 1: Write the failing tests.** In `system-design-page.test.ts`,
+      define the three full lines from the spec as `LABEL`, `ASK`, and `NONE`,
+      each with a leading `\n`. Use one table test:
 
-  | phase            | interactive | specExists | issue labels              | result  |
-  | ---------------- | ----------- | ---------- | ------------------------- | ------- |
-  | `planning`       | true        | false      | `["include-design-page"]` | `LABEL` |
-  | `planning`       | false       | false      | `["Include-Design-Page"]` | `LABEL` |
-  | `planning`       | false       | true       | `["include-design-page"]` | `LABEL` |
-  | `planning`       | true        | false      | `["bug"]`                 | `ASK`   |
-  | `planning`       | true        | true       | `["bug"]`                 | `NONE`  |
-  | `planning`       | false       | false      | `["bug"]`                 | `NONE`  |
-  | `implementation` | true        | false      | `["include-design-page"]` | `""`    |
+  | phase            | interactive | specExists | issue labels                     | result  |
+  | ---------------- | ----------- | ---------- | -------------------------------- | ------- |
+  | `planning`       | true        | false      | `["include-system-design-page"]` | `LABEL` |
+  | `planning`       | false       | false      | `["Include-System-Design-Page"]` | `LABEL` |
+  | `planning`       | false       | true       | `["include-system-design-page"]` | `LABEL` |
+  | `planning`       | true        | false      | `["bug"]`                        | `ASK`   |
+  | `planning`       | true        | true       | `["bug"]`                        | `NONE`  |
+  | `planning`       | false       | false      | `["bug"]`                        | `NONE`  |
+  | `implementation` | true        | false      | `["include-system-design-page"]` | `""`    |
 
   In `envelope.test.ts`, add two tests with
-  `designPageLabel: "include-design-page"`. The first renders interactive
-  planning without a spec and asserts
-  `/\n- Gate: [^\n]*\n- Design page: after you draft the spec/`. It then sets
-  `facts.specPath` and asserts `/\n- Design page: not requested\./`. The second
-  asserts that a labelled implementation envelope equals the envelope without
-  `designPageLabel`.
+  `systemDesignPageLabel: "include-system-design-page"`. The first renders
+  interactive planning without a spec and asserts
+  `/\n- Gate: [^\n]*\n- System design page: after you draft the spec/`. It then
+  sets `facts.specPath` and asserts `/\n- System design page: not requested\./`.
+  The second asserts that a labelled implementation envelope equals the envelope
+  without `systemDesignPageLabel`.
 
   In `phase-prompt.test.ts`, give `prepare` an optional third parameter
-  `{ labels?: string[]; includeDesignPage?: string }`. Assert that the issue
-  label `page-please` with the same configured name gives
-  `/\n- Design page: the issue has the \`page-please\` label\. Make a page/`.
+  `{ labels?: string[]; includeSystemDesignPage?: string }`. Assert that the
+  issue label `page-please` with the same configured name gives
+  `/\n- System design page: the issue has the \`page-please\` label\. Make a
+  page/`.
 
 - [ ] **Step 2: Run the three files with `node --test`.** Expected: FAIL,
-      because `designPageFact` does not exist.
+      because `systemDesignPageFact` does not exist.
 
-- [ ] **Step 3: Implement.** Put `{{designPage}}` directly after `{{handoff}}`
-      in `run-envelope.md`. In `renderRunEnvelope`, set it to `""` without
-      `designPageLabel`, and otherwise to `designPageFact`, with
-      `specExists: facts.specPath !== undefined`. In `preparePhasePrompt`, pass
-      `designPageLabel: config.labels.includeDesignPage`. The fixtures
-      `envelope-planning.txt` and `envelope-implementation.txt` do not change.
+- [ ] **Step 3: Implement.** Put `{{systemDesignPage}}` directly after
+      `{{handoff}}` in `run-envelope.md`. In `renderRunEnvelope`, set it to `""`
+      without `systemDesignPageLabel`, and otherwise to `systemDesignPageFact`,
+      with `specExists: facts.specPath !== undefined`. In `preparePhasePrompt`,
+      pass `systemDesignPageLabel: config.labels.includeSystemDesignPage`. The
+      fixtures `envelope-planning.txt` and `envelope-implementation.txt` do not
+      change.
 
 - [ ] **Step 4: Run the three files again.** Expected: PASS.
 
 - [ ] **Step 5: Commit** as
-      `feat(kernel): state the design page request in the envelope`.
+      `feat(kernel): state the system design page request in the envelope`.
 
 ### Task 3: Question tool
 
 **Files:**
 
 - Modify: `src/console/tools.ts`, `src/console/controller.ts`
-- Test: create `src/console/design-page-question.test.ts`. Modify
+- Test: create `src/console/system-design-page-question.test.ts`. Modify
   `src/console/extension.test.ts`
 
 **Interfaces:**
@@ -201,41 +210,43 @@ is no mockup, and the maintainer waived the design page.
 - Consumes: `ConsoleController.withDialogWait`
 - Produces: `ConsoleController.planningIssue(): number | undefined`, which
   returns `this.planning.launch?.planningReview?.issue.number`
-- Produces, in `tools.ts`: tool `patchmill_ask_design_page` and the constants
-  `DESIGN_PAGE_MESSAGE`, `DESIGN_PAGE_YES`, `DESIGN_PAGE_NO`, and
-  `DESIGN_PAGE_NOT_PLANNING`
+- Produces, in `tools.ts`: tool `patchmill_ask_system_design_page` and the
+  constants `SYSTEM_DESIGN_PAGE_MESSAGE`, `SYSTEM_DESIGN_PAGE_YES`,
+  `SYSTEM_DESIGN_PAGE_NO`, and `SYSTEM_DESIGN_PAGE_NOT_PLANNING`
 
 - [ ] **Step 1: Write the failing tests.** Take the setup of
       `git show f03506e8^:src/console/spec-explainer-question.test.ts`. Test
       names and assertions:
   - "the question maps Yes and No": with a Planning launch for issue 6,
-    `confirm` returning `true` gives `DESIGN_PAGE_YES`, and `false` gives
-    `DESIGN_PAGE_NO`. Each call opens one dialog with the title "Make a design
-    page for issue #6?", `DESIGN_PAGE_MESSAGE`, and
+    `confirm` returning `true` gives `SYSTEM_DESIGN_PAGE_YES`, and `false` gives
+    `SYSTEM_DESIGN_PAGE_NO`. Each call opens one dialog with the title "Make a
+    system design page for issue #6?", `SYSTEM_DESIGN_PAGE_MESSAGE`, and
     `{ blockedKind: "question" }`. Also match the two answers with
-    `/wants a design page/` and `/does not want a design page/`, so that a swap
-    of the texts fails.
+    `/wants a system design page/` and `/does not want a system design page/`,
+    so that a swap of the texts fails.
   - "without a Planning launch the question shows no dialog": the result is
-    `DESIGN_PAGE_NOT_PLANNING`, and no dialog opened.
+    `SYSTEM_DESIGN_PAGE_NOT_PLANNING`, and no dialog opened.
 
   In `extension.test.ts`, change the tool count from 7 to 8. In "extension wires
   dialog waits…", call the tool during planning. Assert that a wait with
-  `kind: "dialog"` and `reason: "Design page?"` opened, and that no wait stays
-  open.
+  `kind: "dialog"` and `reason: "System design page?"` opened, and that no wait
+  stays open.
 
 - [ ] **Step 2: Run both files with `node --test`.** Expected: FAIL, because the
       tool does not exist.
 
-- [ ] **Step 3: Implement.** Label: "Ask about a design page". Description: "Ask
-      the maintainer whether Planning makes a design page for the spec. Call it
-      only when the envelope's Design page fact says to ask." Wrap
-      `ctx.ui.confirm` in `withDialogWait("Design page?", …)`. `confirm` returns
-      `false` for No, Esc, and a closed dialog.
+- [ ] **Step 3: Implement.** Label: "Ask about a system design page".
+      Description: "Ask the maintainer whether Planning makes a system design
+      page for the spec. Call it only when the envelope's System design page
+      fact says to ask." Wrap `ctx.ui.confirm` in
+      `withDialogWait("System design page?", …)`. `confirm` returns `false` for
+      No, Esc, and a closed dialog.
 
 - [ ] **Step 4: Run both files, and
       `src/console/web-session-extension.test.ts`.** Expected: PASS.
 
-- [ ] **Step 5: Commit** as `feat(console): ask whether to make a design page`.
+- [ ] **Step 5: Commit** as
+      `feat(console): ask whether to make a system design page`.
 
 ### Task 4: Deleted page in the web app
 
@@ -250,19 +261,20 @@ is no mockup, and the maintainer waived the design page.
   `createIssueDocumentReader` does not change.
 
 - [ ] **Step 1: Change the tests.** In "the plan's branch decides the version of
-      the design page", expect no `design` artifact in both branch orders after
-      the `Remove` commit. Add the test "a plan branch that never had the page
-      uses the spec's branch": commit the spec on the spec branch, create the
-      plan branch there and commit the plan, then commit the page on the spec
-      branch. Assert that both branch orders give the page from the spec branch.
+      the system design page", expect no `design` artifact in both branch orders
+      after the `Remove` commit. Add the test "a plan branch that never had the
+      page uses the spec's branch": commit the spec on the spec branch, create
+      the plan branch there and commit the plan, then commit the page on the
+      spec branch. Assert that both branch orders give the page from the spec
+      branch.
 
 - [ ] **Step 2: Run `node --test src/web/issue-documents.test.ts`.** Expected:
       the changed test FAILS, because the reader returns the page `v1`. The new
       test passes already. It protects the fallback.
 
-- [ ] **Step 3: Implement.** In the loop that finds the design page, collect
-      each searched ref that has no page. When a later ref has the page, first
-      run
+- [ ] **Step 3: Implement.** In the loop that finds the system design page,
+      collect each searched ref that has no page. When a later ref has the page,
+      first run
       `git(["log", "-1", "--diff-filter=D", "--format=%H", ref.commit, "--", path])`
       for each collected ref. If one prints a commit, stop without a page. Do
       not run `git log` when no ref has the page, because that is now the normal
@@ -271,7 +283,7 @@ is no mockup, and the maintainer waived the design page.
 - [ ] **Step 4: Run the file again.** Expected: PASS.
 
 - [ ] **Step 5: Commit** as
-      `fix(web): do not show a design page that Planning deleted`.
+      `fix(web): do not show a system design page that Planning deleted`.
 
 ### Task 5: Skills
 
@@ -280,41 +292,41 @@ is no mockup, and the maintainer waived the design page.
 - Modify: `skills/patchmill-planning/SKILL.md`,
   `skills/patchmill-planning/planning-review.md`,
   `skills/patchmill-plan/SKILL.md`, `skills/patchmill-label/SKILL.md`,
-  `skills/patchmill-design-page/SKILL.md`
+  `skills/patchmill-system-design-page/SKILL.md`
 - Sync: `.patchmill/skills`
 
-- [ ] **Step 1: Replace the Design page section of `patchmill-planning`** with
-      this text:
+- [ ] **Step 1: Replace the System design page section of `patchmill-planning`**
+      with this text:
 
   ```markdown
-  ## Design page
+  ## System design page
 
-  A design page is one HTML page beside the spec. It is a guide to the design
-  that helps a developer to read the spec, the plan, and the code. It is
-  optional. For a spec `X-design.md`, the page is `X-design-page.html`. The
-  first rule that applies decides:
+  A system design page is one HTML page beside the spec. It is a guide to the
+  design that helps a developer to read the spec, the plan, and the code. It is
+  optional. For a spec `X-design.md`, the page is `X-system-design-page.html`.
+  The first rule that applies decides:
 
   1. **The page exists.** Keep it correct, with or without a request.
-  2. **A page is requested.** The envelope's Design page fact names the label,
-     or the maintainer asks for a page in the chat. Make one.
+  2. **A page is requested.** The envelope's System design page fact names the
+     label, or the maintainer asks for a page in the chat. Make one.
   3. **The fact says to ask.** After you draft the spec, call
-     `patchmill_ask_design_page` once. Make a page only when the answer is yes.
-     Do not ask again when you revise the spec.
-  4. **Otherwise,** make no page. Do not read the design page skill or its
-     references.
+     `patchmill_ask_system_design_page` once. Make a page only when the answer
+     is yes. Do not ask again when you revise the spec.
+  4. **Otherwise,** make no page. Do not read the system design page skill or
+     its references.
 
   A missing page is not a blocker, a finding, or a reason for `needs-input`.
 
-  To make or update a page, read `../patchmill-design-page/SKILL.md` and follow
-  it:
+  To make or update a page, read `../patchmill-system-design-page/SKILL.md` and
+  follow it:
 
   - **With the spec.** Build the page after you draft or materially revise the
     spec, and before self-review. Link it once under `## Companion artifacts`.
   - **With the plan.** After you draft the plan, compare it with the page. If
-    the plan adds to or settles the design, update the page. If the page was
-    approved before, give the approved page with `--approved` on the first build
-    after that approval. Later builds remember it. If an approved spec has no
-    page and one is requested, build it without `--approved`. Do not edit an
+    the plan adds to or settles the system design, update the page. If the page
+    was approved before, give the approved page with `--approved` on the first
+    build after that approval. Later builds remember it. If an approved spec has
+    no page and one is requested, build it without `--approved`. Do not edit an
     approved spec for the page, not even to add a link.
   - **Failure.** The skill can be missing, a build or an update can fail, or the
     Time limit warning can come before the page is ready. Then delete the page.
@@ -326,57 +338,58 @@ is no mockup, and the maintainer waived the design page.
   ```
 
 - [ ] **Step 2: Change the other parts of `patchmill-planning`:**
-  - Required siblings: remove the design page sentence from the required list.
-    Add: "`../patchmill-design-page/SKILL.md` is a conditional sibling. Read it
-    only when the Design page section says so. If it is missing, that is not a
-    missing prerequisite."
+  - Required siblings: remove the system design page sentence from the required
+    list. Add: "`../patchmill-system-design-page/SKILL.md` is a conditional
+    sibling. Read it only when the System design page section says so. If it is
+    missing, that is not a missing prerequisite."
   - Implementation plan: move the **Conflicts** rule here as a paragraph,
-    unchanged. Say "the design page if there is one" in both places that name
-    the page as an input.
-  - Running a review: supply "the design page, or the statement that there is
-    none".
-  - Review record: the entry is "The state of the design page: its Git object
-    hash from `git hash-object <page>`, or `none`." Keep the sentence about
-    which record holds it.
-  - Replace the two paragraphs from "The design page must exist at every review
-    boundary" through the exception with: "One record must hold the current
-    state of the design page: the plan's record, or the spec's record when no
-    plan exists. A record without an entry counts as `none`. If the recorded
-    state differs from the actual state, that record is not current. A page that
-    is added, edited, or deleted after a review therefore stops the boundary. If
-    the page was deleted by mistake, restore it from Git. When a plan exists,
-    the state in the spec's record does not count."
-  - Final result: "If the spec has a design page, name its path in the summary."
+    unchanged. Say "the system design page if there is one" in both places that
+    name the page as an input.
+  - Running a review: supply "the system design page, or the statement that
+    there is none".
+  - Review record: the entry is "The state of the system design page: its Git
+    object hash from `git hash-object <page>`, or `none`." Keep the sentence
+    about which record holds it.
+  - Replace the two paragraphs from "The system design page must exist at every
+    review boundary" through the exception with: "One record must hold the
+    current state of the system design page: the plan's record, or the spec's
+    record when no plan exists. A record without an entry counts as `none`. If
+    the recorded state differs from the actual state, that record is not
+    current. A page that is added, edited, or deleted after a review therefore
+    stops the boundary. If the page was deleted by mistake, restore it from Git.
+    When a plan exists, the state in the spec's record does not count."
+  - Final result: "If the spec has a system design page, name its path in the
+    summary."
 
-- [ ] **Step 3: Change `planning-review.md`.** Start the Design page section
-      with: "The page is optional. If the spec has none, skip this section. A
-      missing page is not a finding. If a page exists beside the spec and the
-      planner did not supply it, report that as a blocker. The page is a guide
-      that helps a developer to read the spec, the plan, and the code, so an
-      error there is as serious as an error in the spec." Keep the checks.
+- [ ] **Step 3: Change `planning-review.md`.** Start the System design page
+      section with: "The page is optional. If the spec has none, skip this
+      section. A missing page is not a finding. If a page exists beside the spec
+      and the planner did not supply it, report that as a blocker. The page is a
+      guide that helps a developer to read the spec, the plan, and the code, so
+      an error there is as serious as an error in the spec." Keep the checks.
       Change the last rule to "A wrong entry or a missing material change is a
       blocker."
 
 - [ ] **Step 4: Change the other three skills:**
-  - `patchmill-plan`: "Apply the sibling planning skill's Design page section
-    before review. There is no envelope here, so decide the request yourself. If
-    the issue has the configured `labels.includeDesignPage` label (default
-    `include-design-page`), without letter case, a page is requested. Otherwise,
-    ask the maintainer once in the chat when you write a new spec. Do not use
-    `patchmill_ask_design_page`, which works only in a kernel Planning session.
-    A page is a local document, not publication authority." In Handoff, write
-    "the design page path if there is one".
+  - `patchmill-plan`: "Apply the sibling planning skill's System design page
+    section before review. There is no envelope here, so decide the request
+    yourself. If the issue has the configured `labels.includeSystemDesignPage`
+    label (default `include-system-design-page`), without letter case, a page is
+    requested. Otherwise, ask the maintainer once in the chat when you write a
+    new spec. Do not use `patchmill_ask_system_design_page`, which works only in
+    a kernel Planning session. A page is a local document, not publication
+    authority." In Handoff, write "the system design page path if there is one".
   - `patchmill-label`: apply requests for "the four approval labels and
-    `labels.includeDesignPage`".
-  - `patchmill-design-page`: description "Use when Planning makes or updates the
-    design page of an issue, a guide that helps a developer to read the spec,
-    the plan, and the code". Open the body with: "This page is a guide to the
-    design. A developer opens it in a browser, and it helps them to read the
-    spec, the plan, and the code. Show what the issue changes, and nothing
-    else." Keep the last sentence of that paragraph. Change the start of the
-    `--approved` paragraph to: "If the design was already approved with a page,
-    add `--approved <file>` to the first build after the approval. Leave it out
-    for the first page of an approved spec."
+    `labels.includeSystemDesignPage`".
+  - `patchmill-system-design-page`: description "Use when Planning makes or
+    updates the system design page of an issue, a guide that helps a developer
+    to read the spec, the plan, and the code". Open the body with: "This page is
+    a guide to the design. A developer opens it in a browser, and it helps them
+    to read the spec, the plan, and the code. Show what the issue changes, and
+    nothing else." Keep the last sentence of that paragraph. Change the start of
+    the `--approved` paragraph to: "If the system design was already approved
+    with a page, add `--approved <file>` to the first build after the approval.
+    Leave it out for the first page of an approved spec."
 
 - [ ] **Step 5: Sync and check.**
 
@@ -384,10 +397,10 @@ is no mockup, and the maintainer waived the design page.
 
   Expected: the check passes. Then run
   `rg -n "[Ee]very issue|without the spec" skills .patchmill/skills`. No hit is
-  about the design page.
+  about the system design page.
 
 - [ ] **Step 6: Commit** `skills` and `.patchmill/skills` as
-      `feat(planning): make the design page optional`.
+      `feat(planning): make the system design page optional`.
 
 ### Task 6: Documentation
 
@@ -398,44 +411,47 @@ is no mockup, and the maintainer waived the design page.
   `reference/workflow-labels.md`, `reference/configuration-example.md`,
   `getting-started/configuration.md`
 
-- [ ] **Step 1: Add the key** `"includeDesignPage": "include-design-page"` after
+- [ ] **Step 1: Add the key**
+      `"includeSystemDesignPage": "include-system-design-page"` after
       `skipPlanApproval` in the three full configuration examples: `README.md`,
       `configuration-example.md`, and `getting-started/configuration.md`.
 
 - [ ] **Step 2: Add "## Opt-in label" to `workflow-labels.md`,** before "##
-      Approval labels". Give a table row for `include-design-page`
-      (`labels.includeDesignPage`), set and removed by a human. State what the
-      label does in each run mode, what happens without it, that the match
+      Approval labels". Give a table row for `include-system-design-page`
+      (`labels.includeSystemDesignPage`), set and removed by a human. State what
+      the label does in each run mode, what happens without it, that the match
       ignores letter case, and that Patchmill never removes it. State that
       `patchmill labels setup` and the kernel create it in the `labels` mode,
       and that a human creates it by hand on the host in the `local` and
       `control-plane` modes. Link to
-      `/guides/skills-configuration/#design-page`.
+      `/guides/skills-configuration/#system-design-page`.
 
 - [ ] **Step 3: Change `README.md`.** Add a short paragraph about the label
       before the approval labels paragraph. In "Local state mode", say that
-      Patchmill reads "the approval labels and the `include-design-page` label",
-      which you create by hand.
+      Patchmill reads "the approval labels and the `include-system-design-page`
+      label", which you create by hand.
 
-- [ ] **Step 4: Change the Design page section of `skills-configuration.md`.**
-      Open with: "A design page is an optional guide to the design of one issue.
-      A developer opens it in a browser, and it helps them to read the spec, the
-      plan, and the code." Add a list of when Planning makes a page: with the
-      label, after a Yes in an interactive run, and never in an unattended run
-      without the label. Replace the `needs-input` failure text with the failure
-      rule of the spec. Say that an existing page stays correct, and that the
-      web app shows **Design** only when a page exists.
+- [ ] **Step 4: Change the System design page section of
+      `skills-configuration.md`.** Open with: "A system design page is an
+      optional guide to the design of one issue. A developer opens it in a
+      browser, and it helps them to read the spec, the plan, and the code." Add
+      a list of when Planning makes a page: with the label, after a Yes in an
+      interactive run, and never in an unattended run without the label. Replace
+      the `needs-input` failure text with the failure rule of the spec. Say that
+      an existing page stays correct, and that the web app shows **System
+      design** only when a page exists.
 
 - [ ] **Step 5: Change the Planning diagram of `skills-workflow.md`.** Put a
-      decision node "Design page wanted?" before the build step and "Design page
-      exists?" before the update step. The "no" edges go to the next step.
+      decision node "System design page wanted?" before the build step and
+      "System design page exists?" before the update step. The "no" edges go to
+      the next step.
 
 - [ ] **Step 6: Check.** Run `npm run lint`, and
       `rg -n "without the spec, the plan" site skills GLOSSARY.md README.md`.
 
   Expected: lint passes, and there is no hit.
 
-- [ ] **Step 7: Commit** as `docs: describe the optional design page`.
+- [ ] **Step 7: Commit** as `docs: describe the optional system design page`.
 
 ### Task 7: Full verification
 
@@ -443,8 +459,8 @@ is no mockup, and the maintainer waived the design page.
       `npm run skills:check`, and `npm run test:web`. Expected: all pass. If the
       machine has no Chromium for `test:web`, report it as skipped.
 - [ ] **Step 2:** Run `git diff --stat origin/main`. Make sure that no file
-      under `web/`, no existing design page, and no dependency file changed. A
-      Nix build is then not necessary.
+      under `web/`, no existing system design page, and no dependency file
+      changed. A Nix build is then not necessary.
 
 ## Planning review
 
@@ -458,10 +474,10 @@ is no mockup, and the maintainer waived the design page.
   `78d3ab0ad89c13673b19c8d060c754ddd8b32e760f09faf66521eca443fac9fe`
 - **Reviewed plan body:**
   `d7ac7f2f3b3c60dcd27079e4449cd5cd6796adf3434f381fa36a49f1a73faa58`
-- **Design page:** `none`. The maintainer waived it for this issue.
+- **System design page:** `none`. The maintainer waived it for this issue.
 - **Survey:** the label belongs to the configuration and the label catalog. The
-  request rule belongs to `src/kernel/design-page.ts`. The question uses the
-  existing dialog wait. No new seam or adapter is necessary.
+  request rule belongs to `src/kernel/system-design-page.ts`. The question uses
+  the existing dialog wait. No new seam or adapter is necessary.
 
 Findings:
 
@@ -472,8 +488,8 @@ Findings:
   as a rule for the browser too. The agreed approach was a dialog in the console
   and buttons in the web app. The web app has a No button, and Esc there closes
   only the issue panel. The spec now says this.
-- **B3, blocker, accepted.** The design page skill required `--approved` when no
-  approved page exists. Plan Task 5 now changes that text.
+- **B3, blocker, accepted.** The system design page skill required `--approved`
+  when no approved page exists. Plan Task 5 now changes that text.
 - **S1, suggestion, accepted.** The question test also checks the answer texts.
 - **S2, suggestion, accepted.** The `none` fact now permits a later request by
   the maintainer.
@@ -490,5 +506,5 @@ check with shallow Git history.
   `c53dbb46667e084dc4daeaa0c0559a2560aec2b4672dfd635bdc02ef025eefed`
 - **Final plan body:**
   `0ac0ce5eee2f8e7c9b5d5ae8928ffa3c93c1e25e149cc252f75d3055826c6936`
-- **Design page:** `none`
+- **System design page:** `none`
 - **Outcome:** `ready`

@@ -1,4 +1,4 @@
-/* Draws the diagrams of a design page, and switches its tabs. */
+/* Draws the diagrams of a system design page, and switches its tabs. */
 (function () {
   const page = JSON.parse(document.getElementById("page-data").textContent);
   for (const element of document.querySelectorAll("[data-diagram]")) {

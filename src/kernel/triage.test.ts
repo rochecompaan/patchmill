@@ -417,7 +417,7 @@ test("creates missing configured workflow labels once before applying triage res
       "skip-spec-approval",
       "require-plan-approval",
       "skip-plan-approval",
-      "include-design-page",
+      "include-system-design-page",
     ]),
   );
   assert.equal(

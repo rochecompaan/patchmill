@@ -20,17 +20,17 @@ agent answers it, and people pass messages between agents.
    or the author allows. Model families alternate between rounds when more than
    one is allowed. Reviewers grade each finding by its trigger and its cost if
    wrong, and fixes prefer the smallest mechanism.
-3. Compares the change with its design: the approved design page if there is
-   one, otherwise the spec, and otherwise the issue.
+3. Compares the change with its system design: the approved system design page
+   if there is one, otherwise the spec, and otherwise the issue.
 4. Stops after a clean round or at the limit. If the last fixes were not
    reviewed, one fresh reviewer checks only those fixes.
 5. Writes a "Review evidence" section into the PR description after every round,
    so an interrupted run can be picked up from the PR.
 6. Asks once, at the end, about the items that need a decision: for example, a
-   serious finding that it wants to skip, a fix that goes against the design, or
-   a fix that adds a new mechanism. Each question explains the problem, why it
-   matters, and a recommendation, so the author can decide without reading the
-   report. Often there is nothing to ask.
+   serious finding that it wants to skip, a fix that goes against the system
+   design, or a fix that adds a new mechanism. Each question explains the
+   problem, why it matters, and a recommendation, so the author can decide
+   without reading the report. Often there is nothing to ask.
 
 A caller such as Patchmill can run it. Then the loop itself never asks, and it
 creates an issue only when an answer picks one. It returns the open decisions to
@@ -49,7 +49,8 @@ covers, and a short handover:
 
 - the decisions that wait for an answer;
 - what to try, with screenshots when the change is visible;
-- the differences from the design, and whether a person approved the design;
+- the differences from the system design, and whether a person approved the
+  system design;
 - what was left out because the requirements exclude or postpone it;
 - one line that counts everything handled without the author.
 
@@ -117,8 +118,8 @@ the PR.
   agents that the loop replaces.
 - Human reviewers check that the "Evidence head" commit in the PR's "Review
   evidence" section matches the PR head. They read the handover: the decisions,
-  what to try, the differences from the design, and what was left out. Then they
-  look at what smells off, maintainability, and fit with the spec.
+  what to try, the differences from the system design, and what was left out.
+  Then they look at what smells off, maintainability, and fit with the spec.
 - A reviewer who doubts the evidence asks the author to run another loop.
 
 ## Sources

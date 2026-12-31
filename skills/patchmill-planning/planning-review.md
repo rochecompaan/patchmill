@@ -24,7 +24,7 @@ system-wide or context-specific ADRs when present. Read relevant legacy
 `CONTEXT` documents and explicit deferred resolutions. Do not demand new domain
 artifacts for a non-architectural change.
 
-## Design page
+## System design page
 
 The page is optional. If the spec has none, skip this section. A missing page is
 not a finding. If a page exists beside the spec and the planner did not supply
@@ -33,7 +33,7 @@ the spec, the plan, and the code, so an error there is as serious as an error in
 the spec.
 
 Print its data with
-`node <skills-dir>/patchmill-design-page/scripts/design-page.mjs data <page>`.
+`node <skills-dir>/patchmill-system-design-page/scripts/system-design-page.mjs data <page>`.
 
 - Check each entry against the spec and, when it exists, the plan. Check
   "today", each `before` signature, and each removed method against the code at
@@ -41,7 +41,7 @@ Print its data with
 - Look for what is missing: a material module, method, term, rule, gap, file, or
   decision that the spec or plan has and the page does not.
 - Check that each `none` reason is true.
-- When the spec was approved before this plan and had a design page then,
+- When the spec was approved before this plan and had a system design page then,
   compare the page with that approved page. If the two files are the same, the
   plan did not change the page, and that is correct. If they differ, the page
   must contain the approved version, so that it can list what changed.

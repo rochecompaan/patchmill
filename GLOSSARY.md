@@ -42,11 +42,12 @@ Forgejo and Gitea. _Avoid_: Child issue, slice
 branch. It is the approved design that the Sub-issue's own spec extends and
 never changes. _Avoid_: Inherited spec, shared spec
 
-**Design page**: One optional HTML page beside an issue's spec. It is a guide to
-the design: its five tabs show what the issue changes, and help a developer to
-read the spec, the plan, and the code. Planning makes it when the issue has the
-`include-design-page` label, or when the maintainer asks for it. _Avoid_:
-Planning review, Spec explainer, Visual explanation
+**System design page**: One optional HTML page beside an issue's spec. It is a
+guide to the system design: its five tabs show what the issue changes, and help
+a developer to read the spec, the plan, and the code. Planning makes it when the
+issue has the `include-system-design-page` label, or when the maintainer asks
+for it. _Avoid_: Design page, Planning review, Spec explainer, Visual
+explanation
 
 **Planning pull request**: A pull request for documents that must merge before
 the next required stage. It does not complete the issue. _Avoid_: Implementation
@@ -57,7 +58,7 @@ documents and documents approved without a PR in an Interactive Issue run
 accompany its code. Required planning gates otherwise use separate branches.
 _Avoid_: One branch for every stage
 
-**Issue document**: A spec, plan, design page, mockup, or old show-me or
+**Issue document**: A spec, plan, system design page, mockup, or old show-me or
 explainer page of one issue, read from a committed Git ref of its Issue branch
 or of the base branch. The web API calls its entry an `Artifact`. _Avoid_: Issue
 file, attachment
@@ -301,21 +302,21 @@ decisions. _Avoid_: Final review, independent review
 
 **Open decision**: A review item that the loop does not settle without a person,
 such as a serious finding that it wants to skip or a fix that goes against the
-design. It has a recommendation, and it stays open in the Review evidence until
-the maintainer answers or a later change removes the problem. _Avoid_: Agent
-ruling, approval request
+system design. It has a recommendation, and it stays open in the Review evidence
+until the maintainer answers or a later change removes the problem. _Avoid_:
+Agent ruling, approval request
 
 **Fix check**: One fresh review of only the fixes that no reviewer has seen, at
 the end of a review run or after the maintainer's answers. It is not a round.
 _Avoid_: Extra round
 
-**Design baseline**: The document that the reviewers compare the finished change
-with: the approved Design page, else the spec, else the issue, else the pull
-request description. _Avoid_: Design review
+**System design baseline**: The document that the reviewers compare the finished
+change with: the approved System design page, else the spec, else the issue,
+else the pull request description. _Avoid_: Design baseline, design review
 
 **Handover**: The visible part of the Review evidence: the Open decisions, what
-to try, the differences from the design, what was left out, and a count of what
-was handled without the maintainer. _Avoid_: Review summary
+to try, the differences from the system design, what was left out, and a count
+of what was handled without the maintainer. _Avoid_: Review summary
 
 **Agent ruling**: The old form of an unanswered review item, from versions
 before Open decisions. The next review run on the pull request sorts it again.
