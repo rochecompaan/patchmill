@@ -437,7 +437,8 @@ try {
   // 8. No width scrolls sideways, also with long words and an open reason.
   await evaluate(`${place(LONG)}.click()`);
   await evaluate(`${HELD}.click()`);
-  const widths = [320, 390, 760, 1000, 1101, 1280];
+  // 305 is a window of 320 with a scrollbar.
+  const widths = [305, 320, 390, 760, 1000, 1101, 1280];
   for (const [width, panel] of [
     ...widths.map((width) => [width, false]),
     [1101, true],
@@ -453,6 +454,11 @@ try {
       return {
         page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         bar: bar.scrollWidth - bar.clientWidth,
+        name: (() => {
+          const chip = bar.querySelector('.name-chip').getBoundingClientRect();
+          const initials = bar.querySelector('#me-initials').getBoundingClientRect();
+          return Math.round(chip.right - initials.right);
+        })(),
         heads: [...document.querySelectorAll('.lot-head')].filter(cut).length,
         notes: [...document.querySelectorAll('.line-note')].filter(cut).length,
         out: [...document.querySelectorAll('.line > *')].filter((n) => n.getBoundingClientRect().right > innerWidth - ${panel ? 480 : 0}).length,
@@ -462,6 +468,7 @@ try {
     check(
       fit.page === 0 &&
         fit.bar <= 0 &&
+        fit.name >= 0 &&
         !fit.heads &&
         !fit.notes &&
         !fit.out &&

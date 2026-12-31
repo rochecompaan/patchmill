@@ -558,6 +558,18 @@ main:focus-visible {
     text-transform: capitalize;
   }
 }
+/* A window of 320px can lose 15px to its scrollbar. */
+@media (max-width: 340px) {
+  .topbar {
+    gap: 3px;
+  }
+  .view-switch button {
+    width: 24px;
+  }
+  .wait-notify-btn {
+    padding: 0 5px;
+  }
+}
 @media (max-width: 520px) {
   .wait-menu {
     left: 12px;
