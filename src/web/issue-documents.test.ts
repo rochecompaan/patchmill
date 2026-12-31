@@ -193,6 +193,24 @@ test("a design page has a version of its own", async (t) => {
   assert.equal(await later.docs.file(fileOf(first.page)), null);
 });
 
+/** The design page in both orders of the two branches, or null without one. */
+const pageBodies = (
+  r: Awaited<ReturnType<typeof repo>>,
+  specBranch: string,
+  planBranch: string,
+) =>
+  Promise.all(
+    [
+      [specBranch, planBranch],
+      [planBranch, specBranch],
+    ].map(async (branches) => {
+      const docs = await createIssueDocumentReader(r.input)(9, branches);
+      const page = docs.artifacts.find((a) => a.kind === "design");
+      if (!page) return null;
+      return (await docs.file(fileOf(page)))?.body.toString("utf8");
+    }),
+  );
+
 // Planning can update the page after the spec is approved.
 test("the plan's branch decides the version of the design page", async (t) => {
   const r = await repo(t);
@@ -203,21 +221,28 @@ test("the plan's branch decides the version of the design page", async (t) => {
   r.git("checkout", "-q", "-b", planBranch);
   await r.commit({ [PLAN]: "# Plan\n", [PAGE]: "<p>v2</p>" });
   // The active branch comes first. The plan's branch also has the spec.
-  const bodies = () =>
-    Promise.all(
-      [
-        [specBranch, planBranch],
-        [planBranch, specBranch],
-      ].map(async (branches) => {
-        const docs = await createIssueDocumentReader(r.input)(9, branches);
-        const file = await docs.file(fileOf(byKind(docs.artifacts, "design")));
-        return file?.body.toString("utf8");
-      }),
-    );
+  const bodies = () => pageBodies(r, specBranch, planBranch);
   assert.deepEqual(await bodies(), ["<p>v2</p>", "<p>v2</p>"]);
   r.git("rm", "-q", PAGE);
   r.git("commit", "-q", "-m", "Remove");
-  assert.deepEqual(await bodies(), ["<p>v1</p>", "<p>v1</p>"]);
+  // The spec's branch still has v1, but Planning removed the page after that.
+  assert.deepEqual(await bodies(), [null, null]);
+});
+
+test("a plan branch that never had the page uses the spec's branch", async (t) => {
+  const r = await repo(t);
+  const specBranch = `${BRANCH}--spec`;
+  const planBranch = `${BRANCH}--plan`;
+  r.git("checkout", "-q", "-b", specBranch);
+  await r.commit({ [SPEC]: "# Docs\n" });
+  r.git("checkout", "-q", "-b", planBranch);
+  await r.commit({ [PLAN]: "# Plan\n" });
+  r.git("checkout", "-q", specBranch);
+  await r.commit({ [PAGE]: "<p>v1</p>" });
+  assert.deepEqual(await pageBodies(r, specBranch, planBranch), [
+    "<p>v1</p>",
+    "<p>v1</p>",
+  ]);
 });
 
 test("the page of an older spec is not the design of a revised spec", async (t) => {

@@ -303,18 +303,18 @@ export function createIssueDocumentReader(
       }
     }
     const files = new Map<string, string>();
-    /** Adds an HTML file. False when the ref does not have it. */
+    /** Adds an HTML file, if the ref has it. */
     const addPage = async (
       ref: Ref,
       path: string,
       kind: "design" | ReturnType<typeof htmlKind>,
       title: string,
-    ): Promise<boolean> => {
+    ): Promise<void> => {
       const found = await entry(ref.commit, path);
-      if (!found) return false;
+      if (!found) return;
       if (found.size > HTML_LIMIT) {
         skip(found.blob, path);
-        return true;
+        return;
       }
       const name = (text: string) =>
         `${kind}-${createHash("sha256").update(text).digest("hex").slice(0, 12)}`;
@@ -338,12 +338,13 @@ export function createIssueDocumentReader(
           version: designPageVersion(found.blob),
         });
       else artifacts.push({ ...page, kind });
-      return true;
     };
     // The name gives the page, not a link: an approved spec may have none.
     // Planning can update the page with the plan, so the plan's ref is first. It
     // can have the spec without the page, so other refs with this version of the
     // spec come last. A ref with another version can have the page of an old design.
+    // Planning deletes a page that it cannot keep correct, so a page that an
+    // earlier ref deleted must not come back from a later one.
     const spec = sources.find((source) => source.kind === "spec");
     if (spec) {
       const plan = sources.find((source) => source.kind === "plan");
@@ -352,9 +353,29 @@ export function createIssueDocumentReader(
       const version = async (ref: Ref) =>
         (await entry(ref.commit, spec.path))?.blob;
       const wanted = await version(spec.ref);
+      const without: Ref[] = [];
+      const deleted = async (ref: Ref) =>
+        !!(
+          await git([
+            "log",
+            "-1",
+            "--diff-filter=D",
+            "--format=%H",
+            ref.commit,
+            "--",
+            path,
+          ])
+        ).stdout.trim();
       for (const ref of new Set([...own, ...refs])) {
         if (!own.includes(ref) && (await version(ref)) !== wanted) continue;
-        if (await addPage(ref, path, "design", spec.title)) break;
+        if (!(await entry(ref.commit, path))) {
+          without.push(ref);
+          continue;
+        }
+        const removed = await Promise.all(without.map(deleted));
+        if (!removed.includes(true))
+          await addPage(ref, path, "design", spec.title);
+        break;
       }
     }
     const seen = new Set<string>();
