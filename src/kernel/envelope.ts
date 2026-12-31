@@ -222,7 +222,8 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
             : "required; submit for approval only, no PR option: a planning PR would carry the earlier unmerged document. Write later documents on this implementation branch"
           : `required; publish the ${facts.stage} PR${input.draftPullRequests?.planning ? " as a draft" : ""} and stop until it is merged`,
     handoff: handoffFact(input),
-    designPage:
+    // Short, so that Prettier does not wrap the Gate line of the template.
+    page:
       input.designPageLabel === undefined
         ? ""
         : designPageFact({
