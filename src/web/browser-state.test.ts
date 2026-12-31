@@ -251,11 +251,11 @@ test("a change of the view keeps the board on the page", async () => {
   const count = f.states.length;
   f.view.now = "rows";
   f.controller.viewChanged();
+  // A return to Queue may not show the old order as the present one.
+  assert.equal(f.states.at(-1)?.board?.queue, undefined);
   await settle();
-  assert.deepEqual(
-    f.states.slice(count).map((state) => state.status),
-    ["ready"],
-  );
+  const later = f.states.slice(count);
+  assert.ok(later.every(({ status, board }) => status === "ready" && board));
   // Columns and Rows show the same data.
   f.view.now = "columns";
   f.controller.viewChanged();

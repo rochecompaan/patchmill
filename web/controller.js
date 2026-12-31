@@ -3,7 +3,7 @@ import { applyIssueUpdate } from "./live-issue.js";
 /** @typedef {{readyState:number,close:()=>void,addEventListener:(name:string,fn:(event:{data?:string})=>void)=>void}} EventSourceLike */
 /** @typedef {import('./api.js').ApiClient} ApiClient */
 /** @typedef {import('./state.js').Route} Route */
-/** @typedef {{route:Route,status:'loading'|'ready'|'unauthorized'|'not-found'|'error',board:(import('./api.js').BoardResponse & {queue?:import('../src/web/api-types.ts').BoardQueue})|null,issue:import('./api.js').IssueResponse|null,message:string|null,connection?:'connecting'|'live'|'reconnecting'|null}} PageState */
+/** @typedef {{route:Route,status:'loading'|'ready'|'unauthorized'|'not-found'|'error',board:(import('./api.js').BoardResponse & {queue?:import('../src/web/api-types.ts').BoardQueue | undefined})|null,issue:import('./api.js').IssueResponse|null,message:string|null,connection?:'connecting'|'live'|'reconnecting'|null}} PageState */
 /** @typedef {import('../src/web/api-types.ts').PresencePerson} PresencePerson */
 /** @typedef {import('../src/web/api-types.ts').WaitingIssue} WaitingIssue */
 /** @typedef {import('./notifications.js').NotifyPayload} NotifyPayload */
@@ -396,6 +396,11 @@ export function createPageController({
       generation++;
       busy = false;
       pendingReload = false;
+      if (askedQueue && state.board) {
+        // The order is old when the reader comes back.
+        state.board = { ...state.board, queue: undefined };
+        publish();
+      }
       void load();
     },
     async retry() {

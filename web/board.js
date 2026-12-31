@@ -87,7 +87,7 @@ function renderColumns(doc, data) {
   }
   return [board, arrow(doc, -1), arrow(doc, 1)];
 }
-/** @param {Document} doc @param {BoardResponse & { queue?: import('../src/web/api-types.ts').BoardQueue }} data @param {BoardOptions} [options] */
+/** @param {Document} doc @param {BoardResponse & { queue?: import('../src/web/api-types.ts').BoardQueue | undefined }} data @param {BoardOptions} [options] */
 export function renderBoard(
   doc,
   data,
