@@ -196,9 +196,12 @@ try {
     "the page says that the queue loads",
   );
   await until("document.querySelector('.queue')");
-  delay = 0;
   await send("Page.reload");
   await settled();
+  await until(
+    "document.querySelector('.empty h1')?.textContent === 'Loading the queue…'",
+  );
+  delay = 0;
   await until("document.querySelector('.queue .line')");
   same(
     await evaluate(
