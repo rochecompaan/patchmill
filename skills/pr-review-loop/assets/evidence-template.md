@@ -29,12 +29,13 @@ Values:
 - `{{TRY}}`: one thing to open, run, or click, and what the reader then sees.
   Put screenshots here.
 - `{{DESIGN_STATE}}`: the baseline and its approval. Use
-  `Nobody has approved this design yet. Read the [design page](<link>).` when
-  the design approval is `none`, and link the spec or the issue when there is no
-  page. Otherwise use `Compared with the approved [design page](<link>).`, or
-  the same sentence for the spec.
-- `{{DIFFERENCE}}`: one difference from the design: what the design says, what
-  was built, and why.
+  `Nobody has approved this system design yet. Read the [system design page](<link>).`
+  when the system design approval is `none`, and link the spec or the issue when
+  there is no page. Otherwise use
+  `Compared with the approved [system design page](<link>).`, or the same
+  sentence for the spec.
+- `{{DIFFERENCE}}`: one difference from the system design: what the system
+  design says, what was built, and why.
 - `{{CALLOUT}}`: one reviewer callout that still applies, such as a migration or
   a permission change.
 - `{{LEFT_OUT}}`: one item that the requirements exclude or postpone: what is
@@ -100,7 +101,7 @@ pushes are not reviewed.
 
 - {{TRY}}
 
-**Design**
+**System design**
 
 {{DESIGN_STATE}}
 

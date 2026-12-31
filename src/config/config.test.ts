@@ -92,6 +92,30 @@ test("the approval labels have defaults, keep a custom name, and refuse a non-st
   );
 });
 
+test("labels.includeSystemDesignPage has a default, keeps a custom name, and refuses a non-string", () => {
+  assert.equal(
+    parseConfig({}).labels.includeSystemDesignPage,
+    "include-system-design-page",
+  );
+  assert.equal(
+    parseConfig({ labels: { includeSystemDesignPage: "page-please" } }).labels
+      .includeSystemDesignPage,
+    "page-please",
+  );
+  assert.throws(
+    () => parseConfig({ labels: { includeSystemDesignPage: 3 } }),
+    new ConfigError("Invalid type for labels.includeSystemDesignPage"),
+  );
+});
+
+// A shared name would ask for a page on every issue of a status.
+test("labels.includeSystemDesignPage must differ from the status labels", () => {
+  assert.throws(
+    () => parseConfig({ labels: { includeSystemDesignPage: "Agent-Ready" } }),
+    /Workflow labels must be distinct: labels\.ready and labels\.includeSystemDesignPage/,
+  );
+});
+
 // One name for both would make the skip label require the approval.
 test("the require and skip labels of a stage must differ", () => {
   assert.throws(

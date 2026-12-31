@@ -31,13 +31,19 @@ const facts: Facts = {
   stage: "spec",
 };
 
-async function prepare(t: TestContext, timeoutMinutes: number | null) {
+async function prepare(
+  t: TestContext,
+  timeoutMinutes: number | null,
+  options: { labels?: string[]; includeSystemDesignPage?: string } = {},
+) {
   const repoRoot = await fs.mkdtemp(join(tmpdir(), "patchmill-phase-prompt-"));
   t.after(() => fs.rm(repoRoot, { recursive: true, force: true }));
   const runDir = join(repoRoot, "runs", "issue-9", "run-1");
   await fs.mkdir(runDir, { recursive: true });
   const config = structuredClone(DEFAULT_CONFIG);
   config.pi.timeoutMinutes = timeoutMinutes;
+  if (options.includeSystemDesignPage)
+    config.labels.includeSystemDesignPage = options.includeSystemDesignPage;
   const host = {
     repository: async () => ({ owner: "o", repo: "r", defaultBranch: "main" }),
     checkCli: async () => ({ login: "maintainer" }),
@@ -51,7 +57,7 @@ async function prepare(t: TestContext, timeoutMinutes: number | null) {
       extensionPaths: [],
     },
     runDir,
-    { ...issue, labels: [] },
+    { ...issue, labels: options.labels ?? [] },
     "planning",
     facts,
     1,
@@ -83,5 +89,16 @@ test("writes the subagent limits and the reviewer before the launch", async (t) 
   assert.match(
     await fs.readFile(join(agentDir, "agents", "reviewer.md"), "utf8"),
     /^timeoutMs: 7200000$/m,
+  );
+});
+
+test("the configured system design page label reaches the envelope", async (t) => {
+  const { launch } = await prepare(t, null, {
+    labels: ["page-please"],
+    includeSystemDesignPage: "page-please",
+  });
+  assert.match(
+    launch.envelope,
+    /\n- System design page: the issue has the `page-please` label\. Make a page/,
   );
 });

@@ -12,6 +12,6 @@ the PR.
   agents that the loop replaces.
 - Human reviewers check that the "Evidence head" commit in the PR's "Review
   evidence" section matches the PR head. They read the handover: the decisions,
-  what to try, the differences from the design, and what was left out. Then they
-  look at what smells off, maintainability, and fit with the spec.
+  what to try, the differences from the system design, and what was left out.
+  Then they look at what smells off, maintainability, and fit with the spec.
 - A reviewer who doubts the evidence asks the author to run another loop.

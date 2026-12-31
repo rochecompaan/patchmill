@@ -133,8 +133,8 @@ until it passes.
 The implementation review is the `pr-review-loop` skill. Read
 `../pr-review-loop/SKILL.md` and run it as its caller (its section 12). Do not
 replace the loop with your own reading of the diff. The envelope states
-`Review rounds`, `Run mode`, and `Design approval`. Without these lines, use 5,
-`unattended`, and `none`. Give the loop these caller facts:
+`Review rounds`, `Run mode`, and `System design approval`. Without these lines,
+use 5, `unattended`, and `none`. Give the loop these caller facts:
 
 - **Pull request:** the number and URL.
 - **Trigger:** `initial`. For a revision of an open pull request, use
@@ -142,7 +142,7 @@ replace the loop with your own reading of the diff. The envelope states
 - **Round limit:** the envelope's `Review rounds`.
 - **Deadline:** only when the envelope has a Time limit: the start time from
   Prepare, plus the Time limit, less 5 minutes.
-- **Design approval:** the envelope's `Design approval`.
+- **System design approval:** the envelope's `System design approval`.
 - **Requirements:** the issue, the envelope's Spec and Plan paths, the plan's
   Review Focus section verbatim, the ledger rulings, and the frontend review
   decision and results.

@@ -142,7 +142,7 @@ dialog.viewer {
   border-radius: 0;
   background: var(--bg-raise);
 }
-/* A design page has diagrams that need the room. */
+/* A system design page has diagrams that need the room. */
 dialog.viewer.is-wide {
   width: min(1440px, 100vw);
 }

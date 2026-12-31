@@ -8,13 +8,16 @@ import { fileURLToPath } from "node:url";
 import {
   pageChanges,
   pageProblems,
-} from "../skills/patchmill-design-page/scripts/page-data.mjs";
+} from "../skills/patchmill-system-design-page/scripts/page-data.mjs";
 import {
   readPageData,
   renderPage,
-} from "../skills/patchmill-design-page/scripts/render-page.mjs";
+} from "../skills/patchmill-system-design-page/scripts/render-page.mjs";
 
-const skill = new URL("../skills/patchmill-design-page/", import.meta.url);
+const skill = new URL(
+  "../skills/patchmill-system-design-page/",
+  import.meta.url,
+);
 const exampleText = fs.readFileSync(
   new URL("references/example.json", skill),
   "utf8",
@@ -392,7 +395,7 @@ test("every tab can become empty after approval, and back", () => {
 
 /** Run the command in a temporary directory that holds `files`. */
 function workspace(t, files) {
-  const cwd = fs.mkdtempSync(join(tmpdir(), "design-page-"));
+  const cwd = fs.mkdtempSync(join(tmpdir(), "system-design-page-"));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   for (const [name, value] of Object.entries(files))
     fs.writeFileSync(join(cwd, name), value);
@@ -403,7 +406,10 @@ function workspace(t, files) {
     run: (...args) =>
       spawnSync(
         process.execPath,
-        [fileURLToPath(new URL("scripts/design-page.mjs", skill)), ...args],
+        [
+          fileURLToPath(new URL("scripts/system-design-page.mjs", skill)),
+          ...args,
+        ],
         { cwd, encoding: "utf8" },
       ),
   };

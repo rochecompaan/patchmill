@@ -9,7 +9,7 @@ import { createServeAuth } from "../src/web/auth.ts";
 import { createSampleRunDataSource } from "../src/web/sample-data.ts";
 
 const ID = "design-0123456789ab";
-const PAGE = "docs/specs/probe-design-page.html";
+const PAGE = "docs/specs/probe-system-design-page.html";
 const FILE = `/files/issues/210/${ID}`;
 const PROBE = `<!doctype html><title>probe</title><p id="p">probe</p><script>
 (async () => {
@@ -25,7 +25,7 @@ const PROBE = `<!doctype html><title>probe</title><p id="p">probe</p><script>
 
 /** The approval question and the page's path. The last checks replace them. */
 const approval = (version, path = PAGE) =>
-  `Approve the spec for issue #210?\n\n  Design   ${path} (version ${version})\n  Branch   agent/issue-210-x @ 0123456`;
+  `Approve the spec for issue #210?\n\n  System design   ${path} (version ${version})\n  Branch   agent/issue-210-x @ 0123456`;
 let title = approval("1a2b3c4");
 let pagePath = PAGE;
 
@@ -265,7 +265,7 @@ try {
         page,
         `Boolean(document.querySelector('button[data-artifact-id="${ID}"]'))`,
       ),
-    "design chip",
+    "system design chip",
   );
   await evaluate(
     page,
@@ -277,7 +277,7 @@ try {
         page,
         "document.querySelector('iframe.art-frame')?.getAttribute('sandbox')",
       ),
-    "design frame",
+    "system design frame",
   );
   assert.equal(sandbox, "allow-scripts", "frame sandbox attribute");
   // The page itself can call the API under the cookie; the frame must not.
@@ -367,7 +367,7 @@ try {
     "closing the viewer returns focus to the question's button",
   );
 
-  // Only the design page gets the wide panel.
+  // Only the system design page gets the wide panel.
   const resize = (width) =>
     command(
       "Emulation.setDeviceMetricsOverride",
@@ -390,7 +390,7 @@ try {
     return width;
   };
   await resize(1600);
-  assert.equal(await panelWidth(ID), 1440, "design page width");
+  assert.equal(await panelWidth(ID), 1440, "system design page width");
   assert.equal(await panelWidth("spec"), 860, "spec width");
   await resize(390);
   const fits = () =>
@@ -399,15 +399,23 @@ try {
       "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
     );
   assert.ok(await fits(), "the issue fits a phone");
-  assert.equal(await panelWidth(ID), 390, "design page width on a phone");
+  assert.equal(
+    await panelWidth(ID),
+    390,
+    "system design page width on a phone",
+  );
   assert.ok(await fits(), "the open page fits a phone");
 
   // A question about another version, or no page, has no button for the page.
   // The web app can also have the page under another name, or not at all.
   for (const [other, path, warns] of [
     [approval("89abcde"), PAGE, true],
-    [approval("1a2b3c4"), "docs/specs/renamed-design-page.html", true],
-    [approval("1a2b3c4", "docs/specs/other-design-page.html"), null, true],
+    [approval("1a2b3c4"), "docs/specs/renamed-system-design-page.html", true],
+    [
+      approval("1a2b3c4", "docs/specs/other-system-design-page.html"),
+      null,
+      true,
+    ],
     ["Which option do you want?", PAGE, false],
   ]) {
     title = other;

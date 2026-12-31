@@ -303,7 +303,7 @@ test("tools confirm submissions, preserve declined planning, and expose status",
     },
   })(api);
   await api.fire("session_start");
-  assert.equal(api.tools.size, 7);
+  assert.equal(api.tools.size, 8);
   assert.equal(api.tools.has("patchmill_start_issue_run"), false);
   assert.equal(
     await api.callTool(
@@ -454,6 +454,19 @@ test("extension wires dialog waits, question waits, and leaves post-run retro un
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(channel);
   assert.equal(channel.terminalOnly, false);
+
+  // System design page dialog opens and closes a dialog wait.
+  await api.callTool(
+    "patchmill_ask_system_design_page",
+    {},
+    { confirm: false },
+  );
+  assert.ok(
+    opened.some(
+      (w) => w.kind === "dialog" && w.reason === "System design page?",
+    ),
+  );
+  assert.equal(open.size, 0);
 
   // agent_settled during planning opens a question wait; before_agent_start closes it.
   await api.fire("agent_end", {

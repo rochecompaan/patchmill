@@ -24,7 +24,6 @@ inline review comments too.
 Read `../brainstorming/SKILL.md` for specification work. Read
 `../writing-plans/SKILL.md` for implementation plans. Read
 `../simple-english/SKILL.md` for document prose. Read
-`../patchmill-design-page/SKILL.md` for the design page. Read
 `../frontend-design/SKILL.md` when frontend design applies. Follow those
 workflows within the envelope boundaries below. Use the installed siblings of
 this configured entry point, not global skills or runtime downloads. If a
@@ -33,6 +32,10 @@ before successful completion. In unattended runs, return `needs-input` with the
 missing prerequisite. In interactive runs, ask the maintainer and wait for
 guidance. Do not install a substitute or replace fresh review with self-review.
 Do not recreate upstream workflows.
+
+`../patchmill-system-design-page/SKILL.md` is a conditional sibling. Read it
+only when the System design page section says so. If it is missing, that is not
+a missing prerequisite.
 
 Do not dispatch the upstream brainstorming builder check. Planning review asks
 the builder's question instead. Its piles map to dispositions: the document
@@ -56,21 +59,22 @@ naming instructions before a rename. Preserve domain knowledge without creating
 competing terminology files.
 
 Actively identify ambiguous, overloaded, or conflicting terms. Use established
-language in the design and proposed interfaces. Challenge domain relationships
-with concrete scenarios and cross-check them against code, callers, and tests.
-Identify affected contexts and their relationships, including a single-context
-conclusion when applicable. Capture each resolved term immediately in its
-canonical glossary, subject to the envelope's artifact limits. Use the upstream
-`GLOSSARY-FORMAT.md` guidance. Surface code contradictions and ADR conflicts for
-an explicit decision. Cite the relevant ADR and explain the contradiction. Do
-not silently override it or complete a design with unresolved conflicts.
+language in the system design and proposed interfaces. Challenge domain
+relationships with concrete scenarios and cross-check them against code,
+callers, and tests. Identify affected contexts and their relationships,
+including a single-context conclusion when applicable. Capture each resolved
+term immediately in its canonical glossary, subject to the envelope's artifact
+limits. Use the upstream `GLOSSARY-FORMAT.md` guidance. Surface code
+contradictions and ADR conflicts for an explicit decision. Cite the relevant ADR
+and explain the contradiction. Do not silently override it or complete a system
+design with unresolved conflicts.
 
 For specifications that define or change modules, interfaces, seams, or
 adapters, read `../codebase-design/SKILL.md` and
-`../codebase-design/DEEPENING.md` before settling the design. Use **module**,
-**interface**, **depth**, **seam**, **adapter**, **leverage**, and **locality**
-consistently. Favor deep modules, not thin pass-through modules. The
-specification must explain:
+`../codebase-design/DEEPENING.md` before settling the system design. Use
+**module**, **interface**, **depth**, **seam**, **adapter**, **leverage**, and
+**locality** consistently. Favor deep modules, not thin pass-through modules.
+The specification must explain:
 
 - Which modules own the affected domain behavior.
 - Everything callers must know, including invariants, ordering, errors,
@@ -80,7 +84,7 @@ specification must explain:
 - Which real production and test adapters justify those seams.
 - How replaceable dependencies enter modules instead of modules constructing
   them.
-- How the design preserves or improves locality and leverage.
+- How the system design preserves or improves locality and leverage.
 - How tests exercise observable behavior through module interfaces.
 
 Cite relevant source files, symbols, call flows, interfaces, tests, and ADRs. Do
@@ -176,25 +180,41 @@ Add `--draft` (GitHub) or a `WIP: <title>` title (Forgejo) only for a draft. A
 human marks a draft ready. Do not mark it ready yourself. Put the artifact
 paths, pull request URL, and merge requirement in the final summary.
 
-## Design page
+## System design page
 
-Every issue has one design page beside its spec. A developer approves the design
-from that page, without the spec, the plan, or the code. Read
-`../patchmill-design-page/SKILL.md` and follow it.
+A system design page is one HTML page beside the spec. It is a guide to the
+system design that helps a developer to read the spec, the plan, and the code.
+It is optional. For a spec `X-design.md`, the page is
+`X-system-design-page.html`. An older page can have the name
+`X-design-page.html`. It counts as the page of the spec, and keeps its name. The
+first rule that applies decides:
+
+1. **The page exists.** Keep it correct, with or without a request.
+2. **A page is requested.** The envelope's System design page fact names the
+   label, or the maintainer asks for a page in the chat. Make one.
+3. **The fact says to ask.** After you draft the spec, call
+   `patchmill_ask_system_design_page` once. Make a page only when the answer is
+   yes. Do not ask again when you revise the spec.
+4. **Otherwise,** make no page. Do not read the system design page skill or its
+   references.
+
+A missing page is not a blocker, a finding, or a reason for `needs-input`.
+
+To make or update a page, read `../patchmill-system-design-page/SKILL.md` and
+follow it:
 
 - **With the spec.** Build the page after you draft or materially revise the
   spec, and before self-review. Link it once under `## Companion artifacts`.
 - **With the plan.** After you draft the plan, compare it with the page. If the
-  plan adds to or settles the design, update the page. If the spec was approved
-  before, give the approved page with `--approved` on the first build after that
-  approval. Later builds remember it. Do not edit an approved spec for this, not
-  even to add a link. If an approved spec has no page, build one, without
-  `--approved`.
-- **Conflicts.** A plan never departs from an approved spec on its own
-  authority. Ask the maintainer first, or return `needs-input` in an unattended
-  run.
-- **Failure.** If you cannot build the page, do not go on without it. Ask the
-  maintainer, or return `needs-input` in an unattended run.
+  plan adds to or settles the system design, update the page. If the page was
+  approved before, give the approved page with `--approved` on the first build
+  after that approval. Later builds remember it. If an approved spec has no page
+  and one is requested, build it without `--approved`. Do not edit an approved
+  spec for the page, not even to add a link.
+- **Failure.** The skill can be missing, a build or an update can fail, or the
+  Time limit warning can come before the page is ready. Then delete the page.
+  Remove its link from a spec that is not approved, and leave an approved spec
+  unchanged. Continue without the page, and give the reason in the summary.
 
 The page does not replace a UI mockup. Do not add a `## Visual explanation`
 section to a spec or plan.
@@ -208,10 +228,10 @@ imagery, styling, interaction, motion, accessibility, navigation, or user-flow
 changes. Skip backend and documentation work. Copy-only work applies only when
 it materially changes one of these areas.
 
-When design applies, read the frontend-design sibling as guidance for the
-specification, not as a later implementation phase. If that skill or its license
-is missing, stop with `needs-input`. Do not fetch a substitute. When guidance
-conflicts, apply this order:
+When frontend design applies, read the frontend-design sibling as guidance for
+the specification, not as a later implementation phase. If that skill or its
+license is missing, stop with `needs-input`. Do not fetch a substitute. When
+guidance conflicts, apply this order:
 
 1. Explicit user and approved product requirements.
 2. Repository policy and the existing design system.
@@ -249,13 +269,16 @@ missing, unlinked, a fragment, or needs network access, fix it before you return
 ## Implementation plan
 
 Use writing-plans to write the plan at the exact Plan path. Base it on the
-specification, its linked mockups, the design page, and resolved review
-comments. List the spec, each mockup, and the design page as plan inputs. For
-kernel runs, record inline execution through the sibling `executing-plans`
-skill. Planning review is required even for inline execution. If an interactive
-operator authorizes per-task implementation review, use sibling
-`subagent-driven-development` with the canonical `reviewer` agent. Never require
-the disabled `code-reviewer` agent.
+specification, its linked mockups, the system design page if there is one, and
+resolved review comments. List the spec, each mockup, and the system design page
+if there is one as plan inputs. For kernel runs, record inline execution through
+the sibling `executing-plans` skill. Planning review is required even for inline
+execution. If an interactive operator authorizes per-task implementation review,
+use sibling `subagent-driven-development` with the canonical `reviewer` agent.
+Never require the disabled `code-reviewer` agent.
+
+**Conflicts.** A plan never departs from an approved spec on its own authority.
+Ask the maintainer first, or return `needs-input` in an unattended run.
 
 Apply the Testing Value Gate before adding automated tests to the plan. Tests
 must prove meaningful behavior and catch a regression worth maintaining. Use
@@ -310,11 +333,12 @@ submission. Review before you publish, submit, or return `done`.
 Dispatch one fresh-context canonical `reviewer`. Build the task from the full
 `planning-review.md` in this skill directory. Supply the exact
 repository/worktree, the scope, the issue requirements and acceptance criteria,
-each document in scope, the input documents, the design page, project
-instructions, inspected base revision, and installed guidance paths. Include
-resolved domain decisions as claims for independent verification. Source
-locations are discovery hints, not an authoritative architecture summary. Do not
-pass the planner's conversation history.
+each document in scope, the input documents, the system design page, or the
+statement that there is none, project instructions, inspected base revision, and
+installed guidance paths. Include resolved domain decisions as claims for
+independent verification. Source locations are discovery hints, not an
+authoritative architecture summary. Do not pass the planner's conversation
+history.
 
 Choose the reviewer's model as `../pr-review-loop/references/agent-notes.md`
 (section "Pi") says. The configured reviewer model wins over model lists in
@@ -338,7 +362,7 @@ Give each finding exactly one disposition:
 - **Escalated:** the finding conflicts with the issue, the Parent spec, or an
   ADR, or its correction changes approved scope. Interactive runs ask the
   maintainer. Unattended runs return `needs-input`. Respect the Spec gate
-  instead of silently expanding the design.
+  instead of silently expanding the system design.
 
 ### Bounds and outcomes
 
@@ -367,8 +391,9 @@ pass adds an entry with:
 - The reviewed body SHA-256 of each document in scope.
 - For a plan, the body SHA-256 of the specification that the review compared it
   with, whether that specification was in scope or only an input.
-- The Git object hash of the design page, from `git hash-object <page>`. Put it
-  in the plan's record, or in the spec's record when the issue has no plan yet.
+- The state of the system design page: its Git object hash from
+  `git hash-object <page>`, or `none`. Put it in the plan's record, or in the
+  spec's record when the issue has no plan yet.
 - A short survey, the findings with their dispositions, and inspection limits.
 - The confirmation result, the final body SHA-256, and the outcome: `ready`,
   `blocked`, or `escalated`.
@@ -390,15 +415,12 @@ boundary reviews both documents together. A record is **ready** when its latest
 entry has the outcome `ready` and every finding has a disposition. A document
 crosses a boundary only when its record is current and ready.
 
-The design page must exist at every review boundary, and one record must hold
-its current hash: the plan's record, or the spec's record when no plan exists.
-If the page is missing, or the hash is missing or different, that record is not
-current. A page that is added, edited, or deleted after a review therefore stops
-the boundary. Restore a deleted page from Git, or build it if Git does not have
-it. When a plan exists, the page hash in the spec's record does not count.
-
-There is one exception. Documents that were approved without a design page keep
-their records until you revise them or write a plan.
+One record must hold the current state of the system design page: the plan's
+record, or the spec's record when no plan exists. A record without an entry
+counts as `none`. If the recorded state differs from the actual state, that
+record is not current. A page that is added, edited, or deleted after a review
+therefore stops the boundary. If the page was deleted by mistake, restore it
+from Git. When a plan exists, the state in the spec's record does not count.
 
 ## Final result
 
@@ -410,9 +432,9 @@ open assumption does not return `needs-input`. In interactive runs, follow the
 envelope's question, approval, and result protocol instead. Use `failed` for
 execution failures. Use `done` after the required artifact commits, push, and
 planning pull request publication succeed. At stage `implementation`, only the
-artifact commits and push are required. In the summary, name the design page
-path. End with a fenced `json` block containing exactly these fields, and no
-text after it:
+artifact commits and push are required. If the spec has a system design page,
+name its path in the summary. End with a fenced `json` block containing exactly
+these fields, and no text after it:
 
 ```json
 {

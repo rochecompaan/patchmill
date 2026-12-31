@@ -1,31 +1,35 @@
 ---
-name: patchmill-design-page
+name: patchmill-system-design-page
 description:
-  Use when Planning writes or updates the design page of an issue, the one page
-  that a developer approves a design from
+  Use when Planning makes or updates the system design page of an issue, a guide
+  that helps a developer to read the spec, the plan, and the code
 ---
 
-# Design page
+# System design page
 
-A developer approves the design from this page, in a browser, without the spec,
-the plan, or the code. Show what the issue changes, and nothing else. Never put
-a fact on the page that the spec or plan does not support.
+This page is a guide to the system design. A developer opens it in a browser,
+and it helps them to read the spec, the plan, and the code. Show what the issue
+changes, and nothing else. Never put a fact on the page that the spec or plan
+does not support.
 
 ## Steps
 
 1. Write the data as JSON in a scratch file outside the repository. Read
    `references/example.json` first: it is a complete page.
-2. Build the page beside the spec. `X-design.md` gives `X-design-page.html`:
-   `node <skill-dir>/scripts/design-page.mjs build <data.json> <page.html>`
+2. Build the page beside the spec. `X-design.md` gives
+   `X-system-design-page.html`:
+   `node <skill-dir>/scripts/system-design-page.mjs build <data.json> <page.html>`
 3. Fix each problem that the script names, and build again. Do not edit the HTML
    by hand.
 4. Commit the page. Do not commit the data file: the page contains it.
 
-To change a page, print its data with `design-page.mjs data <page.html>`, edit
-that, and build again.
+An older page can have the name `X-design-page.html`. Keep that name when you
+update it, and do not make a second page. To change a page, print its data with
+`system-design-page.mjs data <page.html>`, edit that, and build again.
 
-If the design was already approved, add `--approved <file>` to the first build
-after the approval. The file is the page as it was approved, for example from
+If the system design was already approved with a page, add `--approved <file>`
+to the first build after the approval. Leave it out for the first page of an
+approved spec. The file is the page as it was approved, for example from
 `git show <approved-commit>:<page>`. Later builds remember it. Use it again only
 after a new approval.
 
@@ -60,7 +64,7 @@ If a tab has nothing to show, give its reason in `none`, for example
 - `summary` says what changes and why. `say` says what the diagram shows.
 - `base` is the commit that "Today" describes. Check today's behaviour and
   signatures in the code at that commit.
-- The script has limits. When a design does not fit, group related modules in
-  one box and sum up files. Do not leave out a material change.
+- The script has limits. When a system design does not fit, group related
+  modules in one box and sum up files. Do not leave out a material change.
 - When the plan changes a signature, file, rule, or decision, update the page in
   the same session.

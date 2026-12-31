@@ -9,6 +9,14 @@ import type { ConsoleController } from "./controller.ts";
 
 export const RUN_RETRO = "Run retro";
 export const SKIP_RETRO = "Skip";
+export const SYSTEM_DESIGN_PAGE_MESSAGE =
+  "One HTML page beside the spec, with tabs for the system design, domain model, business rules, files and decisions. It helps a developer to read the spec, the plan and the code. A small change seldom needs one.";
+export const SYSTEM_DESIGN_PAGE_YES =
+  "The maintainer wants a system design page. Make it as the planning skill's System design page section says.";
+export const SYSTEM_DESIGN_PAGE_NO =
+  "The maintainer does not want a system design page. Do not make one, and do not read its skill.";
+export const SYSTEM_DESIGN_PAGE_NOT_PLANNING =
+  "Patchmill is not running Planning. Do not make a system design page.";
 
 /** The result of a console tool that answers with text. */
 export const text = (value: string) => ({
@@ -47,7 +55,7 @@ export function registerConsoleTools(
         typeof value === "number" && Number.isFinite(value) && value > 0
           ? value
           : fallback;
-      // The web app scrolls, and finds the design page in the question.
+      // The web app scrolls, and finds the system design page in the question.
       const viewport = current.terminalOnly
         ? {
             columns: dimension(process.stdout.columns, 80),
@@ -135,6 +143,27 @@ export function registerConsoleTools(
       if (choice === RUN_RETRO) return text(await current.startRetro());
       if (choice === SKIP_RETRO) return text(await current.skipRetro());
       return text("No choice was made. No Retro was started.");
+    },
+  });
+  pi.registerTool({
+    name: "patchmill_ask_system_design_page",
+    label: "Ask about a system design page",
+    description:
+      "Ask the maintainer whether Planning makes a system design page for the spec. Call it only when the envelope's System design page fact says to ask.",
+    parameters: Type.Object({}),
+    async execute(_id, _params, _signal, _update, ctx) {
+      const current = controller();
+      const issue = current.planningIssue();
+      if (issue === undefined) return text(SYSTEM_DESIGN_PAGE_NOT_PLANNING);
+      // No, Esc, and a closed dialog all return false.
+      const yes = await current.withDialogWait("System design page?", () =>
+        ctx.ui.confirm(
+          `Make a system design page for issue #${issue}?`,
+          SYSTEM_DESIGN_PAGE_MESSAGE,
+          { blockedKind: "question" },
+        ),
+      );
+      return text(yes ? SYSTEM_DESIGN_PAGE_YES : SYSTEM_DESIGN_PAGE_NO);
     },
   });
   pi.registerTool({

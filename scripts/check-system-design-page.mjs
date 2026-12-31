@@ -1,19 +1,19 @@
-// Real-browser check of a built design page:
-// CHROMIUM=/path/to/chromium node scripts/check-design-page.mjs
+// Real-browser check of a built system design page:
+// CHROMIUM=/path/to/chromium node scripts/check-system-design-page.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { pageProblems } from "../skills/patchmill-design-page/scripts/page-data.mjs";
-import { renderPage } from "../skills/patchmill-design-page/scripts/render-page.mjs";
+import { pageProblems } from "../skills/patchmill-system-design-page/scripts/page-data.mjs";
+import { renderPage } from "../skills/patchmill-system-design-page/scripts/render-page.mjs";
 import { openBrowser } from "./browser-session.mjs";
 
 const TABS = ["system", "domain", "rules", "files", "decisions"];
 const example = JSON.parse(
   await fs.readFile(
     new URL(
-      "../skills/patchmill-design-page/references/example.json",
+      "../skills/patchmill-system-design-page/references/example.json",
       import.meta.url,
     ),
     "utf8",
@@ -26,7 +26,7 @@ approved.system.links = approved.system.links.filter(
 );
 const html = renderPage(example, approved);
 
-const directory = await fs.mkdtemp(join(tmpdir(), "design-page-check-"));
+const directory = await fs.mkdtemp(join(tmpdir(), "system-design-page-check-"));
 const url = (name) => pathToFileURL(join(directory, name)).href;
 await fs.writeFile(join(directory, "page.html"), html);
 // An isolated frame has its own origin, so the page reports what it shows.
@@ -223,7 +223,7 @@ try {
     // The new box, its two signatures, and its link.
     assert.equal(
       await evaluate(`document.querySelector("#system summary").innerText`),
-      "4 changes since this design was approved",
+      "4 changes since this system design was approved",
     );
     assert.ok(
       await evaluate(
@@ -323,7 +323,7 @@ try {
     [],
   );
   assert.deepEqual(browser.exceptions, []);
-  console.log("Design page OK");
+  console.log("System design page OK");
 } finally {
   await browser.close();
   await fs.rm(directory, { recursive: true, force: true });

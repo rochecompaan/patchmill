@@ -292,7 +292,7 @@ test("an ungated review pushes the committed documents, then implements", async 
   assert.equal((await c.run({ issue: 9 }, { human })).status, "completed");
   assert.deepEqual(human.calls.slice(0, 2), ["planning", "implementation"]);
   assert.equal(await c.git(["show", `origin/${branch}:${plan}`]), "p");
-  assert.match(envelopes[0]!, /\n- Design approval: approved\n/);
+  assert.match(envelopes[0]!, /\n- System design approval: approved\n/);
 });
 
 test("pushed documents that nobody approved are named as not approved", async (t) => {
@@ -304,7 +304,7 @@ test("pushed documents that nobody approved are named as not approved", async (t
   assert.equal(human.calls[0], "implementation");
   assert.match(
     envelopes[0]!,
-    /\n- Review rounds: 5\n- Run mode: interactive\n- Design approval: none\n/,
+    /\n- Review rounds: 5\n- Run mode: interactive\n- System design approval: none\n/,
   );
 });
 

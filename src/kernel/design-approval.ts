@@ -21,7 +21,7 @@ async function recordsApproval(path: string): Promise<boolean> {
 }
 
 /**
- * Whether a person approved the design: they merged a planning pull request,
+ * Whether a person approved the system design: they merged a planning pull request,
  * or approved the documents in a chat of this or an earlier Run attempt.
  */
 export async function designApproved(input: {

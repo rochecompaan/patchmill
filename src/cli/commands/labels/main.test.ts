@@ -74,6 +74,7 @@ test("labels setup creates missing labels and prints each created name, then rep
     "skip-spec-approval",
     "require-plan-approval",
     "skip-plan-approval",
+    "include-system-design-page",
   ]);
   assert.deepEqual(
     h.stdout,

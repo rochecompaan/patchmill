@@ -89,7 +89,9 @@ export function renderPlanningDialog(
           ]
         : []),
       ...(facts.design
-        ? [`  Design   ${facts.design.path} (version ${facts.design.version})`]
+        ? [
+            `  System design   ${facts.design.path} (version ${facts.design.version})`,
+          ]
         : []),
       ...(facts.specPath ? [`  Spec     ${facts.specPath}`] : []),
       ...(facts.planPath ? [`  Plan     ${facts.planPath}`] : []),

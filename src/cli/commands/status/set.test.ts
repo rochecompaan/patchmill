@@ -27,6 +27,7 @@ const CATALOG = [
   "skip-spec-approval",
   "require-plan-approval",
   "skip-plan-approval",
+  "include-system-design-page",
 ];
 
 async function harness(

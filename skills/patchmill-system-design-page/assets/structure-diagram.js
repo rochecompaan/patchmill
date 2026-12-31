@@ -1,8 +1,8 @@
 /*
- * The diagram of a design page: the boxes that a design touches, and the links
+ * The diagram of a system design page: the boxes that a system design touches, and the links
  * between them. Three views:
- *   Today     the design before the change, with new boxes as empty outlines
- *   Proposed  the design after the change
+ *   Today     the system design before the change, with new boxes as empty outlines
+ *   Proposed  the system design after the change
  *   Changes   both, with new, changed, and removed parts marked
  *
  * Usage: StructureDiagram.mount(element, { lanes, boxes, links, label,
