@@ -29,6 +29,7 @@ export function createControlPlaneBoardState(input: {
         })),
         pullRequests: store.pullRequests(),
         syncedAt: store.syncedAt(),
+        selectable: store.selectable(),
       };
     },
     async roles(issue) {
@@ -47,7 +48,6 @@ export function createControlPlaneBoardState(input: {
       const issue = stored(shown);
       return issue ? { issue, readAt: store.syncedAt(), stale: false } : null;
     },
-    selectable: () => store.selectable(),
     async openBlockers(issue) {
       const dependencies = stored(issue)?.dependencies;
       if (!Array.isArray(dependencies)) return null;

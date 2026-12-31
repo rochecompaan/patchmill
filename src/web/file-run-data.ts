@@ -52,6 +52,11 @@ export type BoardState = {
     issues: readonly Issue[];
     pullRequests: readonly PullRequest[];
     syncedAt: string | null;
+    /**
+     * The issues that the control plane can assign, in its order, as they were
+     * at this read. Null when a runner on this checkout selects the issues.
+     */
+    selectable: readonly number[] | null;
   }>;
   roles(issue: Issue): Promise<readonly WorkflowStatus[]>;
   /** Changes when anything the board shows for this issue changes. */
@@ -60,11 +65,6 @@ export type BoardState = {
   issue(number: number): Promise<Issue | null>;
   /** The issue with its comments. The board and the feed never need it. */
   issueText(issue: Issue): Promise<IssueText | null>;
-  /**
-   * The issues that the control plane can assign, in its order. Null when a
-   * runner on this checkout selects the issues.
-   */
-  selectable(): readonly number[] | null;
   /** The number of open dependencies, or null when they cannot be read. */
   openBlockers(issue: Issue): Promise<number | null>;
   /** False when there are no run files to read, as in control-plane mode. */
@@ -97,14 +97,13 @@ export function createFileBoardState(input: {
     warn("Could not read optional local workflow data."),
   );
   return {
-    read: () => cache.read(),
+    read: async () => ({ ...(await cache.read()), selectable: null }),
     roles: (issue) => readWorkflowRoles(issue, { config, store }),
     fingerprint: (issue) => issueFingerprint({ ...input, issue }),
     issue: async (number) =>
       (await cache.read()).issues.find((issue) => issue.number === number) ??
       null,
     issueText: (issue) => texts.read(issue.number),
-    selectable: () => null,
     openBlockers: createIssueBlockers(input),
     readsRunFiles: true,
     async checkRepository() {
@@ -440,12 +439,12 @@ export function createFileRunDataSource(input: {
       details,
     };
     freeze(result);
-    return { snapshot: result, shown: shownIssues, hostIssues: host.issues };
+    return { snapshot: result, shown: shownIssues, host };
   }
   async function readQueue() {
-    const { snapshot, shown, hostIssues } = await readBoard();
+    const { snapshot, shown, host } = await readBoard();
     // The runner lists stored issues by number, and other issues as the host.
-    const position = new Map(hostIssues.map(({ number }, at) => [number, at]));
+    const position = new Map(host.issues.map(({ number }, at) => [number, at]));
     const issues =
       config.workflow.stateTracking === "local"
         ? shown
@@ -456,7 +455,7 @@ export function createFileRunDataSource(input: {
           );
     const queue = await readBoardQueue({
       issues,
-      selectable: board.selectable(),
+      selectable: host.selectable,
       openBlockers: (issue) => board.openBlockers(issue),
       ranker,
     });
