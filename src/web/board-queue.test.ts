@@ -232,6 +232,12 @@ test("sections follow the ranked order, and waiting groups fit between", () => {
     "A: 1 | 9",
     "B: 2 | ",
   ]);
+  // The two runs disagree: the ranked order stays, and the others follow.
+  assert.deepEqual(shape([a, b, wait], two, groups("W", ["B", "A", "W"])), [
+    "A: 1 | ",
+    "B: 2 | ",
+    "W:  | 9",
+  ]);
 });
 
 test("issues without a group get a heading that fits them", () => {

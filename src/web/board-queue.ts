@@ -157,7 +157,8 @@ const newLot = (group: string | null): Lot => ({
 
 /**
  * Adds a lot for each group that has only waiting issues, after the nearest
- * earlier group of the groups run that has a lot.
+ * earlier group of the groups run that has a lot. When the two runs disagree on
+ * the order of the groups, these groups follow the ranked ones.
  */
 function addWaitingGroups(
   lots: Lot[],
@@ -165,8 +166,17 @@ function addWaitingGroups(
   { groups, groupOrder }: QueueRanking,
 ) {
   const used = new Set(waiting.map(({ number }) => groups.get(number)));
+  const places = groupOrder
+    .map((group) => lots.findIndex((lot) => lot.group === group))
+    .filter((at) => at >= 0);
+  const agree = places.every((at, i) => i === 0 || places[i - 1]! < at);
   for (const [index, group] of groupOrder.entries()) {
     if (!used.has(group) || lots.some((lot) => lot.group === group)) continue;
+    if (!agree) {
+      const last = lots.findLastIndex((lot) => lot.group !== null);
+      lots.splice(last + 1, 0, newLot(group));
+      continue;
+    }
     const earlier = groupOrder
       .slice(0, index)
       .findLast((name) => lots.some((lot) => lot.group === name));
