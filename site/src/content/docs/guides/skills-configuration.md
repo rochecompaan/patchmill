@@ -224,6 +224,11 @@ builds the page, so all pages look the same. In the web app, open it with the
 **Design** button on the issue. The button shows only when a page exists. GitHub
 shows its source, not the page.
 
+Planning can delete a page on the plan branch while the spec branch still has
+it. The web app finds the deletion in the Git history. A shallow clone may not
+have that history, and the web app can then show the old page. To correct this,
+run `git fetch --unshallow`.
+
 Planning builds the page with the spec, and updates it when the plan adds to the
 design. An existing page stays correct, with or without the label. If a page
 cannot be built or updated, Planning deletes it, continues without it, and gives
