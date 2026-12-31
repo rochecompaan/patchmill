@@ -915,3 +915,34 @@ test("implementation states the review facts", () => {
     /Review rounds|Run mode|Design approval/,
   );
 });
+
+test("interactive planning asks about a design page only before a spec exists", () => {
+  const planning = {
+    ...input,
+    interactive: true,
+    designPageLabel: "include-design-page",
+  };
+  assert.match(
+    renderRunEnvelope(planning),
+    /\n- Gate: [^\n]*\n- Design page: after you draft the spec/,
+  );
+  assert.match(
+    renderRunEnvelope({
+      ...planning,
+      facts: { ...input.facts, specPath: input.facts.expectedSpecPath },
+    }),
+    /\n- Design page: not requested\./,
+  );
+});
+
+test("an implementation envelope has no design page fact", () => {
+  const labelled = {
+    ...input,
+    phase: "implementation" as const,
+    issue: { ...input.issue, labels: ["include-design-page"] },
+  };
+  assert.equal(
+    renderRunEnvelope({ ...labelled, designPageLabel: "include-design-page" }),
+    renderRunEnvelope(labelled),
+  );
+});

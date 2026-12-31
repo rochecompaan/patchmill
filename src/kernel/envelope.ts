@@ -10,6 +10,7 @@ import type {
   IssueDependency,
   Repository,
 } from "../host/types.ts";
+import { designPageFact } from "./design-page.ts";
 import { draftHandoffApplies } from "./draft-handoff.ts";
 import type { Facts } from "./facts.ts";
 import { parsePlanningBranch } from "./names.ts";
@@ -44,6 +45,8 @@ export type RunEnvelopeInput = {
   draftPullRequests?: { planning: boolean; implementation: boolean };
   /** The Setup hook result; absent when no hook is configured. */
   worktreeSetup?: WorktreeSetup;
+  /** `labels.includeDesignPage`; absent means no Design page fact. */
+  designPageLabel?: string;
   /** Facts for the PR review loop, stated in an implementation envelope. */
   review?: { maxRounds: number; designApproved: boolean };
 };
@@ -219,6 +222,16 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
             : "required; submit for approval only, no PR option: a planning PR would carry the earlier unmerged document. Write later documents on this implementation branch"
           : `required; publish the ${facts.stage} PR${input.draftPullRequests?.planning ? " as a draft" : ""} and stop until it is merged`,
     handoff: handoffFact(input),
+    designPage:
+      input.designPageLabel === undefined
+        ? ""
+        : designPageFact({
+            phase: input.phase,
+            interactive: !!input.interactive,
+            specExists: facts.specPath !== undefined,
+            issueLabels: input.issue.labels,
+            label: input.designPageLabel,
+          }),
     review: reviewFacts(input),
     timeLimit: timeLimitFact(input.timeoutMinutes),
     commandTimeout:
