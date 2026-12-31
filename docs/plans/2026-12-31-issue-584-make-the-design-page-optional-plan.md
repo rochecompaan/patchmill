@@ -458,9 +458,10 @@ is no mockup, and the maintainer waived the system design page.
 - [ ] **Step 1:** Run `npm test`, `npm run lint`, `npm run build`,
       `npm run skills:check`, and `npm run test:web`. Expected: all pass. If the
       machine has no Chromium for `test:web`, report it as skipped.
-- [ ] **Step 2:** Run `git diff --stat origin/main`. Make sure that no file
-      under `web/`, no existing system design page, and no dependency file
-      changed. A Nix build is then not necessary.
+- [ ] **Step 2:** Run `git diff --stat origin/main`. Make sure that the changes
+      under `web/` are only the name change that Global Constraints lists, with
+      no change of layout or style. Make sure that no existing system design
+      page and no dependency file changed. A Nix build is then not necessary.
 
 ## Planning review
 
