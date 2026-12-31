@@ -49,12 +49,17 @@ export function labelCatalog(labels: LabelsConfig): LabelDefinition[] {
       color: "#c5def5",
       description: "Plan approval is skipped for this issue",
     },
+    {
+      name: labels.includeDesignPage,
+      color: "#1d76db",
+      description: "Planning makes a design page for this issue",
+    },
   ];
 }
 
 /**
- * Catalog labels that the host does not have, in catalog order. The approval
- * labels match without letter case, as they do on an issue.
+ * Catalog labels that the host does not have, in catalog order. The labels
+ * that a human sets match without letter case, as they do on an issue.
  */
 export function missingLabels(
   labels: LabelsConfig,
@@ -62,14 +67,15 @@ export function missingLabels(
 ): LabelDefinition[] {
   const exact = new Set(inventory);
   const folded = new Set(inventory.map((name) => name.toLowerCase()));
-  const approval = new Set([
+  const humanLabels = new Set([
     labels.requireSpecApproval,
     labels.skipSpecApproval,
     labels.requirePlanApproval,
     labels.skipPlanApproval,
+    labels.includeDesignPage,
   ]);
   return labelCatalog(labels).filter(({ name }) =>
-    approval.has(name) ? !folded.has(name.toLowerCase()) : !exact.has(name),
+    humanLabels.has(name) ? !folded.has(name.toLowerCase()) : !exact.has(name),
   );
 }
 

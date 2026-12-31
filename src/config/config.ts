@@ -15,6 +15,8 @@ export type LabelsConfig = {
   skipSpecApproval: string;
   requirePlanApproval: string;
   skipPlanApproval: string;
+  /** The opt-in label for a design page at Planning: a human sets it. Not a status. */
+  includeDesignPage: string;
 };
 export type PatchmillConfig = {
   cleanupHook?: string;
@@ -95,6 +97,7 @@ export const DEFAULT_CONFIG: PatchmillConfig = {
     skipSpecApproval: "skip-spec-approval",
     requirePlanApproval: "require-plan-approval",
     skipPlanApproval: "skip-plan-approval",
+    includeDesignPage: "include-design-page",
   },
   paths: {
     specsDir: "docs/specs",
@@ -160,6 +163,7 @@ const schema: { path: string; kind: Kind }[] = [
   { path: "labels.skipSpecApproval", kind: "string" },
   { path: "labels.requirePlanApproval", kind: "string" },
   { path: "labels.skipPlanApproval", kind: "string" },
+  { path: "labels.includeDesignPage", kind: "string" },
   { path: "paths.specsDir", kind: "string" },
   { path: "paths.plansDir", kind: "string" },
   { path: "paths.worktreeDir", kind: "string" },
@@ -398,7 +402,7 @@ export function parseConfig(raw: unknown): PatchmillConfig {
   checkPi(config.pi);
   checkReview(config.review);
   // Every label key, not only statuses: a status must never share an approval
-  // label. The key order sets which pair the message names.
+  // label or the design page label. The key order sets which pair the message names.
   const keys = Object.keys(DEFAULT_CONFIG.labels) as (keyof LabelsConfig)[];
   for (const [index, first] of keys.entries()) {
     for (const second of keys.slice(index + 1)) {

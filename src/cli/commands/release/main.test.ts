@@ -53,6 +53,7 @@ async function harness(t: TestContext) {
             "skip-spec-approval",
             "require-plan-approval",
             "skip-plan-approval",
+            "include-design-page",
           ].map((name) => ({ name })),
         ),
       );

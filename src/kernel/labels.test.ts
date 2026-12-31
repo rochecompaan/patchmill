@@ -14,6 +14,7 @@ const labels: LabelsConfig = {
   skipSpecApproval: "trust-spec",
   requirePlanApproval: "ask-plan",
   skipPlanApproval: "trust-plan",
+  includeDesignPage: "with-page",
 };
 const names = [
   "queue",
@@ -25,6 +26,7 @@ const names = [
   "trust-spec",
   "ask-plan",
   "trust-plan",
+  "with-page",
 ];
 
 function fakeHost(existing: LabelDefinition[]) {
@@ -57,14 +59,14 @@ function fakeHost(existing: LabelDefinition[]) {
   return { host, stored, lists: () => lists };
 }
 
-test("catalog maps all nine roles to configured names and keeps role metadata", () => {
+test("catalog maps all ten roles to configured names and keeps role metadata", () => {
   const custom = labelCatalog(labels);
   assert.deepEqual(
     custom.map((label) => label.name),
     names,
   );
   const defaults = labelCatalog(DEFAULT_CONFIG.labels);
-  assert.equal(defaults.length, 9);
+  assert.equal(defaults.length, 10);
   assert.deepEqual(
     custom.map(({ color, description }) => ({ color, description })),
     defaults.map(({ color, description }) => ({ color, description })),
@@ -86,6 +88,7 @@ test("ensureLabels lists once, creates only the missing names, and preserves exi
     "trust-spec",
     "ask-plan",
     "trust-plan",
+    "with-page",
   ]);
   assert.equal(h.lists(), 1);
   assert.deepEqual(h.stored.slice(0, 4), existing);
@@ -96,7 +99,7 @@ test("ensureLabels lists once, creates only the missing names, and preserves exi
     ),
   );
   assert.deepEqual(await ensureLabels(h.host, labels), []);
-  assert.equal(h.stored.length, 11);
+  assert.equal(h.stored.length, 12);
 });
 
 test("ensureLabels propagates list and create errors without continuing", async () => {
@@ -156,4 +159,11 @@ test("an approval label in another letter case is present; a status label is not
   assert.deepEqual(await ensureLabels(h.host, DEFAULT_CONFIG.labels), [
     "agent-ready",
   ]);
+});
+
+test("the design page label in another letter case is present", () => {
+  const inventory = labelCatalog(DEFAULT_CONFIG.labels).map(({ name }) =>
+    name === "include-design-page" ? "Include-Design-Page" : name,
+  );
+  assert.deepEqual(missingLabels(DEFAULT_CONFIG.labels, inventory), []);
 });
