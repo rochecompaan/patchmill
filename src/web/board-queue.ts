@@ -108,7 +108,10 @@ export function buildBoardQueue(
     .filter(({ summary }) => isStarted(summary))
     .map((item) => places.get(item.issue.number) ?? unplaced(item, null))
     // The next issue first, then the other places.
-    .sort((a, b) => (a.place ?? Infinity) - (b.place ?? Infinity) || 0);
+    .sort(
+      (a, b) =>
+        (a.place ?? Infinity) - (b.place ?? Infinity) || a.issue - b.issue,
+    );
 
   const lots: Lot[] = [];
   for (const { issue, group: own } of ranked) {

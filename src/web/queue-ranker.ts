@@ -11,7 +11,18 @@ import { OLDEST_REASON, ONLY_REASON } from "../kernel/issue-selection.ts";
 import { hookIssue, runSelectionHook } from "../kernel/selection-hook.ts";
 import type { TrackedIssue } from "../kernel/workflow-state.ts";
 import type { CommandRunner } from "../process/command.ts";
-import type { QueueRanking } from "./board-queue.ts";
+import type { Issue } from "../host/types.ts";
+import { leadingStatus } from "../kernel/label-workflow.ts";
+import type { WorkflowStatus } from "../kernel/workflow-state.ts";
+import type { BoardQueue, IssueSummary } from "./api-types.ts";
+import {
+  buildBoardQueue,
+  eligibleIssues,
+  isStarted,
+  oldestFirst,
+  type QueueIssue,
+  type QueueRanking,
+} from "./board-queue.ts";
 
 const WAIT_MS = 2000;
 const RETRY_MS = 5 * 60_000;
@@ -293,6 +304,47 @@ export function createQueueRanker(input: {
     },
     close: () => stop.abort(),
   };
+}
+
+/** Ranks the issues of one board read and builds their queue. */
+export async function readBoardQueue(input: {
+  /** In the order in which the runner lists them. */
+  issues: readonly {
+    issue: Issue;
+    roles: readonly WorkflowStatus[];
+    summary: IssueSummary;
+  }[];
+  /** The order of the control plane, or null when the runner selects. */
+  selectable: readonly number[] | null;
+  openBlockers: (issue: Issue) => Promise<number | null>;
+  ranker: Pick<QueueRanker, "rank">;
+}): Promise<BoardQueue> {
+  const { selectable } = input;
+  const items = await Promise.all(
+    input.issues.map(async ({ issue, roles, summary }): Promise<QueueIssue> => {
+      const status = leadingStatus(roles);
+      const canStart = status === "ready" || status === "inProgress";
+      return {
+        issue: { ...issue, status, comments: [] },
+        summary,
+        openBlockers:
+          canStart && !summary.live ? await input.openBlockers(issue) : 0,
+      };
+    }),
+  );
+  const byNumber = new Map(items.map(({ issue }) => [issue.number, issue]));
+  const ranking = await input.ranker.rank({
+    eligible:
+      selectable?.flatMap((number) => byNumber.get(number) ?? []) ??
+      eligibleIssues(items),
+    notStarted: oldestFirst(
+      items
+        .filter(({ summary }) => !isStarted(summary))
+        .map(({ issue }) => issue),
+    ),
+    controlPlane: selectable !== null,
+  });
+  return buildBoardQueue(items, ranking);
 }
 
 /** Passes a message on only when it differs from the previous one. */

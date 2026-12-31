@@ -319,6 +319,11 @@ export class ControlPlaneStore {
     return issues;
   }
 
+  /** The issues that Issue selection can assign now, in its order. */
+  selectable(): number[] {
+    return selectableIssues(this.db, this.repository);
+  }
+
   pullRequests(): PullRequest[] {
     return (
       this.db

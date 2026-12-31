@@ -58,6 +58,7 @@ test("all sample preview resources serve locally behind authentication", async (
 });
 import type {
   BoardResponse,
+  QueueResponse,
   IssueResponse,
   IssueTextResponse,
 } from "./api-types.ts";
@@ -170,4 +171,39 @@ test("issue text: the sample, and every way it can fail", async (t) => {
     headers: { Origin: sample.origin },
   });
   assert.equal(post.status, 405);
+});
+
+test("the queue comes with its board, and only from a source that has one", async (t) => {
+  const f = await startWebFixture(t);
+  const read = async (path: string) => {
+    const response = await f.request(path, { cookie: f.cookie });
+    assert.equal(response.status, 200);
+    return JSON.parse(response.body) as Record<string, unknown>;
+  };
+  const { queue, ...board } = await read("/api/queue");
+  assert.deepEqual(board, await read("/api/board"));
+  const { started, sections } = queue as QueueResponse["queue"];
+  const lines = [
+    ...started,
+    ...sections.flatMap((section) => [...section.ready, ...section.waiting]),
+  ].map((line) => line.issue);
+  assert.deepEqual(
+    lines.sort(),
+    (board as unknown as BoardResponse).issues.map((i) => i.number).sort(),
+  );
+  const { queue: _, ...without } = createSampleRunDataSource();
+  const none = await startWebFixture(t, { source: without });
+  assert.equal(
+    (await none.request("/api/queue", { cookie: none.cookie })).status,
+    404,
+  );
+});
+
+test("closing the server closes its data source", async (t) => {
+  let closed = 0;
+  const f = await startWebFixture(t, {
+    source: { ...createSampleRunDataSource(), close: () => closed++ },
+  });
+  await f.close();
+  assert.equal(closed, 1);
 });

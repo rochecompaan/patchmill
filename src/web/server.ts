@@ -52,6 +52,8 @@ export async function startServeServer(
   const close = () =>
     (closing ??= (async () => {
       let failure: unknown;
+      // First, so that no request waits for a Selection hook.
+      options.source.close?.();
       try {
         await new Promise<void>((resolve, reject) => {
           if (!server.listening) return resolve();
