@@ -72,11 +72,15 @@ flowchart TD
     G -- yes --> H["anthropic:frontend-design<br/>docs/mockups/*.html"]:::up
     G -- no --> I
     H --> I["Write spec<br/>se:simple-english"]:::up
-    I --> J["patchmill:patchmill-design-page<br/>Build the design page"]:::pm
+    I --> W{"Design page wanted?"}
+    W -- yes --> J["patchmill:patchmill-design-page<br/>Build the design page"]:::pm
+    W -- no --> K
     J --> K{"Stage"}
     K -- spec --> PUB["Commit, push,<br/>spec planning PR"]
     K -- "plan / implementation" --> L["sp:writing-plans<br/>se:simple-english"]:::up
-    L --> M["patchmill:patchmill-design-page<br/>Update the design page"]:::pm
+    L --> X{"Design page exists?"}
+    X -- yes --> M["patchmill:patchmill-design-page<br/>Update the design page"]:::pm
+    X -- no --> N
     M --> N["Fresh reviewer<br/>patchmill:plan-review.md"]:::file
     N --> O["Record Plan review<br/>section in plan"]
     O --> PUB2["Commit, push;<br/>plan PR when the gate requires it"]

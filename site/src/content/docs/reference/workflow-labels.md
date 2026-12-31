@@ -15,6 +15,28 @@ leaves existing labels unchanged.
 | `agent-done`       | A ready pull request that closes the issue exists.    | Kernel after verification | Human                   |
 | `agent-unsuitable` | The issue is not suitable for unattended agent work.  | Triage                    | Human                   |
 
+## Opt-in label
+
+The opt-in label is not a state. It asks Planning to make a
+[design page](/guides/skills-configuration/#design-page) for the issue.
+
+| Label                 | Configuration key          | Effect on the issue           | Set and removed by |
+| --------------------- | -------------------------- | ----------------------------- | ------------------ |
+| `include-design-page` | `labels.includeDesignPage` | Planning makes a design page. | Human              |
+
+| Run mode    | With the label                          | Without the label                              |
+| ----------- | --------------------------------------- | ---------------------------------------------- |
+| Interactive | Planning makes a page and does not ask. | Planning asks once, when it writes a new spec. |
+| Unattended  | Planning makes a page.                  | Planning makes no page.                        |
+
+You can add the label later. The next Planning session then makes the page, also
+when the spec was approved without one. If you remove the label, an existing
+page stays, and Planning keeps it correct.
+
+Patchmill compares the name without letter case, and never removes the label.
+`patchmill labels setup` creates it, and so does the kernel in the `labels`
+mode. In the `local` and `control-plane` modes, create it by hand on the host.
+
 ## Approval labels
 
 Approval labels are not states. They select the planning gates of one issue. An

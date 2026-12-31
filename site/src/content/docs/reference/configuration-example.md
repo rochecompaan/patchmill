@@ -18,7 +18,8 @@ Unknown keys fail by name. Copy only the values that your repository needs.
     "requireSpecApproval": "require-spec-approval",
     "skipSpecApproval": "skip-spec-approval",
     "requirePlanApproval": "require-plan-approval",
-    "skipPlanApproval": "skip-plan-approval"
+    "skipPlanApproval": "skip-plan-approval",
+    "includeDesignPage": "include-design-page"
   },
   "paths": {
     "specsDir": "docs/specs",

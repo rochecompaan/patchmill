@@ -190,9 +190,21 @@ Pi can still load resources from its own environment and configuration.
 
 ## Design page
 
-Every issue that Patchmill plans gets one design page. A developer can approve
-the design from this page, in a browser, without the spec, the plan, or the
-code. It has five tabs:
+A design page is an optional guide to the design of one issue. A developer opens
+it in a browser, and it helps them to read the spec, the plan, and the code.
+Planning makes a page in these cases:
+
+- **With the label:** the issue has the
+  [`include-design-page` label](/reference/workflow-labels/#opt-in-label). This
+  applies to each run mode.
+- **Interactive run without the label:** Planning asks once when it writes a new
+  spec, and makes a page if you select Yes. You can also ask for a page later in
+  the chat.
+- **Unattended run without the label:** Planning never makes a page.
+
+Without a page, planning, its review, and implementation work as normal.
+
+The page has five tabs:
 
 - **System design:** a class diagram with each new, changed, and removed method
 - **Domain model:** the terms and events that change
@@ -209,12 +221,14 @@ The page is one HTML file beside the spec. For a spec
 `docs/specs/topic-design.md`, it is `docs/specs/topic-design-page.html`. The
 planning agent writes the content as data, and a script checks the data and
 builds the page, so all pages look the same. In the web app, open it with the
-**Design** button on the issue. GitHub shows its source, not the page.
+**Design** button on the issue. The button shows only when a page exists. GitHub
+shows its source, not the page.
 
 Planning builds the page with the spec, and updates it when the plan adds to the
-design. If the page cannot be built, an interactive session asks the maintainer,
-and an unattended session returns `needs-input`. Planning review compares the
-page with the spec, the plan, and the code. A wrong or missing entry blocks the
+design. An existing page stays correct, with or without the label. If a page
+cannot be built or updated, Planning deletes it, continues without it, and gives
+the reason in the summary. When a page exists, Planning review compares the page
+with the spec, the plan, and the code. A wrong or missing entry blocks the
 review. The kernel does not check the page.
 
 The page does not replace a UI mockup, which shows the proposed interface.
