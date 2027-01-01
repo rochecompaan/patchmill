@@ -11,9 +11,13 @@ import { createSampleRunDataSource } from "../src/web/sample-data.ts";
 const ID = "design-0123456789ab";
 const PAGE = "docs/specs/probe-system-design-page.html";
 const FILE = `/files/issues/210/${ID}`;
-const PROBE = `<!doctype html><title>probe</title><p id="p">probe</p><script>
+const PROBE = `<!doctype html><title>probe</title><p id="p">probe</p><script type="importmap">
+{ "imports": { "probe": "data:text/javascript,export default 'ran'" } }
+</script><script type="module">
 (async () => {
   const results = {};
+  try { results.module = (await import("probe")).default; }
+  catch { results.module = "threw"; }
   try { results.cookie = document.cookie; } catch { results.cookie = "threw"; }
   try { const r = await fetch("/api/board"); results.fetch = r.status; }
   catch { results.fetch = "threw"; }
@@ -310,6 +314,7 @@ try {
     `frame cookie: ${frame.cookie}`,
   );
   assert.equal(frame.fetch, "threw", "frame fetch");
+  assert.equal(frame.module, "ran", "frame data: module");
   assert.equal(frame.parent, "threw", "frame parent access");
   assert.equal(frame.origin, "null", "frame origin");
 
@@ -449,6 +454,7 @@ try {
   assert.equal(top.origin, "null", "top-level origin");
   assert.ok(top.cookie === "threw" || top.cookie === "", "top-level cookie");
   assert.equal(top.fetch, "threw", "top-level fetch");
+  assert.equal(top.module, "ran", "top-level data: module");
   console.log(
     "Document sandbox check passed: frame sandbox allow-scripts, opaque origin, no cookie, no API, no parent access, also as a top-level tab; chip focus survives live updates and returns after the viewer closes; the approval question opens the page.",
   );
