@@ -234,7 +234,7 @@ who has the token cookie. Three layers keep it away from that cookie:
    `"app" | "sample" | "document"`. The `document` profile sends:
 
    ```text
-   default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';
+   default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline';
    img-src data: blob:; font-src data:; media-src data: blob:;
    connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none';
    base-uri 'none'; form-action 'none'; frame-ancestors 'self';
