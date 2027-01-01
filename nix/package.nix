@@ -27,7 +27,7 @@ buildNpmPackageNode24 rec {
         || baseName == "result");
   };
 
-  npmDepsHash = "sha256-2hTAVL0nbWnbyWW19UV8fmbGrR7z9sN1QnS/pcB5VAM=";
+  npmDepsHash = "sha256-r2DdNpfDYWOl0wf4DMrfP+PR00tQ79b1qGbsogtL/q8=";
   npmDepsFetcherVersion = 2;
 
   dontNpmBuild = true;
