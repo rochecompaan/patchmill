@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/rochecompaan/patchmill/compare/v1.5.0...v1.5.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **web:** run data: scripts of mockups in the viewer ([#598](https://github.com/rochecompaan/patchmill/issues/598)) ([6ad7bad](https://github.com/rochecompaan/patchmill/commit/6ad7badb42cda7fad4efefbd18e9410296c62612))
+
 ## [1.5.0](https://github.com/rochecompaan/patchmill/compare/v1.4.0...v1.5.0) (2026-12-31)
 
 
