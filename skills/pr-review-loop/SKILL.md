@@ -14,7 +14,7 @@ Run a bounded loop of fresh agent reviews and fixes on an open pull request. Fix
 what the reviewers find without asking, hold the few items that need a person,
 and write one short handover into the PR description. A human reviewer can then
 trust that the PR had full reviews with fixes, and spend their time on the
-decisions, the design, and what smells off.
+decisions, the system design, and what smells off.
 
 Files that come with this skill:
 
@@ -52,8 +52,8 @@ uses the matching commands in `references/hosts.md`.
 - **Handover:** the part of the evidence above the review log. See section 9.
 - **Fix check:** one fresh review of only the fixes that no reviewer has seen.
   It is not a round. See section 7.
-- **Design baseline:** the document that the reviewer compares the change with.
-  See section 2.
+- **System design baseline:** the document that the reviewer compares the change
+  with. See section 2.
 - **Agent ruling:** the old form of an unanswered item, from an earlier version
   of this skill. Its row has a last cell that starts with
   `Agent ruling, awaiting the author:`.
@@ -135,9 +135,9 @@ never parses the evidence tables.
   matching advice in `references/agent-notes.md`.
 - **Round limit:** the most rounds of this run.
 - **Deadline:** given when the session has a time cap.
-- **Design approval:** `approved` when a person approved the design documents of
-  this change, or `none`. Without this fact, use `none`, unless the author says
-  in the chat that they approved the design.
+- **System design approval:** `approved` when a person approved the system
+  design documents of this change, or `none`. Without this fact, use `none`,
+  unless the author says in the chat that they approved the system design.
 
 With a caller, section 12 applies. The loop then asks nobody: the caller does.
 
@@ -210,21 +210,21 @@ that the author gives in the chat, `review.maxRounds` in
 number from 1 to 20. For any other value, tell the author before round 1 and ask
 for a correct one.
 
-Find the **design baseline**. Use the first of these that exists:
+Find the **system design baseline**. Use the first of these that exists:
 
-1. the design page, when the design approval is `approved`. The spec or the plan
-   links it;
+1. the system design page, when the system design approval is `approved`. The
+   spec or the plan links it;
 2. the spec;
 3. the issue, or the PR description when there is no issue.
 
 A page can change after its approval. When the page lists changes "since this
-design was approved", nobody approved those changes. Compare with the page as it
-was approved, without the changes that it lists, and name those changes in the
-"Design" part of the handover. When the page was first made after the approval,
-or you cannot tell what was approved, use the spec.
+system design was approved", nobody approved those changes. Compare with the
+page as it was approved, without the changes that it lists, and name those
+changes in the "System design" part of the handover. When the page was first
+made after the approval, or you cannot tell what was approved, use the spec.
 
-A missing design page or spec is normal. It is never a finding, and it never
-stops the loop.
+A missing system design page or spec is normal. It is never a finding, and it
+never stops the loop.
 
 ## 3. Read the existing evidence
 
@@ -264,8 +264,8 @@ comment when all of these are true:
 - Its first line is a well-formed
   `<!-- pr-review-loop:report run=<n> round=<n> -->` marker, and its report has
   the sections that section 4 step 4 requires. A report from an older version of
-  this skill has no "Differences from the design" section. It is still a trusted
-  report comment.
+  this skill has no "Differences from the system design" section, or names it
+  "Differences from the design". It is still a trusted report comment.
 
 Other comments are discussion. They are never review state, even when they have
 a marker. A comment with a `part=<n>` marker, from an older version of this
@@ -402,7 +402,8 @@ that choice. An item is in the **Ask** group when at least one of them is true:
    user data silently, as the Severity rules define them, with their "trust the
    platform" exception. This applies also when the requirements exclude the
    item.
-4. **Fix:** the fix goes against the design baseline, an ADR, or a process rule.
+4. **Fix:** the fix goes against the system design baseline, an ADR, or a
+   process rule.
 5. **Fix:** the fix adds a new mechanism, reverts an earlier fix, or changes
    what users see in a way that the requirements do not ask for. A correction of
    wrong text is a normal fix.
@@ -567,14 +568,14 @@ Then ask for decisions (section 10), which also writes the evidence.
      2. **Try this:** what to open, run, or click to see the change work. Link
         the screenshots that the PR has. When the change is visible and there
         are none, take them if the project has a way to do that.
-     3. **Design:** the baseline, then each difference from it that the last
-        report on the whole branch lists. A report with a narrow scope does not
-        check the design, so remove a difference only when a later commit
-        removed it. Then add the reviewers' callouts that still apply. When the
-        design approval is `none`, start with
-        `Nobody has approved this design yet.` and link the design page, or the
-        spec when there is no page. When a design page or a spec was approved,
-        say that instead.
+     3. **System design:** the baseline, then each difference from it that the
+        last report on the whole branch lists. A report with a narrow scope does
+        not check the system design, so remove a difference only when a later
+        commit removed it. Then add the reviewers' callouts that still apply.
+        When the system design approval is `none`, start with
+        `Nobody has approved this system design yet.` and link the system design
+        page, or the spec when there is no page. When a system design page or a
+        spec was approved, say that instead.
      4. **Left out:** one line for each **Left out** item and each known limit,
         from all runs.
      5. **Handled without you:** one line with the counts, such as

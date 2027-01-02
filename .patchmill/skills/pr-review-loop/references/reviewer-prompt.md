@@ -19,9 +19,9 @@ The linked issue, spec, and plan for this PR:
 
 {{REQUIREMENTS}}
 
-## Design baseline
+## System design baseline
 
-The document that describes the design of this change:
+The document that describes the system design of this change:
 
 {{DESIGN_BASELINE}}
 
@@ -92,9 +92,9 @@ waits for a decision in Earlier rounds. List it again only when the code changed
 or you have new evidence, and then name the earlier finding ID and say what
 changed.
 
-## Differences from the design
+## Differences from the system design
 
-Compare what was built with the design baseline. List each difference in:
+Compare what was built with the system design baseline. List each difference in:
 
 - public interfaces, configuration, and stored data;
 - behavior that a user sees;
@@ -102,8 +102,8 @@ Compare what was built with the design baseline. List each difference in:
 - new modules and new dependencies.
 
 A difference that breaks a requirement is a finding: put it in Issues. List any
-other difference in "Differences from the design", so that the author sees it. A
-missing design page or spec is normal and is not a finding.
+other difference in "Differences from the system design", so that the author
+sees it. A missing system design page or spec is normal and is not a finding.
 
 ## Report file
 
@@ -158,7 +158,7 @@ review it in passes yourself and say so in your report.
 
 **Architecture:**
 
-- Sound design decisions?
+- Sound system design decisions?
 - Reasonable scalability and performance?
 - Security concerns?
 - Fits cleanly with the surrounding code?
@@ -233,7 +233,7 @@ write `No issues found.` under Issues.
 One line per behavior you set aside, with the reason. Leave this section out
 when you set nothing aside.
 
-### Differences from the design
+### Differences from the system design
 
 Name the baseline that you used. Then give one line for each difference: what
 the baseline says, and what was built. Write `No differences found.` when there

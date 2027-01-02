@@ -10,6 +10,7 @@ import type {
   IssueDependency,
   Repository,
 } from "../host/types.ts";
+import { systemDesignPageFact } from "./system-design-page.ts";
 import { draftHandoffApplies } from "./draft-handoff.ts";
 import type { Facts } from "./facts.ts";
 import { parsePlanningBranch } from "./names.ts";
@@ -44,6 +45,8 @@ export type RunEnvelopeInput = {
   draftPullRequests?: { planning: boolean; implementation: boolean };
   /** The Setup hook result; absent when no hook is configured. */
   worktreeSetup?: WorktreeSetup;
+  /** `labels.includeSystemDesignPage`; absent means no System design page fact. */
+  systemDesignPageLabel?: string;
   /** Facts for the PR review loop, stated in an implementation envelope. */
   review?: { maxRounds: number; designApproved: boolean };
 };
@@ -199,7 +202,7 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
       : "",
     parentSpecRules: facts.parentSpec
       ? input.phase === "planning"
-        ? `\n\nThe parent spec is the approved design for this issue. Do not change it. If this issue has no spec yet, write it at the Spec path. Link to the parent spec, name the parent sections this issue delivers, and record only decisions the parent spec leaves open. If there are none, say so. If the parent spec is wrong or conflicts with this issue, ${interactivePlanning ? "ask the maintainer in this chat" : "stop and return `needs-input`"} instead of choosing.`
+        ? `\n\nThe parent spec is the approved system design for this issue. Do not change it. If this issue has no spec yet, write it at the Spec path. Link to the parent spec, name the parent sections this issue delivers, and record only decisions the parent spec leaves open. If there are none, say so. If the parent spec is wrong or conflicts with this issue, ${interactivePlanning ? "ask the maintainer in this chat" : "stop and return `needs-input`"} instead of choosing.`
         : "\n\nIf the parent spec must change, do not change it; stop and return `needs-input`."
       : "",
     spec: facts.specPath ?? `expected: ${facts.expectedSpecPath}`,
@@ -219,6 +222,17 @@ export function renderRunEnvelope(input: RunEnvelopeInput): string {
             : "required; submit for approval only, no PR option: a planning PR would carry the earlier unmerged document. Write later documents on this implementation branch"
           : `required; publish the ${facts.stage} PR${input.draftPullRequests?.planning ? " as a draft" : ""} and stop until it is merged`,
     handoff: handoffFact(input),
+    // Short, so that Prettier does not wrap the Gate line of the template.
+    page:
+      input.systemDesignPageLabel === undefined
+        ? ""
+        : systemDesignPageFact({
+            phase: input.phase,
+            interactive: !!input.interactive,
+            specExists: facts.specPath !== undefined,
+            issueLabels: input.issue.labels,
+            label: input.systemDesignPageLabel,
+          }),
     review: reviewFacts(input),
     timeLimit: timeLimitFact(input.timeoutMinutes),
     commandTimeout:
@@ -269,7 +283,7 @@ function reviewFacts(input: RunEnvelopeInput): string {
     "",
     `- Review rounds: ${maxRounds}`,
     `- Run mode: ${input.interactive ? "interactive" : "unattended"}`,
-    `- Design approval: ${designApproved ? "approved" : "none"}`,
+    `- System design approval: ${designApproved ? "approved" : "none"}`,
   ].join("\n");
 }
 

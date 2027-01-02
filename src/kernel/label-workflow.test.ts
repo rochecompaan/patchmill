@@ -68,20 +68,19 @@ test("setStatus leaves exactly one workflow label", async (t) => {
   assert.deepEqual(host.state().issues[0]!.labels, ["bug", "needs-info"]);
 });
 
-// Removing an approval label would change the gates of a claimed issue.
-test("setStatus keeps the four approval labels", async (t) => {
-  const approval = [
+// Removing an approval label would change the gates of a claimed issue. The
+// system design page label must still apply to a later Planning session.
+test("setStatus keeps the approval and system design page labels", async (t) => {
+  const kept = [
     "require-spec-approval",
     "skip-spec-approval",
     "require-plan-approval",
     "skip-plan-approval",
+    "include-system-design-page",
   ];
-  const { host, workflow } = await setup(t, [...approval, "agent-ready"]);
+  const { host, workflow } = await setup(t, [...kept, "agent-ready"]);
   await workflow.setStatus(9, { status: "inProgress" });
-  assert.deepEqual(host.state().issues[0]!.labels, [
-    ...approval,
-    "in-progress",
-  ]);
+  assert.deepEqual(host.state().issues[0]!.labels, [...kept, "in-progress"]);
 });
 
 test("setStatus posts the kernel comment only with a summary", async (t) => {

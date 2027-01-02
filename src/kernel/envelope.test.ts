@@ -79,7 +79,7 @@ test("planning with a parent spec states the parent spec rules", () => {
   const unattended = renderRunEnvelope({ ...input, facts });
   assert.ok(
     unattended.includes(
-      "The parent spec is the approved design for this issue.",
+      "The parent spec is the approved system design for this issue.",
     ),
   );
   assert.ok(unattended.includes("stop and return `needs-input`"));
@@ -100,7 +100,7 @@ test("implementation with a parent spec shows the fact and one stop rule", () =>
       "If the parent spec must change, do not change it; stop and return `needs-input`.",
     ),
   );
-  assert.ok(!text.includes("The parent spec is the approved design"));
+  assert.ok(!text.includes("The parent spec is the approved system design"));
   // Only the Draft handoff fact differs in an interactive run.
   assert.equal(
     text,
@@ -897,7 +897,7 @@ test("implementation states the review facts", () => {
   const review = { maxRounds: 5, designApproved: false };
   assert.ok(
     renderRunEnvelope({ ...input, phase: "implementation", review }).includes(
-      "\n- Review rounds: 5\n- Run mode: unattended\n- Design approval: none\n",
+      "\n- Review rounds: 5\n- Run mode: unattended\n- System design approval: none\n",
     ),
   );
   assert.ok(
@@ -907,11 +907,45 @@ test("implementation states the review facts", () => {
       interactive: true,
       review: { maxRounds: 2, designApproved: true },
     }).includes(
-      "\n- Review rounds: 2\n- Run mode: interactive\n- Design approval: approved\n",
+      "\n- Review rounds: 2\n- Run mode: interactive\n- System design approval: approved\n",
     ),
   );
   assert.doesNotMatch(
     renderRunEnvelope({ ...input, phase: "planning", review }),
-    /Review rounds|Run mode|Design approval/,
+    /Review rounds|Run mode|System design approval/,
+  );
+});
+
+test("interactive planning asks about a system design page only before a spec exists", () => {
+  const planning = {
+    ...input,
+    interactive: true,
+    systemDesignPageLabel: "include-system-design-page",
+  };
+  assert.match(
+    renderRunEnvelope(planning),
+    /\n- Gate: [^\n]*\n- System design page: after you draft the spec/,
+  );
+  assert.match(
+    renderRunEnvelope({
+      ...planning,
+      facts: { ...input.facts, specPath: input.facts.expectedSpecPath },
+    }),
+    /\n- System design page: not requested\./,
+  );
+});
+
+test("an implementation envelope has no system design page fact", () => {
+  const labelled = {
+    ...input,
+    phase: "implementation" as const,
+    issue: { ...input.issue, labels: ["include-system-design-page"] },
+  };
+  assert.equal(
+    renderRunEnvelope({
+      ...labelled,
+      systemDesignPageLabel: "include-system-design-page",
+    }),
+    renderRunEnvelope(labelled),
   );
 });

@@ -417,6 +417,7 @@ test("creates missing configured workflow labels once before applying triage res
       "skip-spec-approval",
       "require-plan-approval",
       "skip-plan-approval",
+      "include-system-design-page",
     ]),
   );
   assert.equal(
@@ -426,7 +427,7 @@ test("creates missing configured workflow labels once before applying triage res
   assert.equal(
     f.host.state().calls.filter((call) => call.startsWith("createLabel:"))
       .length,
-    8,
+    9,
   );
   assert.deepEqual(f.stderr, []);
 });

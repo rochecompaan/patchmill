@@ -5,10 +5,10 @@ import type { HostProviderId } from "../host/types.ts";
 import { isIssueBranch } from "../kernel/names.ts";
 import { refArtifacts } from "../kernel/artifact-source.ts";
 import {
-  DESIGN_PAGE_SUFFIX,
-  designPagePath,
-  designPageVersion,
-} from "../kernel/design-page.ts";
+  isSystemDesignPage,
+  systemDesignPagePaths,
+  systemDesignPageVersion,
+} from "../kernel/system-design-page.ts";
 import { createKernelGit } from "../kernel/git.ts";
 import type { CommandRunner } from "../process/command.ts";
 import type { Artifact } from "./api-types.ts";
@@ -127,7 +127,7 @@ function linkedPath(document: string, target: string): string | null {
 }
 
 /**
- * Finds the design page, spec, plan, mockups and diagrams of an issue in committed Git
+ * Finds the system design page, spec, plan, mockups and diagrams of an issue in committed Git
  * objects. A Git failure throws. A skipped document calls `warn`.
  */
 export function createIssueDocumentReader(
@@ -303,18 +303,18 @@ export function createIssueDocumentReader(
       }
     }
     const files = new Map<string, string>();
-    /** Adds an HTML file. False when the ref does not have it. */
+    /** Adds an HTML file, if the ref has it. */
     const addPage = async (
       ref: Ref,
       path: string,
       kind: "design" | ReturnType<typeof htmlKind>,
       title: string,
-    ): Promise<boolean> => {
+    ): Promise<void> => {
       const found = await entry(ref.commit, path);
-      if (!found) return false;
+      if (!found) return;
       if (found.size > HTML_LIMIT) {
         skip(found.blob, path);
-        return true;
+        return;
       }
       const name = (text: string) =>
         `${kind}-${createHash("sha256").update(text).digest("hex").slice(0, 12)}`;
@@ -335,26 +335,53 @@ export function createIssueDocumentReader(
         artifacts.unshift({
           ...page,
           kind,
-          version: designPageVersion(found.blob),
+          version: systemDesignPageVersion(found.blob),
         });
       else artifacts.push({ ...page, kind });
-      return true;
     };
     // The name gives the page, not a link: an approved spec may have none.
     // Planning can update the page with the plan, so the plan's ref is first. It
     // can have the spec without the page, so other refs with this version of the
     // spec come last. A ref with another version can have the page of an old design.
+    // Planning deletes a page that it cannot keep correct, so a page that an
+    // earlier ref deleted must not come back from a later one.
     const spec = sources.find((source) => source.kind === "spec");
     if (spec) {
       const plan = sources.find((source) => source.kind === "plan");
-      const path = designPagePath(spec.path);
+      const paths = systemDesignPagePaths(spec.path);
       const own = plan ? [plan.ref, spec.ref] : [spec.ref];
       const version = async (ref: Ref) =>
         (await entry(ref.commit, spec.path))?.blob;
       const wanted = await version(spec.ref);
+      const without: Ref[] = [];
+      const deleted = async (ref: Ref, path: string) =>
+        !!(
+          await git([
+            "log",
+            "-1",
+            "--diff-filter=D",
+            "--format=%H",
+            ref.commit,
+            "--",
+            path,
+          ])
+        ).stdout.trim();
       for (const ref of new Set([...own, ...refs])) {
         if (!own.includes(ref) && (await version(ref)) !== wanted) continue;
-        if (await addPage(ref, path, "design", spec.title)) break;
+        const found = await Promise.all(
+          paths.map((path) => entry(ref.commit, path)),
+        );
+        const path = paths.find((_, index) => found[index]);
+        if (!path) {
+          without.push(ref);
+          continue;
+        }
+        const removed = await Promise.all(
+          without.map((earlier) => deleted(earlier, path)),
+        );
+        if (!removed.includes(true))
+          await addPage(ref, path, "design", spec.title);
+        break;
       }
     }
     const seen = new Set<string>();
@@ -362,9 +389,8 @@ export function createIssueDocumentReader(
       for (const link of source.links) {
         if (files.size >= HTML_ENTRIES) break;
         const path = linkedPath(source.path, link.target);
-        // A linked design page is this issue's own, or its parent's.
-        if (!path || seen.has(path) || path.endsWith(DESIGN_PAGE_SUFFIX))
-          continue;
+        // A linked system design page is this issue's own, or its parent's.
+        if (!path || seen.has(path) || isSystemDesignPage(path)) continue;
         seen.add(path);
         await addPage(
           source.ref,

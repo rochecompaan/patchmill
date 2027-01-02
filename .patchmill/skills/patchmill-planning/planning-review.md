@@ -1,14 +1,15 @@
 # Planning review brief
 
 Review the supplied planning documents in a fresh context. Be adversarial: look
-for gaps, contradictions, wrong assumptions, and risky design choices. The scope
-is a specification, an implementation plan, or both, as the planner supplies.
-Review each document in scope against the issue requirements and acceptance
-criteria, repository instructions, existing code, and the other documents. The
-planner supplies exact repository/worktree, scope, artifact paths, input
-documents, base revision, resolved decisions, and installed guidance paths.
-Treat the planner's summary and candidate file list as claims and discovery
-hints, not evidence. Approved documents and a Parent spec are inputs, not scope.
+for gaps, contradictions, wrong assumptions, and risky system design choices.
+The scope is a specification, an implementation plan, or both, as the planner
+supplies. Review each document in scope against the issue requirements and
+acceptance criteria, repository instructions, existing code, and the other
+documents. The planner supplies exact repository/worktree, scope, artifact
+paths, input documents, base revision, resolved decisions, and installed
+guidance paths. Treat the planner's summary and candidate file list as claims
+and discovery hints, not evidence. Approved documents and a Parent spec are
+inputs, not scope.
 
 ## Authority and inputs
 
@@ -24,11 +25,16 @@ system-wide or context-specific ADRs when present. Read relevant legacy
 `CONTEXT` documents and explicit deferred resolutions. Do not demand new domain
 artifacts for a non-architectural change.
 
-## Design page
+## System design page
 
-A developer may approve the design from the design page alone, so an error there
-is as serious as an error in the spec. Print its data with
-`node <skills-dir>/patchmill-design-page/scripts/design-page.mjs data <page>`.
+The page is optional. If the spec has none, skip this section. A missing page is
+not a finding. If a page exists beside the spec and the planner did not supply
+it, report that as a blocker. The page is a guide that helps a developer to read
+the spec, the plan, and the code, so an error there is as serious as an error in
+the spec.
+
+Print its data with
+`node <skills-dir>/patchmill-system-design-page/scripts/system-design-page.mjs data <page>`.
 
 - Check each entry against the spec and, when it exists, the plan. Check
   "today", each `before` signature, and each removed method against the code at
@@ -36,16 +42,16 @@ is as serious as an error in the spec. Print its data with
 - Look for what is missing: a material module, method, term, rule, gap, file, or
   decision that the spec or plan has and the page does not.
 - Check that each `none` reason is true.
-- When the spec was approved before this plan and had a design page then,
+- When the spec was approved before this plan and had a system design page then,
   compare the page with that approved page. If the two files are the same, the
   plan did not change the page, and that is correct. If they differ, the page
   must contain the approved version, so that it can list what changed.
-- An older spec can have no page. Its new page has no approved version, and that
-  is correct.
+- An approved spec can have no page. Its new page has no approved version, and
+  that is correct.
 
-A missing page, a wrong entry, or a missing material change is a blocker.
-Wording is a suggestion. Do not review layout or colours. Do not install tools
-or start a browser.
+A wrong entry or a missing material change is a blocker. Wording is a
+suggestion. Do not review layout or colours. Do not install tools or start a
+browser.
 
 ## Independent architecture survey
 
@@ -163,6 +169,6 @@ the planner can record it as an open assumption or ask the maintainer. A
 conflict with an ADR must identify that decision and the contradiction.
 
 For a scoped confirmation, review the accepted corrections and their effects,
-including architectural effects. Do not reopen unrelated design preferences.
-Never grant approval, change a human gate, or claim implemented behavior from an
-unexecuted plan.
+including architectural effects. Do not reopen unrelated system design
+preferences. Never grant approval, change a human gate, or claim implemented
+behavior from an unexecuted plan.

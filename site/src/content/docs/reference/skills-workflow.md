@@ -27,7 +27,7 @@ for how merge gates connect the phases.
 ## Where the skills fit
 
 The [factory floor](/getting-started/factory-floor/) shows the whole flow from
-triage to a merged pull request. This page zooms in on its triage, design
+triage to a merged pull request. This page zooms in on its triage, system design
 office, and assembly line stations.
 
 Legend: blue = kernel entry skill, green = Patchmill sibling skill, light green
@@ -72,11 +72,15 @@ flowchart TD
     G -- yes --> H["anthropic:frontend-design<br/>docs/mockups/*.html"]:::up
     G -- no --> I
     H --> I["Write spec<br/>se:simple-english"]:::up
-    I --> J["patchmill:patchmill-design-page<br/>Build the design page"]:::pm
+    I --> W{"System design page wanted?"}
+    W -- yes --> J["patchmill:patchmill-system-design-page<br/>Build the system design page"]:::pm
+    W -- no --> K
     J --> K{"Stage"}
     K -- spec --> PUB["Commit, push,<br/>spec planning PR"]
     K -- "plan / implementation" --> L["sp:writing-plans<br/>se:simple-english"]:::up
-    L --> M["patchmill:patchmill-design-page<br/>Update the design page"]:::pm
+    L --> X{"System design page exists?"}
+    X -- yes --> M["patchmill:patchmill-system-design-page<br/>Update the system design page"]:::pm
+    X -- no --> N
     M --> N["Fresh reviewer<br/>patchmill:plan-review.md"]:::file
     N --> O["Record Plan review<br/>section in plan"]
     O --> PUB2["Commit, push;<br/>plan PR when the gate requires it"]

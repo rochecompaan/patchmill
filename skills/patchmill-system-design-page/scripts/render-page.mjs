@@ -1,4 +1,4 @@
-/** Turns the data of a design page into one HTML file, and reads it back. */
+/** Turns the data of a system design page into one HTML file, and reads it back. */
 import fs from "node:fs";
 import { pageChanges } from "./page-data.mjs";
 
@@ -103,7 +103,7 @@ const DOT = '<span class="moved"><span>, changed since approval</span></span>';
 
 const changeList = (changes) =>
   changes.length
-    ? `<details class="planned"><summary><span class="moved"></span><b>${changes.length} change${changes.length === 1 ? "" : "s"}</b> since this design was approved</summary><ul>${each(
+    ? `<details class="planned"><summary><span class="moved"></span><b>${changes.length} change${changes.length === 1 ? "" : "s"}</b> since this system design was approved</summary><ul>${each(
         changes,
         (c) => `<li>${SIGNS[c.change]} ${c.change}: ${code(c.text)}</li>`,
       )}</ul></details>`
@@ -139,7 +139,7 @@ export function renderPage(data, approved) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Design · ${escape(data.title)}</title>
+<title>System design · ${escape(data.title)}</title>
 <style>
 ${asset("page.css")}</style>
 <script>
@@ -149,11 +149,11 @@ if (window.self !== window.top) document.documentElement.classList.add("framed")
 </head>
 <body>
 <main>
-<div class="eyebrow">Planned design${data.issue ? ` · Issue #${data.issue}` : ""}</div>
+<div class="eyebrow">Planned system design${data.issue ? ` · Issue #${data.issue}` : ""}</div>
 <h1>${escape(data.title)}</h1>
 <p class="lead">${prose(data.summary)}</p>
-${approved && !changes.length ? say("Nothing has changed since this design was approved.") : ""}
-<div class="tabs" role="tablist" aria-label="Design">${each(
+${approved && !changes.length ? say("Nothing has changed since this system design was approved.") : ""}
+<div class="tabs" role="tablist" aria-label="System design">${each(
     tabs,
     (t) =>
       `<button role="tab" id="t-${t.id}" aria-controls="${t.id}"${t.empty ? ' class="none"' : ""}>${t.name}${t.changes.length ? DOT : ""}</button>`,
@@ -183,7 +183,7 @@ export function readPageData(html) {
       ),
     )?.[1];
   const data = stored("page-data");
-  if (data === undefined) throw new Error("this is not a design page");
+  if (data === undefined) throw new Error("this is not a system design page");
   return {
     data: JSON.parse(data),
     approved: JSON.parse(stored("approved-data") ?? "null"),

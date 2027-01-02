@@ -38,7 +38,7 @@ export function mountArtifactViewer(dialog) {
         "div",
         "vw-kind",
         {
-          design: "Design page",
+          design: "System design page",
           spec: "Spec",
           plan: "Plan",
           mockup: "Mockup",

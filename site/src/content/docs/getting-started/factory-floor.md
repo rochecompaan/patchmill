@@ -27,7 +27,7 @@ flowchart TD
     s3["🧹 <b>3 · Pre-shift Maintenance</b><br/>Clean up merged work, fix conflicting PRs"]
     s4["📋 <b>4 · Dispatch & Claim</b><br/>Claim the oldest unblocked ready issue"]
     s5["🧭 <b>5 · Foreman</b><br/>Read git and the host to choose the next step"]
-    s6["📐 <b>6 · Design Office</b><br/>The agent writes the spec and the plan"]
+    s6["📐 <b>6 · System Design Office</b><br/>The agent writes the spec and the plan"]
     s7["🔩 <b>7 · Assembly Line</b><br/>The agent builds, tests, reviews, and passes CI"]
     s8["✅ <b>8 · Final Inspection</b><br/>The kernel verifies the PR closes the issue"]
     s9["🚚 <b>9 · Shipping</b><br/>Label agent-done, post summary and cost"]
@@ -43,19 +43,19 @@ flowchart TD
 
 ## Stations
 
-| #   | Station                                                                         | Code                                                       | What happens                                                                                                           |
-| --- | ------------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 0   | [Commissioning](/getting-started/quickstart/)                                   | `init`, `auth`, `labels setup`, `doctor`                   | You set up the factory once.                                                                                           |
-| 1   | [Receiving dock](/getting-started/configuration/#host-and-trust)                | host CLI (`gh` / `tea`)                                    | Open issues arrive as raw material.                                                                                    |
-| 2   | [Triage](/using-patchmill/triage/)                                              | `src/kernel/triage.ts`, `patchmill-issue-triage`           | Each issue gets `agent-ready`, `needs-info`, or `agent-unsuitable`. Triage adds blocker links.                         |
-| 3   | [Pre-shift maintenance](/using-patchmill/run/#merge-conflicts)                  | `src/kernel/merged-cleanup-sweep.ts`, `merge-conflicts.ts` | Patchmill cleans up merged issues. A `done` pull request that now conflicts with the base is fixed before new work.    |
-| 4   | [Dispatch and claim](/using-patchmill/run-once/#claim-and-release)              | `src/kernel/issue-selection.ts`, `src/kernel/lock.ts`      | Patchmill picks the oldest ready issue with all blockers closed, locks it, and labels it `in-progress`.                |
-| 5   | [Foreman](/using-patchmill/run-once/#phase-derivation)                          | `src/kernel/facts.ts`, `src/kernel/phase.ts`               | `derivePhase` reads git and the host to choose the next step. It keeps no remembered state.                            |
-| 6   | [Design office](/reference/agent-workflow-lifecycle/#human-review-and-merge)    | `src/kernel/planning-workspace.ts`, `patchmill-planning`   | The agent writes the spec, then the plan. Each optional planning gate opens a planning pull request.                   |
-| 7   | [Assembly line](/reference/skills-workflow/#implementation)                     | `patchmill-implementation`                                 | The agent prepares, builds, gets a reviewer subagent review, opens a draft pull request, and repairs CI at most twice. |
-| 8   | [Final inspection](/using-patchmill/run-once/#outcome-checks)                   | `src/kernel/verify.ts`                                     | The kernel checks the pull request itself. The agent's "done" is not enough.                                           |
-| 9   | [Shipping](/using-patchmill/run-once/#cost-reporting)                           | `src/kernel/publish.ts`                                    | Patchmill labels the issue `agent-done`, posts a comment with the cost, and writes `result.json`.                      |
-| 10  | [Customer acceptance](/reference/agent-workflow-lifecycle/#cleanup-after-merge) | none                                                       | You review and merge. `src/kernel/merged-cleanup.ts` then removes the worktrees.                                       |
+| #   | Station                                                                             | Code                                                       | What happens                                                                                                           |
+| --- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 0   | [Commissioning](/getting-started/quickstart/)                                       | `init`, `auth`, `labels setup`, `doctor`                   | You set up the factory once.                                                                                           |
+| 1   | [Receiving dock](/getting-started/configuration/#host-and-trust)                    | host CLI (`gh` / `tea`)                                    | Open issues arrive as raw material.                                                                                    |
+| 2   | [Triage](/using-patchmill/triage/)                                                  | `src/kernel/triage.ts`, `patchmill-issue-triage`           | Each issue gets `agent-ready`, `needs-info`, or `agent-unsuitable`. Triage adds blocker links.                         |
+| 3   | [Pre-shift maintenance](/using-patchmill/run/#merge-conflicts)                      | `src/kernel/merged-cleanup-sweep.ts`, `merge-conflicts.ts` | Patchmill cleans up merged issues. A `done` pull request that now conflicts with the base is fixed before new work.    |
+| 4   | [Dispatch and claim](/using-patchmill/run-once/#claim-and-release)                  | `src/kernel/issue-selection.ts`, `src/kernel/lock.ts`      | Patchmill picks the oldest ready issue with all blockers closed, locks it, and labels it `in-progress`.                |
+| 5   | [Foreman](/using-patchmill/run-once/#phase-derivation)                              | `src/kernel/facts.ts`, `src/kernel/phase.ts`               | `derivePhase` reads git and the host to choose the next step. It keeps no remembered state.                            |
+| 6   | [System design office](/reference/agent-workflow-lifecycle/#human-review-and-merge) | `src/kernel/planning-workspace.ts`, `patchmill-planning`   | The agent writes the spec, then the plan. Each optional planning gate opens a planning pull request.                   |
+| 7   | [Assembly line](/reference/skills-workflow/#implementation)                         | `patchmill-implementation`                                 | The agent prepares, builds, gets a reviewer subagent review, opens a draft pull request, and repairs CI at most twice. |
+| 8   | [Final inspection](/using-patchmill/run-once/#outcome-checks)                       | `src/kernel/verify.ts`                                     | The kernel checks the pull request itself. The agent's "done" is not enough.                                           |
+| 9   | [Shipping](/using-patchmill/run-once/#cost-reporting)                               | `src/kernel/publish.ts`                                    | Patchmill labels the issue `agent-done`, posts a comment with the cost, and writes `result.json`.                      |
+| 10  | [Customer acceptance](/reference/agent-workflow-lifecycle/#cleanup-after-merge)     | none                                                       | You review and merge. `src/kernel/merged-cleanup.ts` then removes the worktrees.                                       |
 
 ## Detailed view
 
@@ -100,7 +100,7 @@ flowchart TD
     end
 
     %% ───────────── DESIGN ─────────────
-    subgraph S6["📐 Station 6 · Design Office — Planning<br/>skill: patchmill-planning"]
+    subgraph S6["📐 Station 6 · System Design Office — Planning<br/>skill: patchmill-planning"]
         spec["Stage spec<br/>write the spec"]
         plan["Stage plan<br/>write and review the plan"]
         gate{"Spec gate<br/>required?"}

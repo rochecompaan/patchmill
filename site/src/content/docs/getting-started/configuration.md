@@ -421,7 +421,8 @@ shell without opening Pi chat. See
     "requireSpecApproval": "require-spec-approval",
     "skipSpecApproval": "skip-spec-approval",
     "requirePlanApproval": "require-plan-approval",
-    "skipPlanApproval": "skip-plan-approval"
+    "skipPlanApproval": "skip-plan-approval",
+    "includeSystemDesignPage": "include-system-design-page"
   },
   "paths": {
     "specsDir": "docs/specs",

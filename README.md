@@ -8,8 +8,8 @@
 
 Patchmill turns issues in your issue tracker into pull requests. It uses an AI
 coding agent ([Pi](https://github.com/earendil-works/pi)) to read an issue,
-write a design and a plan, write the code, and open a pull request. You review
-and merge the pull request.
+write a system design and a plan, write the code, and open a pull request. You
+review and merge the pull request.
 
 You can change how the agent does its work. Skills (Markdown instruction files
 for the agent) define how it triages, plans, codes, reviews, and collects
@@ -33,7 +33,8 @@ through these steps:
    yourself.
 2. Claim: `patchmill run-once` selects one ready issue whose dependencies are
    closed. It labels the issue `in-progress`.
-3. Plan: the agent writes a spec (a design document) and an implementation plan.
+3. Plan: the agent writes a spec (a system design document) and an
+   implementation plan.
 4. Implement: the agent writes the code and tests in a git worktree (a separate
    checkout of your repository). Then it opens a pull request that closes the
    issue.
@@ -466,6 +467,12 @@ measurements, set `LAYOUT_EVIDENCE` to a local JSON path.
 `agent-done` means that the pull request exists. It does not mean that the pull
 request merged.
 
+The `include-system-design-page` label asks Planning to make a system design
+page, one HTML page that is a guide to the system design. A human sets and
+removes it. Without the label, an interactive run asks once, and an unattended
+run makes no page. See
+[Opt-in label](https://patchmill.dev/reference/workflow-labels/#opt-in-label).
+
 Four approval labels select the planning gates of one issue:
 `require-spec-approval`, `skip-spec-approval`, `require-plan-approval` and
 `skip-plan-approval`. A human sets and removes them. For each stage, the
@@ -505,7 +512,8 @@ Each key is optional. Patchmill rejects unknown keys by name.
     "requireSpecApproval": "require-spec-approval",
     "skipSpecApproval": "skip-spec-approval",
     "requirePlanApproval": "require-plan-approval",
-    "skipPlanApproval": "skip-plan-approval"
+    "skipPlanApproval": "skip-plan-approval",
+    "includeSystemDesignPage": "include-system-design-page"
   },
   "paths": {
     "specsDir": "docs/specs",
@@ -624,9 +632,10 @@ computer. The default is `"labels"`.
 
 In local mode, Patchmill keeps issue copies and status history in
 `.patchmill/state/`. It does not use status labels or status comments. It still
-reads the approval labels, which you create on the host by hand. It still posts
-questions, opens pull requests, adds cost reports to pull request bodies, and
-adds dependency links. Questions are the only issue comments that it posts.
+reads the approval labels and the `include-system-design-page` label, which you
+create on the host by hand. It still posts questions, opens pull requests, adds
+cost reports to pull request bodies, and adds dependency links. Questions are
+the only issue comments that it posts.
 
 `patchmill status` reads the local state without a sync, and shows the time of
 the last sync. It reads the blockers of ready and in-progress issues live from
