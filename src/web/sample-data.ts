@@ -3,6 +3,7 @@ import { sampleBoard } from "./samples/board.ts";
 import { sampleArtifacts } from "./samples/artifacts.ts";
 import { sampleIssueTexts } from "./samples/issue-texts.ts";
 import { issueTextResponse } from "./issue-text.ts";
+import { sampleQueue } from "./samples/queue.ts";
 import { sampleThreads } from "./samples/threads.ts";
 
 function freeze(value: unknown): void {
@@ -72,8 +73,11 @@ export function createSampleRunDataSource(): RunDataSource {
     ),
   };
   freeze(snapshot);
+  const queue = sampleQueue(issues);
+  freeze(queue);
   return {
     snapshot: async () => snapshot,
+    queue: async () => ({ snapshot, queue }),
     async issueText(number) {
       const issue = issues.find((summary) => summary.number === number);
       const text = sampleIssueTexts[String(number)];

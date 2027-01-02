@@ -226,6 +226,9 @@ Ready issues. The hook can only order the eligible issues. It runs only when two
 or more issues are eligible, and not for `--issue N`. In control-plane mode, the
 control plane assigns the oldest eligible issue and does not use the hook.
 
+The Queue view of the web board also runs the hook. See
+[The web board runs the hook too](#the-web-board-runs-the-hook-too).
+
 ### Write a selection hook
 
 A relative path resolves from the repository root, and the script runs there.
@@ -294,6 +297,27 @@ console.log(JSON.stringify({ order }));
 
 Run `patchmill run-once --dry-run` to test the hook. The `Selection` row shows
 the reason for the selected issue.
+
+### The web board runs the hook too
+
+The [Queue view](/using-patchmill/run/#see-the-order-on-the-web-board) of
+`patchmill serve` runs the script to show the order. It can run it two times for
+one view:
+
+- **The ranking run** gets the eligible issues, as in a run. Its answer gives
+  the order and the reasons.
+- **The groups run** gets all issues that are not started, also those that
+  cannot start yet. Each one has the status `ready`. The board uses only the
+  `group` values and their order. This run never changes which issue Patchmill
+  starts.
+
+The server runs the script again only when its input or the script file changes,
+or 5 minutes after a failure. A change in a file that the script imports counts
+only after the next change of the input, or a restart of the server.
+
+The script runs with the environment of the server. Use only a script that you
+trust. The script must not change anything, and it must be safe to run many
+times.
 
 ### When the hook fails
 

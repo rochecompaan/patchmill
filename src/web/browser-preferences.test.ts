@@ -62,6 +62,8 @@ test("the board view falls back to columns", () => {
   assert.equal(map.get("patchmill-board-view"), "rows");
   assert.equal(readBoardView(storage), "rows");
   map.set("patchmill-board-view", "queue");
+  assert.equal(readBoardView(storage), "queue");
+  map.set("patchmill-board-view", "list");
   assert.equal(readBoardView(storage), "columns");
   assert.equal(readBoardView(null), "columns");
   assert.doesNotThrow(() => saveBoardView(null, "rows"));

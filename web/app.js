@@ -104,6 +104,11 @@ const latest = createLatest(
 let boardView = readBoardView(storage);
 /** Stages that the reader opened in Rows. @type {Set<import('../src/web/api-types.ts').ColumnId>} */
 const openedStages = new Set();
+/** What the reader opened in Queue: reasons by issue, waiting lists by section. */
+const openedQueue = {
+  /** @type {Set<number>} */ reasons: new Set(),
+  /** @type {Set<string>} */ waiting: new Set(),
+};
 const viewSwitch = mountViewSwitch(
   /** @type {HTMLElement} */ (document.getElementById("view-switch")),
   {
@@ -113,6 +118,7 @@ const viewSwitch = mountViewSwitch(
       boardView = view;
       saveBoardView(storage, view);
       render();
+      controller.viewChanged();
     },
   },
 );
@@ -172,7 +178,7 @@ function render() {
       current,
       name,
       drafts,
-      { view: boardView, opened: openedStages },
+      { view: boardView, opened: openedStages, ...openedQueue },
       textIssue === null ? null : texts.get(textIssue),
     ),
   );
@@ -468,6 +474,7 @@ const controller = createPageController({
     render();
   },
   visible: () => !document.hidden,
+  view: () => boardView,
   clock: {
     after: (ms, fn) => {
       const id = window.setTimeout(fn, ms);
@@ -647,6 +654,17 @@ document.addEventListener("click", (event) => {
       if (!openedStages.delete(stage)) openedStages.add(stage);
       render();
     }
+  } else if (action === "toggle-place") {
+    const issue = Number(
+      target.closest("[data-place]")?.getAttribute("data-place"),
+    );
+    if (!openedQueue.reasons.delete(issue)) openedQueue.reasons.add(issue);
+    render();
+  } else if (action === "toggle-waiting") {
+    const id =
+      target.closest("[data-waiting]")?.getAttribute("data-waiting") ?? "";
+    if (!openedQueue.waiting.delete(id)) openedQueue.waiting.add(id);
+    render();
   } else if (action === "reload") void controller.retry();
   else if (action === "toggle-reason") {
     // Expand or collapse a clamped stop reason in place, without a render.

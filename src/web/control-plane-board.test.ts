@@ -207,3 +207,74 @@ test("issue text comes from the store, not from the host", async (t) => {
   assert.equal(await source.issueText!(2), null);
   assert.equal(await source.issueText!(99), null);
 });
+
+test("the queue follows the selection of the control plane", async (t) => {
+  const { source, store, write } = await setup(t);
+  for (const n of [1, 2, 3]) write(n, "ready");
+  const dependency = { number: 9, state: "closed" as const };
+  store.storeDependencies(
+    new Map([
+      [1, [{ ...dependency, repository: "other/repo" }]],
+      [2, [{ ...dependency, repository: "Owner/Repo" }]],
+      [3, []],
+    ]),
+  );
+  // Without the pull request of issue 1, no issue is started.
+  store.applyDownload({
+    full: false,
+    startedAt: "2026-12-04T09:30:00.000Z",
+    issues: [],
+    comments: [],
+    pullRequests: [],
+  });
+  const { queue } = await source.queue!();
+  assert.deepEqual(
+    queue.sections.map((section) => [
+      section.name,
+      section.ready.map((line) => line.issue),
+      section.waiting.map((line) => [line.issue, line.waitsFor]),
+    ]),
+    [["Queue", store.selectable(), [[1, "waits for another issue"]]]],
+  );
+  assert.deepEqual(store.selectable(), [2, 3]);
+  assert.equal(queue.next, 2);
+  assert.equal(
+    queue.note,
+    "The control plane starts the oldest ready issue first.",
+  );
+  store.nextAssignment({ runner: "r", mode: "unattended" });
+  assert.equal((await source.queue!()).queue.next, 3);
+});
+
+test("a status change during the read does not mix two states", async (t) => {
+  const { source, store, write } = await setup(t);
+  store.applyDownload({
+    full: false,
+    startedAt: "2026-12-04T09:30:00.000Z",
+    issues: [],
+    comments: [],
+    pullRequests: [],
+  });
+  store.storeDependencies(new Map([1, 2, 3].map((n) => [n, []])));
+  write(2, "ready");
+  // The board read ends with its last synchronous call to the store.
+  const syncedAt = store.syncedAt.bind(store);
+  t.mock.method(store, "syncedAt", () => {
+    queueMicrotask(() => {
+      if (store.issue(1)!.status === "untriaged") write(1, "ready");
+    });
+    return syncedAt();
+  });
+  const { queue } = await source.queue!();
+  assert.deepEqual(store.selectable(), [1, 2], "the change came");
+  assert.equal(queue.next, 2);
+  assert.deepEqual(
+    queue.sections.flatMap(({ waiting }) =>
+      waiting.map((line) => [line.issue, line.waitsFor]),
+    ),
+    [
+      [1, "waits for triage"],
+      [3, "waits for triage"],
+    ],
+  );
+});

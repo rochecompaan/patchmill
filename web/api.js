@@ -1,9 +1,10 @@
 /** @typedef {import('../src/web/api-types.ts').BoardResponse} BoardResponse */
+/** @typedef {import('../src/web/api-types.ts').QueueResponse} QueueResponse */
 /** @typedef {import('../src/web/api-types.ts').IssueResponse} IssueResponse */
 /** @typedef {import('../src/web/api-types.ts').IssueTextResponse} IssueTextResponse */
 /** @typedef {'start'|'messages'|'answers'|'stop-reply'|'pause'} SessionAction */
 /** @typedef {{ok:true,duplicate:boolean}|{ok:false,status:number,code:string,message:string}} SessionResult */
-/** @typedef {{board(signal?:AbortSignal):Promise<BoardResponse>,issue(number:number,signal?:AbortSignal):Promise<IssueResponse>,issueText(number:number):Promise<IssueTextResponse>,session(issue:number,action:SessionAction,body:Record<string,string>):Promise<SessionResult>,typing(issue:number,author:string,typing:boolean):Promise<boolean>,attending(issue:number,clientId:string,connectionId:string,attending:boolean,seq:number,keepalive?:boolean):Promise<boolean>}} ApiClient */
+/** @typedef {{board(signal?:AbortSignal):Promise<BoardResponse>,queue(signal?:AbortSignal):Promise<QueueResponse>,issue(number:number,signal?:AbortSignal):Promise<IssueResponse>,issueText(number:number):Promise<IssueTextResponse>,session(issue:number,action:SessionAction,body:Record<string,string>):Promise<SessionResult>,typing(issue:number,author:string,typing:boolean):Promise<boolean>,attending(issue:number,clientId:string,connectionId:string,attending:boolean,seq:number,keepalive?:boolean):Promise<boolean>}} ApiClient */
 export class ApiRequestError extends Error {
   /** @param {number} status */
   constructor(status) {
@@ -43,6 +44,7 @@ export function createApi(
   }
   return {
     board: (signal) => get("/api/board", signal),
+    queue: (signal) => get("/api/queue", signal),
     /** A best-effort typing signal; it never throws. */
     async typing(issue, author, typing) {
       try {

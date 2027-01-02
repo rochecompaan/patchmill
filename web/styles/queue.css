@@ -1,0 +1,230 @@
+/* ---------- queue ---------- */
+.queue {
+  container: queue / inline-size;
+  max-width: 1560px;
+  margin: 0 auto;
+  padding: 16px 0 48px;
+  overflow-wrap: anywhere;
+}
+.queue-note {
+  margin: 0 24px;
+  padding: 10px 0 12px;
+  font-size: 13.5px;
+  color: var(--dim);
+}
+.lot {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  margin: 0 24px;
+}
+.lot + .lot {
+  border-top: 1px solid var(--line-soft);
+}
+.lot-head {
+  position: sticky;
+  top: var(--topbar-h);
+  align-self: start;
+  min-width: 0;
+  padding: 16px 28px 28px 0;
+}
+.lot-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.lot-count {
+  margin: 8px 0 0;
+  font: 12px var(--font-mono);
+  color: var(--dim);
+}
+/* One line runs through every section: the order never starts again. */
+.lot-body {
+  position: relative;
+  padding: 12px 0 22px;
+}
+.lot-body::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 21px;
+  width: 2px;
+  background: color-mix(in srgb, var(--brass) 45%, transparent);
+}
+.lot:last-child .lot-body::before {
+  bottom: 40px;
+}
+.lot .line {
+  grid-template-columns:
+    30px 46px minmax(0, 1fr) fit-content(35%) fit-content(25%)
+    52px;
+  padding-left: 7px;
+  box-shadow: none;
+}
+.place {
+  position: relative;
+  display: grid;
+  place-items: center;
+  /* A wide number grows to both sides, so it stays on the line. */
+  justify-self: center;
+  width: max-content;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 4px;
+  white-space: nowrap;
+  font: 600 12.5px var(--font-mono);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--brass) 45%, transparent);
+  border-radius: 13px;
+}
+button.place {
+  cursor: pointer;
+  scroll-margin-top: calc(var(--topbar-h) + 8px);
+}
+button.place:hover,
+button.place[aria-expanded="true"] {
+  border-color: var(--brass);
+}
+.place.is-dot {
+  min-width: 0;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  background: var(--neutral);
+  border: 3px solid var(--bg);
+  outline: 1px solid var(--line-hover);
+}
+.is-live .place.is-dot {
+  background: var(--live);
+}
+.is-waiting .place.is-dot {
+  background: var(--brass);
+}
+.is-blocked .place.is-dot {
+  background: var(--stop);
+}
+.place.is-held {
+  color: var(--faint);
+  border-color: var(--line);
+  border-style: dashed;
+}
+/* These texts answer "why", so never cut them. */
+.lot .line-note {
+  white-space: normal;
+}
+.line.is-next {
+  margin: 2px 0 8px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+  background: var(--panel);
+  border: 1px solid var(--brass);
+  border-radius: var(--r-m);
+}
+/* Keep the number on the line, inside the border. */
+.lot .line.is-next {
+  padding-left: 6px;
+}
+.is-next .line-title {
+  font-size: 17px;
+}
+.is-next .place {
+  color: var(--on-brass);
+  background: var(--brass);
+}
+.held {
+  position: relative;
+  margin: 6px 0 0 44px;
+  padding: 6px 8px;
+  font: 500 13px var(--font-ui);
+  color: var(--brass);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-s);
+  cursor: pointer;
+  scroll-margin-top: calc(var(--topbar-h) + 8px);
+}
+.held::before {
+  content: "▸ ";
+}
+.held[aria-expanded="true"]::before {
+  content: "▾ ";
+}
+.held:hover {
+  background: var(--panel);
+}
+.progress {
+  margin-top: 12px;
+}
+.progress-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+.progress i {
+  background: var(--line-hover);
+  border-radius: 2px;
+}
+.progress i.is-closed {
+  background: var(--live);
+}
+.progress i.is-started {
+  background: var(--brass);
+}
+.progress i.is-ready {
+  background: var(--neutral);
+}
+.progress-bar i {
+  flex-basis: 0;
+}
+.progress-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 7px 0 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+.progress-text span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.progress-text i {
+  width: 8px;
+  height: 8px;
+}
+@container (width > 830px) {
+  .lot .line-labels:has(+ .line-state:empty) {
+    grid-column: 4 / -2;
+  }
+}
+@container (width <= 830px) {
+  .lot .line {
+    grid-template-columns: 30px 46px minmax(0, 1fr) auto;
+  }
+  .lot .line :is(.line-main, .line-labels, .line-state) {
+    grid-column: 3;
+  }
+  .lot .issue-icon {
+    grid-area: 1 / -2;
+  }
+}
+@container queue (width <= 760px) {
+  .queue-note,
+  .lot {
+    margin-inline: 12px;
+  }
+  .lot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lot-head {
+    position: static;
+    padding: 18px 0 8px;
+  }
+  /* The number goes above the title, which then has the full width. */
+  .lot .line :is(.line-main, .line-labels, .line-state) {
+    grid-column: 2 / -1;
+  }
+}

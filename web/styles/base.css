@@ -541,7 +541,8 @@ main:focus-visible {
     padding-right: 3px;
   }
 }
-@media (max-width: 380px) {
+/* Three view buttons need this room, also beside a scrollbar. */
+@media (max-width: 450px) {
   .topbar {
     gap: 5px;
     padding: 0 8px;
@@ -555,6 +556,18 @@ main:focus-visible {
   .wait-notify-btn {
     padding: 0 8px;
     text-transform: capitalize;
+  }
+}
+/* A window of 320px can lose 15px to its scrollbar. */
+@media (max-width: 340px) {
+  .topbar {
+    gap: 3px;
+  }
+  .view-switch button {
+    width: 24px;
+  }
+  .wait-notify-btn {
+    padding: 0 5px;
   }
 }
 @media (max-width: 520px) {

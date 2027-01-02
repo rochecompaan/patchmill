@@ -426,7 +426,8 @@ throttle
 `selectionHook`, that sets the order of the eligible issues in automatic
 selection. It gets the issues as JSON and returns the order, with a reason and
 an optional group for each issue. It only orders issues that the kernel already
-found eligible. _Avoid_: Selection gate, priority gate, Shared script
+found eligible. The Queue view also asks it for the groups of issues that cannot
+start yet. _Avoid_: Selection gate, priority gate, Shared script
 
 **Selection skill**: The deprecated predecessor of the Selection hook, set by
 `skills.selection`: a project-written skill that ranks the eligible issues in an
@@ -437,6 +438,11 @@ Selection gate, priority gate
 them, each with a reason. A Selection hook or a Selection skill makes it, and
 the kernel puts In Progress issues first. A failed Issue ranking falls back to
 oldest first. _Avoid_: Work queue
+
+**Queue view**: The view of the web board that shows the Issue ranking: started
+issues, then the eligible issues in their order, each with its reason, and the
+issues that cannot start yet with what they wait for. _Avoid_: Work queue,
+backlog
 
 **Operator control**: A maintainer instruction that changes runner intent, such
 as pause, resume, drain, or shutdown. _Avoid_: Workflow action

@@ -19,7 +19,7 @@ const NODE_EXTENSIONS = [".js", ".mjs", ".cjs"];
 /** The most characters of an error text in a warning. */
 const CAUSE_LIMIT = 300;
 
-type HookInput = {
+export type SelectionHookInput = {
   /** Oldest first. */
   eligible: TrackedIssue[];
   /** The script path from the configuration. */
@@ -39,11 +39,11 @@ type HookInput = {
  * can use it.
  */
 export async function rankWithHook(
-  input: HookInput,
+  input: SelectionHookInput,
 ): Promise<RankedIssue[] | "aborted"> {
   if (input.signal?.aborted) return "aborted";
   if (!input.eligible.length) return [];
-  const outcome = await runHook(input);
+  const outcome = await runSelectionHook(input);
   // A stop request ends the script, so its result says nothing.
   if (input.signal?.aborted) return "aborted";
   return settleRanking({
@@ -54,7 +54,30 @@ export async function rankWithHook(
   });
 }
 
-async function runHook(input: HookInput): Promise<RankingOutcome> {
+/** One issue of the hook input. The documentation lists these fields. */
+export function hookIssue(issue: TrackedIssue, milestone: Milestone | null) {
+  const { number, title, status, labels, createdAt } = issue;
+  return {
+    number,
+    title,
+    status,
+    labels,
+    createdAt,
+    milestone: milestone && {
+      title: milestone.title,
+      state: milestone.state,
+      dueOn: milestone.dueOn,
+    },
+  };
+}
+
+/**
+ * Runs the script once and returns its raw result. `rankWithHook` turns it
+ * into an Issue ranking.
+ */
+export async function runSelectionHook(
+  input: SelectionHookInput,
+): Promise<RankingOutcome> {
   const { eligible, hook, repoRoot, runner, signal } = input;
   const failed = (reason: string): RankingOutcome => ({
     kind: "failed",
@@ -80,14 +103,9 @@ async function runHook(input: HookInput): Promise<RankingOutcome> {
   const result = await runner(command, args, {
     cwd: repoRoot,
     stdin: JSON.stringify({
-      issues: eligible.map(({ number, title, status, labels, createdAt }) => ({
-        number,
-        title,
-        status,
-        labels,
-        createdAt,
-        milestone: milestones.get(number) ?? null,
-      })),
+      issues: eligible.map((issue) =>
+        hookIssue(issue, milestones.get(issue.number) ?? null),
+      ),
     }),
     processGroup: true,
     outputLimit: SELECTION_HOOK_OUTPUT_LIMIT,
@@ -117,7 +135,7 @@ async function runHook(input: HookInput): Promise<RankingOutcome> {
  * one, so the open issue list supplies it.
  */
 async function readMilestones(
-  input: HookInput,
+  input: SelectionHookInput,
 ): Promise<Map<number, Milestone | null>> {
   const { eligible, host } = input;
   const source = eligible.some((issue) => issue.milestone === undefined)

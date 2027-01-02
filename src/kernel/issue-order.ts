@@ -82,18 +82,28 @@ function inProgressFirst(ranked: RankedIssue[]): RankedIssue[] {
  * The Issue ranking: every eligible issue once, in final order, with its
  * reason. A failure falls back to oldest first. Warns at most once.
  */
-export function settleRanking(input: {
+export function settleRanking(
+  input: Parameters<typeof settleOutcome>[0],
+): RankedIssue[] {
+  return settleOutcome(input).ranked;
+}
+
+/** As settleRanking, with the cause when the order is only the fallback. */
+export function settleOutcome(input: {
   /** Oldest first. */
   eligible: TrackedIssue[];
   outcome: RankingOutcome;
   source: "hook" | "skill";
   warn: (message: string) => void;
-}): RankedIssue[] {
+}): { ranked: RankedIssue[]; failure: string | null } {
   const { eligible, outcome, source, warn } = input;
   const fallback = (cause: string) => {
     warn(`Selection ${source} failed: ${cause}; using oldest first.`);
     const reason = `oldest first (selection ${source} failed)`;
-    return inProgressFirst(eligible.map((issue) => ({ issue, reason })));
+    const ranked = inProgressFirst(
+      eligible.map((issue) => ({ issue, reason })),
+    );
+    return { ranked, failure: cause };
   };
   if (outcome.kind === "failed") return fallback(outcome.reason);
 
@@ -116,5 +126,5 @@ export function settleRanking(input: {
     );
   for (const issue of waiting.values())
     ranked.push({ issue, reason: NOT_RANKED_REASON });
-  return inProgressFirst(ranked);
+  return { ranked: inProgressFirst(ranked), failure: null };
 }

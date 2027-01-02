@@ -8,6 +8,8 @@ import type { CommandRunner } from "../process/command.ts";
 import { stateDir, StateStore } from "../state/store.ts";
 import type { WorkflowStatus } from "../kernel/workflow-state.ts";
 import { createHostBoardCache } from "./host-board-cache.ts";
+import { createIssueBlockers } from "./issue-blockers.ts";
+import { createQueueRanker, readBoardQueue } from "./queue-ranker.ts";
 import {
   emptyObservation,
   readIssueObservation,
@@ -50,6 +52,11 @@ export type BoardState = {
     issues: readonly Issue[];
     pullRequests: readonly PullRequest[];
     syncedAt: string | null;
+    /**
+     * The issues that the control plane can assign, in its order, as they were
+     * at this read. Null when a runner on this checkout selects the issues.
+     */
+    selectable: readonly number[] | null;
   }>;
   roles(issue: Issue): Promise<readonly WorkflowStatus[]>;
   /** Changes when anything the board shows for this issue changes. */
@@ -58,16 +65,27 @@ export type BoardState = {
   issue(number: number): Promise<Issue | null>;
   /** The issue with its comments. The board and the feed never need it. */
   issueText(issue: Issue): Promise<IssueText | null>;
+  /** The number of open dependencies, or null when they cannot be read. */
+  openBlockers(issue: Issue): Promise<number | null>;
   /** False when there are no run files to read, as in control-plane mode. */
   readonly readsRunFiles: boolean;
   checkRepository(): Promise<void>;
 };
 
+/** The host calls that the board makes. */
+type BoardHost = Pick<
+  Host,
+  | "listOpenIssues"
+  | "listOpenPullRequests"
+  | "viewIssue"
+  | "listIssueDependencies"
+>;
+
 /** Today's board state: the host board cache, labels or local state, and run files. */
 export function createFileBoardState(input: {
   repoRoot: string;
   config: PatchmillConfig;
-  host: Pick<Host, "listOpenIssues" | "listOpenPullRequests" | "viewIssue">;
+  host: BoardHost;
   metadata: BoardRepository;
   now: () => Date;
   warn: (message: string) => void;
@@ -79,13 +97,14 @@ export function createFileBoardState(input: {
     warn("Could not read optional local workflow data."),
   );
   return {
-    read: () => cache.read(),
+    read: async () => ({ ...(await cache.read()), selectable: null }),
     roles: (issue) => readWorkflowRoles(issue, { config, store }),
     fingerprint: (issue) => issueFingerprint({ ...input, issue }),
     issue: async (number) =>
       (await cache.read()).issues.find((issue) => issue.number === number) ??
       null,
     issueText: (issue) => texts.read(issue.number),
+    openBlockers: createIssueBlockers(input),
     readsRunFiles: true,
     async checkRepository() {
       if (config.workflow.stateTracking !== "local") return;
@@ -283,7 +302,7 @@ export function createEligibleIssueResolver(input: {
 export function createFileRunDataSource(input: {
   repoRoot: string;
   config: PatchmillConfig;
-  host: Pick<Host, "listOpenIssues" | "listOpenPullRequests" | "viewIssue">;
+  host: BoardHost;
   metadata: BoardRepository;
   runner: CommandRunner;
   now: () => Date;
@@ -380,13 +399,15 @@ export function createFileRunDataSource(input: {
     board,
     warn,
   });
-  async function snapshot(selection?: {
-    issue: number;
-  }): Promise<RunDataSnapshot> {
+  const ranker = createQueueRanker({
+    ...input,
+    now: () => input.now().getTime(),
+  });
+  async function readBoard(selection?: { issue: number }) {
     await checkRepository();
     const host = await cache.read(),
       links = documents();
-    const issues: IssueSummary[] = [],
+    const shownIssues: (VisibleIssue & { summary: IssueSummary })[] = [],
       details: Record<string, IssueDetail> = {};
     const eligibleIssues = await resolver.listEligible(host.issues);
     for (const shown of eligibleIssues) {
@@ -398,13 +419,14 @@ export function createFileRunDataSource(input: {
         selection?.issue === issue.number,
       );
       if (!projected) continue;
-      issues.push(projected.summary);
+      shownIssues.push({ ...shown, summary: projected.summary });
       if (projected.detail)
         details[String(issue.number)] = withLiveSession(
           projected.detail,
           live(issue.number),
         );
     }
+    const issues = shownIssues.map(({ summary }) => summary);
     const repository = { ...metadata.repository };
     const boardRevision = hash({ repository, issues });
     const result: RunDataSnapshot = {
@@ -417,8 +439,31 @@ export function createFileRunDataSource(input: {
       details,
     };
     freeze(result);
-    return result;
+    return { snapshot: result, shown: shownIssues, host };
   }
+  async function readQueue() {
+    const { snapshot, shown, host } = await readBoard();
+    // The runner lists stored issues by number, and other issues as the host.
+    const position = new Map(host.issues.map(({ number }, at) => [number, at]));
+    const issues =
+      config.workflow.stateTracking === "local"
+        ? shown
+        : shown.toSorted(
+            (a, b) =>
+              (position.get(a.issue.number) ?? Infinity) -
+                (position.get(b.issue.number) ?? Infinity) || 0,
+          );
+    const queue = await readBoardQueue({
+      issues,
+      selectable: host.selectable,
+      openBlockers: (issue) => board.openBlockers(issue),
+      ranker,
+    });
+    freeze(queue);
+    const revision = hash({ board: snapshot.revision, queue });
+    return { snapshot: { ...snapshot, revision }, queue };
+  }
+  let pendingQueue: ReturnType<typeof readQueue> | undefined;
   const feed = createIssueFeed({
     clock: input.clock ?? clock,
     epoch: input.epoch ?? (() => randomBytes(4).toString("hex")),
@@ -467,13 +512,21 @@ export function createFileRunDataSource(input: {
       const key = selection?.issue ?? null;
       let work = pending.get(key);
       if (!work) {
-        work = snapshot(selection).finally(() => {
-          pending.delete(key);
-        });
+        work = readBoard(selection)
+          .then((read) => read.snapshot)
+          .finally(() => {
+            pending.delete(key);
+          });
         pending.set(key, work);
       }
       return work;
     },
+    queue() {
+      return (pendingQueue ??= readQueue().finally(() => {
+        pendingQueue = undefined;
+      }));
+    },
+    close: () => ranker.close(),
     subscribe: feed.subscribe,
     async issueText(number) {
       await checkRepository();

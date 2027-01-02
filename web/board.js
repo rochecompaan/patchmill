@@ -2,10 +2,11 @@ import { el, icon, externalLink } from "./dom.js";
 import { renderLabel } from "./labels.js";
 import { STAGES, runMarkers, stateClass } from "./board-parts.js";
 import { issueButton } from "./issue-text.js";
+import { renderQueue } from "./board-queue.js";
 import { renderRows } from "./board-rows.js";
 import { presentationFor } from "./state.js";
 /** @typedef {import('../src/web/api-types.ts').BoardResponse} BoardResponse */
-/** @typedef {{ view: import('./preferences.js').BoardView, opened: ReadonlySet<import('../src/web/api-types.ts').ColumnId> }} BoardOptions */
+/** @typedef {{ view: import('./preferences.js').BoardView, opened: ReadonlySet<import('../src/web/api-types.ts').ColumnId> } & import('./board-queue.js').Opened} BoardOptions */
 /** @param {Document} doc @param {import('../src/web/api-types.ts').IssueSummary} issue */
 function card(doc, issue) {
   const cardClass = stateClass(issue);
@@ -86,17 +87,35 @@ function renderColumns(doc, data) {
   }
   return [board, arrow(doc, -1), arrow(doc, 1)];
 }
-/** @param {Document} doc @param {BoardResponse} data @param {BoardOptions} [options] */
+/** @param {Document} doc @param {BoardResponse & { queue?: import('../src/web/api-types.ts').BoardQueue | undefined }} data @param {BoardOptions} [options] */
 export function renderBoard(
   doc,
   data,
-  { view, opened } = { view: "columns", opened: new Set() },
+  { view, opened, reasons, waiting } = {
+    view: "columns",
+    opened: new Set(),
+    reasons: new Set(),
+    waiting: new Set(),
+  },
 ) {
   const section = el(doc, "section", "board-shell");
-  section.dataset.boardView = view;
+  const loading = view === "queue" && !data.queue;
+  // Without its view, the note is no board, and Queue keeps its position.
+  if (!loading) section.dataset.boardView = view;
   section.setAttribute("aria-label", "Issues");
   section.append(icon(doc, "sym-wheel", "board-watermark"));
   if (view === "rows") section.append(renderRows(doc, data, opened));
-  else section.append(...renderColumns(doc, data));
+  else if (view === "queue") {
+    const { queue } = data;
+    if (queue)
+      section.append(
+        renderQueue(doc, { ...data, queue }, { reasons, waiting }),
+      );
+    else {
+      const note = el(doc, "p", "empty", "Loading the queue…");
+      note.setAttribute("role", "status");
+      section.append(note);
+    }
+  } else section.append(...renderColumns(doc, data));
   return section;
 }

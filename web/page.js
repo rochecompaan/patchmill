@@ -4,10 +4,10 @@ import { el } from "./dom.js";
 /** @typedef {import('./controller.js').PageState} PageState */
 /** @typedef {ReturnType<import('./state.js').createDraftStore>} DraftStore */
 
-/** @param {Document} doc @param {PageState} state */
-function renderStatus(doc, state) {
+/** @param {Document} doc @param {PageState} state @param {boolean} queue the reader opens Queue */
+function renderStatus(doc, state, queue) {
   const labels = {
-    loading: "Loading issues…",
+    loading: queue ? "Loading the queue…" : "Loading issues…",
     "not-found": "Issue not found",
     unauthorized: "Open the printed link",
     error: "Could not load data",
@@ -43,5 +43,6 @@ export function renderPage(doc, state, name, drafts, options, text) {
       state.issue.sessions === true,
       text,
     );
-  return renderStatus(doc, state);
+  const queue = state.route.view === "board" && options?.view === "queue";
+  return renderStatus(doc, state, queue);
 }

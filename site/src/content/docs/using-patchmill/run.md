@@ -57,6 +57,45 @@ for the reset and then continue the session. See
 runner starts no other issue during this wait. One stop signal ends the wait and
 pauses the run.
 
+## See the order on the web board
+
+Run `patchmill serve` in the same checkout, and select **Queue** in the view
+switch at the top of the board. The view shows one line for each issue:
+
+- **In progress:** the issues that are already started, with the current step or
+  the stop reason.
+- **The queue:** the issues that can start, with a place number. The first one
+  has the text "Starts next" and its reason. Select another place number to see
+  its reason. A started issue that automatic selection continues first has the
+  text "Resumes next".
+- **Not ready to start:** the issues that wait, for example for another issue,
+  for triage or for an answer. They have no number.
+
+When the [Selection hook](/getting-started/configuration/#selection-hook)
+returns groups, each group has a heading. A group with the title of an open
+milestone also shows the progress of the milestone. The count of closed issues
+comes from the host, and GitHub also counts closed pull requests. A milestone
+title with double spaces or more than 200 characters shows no progress, because
+Patchmill cleans the group names of the hook.
+
+A note above the queue says when no hook is set or the hook failed. The view
+then shows the oldest issue first. After a failed hook, issues in progress come
+before the others, as in a run. With only the deprecated `skills.selection`, the
+board does not start an agent session, so it cannot say which issue is next when
+two or more issues can start. In control-plane mode, the order is that of the
+control plane.
+
+The runner can start another issue than the board shows in these cases:
+
+- The board reads the host at most once each minute. Its data can be behind.
+- An unattended run resolves a merge conflict of a finished issue before it
+  starts the first issue of the queue. The board does not show this work.
+- An issue waits on the board while its planning pull request is open. In rare
+  cases the runner starts it: the pull request has a closing reference, a later
+  implementation branch exists, or the runner cannot read the run facts.
+- An issue with the Unsuitable label is not on the board. If it also has the
+  Ready label, the runner can start it.
+
 ## Merge conflicts
 
 When one pull request merges, another open Patchmill pull request can conflict

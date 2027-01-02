@@ -10,6 +10,8 @@ export type Milestone = {
   title: string;
   state: "open" | "closed";
   dueOn: string | null;
+  /** Closed issues, when the host reports them. */
+  closedIssues?: number;
 };
 export type Issue = {
   number: number;

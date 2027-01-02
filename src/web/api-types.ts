@@ -96,6 +96,46 @@ export interface BoardResponse {
   readonly issues: readonly IssueSummary[];
 }
 
+export interface BoardQueue {
+  /** Why the order is what it is, or null when the hook made it. */
+  readonly note: string | null;
+  /** The hook still runs. Ask again soon. */
+  readonly pending: boolean;
+  /** The issue that starts next, or null when none can or nobody knows. */
+  readonly next: number | null;
+  readonly started: readonly QueueLine[];
+  readonly sections: readonly QueueSection[];
+}
+
+export interface QueueLine {
+  readonly issue: number;
+  /** Null for an issue that cannot start. */
+  readonly place: number | null;
+  /** The reason for the place, or null. */
+  readonly reason: string | null;
+  /** What the issue waits for, or null. A started issue can have it too. */
+  readonly waitsFor: string | null;
+}
+
+export interface QueueSection {
+  /** Stable and unique, also when a group shows twice. */
+  readonly id: string;
+  readonly name: string;
+  readonly ready: readonly QueueLine[];
+  readonly waiting: readonly QueueLine[];
+  /** Null when the name is not the title of an open milestone. */
+  readonly progress: {
+    /** Null when the host does not report it. */
+    readonly closed: number | null;
+    readonly started: number;
+    readonly ready: number;
+    readonly waiting: number;
+  } | null;
+}
+
+/** The board and its queue, so that both always belong together. */
+export type QueueResponse = BoardResponse & { readonly queue: BoardQueue };
+
 export interface IssueResponse {
   readonly schemaVersion: 1;
   readonly repository: Repository;

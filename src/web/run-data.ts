@@ -4,11 +4,19 @@ import type {
   IssueDetail,
   IssueTextResponse,
   IssueUpdate,
+  BoardQueue,
 } from "./api-types.ts";
 import type { IssueFile } from "./issue-documents.ts";
 
 export interface RunDataSource {
   snapshot(selection?: { issue: number }): Promise<RunDataSnapshot>;
+  /**
+   * The board and its queue from one read. Absent when the server has no
+   * queue. It can wait up to two seconds for the Selection hook.
+   */
+  queue?(): Promise<{ snapshot: RunDataSnapshot; queue: BoardQueue }>;
+  /** Stops background work, such as a running Selection hook. */
+  close?(): void;
   subscribe(
     selection: { issue: number; lastEventId: string | null },
     listener: (update: IssueUpdate) => void,

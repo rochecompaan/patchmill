@@ -3,15 +3,16 @@ import { applyIssueUpdate } from "./live-issue.js";
 /** @typedef {{readyState:number,close:()=>void,addEventListener:(name:string,fn:(event:{data?:string})=>void)=>void}} EventSourceLike */
 /** @typedef {import('./api.js').ApiClient} ApiClient */
 /** @typedef {import('./state.js').Route} Route */
-/** @typedef {{route:Route,status:'loading'|'ready'|'unauthorized'|'not-found'|'error',board:import('./api.js').BoardResponse|null,issue:import('./api.js').IssueResponse|null,message:string|null,connection?:'connecting'|'live'|'reconnecting'|null}} PageState */
+/** @typedef {{route:Route,status:'loading'|'ready'|'unauthorized'|'not-found'|'error',board:(import('./api.js').BoardResponse & {queue?:import('../src/web/api-types.ts').BoardQueue | undefined})|null,issue:import('./api.js').IssueResponse|null,message:string|null,connection?:'connecting'|'live'|'reconnecting'|null}} PageState */
 /** @typedef {import('../src/web/api-types.ts').PresencePerson} PresencePerson */
 /** @typedef {import('../src/web/api-types.ts').WaitingIssue} WaitingIssue */
 /** @typedef {import('./notifications.js').NotifyPayload} NotifyPayload */
-/** @param {{api:ApiClient,onState:(state:PageState)=>void,visible:()=>boolean,clock:{after:(ms:number,fn:()=>void)=>(()=>void)},events?:(url:string)=>EventSourceLike,name?:()=>string|null,clientId?:()=>string|null,onPresence?:(people:readonly PresencePerson[]|null)=>void,onStreamOpen?:(issue:number,connectionId:string)=>void,onWaits?:(issues:readonly WaitingIssue[])=>void,onNotify?:(event:NotifyPayload)=>void}} options */
+/** @param {{api:ApiClient,onState:(state:PageState)=>void,visible:()=>boolean,view?:()=>import('./preferences.js').BoardView,clock:{after:(ms:number,fn:()=>void)=>(()=>void)},events?:(url:string)=>EventSourceLike,name?:()=>string|null,clientId?:()=>string|null,onPresence?:(people:readonly PresencePerson[]|null)=>void,onStreamOpen?:(issue:number,connectionId:string)=>void,onWaits?:(issues:readonly WaitingIssue[])=>void,onNotify?:(event:NotifyPayload)=>void}} options */
 export function createPageController({
   api,
   onState,
   visible,
+  view,
   clock,
   events,
   name,
@@ -32,7 +33,9 @@ export function createPageController({
     disposed = false,
     busy = false,
     pendingReload = false,
-    issueStreamFailed = false;
+    issueStreamFailed = false,
+    /** The last board request was for the queue. */
+    askedQueue = false;
   /** @type {AbortController|undefined} */ let active;
   /** @type {(()=>void)|undefined} */ let cancel;
   /** @type {(()=>void)|undefined} */ let cancelBoardRetry;
@@ -269,7 +272,8 @@ export function createPageController({
         return;
       }
       if (route.view === "board") {
-        const data = await api.board(active.signal);
+        askedQueue = view?.() === "queue";
+        const data = await (askedQueue ? api.queue : api.board)(active.signal);
         if (sequence !== generation) return;
         state = {
           ...state,
@@ -329,9 +333,12 @@ export function createPageController({
           state.route.view === "board" &&
           visible()
         )
-          cancel = clock.after(15000, () => {
-            void load();
-          });
+          cancel = clock.after(
+            state.board?.queue?.pending ? 2000 : 15000,
+            () => {
+              void load();
+            },
+          );
       }
     }
   }
@@ -374,6 +381,25 @@ export function createPageController({
       if (busy) {
         pendingReload = true;
         return;
+      }
+      void load();
+    },
+    /** Load what the new board view needs. The board stays on the page. */
+    viewChanged() {
+      if (
+        disposed ||
+        state.route.view !== "board" ||
+        (view?.() === "queue") === askedQueue
+      )
+        return;
+      active?.abort();
+      generation++;
+      busy = false;
+      pendingReload = false;
+      if (askedQueue && state.board) {
+        // The order is old when the reader comes back.
+        state.board = { ...state.board, queue: undefined };
+        publish();
       }
       void load();
     },

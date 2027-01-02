@@ -1,5 +1,6 @@
 import type {
   BoardResponse,
+  QueueResponse,
   IssueResponse,
   IssueTextResponse,
   ApiError,
@@ -28,7 +29,12 @@ export async function apiResponse(
   source: RunDataSource,
 ): Promise<{
   status: number;
-  body: BoardResponse | IssueResponse | IssueTextResponse | ApiError;
+  body:
+    | BoardResponse
+    | QueueResponse
+    | IssueResponse
+    | IssueTextResponse
+    | ApiError;
 } | null> {
   if (!path.startsWith("/api/")) return null;
   if (path === "/api/board") {
@@ -36,6 +42,18 @@ export async function apiResponse(
     return {
       status: 200,
       body: { ...metadata(snapshot), issues: snapshot.issues },
+    };
+  }
+  if (path === "/api/queue") {
+    const read = await source.queue?.();
+    if (!read) return error(404, "not_found", "Not found.");
+    return {
+      status: 200,
+      body: {
+        ...metadata(read.snapshot),
+        issues: read.snapshot.issues,
+        queue: read.queue,
+      },
     };
   }
   const match = /^\/api\/issues\/([^/]*?)(\/text)?$/.exec(path);

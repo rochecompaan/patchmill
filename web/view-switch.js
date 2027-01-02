@@ -4,6 +4,7 @@ import { el, icon } from "./dom.js";
 const VIEWS = [
   ["columns", "Columns"],
   ["rows", "Rows"],
+  ["queue", "Queue"],
 ];
 
 /**

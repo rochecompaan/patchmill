@@ -24,6 +24,7 @@
     "site/src/content/docs/**/*.md",
   ],
   "ignores": [
+    "CHANGELOG.md",
     "skills/frontend-design/SKILL.md",
     "skills/show-me/SKILL.md",
     "skills/patchmill-frontend-review/references/upstream-web-design-guidelines.md",

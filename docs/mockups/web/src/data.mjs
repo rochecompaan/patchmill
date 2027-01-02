@@ -1,5 +1,10 @@
 // Makes the mockup data: real open issues (issues.json) plus the eight example
 // runs of `patchmill serve --sample`. Run states and threads are made up.
+import {
+  buildBoardQueue,
+  isStarted,
+  oldestFirst,
+} from "../../../../src/web/board-queue.ts";
 import { markdownBlocks } from "../../../../src/web/markdown-blocks.ts";
 
 const REPO = "https://github.com/rochecompaan/patchmill";
@@ -107,7 +112,6 @@ function runFor(status, now) {
 
 function columnOf(labels) {
   if (labels.includes("in-progress")) return "planning";
-  if (labels.includes("blocked")) return "blocked";
   if (labels.includes("needs-info")) return "triage";
   return labels.includes("agent-ready") ? "ready" : "triage";
 }
@@ -188,31 +192,74 @@ export function mockData(sample, open, rank) {
       })),
     };
   }
-  // The order comes from this repository's real Selection hook.
-  const order = rank(
-    issues
-      .filter((i) => i.column === "ready")
-      .map((i) => ({
-        number: i.number,
-        title: i.title,
-        status: "ready",
-        labels: i.labels.map((label) => label.name),
-        createdAt: extra[i.number].createdAt,
-        milestone: extra[i.number].milestone
-          ? { title: extra[i.number].milestone, state: "open", dueOn: null }
-          : null,
-      })),
-  );
   return {
     repository: { name: "rochecompaan/patchmill", url: REPO },
     issues,
     details,
     extra,
-    order,
-    closed: MILESTONE_CLOSED,
+    queue: mockQueue(issues, extra, rank),
     models: MODELS,
     model: { id: "claude-opus-5-6", thinking: "medium" },
   };
+}
+
+/** The queue of the server. The order comes from this repository's real hook. */
+function mockQueue(issues, extra, rank) {
+  const statusOf = {
+    triage: "untriaged",
+    ready: "ready",
+    planning: "inProgress",
+    code: "done",
+  };
+  const items = issues.map((summary) => {
+    const labels = summary.labels.map((label) => label.name);
+    const { milestone, createdAt } = extra[summary.number];
+    return {
+      issue: {
+        number: summary.number,
+        title: summary.title,
+        labels,
+        state: "open",
+        status: labels.includes("needs-info")
+          ? "needsInfo"
+          : (statusOf[summary.column] ?? "inProgress"),
+        createdAt,
+        milestone: milestone
+          ? {
+              title: milestone,
+              state: "open",
+              dueOn: null,
+              closedIssues: MILESTONE_CLOSED[milestone] ?? 0,
+            }
+          : null,
+      },
+      summary,
+      openBlockers: labels.includes("blocked") ? 1 : 0,
+    };
+  });
+  const byNumber = new Map(items.map(({ issue }) => [issue.number, issue]));
+  const notStarted = items.filter(({ summary }) => !isStarted(summary));
+  /** The answer of the hook for these issues. */
+  const ask = (some) =>
+    rank(
+      oldestFirst(some.map(({ issue }) => issue)).map((issue) => ({
+        ...issue,
+        status: "ready",
+      })),
+    );
+  const groups = ask(notStarted).filter(({ group }) => group);
+  return buildBoardQueue(items, {
+    ranked: ask(
+      notStarted.filter(
+        ({ issue, openBlockers }) => issue.status === "ready" && !openBlockers,
+      ),
+    ).map(({ issue, ...rest }) => ({ issue: byNumber.get(issue), ...rest })),
+    groups: new Map(groups.map(({ issue, group }) => [issue, group])),
+    groupOrder: [...new Set(groups.map(({ group }) => group))],
+    note: null,
+    pending: false,
+    nextKnown: true,
+  });
 }
 
 /** Example list. The real one comes from Pi's `get_available_models`. */

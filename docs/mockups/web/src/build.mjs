@@ -2,9 +2,9 @@
 // Run from anywhere: node docs/mockups/web/src/build.mjs
 //
 // The page keeps web/*.js and web/styles/*.css as they are. It replaces only
-// the server (server.js) and wraps the renderers of the board, the issue page
-// and the issue text (board.js, issue.js, issue-text.js) to add the proposed changes. So "Current" always shows the client
-// in this checkout.
+// the server (server.js) and wraps the renderers of the issue page and
+// the issue text (issue.js, issue-text.js) to add the proposed changes. So
+// "Current" always shows the client in this checkout.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,7 +56,6 @@ const modules = {};
 const skip = new Set(["theme-init.js", "mermaid-frame.js"]);
 /** The mock module, and the client modules that get it. */
 const wrapped = {
-  "board.js": ["page.js"],
   "issue.js": ["page.js"],
   "issue-text.js": ["app.js", "issue.js", "issue-panel.js"],
 };
@@ -82,21 +81,6 @@ for (const name of readdirSync(web("")).filter((f) => f.endsWith(".js"))) {
     );
     source = swap(source, "img.src = url", "img.src = mockFile(url)", name);
   }
-  // Queue is a third board view. The client remembers the choice as its own.
-  if (name === "view-switch.js")
-    source = swap(
-      source,
-      '["rows", "Rows"],',
-      '["rows", "Rows"],\n  ...MOCK_VIEWS,',
-      name,
-    );
-  if (name === "preferences.js")
-    source = swap(
-      source,
-      'return read(storage, "patchmill-board-view") === "rows" ? "rows" : "columns";',
-      'const saved = read(storage, "patchmill-board-view");\n  return ["rows", ...MOCK_VIEWS.map(([id]) => id)].includes(saved) ? saved : "columns";',
-      name,
-    );
   modules["web/" + name] = source;
 }
 for (const name of readdirSync(here).filter((f) => f.endsWith(".js")))
@@ -109,7 +93,15 @@ const imports = Object.fromEntries(
   ]),
 );
 
-const css = ["base", "board", "issue", "thread", "artifacts", "issue-panel"]
+const css = [
+  "base",
+  "board",
+  "queue",
+  "issue",
+  "thread",
+  "artifacts",
+  "issue-panel",
+]
   .map((name) => text(web(`styles/${name}.css`)))
   .concat(
     ["mockbar", "board", "issue", "rich"].map((name) =>
@@ -131,24 +123,13 @@ const data = mockData(
 data.mark = text(web("images/mark.svg"));
 
 const head = `<script>${text(web("theme-init.js"))}</script>
-<script>const MOCK_FILES=${json(files)};function mockFile(path){return MOCK_FILES[path]??path}
-const MOCK_VIEWS=new URLSearchParams(location.search).get("ui")==="current"?[]:[["queue","Queue"]];</script>
+<script>const MOCK_FILES=${json(files)};function mockFile(path){return MOCK_FILES[path]??path}</script>
 <script type="importmap">${json({ imports })}</script>
 <style>${css}</style>
 <link rel="icon" href="data:," />`;
 let html = text(web("index.html"));
 html = html.replace(/\s*<link rel="stylesheet"[^>]*>/g, "");
 html = html.replace(/\s*<link rel="icon"[^>]*>/, "");
-html = swap(
-  html,
-  '<path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h11" />\n      </symbol>',
-  `<path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h11" />
-      </symbol>
-      <symbol id="icon-queue" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-        <path d="M3.5 5.5v5M7.5 3.5h6M7.5 12.5h6M5 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M5 12.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0" />
-      </symbol>`,
-  "index.html",
-);
 html = swap(
   html,
   '<script src="/theme-init.js"></script>',
